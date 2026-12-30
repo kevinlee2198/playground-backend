@@ -1,6 +1,7 @@
 package com.wilton.playground.core.service.impl;
 
 import com.wilton.playground.common.exception.FullException;
+import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -142,6 +143,43 @@ class GameSideServiceImpl implements GameSideService {
             throw new FullException();
         }
         return side;
+    }
+
+    @Override
+    @Transactional
+    public GameSide moveAthlete(Long athleteId, Long sideId, PlaygroundPrincipal principal) {
+        Long gameId = gameSideRepository.findGameIdById(sideId).orElseThrow(() -> sideNotFound(sideId));
+        GameAccess unlocked = sidePermissions.beforeTheLock(gameId).orElseThrow(() -> gameNotFound(gameId));
+        sidePermissions.requireAdding(accountAt(athleteId, gameId), unlocked, principal);
+
+        LockedGame locked = gameWriteGate.lockForWrite(gameId).orElseThrow(() -> gameNotFound(gameId));
+        if (ruleOf(locked.game()).isSingles()) {
+            throw new InvalidRequestException();
+        }
+        GameSide side = gameSideRepository.findWithLockByGame_IdOrderByIdAsc(gameId).stream()
+                .filter(each -> each.getId().equals(sideId))
+                .findFirst()
+                .orElseThrow(() -> sideNotFound(sideId));
+        GameAthlete athlete = gameAthleteRepository
+                .findByIdAndGame_Id(athleteId, gameId)
+                .orElseThrow(() -> new ResourceNotFoundException("game-athlete", "id", athleteId));
+        if (athlete.getSide().getId().equals(sideId)) {
+            return side;
+        }
+        requireMayAdd(
+                athlete.getPerson().getUserId(), GameQuestion.ofSide(gameId, sideId, Action.JOIN), locked, principal);
+
+        athlete.moveTo(side);
+
+        gameEventPublisher.pushGameChanged(gameId);
+        return side;
+    }
+
+    private Long accountAt(Long athleteId, Long gameId) {
+        return gameAthleteRepository.findRosterRowsInGame(gameId, List.of(athleteId)).stream()
+                .findFirst()
+                .map(SideRosterRow::getUserId)
+                .orElse(null);
     }
 
     @Override
