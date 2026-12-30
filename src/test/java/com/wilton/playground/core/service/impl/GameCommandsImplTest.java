@@ -16,6 +16,8 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.repository.GameAthleteRepository;
+import com.wilton.playground.core.repository.GameInvitationRepository;
+import com.wilton.playground.core.repository.GameMediaRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.repository.SideRosterRow;
@@ -26,6 +28,8 @@ import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.PlaceTimeZones;
 import com.wilton.playground.core.service.dto.event.GameMovedEvent;
+import com.wilton.playground.resource.domain.UploadPurpose;
+import com.wilton.playground.resource.service.FileRemoval;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -59,6 +63,15 @@ class GameCommandsImplTest {
     private GameSideRepository gameSideRepository;
 
     @Mock
+    private GameInvitationRepository gameInvitationRepository;
+
+    @Mock
+    private GameMediaRepository gameMediaRepository;
+
+    @Mock
+    private FileRemoval fileRemoval;
+
+    @Mock
     private GameAthleteRepository gameAthleteRepository;
 
     @Mock
@@ -84,12 +97,36 @@ class GameCommandsImplTest {
         gameCommands = new GameCommandsImpl(
                 gameRepository,
                 gameSideRepository,
+                gameInvitationRepository,
+                gameMediaRepository,
                 gameAthleteRepository,
                 gameAthleteAdder,
                 gameEventPublisher,
                 gameWriteGate,
                 new GameMover(placeTimeZones, applicationEventPublisher),
+                fileRemoval,
                 Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+
+    @Test
+    void deleteGames_locksWhatBelongsToThem_deletesThem_andThenTheirFiles() {
+        gameCommands.deleteGames(List.of(lockedGame(1L), lockedGame(2L)));
+
+        List<Long> ids = List.of(1L, 2L);
+        InOrder order =
+                inOrder(gameSideRepository, gameInvitationRepository, gameMediaRepository, gameRepository, fileRemoval);
+        order.verify(gameSideRepository).findWithLockByGame_IdInOrderByIdAsc(ids);
+        order.verify(gameInvitationRepository).findWithLockByGame_IdInOrderByIdAsc(ids);
+        order.verify(gameMediaRepository).findWithLockByGame_IdInOrderByIdAsc(ids);
+        order.verify(gameRepository).deleteAllByIdInBatch(ids);
+        order.verify(fileRemoval).removeAllOf(UploadPurpose.GAME_MEDIA, ids);
+        verifyNoInteractions(gameEventPublisher);
+    }
+
+    private static LockedGame lockedGame(Long id) {
+        Game game = new Game();
+        game.setId(id);
+        return GameParentLocks.locked(game);
     }
 
     @Nested
@@ -103,9 +140,7 @@ class GameCommandsImplTest {
 
         @BeforeEach
         void setUpSide() {
-            Game game = new Game();
-            game.setId(GAME_ID);
-            locked = GameParentLocks.locked(game);
+            locked = lockedGame(GAME_ID);
             side.setName("Home");
             side.setColor("blue");
             when(gameSideRepository.findWithLockById(SIDE_ID)).thenReturn(Optional.of(side));

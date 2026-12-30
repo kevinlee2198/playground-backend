@@ -37,16 +37,14 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.domain.GameOrigin;
 import com.wilton.playground.core.domain.StatEntryMode;
-import com.wilton.playground.core.repository.GameInvitationRepository;
-import com.wilton.playground.core.repository.GameMediaRepository;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameRepository;
-import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.security.GameVisibilityAttributeMaps;
 import com.wilton.playground.core.security.ShareTokens;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameAthleteUserIdResolver;
+import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameMetadataService;
@@ -60,8 +58,6 @@ import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.GameSearchResult;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
-import com.wilton.playground.resource.domain.UploadPurpose;
-import com.wilton.playground.resource.service.FileRemoval;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.UserPreferencesService;
 import dev.cerbos.sdk.PlanResourcesResult;
@@ -110,10 +106,7 @@ class GameServiceImpl implements GameService {
     private final GameWriteGate gameWriteGate;
     private final UserPreferencesService userPreferencesService;
     private final GameEventPublisher gameEventPublisher;
-    private final GameSideRepository gameSideRepository;
-    private final GameInvitationRepository gameInvitationRepository;
-    private final GameMediaRepository gameMediaRepository;
-    private final FileRemoval fileRemoval;
+    private final GameCommands gameCommands;
     private final GameActions gameActions;
     private final GameMover gameMover;
 
@@ -134,10 +127,7 @@ class GameServiceImpl implements GameService {
             GameWriteGate gameWriteGate,
             UserPreferencesService userPreferencesService,
             GameEventPublisher gameEventPublisher,
-            GameSideRepository gameSideRepository,
-            GameInvitationRepository gameInvitationRepository,
-            GameMediaRepository gameMediaRepository,
-            FileRemoval fileRemoval,
+            GameCommands gameCommands,
             GameActions gameActions,
             GameMover gameMover) {
         this.entityManager = entityManager;
@@ -155,10 +145,7 @@ class GameServiceImpl implements GameService {
         this.gameWriteGate = gameWriteGate;
         this.userPreferencesService = userPreferencesService;
         this.gameEventPublisher = gameEventPublisher;
-        this.gameSideRepository = gameSideRepository;
-        this.gameInvitationRepository = gameInvitationRepository;
-        this.gameMediaRepository = gameMediaRepository;
-        this.fileRemoval = fileRemoval;
+        this.gameCommands = gameCommands;
         this.gameActions = gameActions;
         this.gameMover = gameMover;
     }
@@ -530,14 +517,9 @@ class GameServiceImpl implements GameService {
         LockedGame locked = gameWriteGate
                 .lockForWrite(id)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", id));
-        gameSideRepository.findWithLockByGame_IdOrderByIdAsc(id);
-        gameInvitationRepository.findWithLockByGame_IdOrderByIdAsc(id);
-        gameMediaRepository.findWithLockByGame_IdOrderByIdAsc(id);
         requireReadable(locked.game(), principal, false);
         gameActions.require(Set.of(GameQuestion.ofGame(id, Action.DELETE)), locked, principal);
-        gameRepository.deleteById(id);
-        gameRepository.flush();
-        fileRemoval.removeAllOf(UploadPurpose.GAME_MEDIA, id);
+        gameCommands.deleteGames(List.of(locked));
         return id;
     }
 }

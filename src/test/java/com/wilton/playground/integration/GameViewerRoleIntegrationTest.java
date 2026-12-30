@@ -44,13 +44,13 @@ class GameViewerRoleIntegrationTest extends AbstractIntegrationTest {
         String pubRedsId = fixtures.createTeam(pubSeasonId, "Reds");
         String pubBluesId = fixtures.createTeam(pubSeasonId, "Blues");
         seedRosters(pubLeagueId, pubRedsId, pubBluesId);
-        pubGameId = fixtures.scheduleGame(pubLeagueId, pubSeasonId, pubRedsId, pubBluesId, "PUBLIC");
+        pubGameId = fixtures.scheduleGame(pubSeasonId, pubRedsId, pubBluesId, "PUBLIC");
 
         hidSeasonId = fixtures.createSeason(hidLeagueId);
         hidRedsId = fixtures.createTeam(hidSeasonId, "Reds");
         hidBluesId = fixtures.createTeam(hidSeasonId, "Blues");
         seedRosters(hidLeagueId, hidRedsId, hidBluesId);
-        hidGameId = fixtures.scheduleGame(hidLeagueId, hidSeasonId, hidRedsId, hidBluesId, "PUBLIC");
+        hidGameId = fixtures.scheduleGame(hidSeasonId, hidRedsId, hidBluesId, "PUBLIC");
     }
 
     @Test
@@ -100,7 +100,7 @@ class GameViewerRoleIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void twoGamesInSameUnlistedLeague_oneRequest_bothResolveForMember() {
-        String secondHidGameId = fixtures.scheduleGame(hidLeagueId, hidSeasonId, hidBluesId, hidRedsId, "PUBLIC");
+        String secondHidGameId = fixtures.scheduleGame(hidSeasonId, hidBluesId, hidRedsId, "PUBLIC");
 
         GraphQlTester.Response response =
                 captain.document("""

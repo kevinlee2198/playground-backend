@@ -236,8 +236,7 @@ class SeasonGamesVisibilityIntegrationTest extends AbstractGameRecordingIntegrat
     }
 
     private String schedule(String visibility, int day) {
-        return leagues.scheduleGame(
-                leagueId, seasonId, homeId, awayId, visibility, FIRST_START.plus(day, ChronoUnit.DAYS));
+        return leagues.scheduleGame(seasonId, homeId, awayId, visibility, FIRST_START.plus(day, ChronoUnit.DAYS));
     }
 
     private static boolean canOpen(HttpGraphQlTester reader, String gameId) {

@@ -13,4 +13,5 @@ public record CreateLeagueInputGraphQLDto(
         String description,
         LeagueVisibility visibility,
         String timezone,
-        GameSportInputGraphQLDto gameDefaults) {}
+        GameSportInputGraphQLDto gameDefaults,
+        String firstSeasonName) {}

@@ -177,7 +177,8 @@ class LeagueIntegrationTest extends AbstractIntegrationTest {
                             organizationId: %d,
                             name: "Unauthorized League",
                             gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } },
-                            timezone: "UTC"
+                            timezone: "UTC",
+                            firstSeasonName: "Season 1"
                           }) {
                             __typename
                           }

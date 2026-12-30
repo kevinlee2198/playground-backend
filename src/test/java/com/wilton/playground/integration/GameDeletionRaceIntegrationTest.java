@@ -200,11 +200,7 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
         String leagueId = leagues.createLeague(leagues.createOrganization("Delete Org"), "Delete League", "PUBLIC");
         String seasonId = leagues.createSeason(leagueId);
         String gameId = leagues.scheduleGame(
-                leagueId,
-                seasonId,
-                leagues.createTeam(seasonId, "Home"),
-                leagues.createTeam(seasonId, "Away"),
-                "PUBLIC");
+                seasonId, leagues.createTeam(seasonId, "Home"), leagues.createTeam(seasonId, "Away"), "PUBLIC");
         return new TeamGame(Long.valueOf(gameId), Long.valueOf(leagues.sideId(gameId, "Home")));
     }
 

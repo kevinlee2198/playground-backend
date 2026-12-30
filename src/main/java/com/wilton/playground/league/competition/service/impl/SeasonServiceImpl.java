@@ -3,21 +3,23 @@ package com.wilton.playground.league.competition.service.impl;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.repository.GameRepository;
-import com.wilton.playground.core.service.GameEventPublisher;
+import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.GameWriteGate;
+import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.league.competition.domain.League;
-import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.domain.SeasonStatus;
 import com.wilton.playground.league.competition.event.SeasonStatusChangedEvent;
+import com.wilton.playground.league.competition.repository.GameResultRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
-import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
+import com.wilton.playground.league.competition.service.SeasonQuestion;
 import com.wilton.playground.league.competition.service.SeasonService;
 import com.wilton.playground.league.competition.service.dto.CreateSeasonRequest;
 import com.wilton.playground.league.competition.service.dto.UpdateSeasonRequest;
@@ -46,6 +48,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -66,13 +70,13 @@ class SeasonServiceImpl implements SeasonService {
 
     private final SeasonRepository seasonRepository;
     private final LeagueRepository leagueRepository;
-    private final LeagueTeamRepository leagueTeamRepository;
-    private final GameRepository gameRepository;
+    private final GameResultRepository gameResultRepository;
+    private final GameWriteGate gameWriteGate;
+    private final GameCommands gameCommands;
     private final GameService gameService;
     private final LeaguePermissionContext permissionContext;
     private final ApplicationEventPublisher eventPublisher;
     private final OwnerArchiveGate ownerArchiveGate;
-    private final GameEventPublisher gameEventPublisher;
     private final EntityManager entityManager;
     private final Clock clock;
 
@@ -80,24 +84,24 @@ class SeasonServiceImpl implements SeasonService {
     SeasonServiceImpl(
             SeasonRepository seasonRepository,
             LeagueRepository leagueRepository,
-            LeagueTeamRepository leagueTeamRepository,
-            GameRepository gameRepository,
+            GameResultRepository gameResultRepository,
+            GameWriteGate gameWriteGate,
+            GameCommands gameCommands,
             GameService gameService,
             LeaguePermissionContext permissionContext,
             ApplicationEventPublisher eventPublisher,
             OwnerArchiveGate ownerArchiveGate,
-            GameEventPublisher gameEventPublisher,
             EntityManager entityManager) {
         this(
                 seasonRepository,
                 leagueRepository,
-                leagueTeamRepository,
-                gameRepository,
+                gameResultRepository,
+                gameWriteGate,
+                gameCommands,
                 gameService,
                 permissionContext,
                 eventPublisher,
                 ownerArchiveGate,
-                gameEventPublisher,
                 entityManager,
                 Clock.systemUTC());
     }
@@ -105,24 +109,24 @@ class SeasonServiceImpl implements SeasonService {
     SeasonServiceImpl(
             SeasonRepository seasonRepository,
             LeagueRepository leagueRepository,
-            LeagueTeamRepository leagueTeamRepository,
-            GameRepository gameRepository,
+            GameResultRepository gameResultRepository,
+            GameWriteGate gameWriteGate,
+            GameCommands gameCommands,
             GameService gameService,
             LeaguePermissionContext permissionContext,
             ApplicationEventPublisher eventPublisher,
             OwnerArchiveGate ownerArchiveGate,
-            GameEventPublisher gameEventPublisher,
             EntityManager entityManager,
             Clock clock) {
         this.seasonRepository = seasonRepository;
         this.leagueRepository = leagueRepository;
-        this.leagueTeamRepository = leagueTeamRepository;
-        this.gameRepository = gameRepository;
+        this.gameResultRepository = gameResultRepository;
+        this.gameWriteGate = gameWriteGate;
+        this.gameCommands = gameCommands;
         this.gameService = gameService;
         this.permissionContext = permissionContext;
         this.eventPublisher = eventPublisher;
         this.ownerArchiveGate = ownerArchiveGate;
-        this.gameEventPublisher = gameEventPublisher;
         this.entityManager = entityManager;
         this.clock = clock;
     }
@@ -308,13 +312,47 @@ class SeasonServiceImpl implements SeasonService {
             throw new LeagueArchivedException(leagueId);
         }
 
-        List<Long> leagueTeamIds = leagueTeamRepository.findBySeasonId(seasonId).stream()
-                .map(LeagueTeam::getId)
-                .toList();
-        gameRepository
-                .findWithLockBySeasonOrLeagueTeams(seasonId, leagueTeamIds)
-                .forEach(game -> gameEventPublisher.pushGameChanged(game.getId()));
+        List<LockedGame> games = gameWriteGate.lockForWrite(gameResultRepository.findGameIdsOfSeason(seasonId));
+        if (!gameResultRepository.findSeasonIdsWithAPlayedGame(Set.of(seasonId)).isEmpty()) {
+            throw new WrongStateException();
+        }
+        gameCommands.deleteGames(games);
         seasonRepository.delete(season);
+        log.info("Season {} deleted with its {} game(s)", seasonId, games.size());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<SeasonQuestion, Boolean> can(Set<SeasonQuestion> questions, PlaygroundPrincipal principal) {
+        Map<Long, PermissionResource> deletable = principal == null
+                ? Map.of()
+                : deletableNow(questions.stream().map(SeasonQuestion::seasonId).collect(Collectors.toSet()));
+        Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> answers = permissionContext.isAllowedMany(
+                principal,
+                deletable.values().stream()
+                        .map(season -> new PermissionActionsOnResource(season, PlaygroundResourceAction.DELETE))
+                        .toList());
+        return questions.stream().collect(Collectors.toMap(Function.identity(), question -> {
+            PermissionResource season = deletable.get(question.seasonId());
+            return season != null
+                    && answers.getOrDefault(season, Map.of()).getOrDefault(PlaygroundResourceAction.DELETE, false);
+        }));
+    }
+
+    private Map<Long, PermissionResource> deletableNow(Set<Long> seasonIds) {
+        List<Season> seasons = seasonRepository.findAllById(seasonIds);
+        Set<Long> withAPlayedGame = gameResultRepository.findSeasonIdsWithAPlayedGame(seasonIds);
+        Map<Long, League> openLeagues =
+                leagueRepository
+                        .findAllById(seasons.stream().map(Season::getLeagueId).collect(Collectors.toSet()))
+                        .stream()
+                        .filter(league -> !league.isArchived())
+                        .collect(Collectors.toMap(League::getId, Function.identity()));
+        return seasons.stream()
+                .filter(season ->
+                        openLeagues.containsKey(season.getLeagueId()) && !withAPlayedGame.contains(season.getId()))
+                .collect(Collectors.toMap(
+                        Season::getId, season -> resource(season.getId(), openLeagues.get(season.getLeagueId()))));
     }
 
     @Override

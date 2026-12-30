@@ -64,12 +64,7 @@ class GameWritesConventionsTest {
                     "GameResultServiceImpl.confirm calls GameRepository.findWithLockById",
                     "GameResultServiceImpl.dispute calls GameRepository.findWithLockById",
                     "GameResultServiceImpl.dispute calls GameEventPublisher.pushGameChanged",
-                    "GameResultServiceImpl.voidResult calls GameRepository.findWithLockById"),
-            "takes the games out of a season that is deleted, under the lock of the league and the season. Goes when a"
-                    + " command of the core deletes a season's games",
-            Set.of(
-                    "SeasonServiceImpl.deleteSeason calls GameRepository.findWithLockBySeasonOrLeagueTeams",
-                    "SeasonServiceImpl.deleteSeason calls GameEventPublisher.pushGameChanged"));
+                    "GameResultServiceImpl.voidResult calls GameRepository.findWithLockById"));
 
     private static final Set<String> USE_THE_REPOSITORIES_UNTIL_A_SERVICE_ANSWERS = Set.of(
             "GameFromSeriesServiceImpl",
@@ -83,8 +78,7 @@ class GameWritesConventionsTest {
             "LeagueScheduleServiceImpl",
             "LeagueTeamServiceImpl",
             "NotificationRecipients",
-            "OwnerArchiveGate",
-            "SeasonServiceImpl");
+            "OwnerArchiveGate");
 
     @Test
     void onlyTheCoreSavesDeletesOrLocksARowOfAGame() {

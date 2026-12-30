@@ -182,11 +182,7 @@ class PlaceAfterTheGameIntegrationTest extends AbstractGameRecordingIntegrationT
         leagues.addMember(leagueId, member.tester(), member.id());
         String seasonId = leagues.createSeason(leagueId);
         String gameId = leagues.scheduleGame(
-                leagueId,
-                seasonId,
-                leagues.createTeam(seasonId, "Home"),
-                leagues.createTeam(seasonId, "Away"),
-                "PUBLIC");
+                seasonId, leagues.createTeam(seasonId, "Home"), leagues.createTeam(seasonId, "Away"), "PUBLIC");
         change(organizer, "updateGame(input: { id: %s, %s })".formatted(gameId, AT_A_YARD));
         String calendar = leagueFeedPath(member.tester(), leagueId);
         assertThat(calendar).doesNotContain("token");

@@ -55,16 +55,14 @@ import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.domain.GameOrigin;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
-import com.wilton.playground.core.repository.GameInvitationRepository;
-import com.wilton.playground.core.repository.GameMediaRepository;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameRepository;
-import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.repository.VenueRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.security.ShareTokens;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameAthleteUserIdResolver;
+import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameCommunityAccessLookup.CommunityAccess;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameInviteeResolver;
@@ -83,7 +81,6 @@ import com.wilton.playground.core.service.dto.UpdateGameRequest;
 import com.wilton.playground.core.service.dto.event.GameMovedEvent;
 import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.GameMetadataUpdate;
-import com.wilton.playground.resource.service.FileRemoval;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.UserPreferencesService;
@@ -174,13 +171,7 @@ class GameServiceImplTest {
     private GameEventPublisher gameEventPublisher;
 
     @Mock
-    private GameSideRepository gameSideRepository;
-
-    @Mock
-    private GameInvitationRepository gameInvitationRepository;
-
-    @Mock
-    private GameMediaRepository gameMediaRepository;
+    private GameCommands gameCommands;
 
     @Mock
     private GameActions gameActions;
@@ -210,10 +201,7 @@ class GameServiceImplTest {
                 gameWriteGate,
                 userPreferencesService,
                 gameEventPublisher,
-                gameSideRepository,
-                gameInvitationRepository,
-                gameMediaRepository,
-                mock(FileRemoval.class),
+                gameCommands,
                 gameActions,
                 new GameMover(placeTimeZones, applicationEventPublisher));
 
@@ -1284,34 +1272,13 @@ class GameServiceImplTest {
             stubOwnershipResolve(1L, 1L);
             stubPermissionAllowed(PlaygroundResourceAction.READ);
 
-            gameService.deleteGame(1L, TestConstants.principal(1L));
+            assertThat(gameService.deleteGame(1L, TestConstants.principal(1L))).isEqualTo(1L);
 
-            InOrder order = inOrder(
-                    gameWriteGate,
-                    gameActions,
-                    gameRepository,
-                    gameSideRepository,
-                    gameInvitationRepository,
-                    gameMediaRepository,
-                    permissionService);
+            InOrder order = inOrder(gameWriteGate, gameActions, gameCommands, permissionService);
             order.verify(gameWriteGate).lockForWrite(1L);
-            order.verify(gameSideRepository).findWithLockByGame_IdOrderByIdAsc(1L);
-            order.verify(gameInvitationRepository).findWithLockByGame_IdOrderByIdAsc(1L);
-            order.verify(gameMediaRepository).findWithLockByGame_IdOrderByIdAsc(1L);
             order.verify(permissionService).hasPermission(any(), any(PermissionActionsOnResource.class));
             verifyRequired(order, Action.DELETE, locked);
-            order.verify(gameRepository).deleteById(1L);
-        }
-
-        @Test
-        void deletesGame() {
-            Game game = createGame(1L, 1L);
-            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            stubOwnershipResolve(1L, 1L);
-            stubPermissionAllowed(PlaygroundResourceAction.READ);
-
-            assertThat(gameService.deleteGame(1L, TestConstants.principal(1L))).isEqualTo(1L);
-            verify(gameRepository).deleteById(1L);
+            order.verify(gameCommands).deleteGames(List.of(locked));
         }
 
         @Test
@@ -1321,7 +1288,7 @@ class GameServiceImplTest {
             stubPermissionAllowed(PlaygroundResourceAction.READ);
 
             assertReadOnly(() -> gameService.deleteGame(1L, TestConstants.principal(1L)));
-            verify(gameRepository, never()).deleteById(any());
+            verifyNoInteractions(gameCommands);
         }
 
         @Test
@@ -1330,8 +1297,7 @@ class GameServiceImplTest {
 
             assertThrows(
                     ResourceNotFoundException.class, () -> gameService.deleteGame(999L, TestConstants.principal(1L)));
-            verifyNoInteractions(permissionService);
-            verify(gameRepository, never()).deleteById(any());
+            verifyNoInteractions(permissionService, gameCommands);
         }
     }
 

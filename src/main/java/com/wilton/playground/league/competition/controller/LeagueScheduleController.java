@@ -28,7 +28,6 @@ import com.wilton.playground.league.competition.controller.dto.error.ArchivedLea
 import com.wilton.playground.league.competition.controller.dto.error.InsufficientLeagueRoleError;
 import com.wilton.playground.league.competition.controller.dto.error.InvalidScheduleInputError;
 import com.wilton.playground.league.competition.controller.dto.error.LeagueArchivedError;
-import com.wilton.playground.league.competition.controller.dto.error.LeagueNotFoundError;
 import com.wilton.playground.league.competition.controller.dto.error.LeagueTeamNotFoundError;
 import com.wilton.playground.league.competition.controller.dto.error.SeasonNotFoundError;
 import com.wilton.playground.league.competition.service.LeagueScheduleService;
@@ -39,7 +38,6 @@ import com.wilton.playground.league.exception.BatchCapExceededException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.InvalidScheduleInputException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
-import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.LeagueTeamNotFoundException;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
 import com.wilton.playground.league.shared.controller.dto.error.BatchCapExceededError;
@@ -93,15 +91,14 @@ class LeagueScheduleController {
                     request.withPlace(mapPlaces.placeOf(input.mapPlaceId(), request.place(), principal.id())),
                     principal);
             return new CreateScheduledGameResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
-        } catch (LeagueNotFoundException
-                | LeagueArchivedException
+        } catch (LeagueArchivedException
                 | SeasonNotFoundException
                 | LeagueTeamNotFoundException
                 | ArchivedLeagueTeamException
                 | InsufficientLeagueRoleException
                 | InvalidScheduleInputException
                 | ResourceNotFoundException e) {
-            return mapCreateScheduledGameError(e, input.leagueId(), input.seasonId());
+            return mapCreateScheduledGameError(e, input.seasonId());
         }
     }
 
@@ -153,8 +150,7 @@ class LeagueScheduleController {
             case CreateScheduledGamesServiceResult.Item.Failure failure -> {
                 CreateScheduledGameInputGraphQLDto rowInput = rows.get(failure.rowIndex());
                 yield new CreateScheduledGameRowOutcomeGraphQLDto(
-                        failure.rowIndex(),
-                        mapCreateScheduledGameError(failure.error(), rowInput.leagueId(), rowInput.seasonId()));
+                        failure.rowIndex(), mapCreateScheduledGameError(failure.error(), rowInput.seasonId()));
             }
         };
     }
@@ -201,10 +197,9 @@ class LeagueScheduleController {
         return new RefusedError(reference);
     }
 
-    private Object mapCreateScheduledGameError(Exception e, Long leagueId, Long seasonId) {
+    private Object mapCreateScheduledGameError(Exception e, Long seasonId) {
         return switch (e) {
-            case LeagueNotFoundException ex -> new LeagueNotFoundError(ex.getMessage(), leagueId);
-            case LeagueArchivedException ex -> new LeagueArchivedError(ex.getMessage(), leagueId);
+            case LeagueArchivedException ex -> new LeagueArchivedError(ex.getMessage(), ex.getLeagueId());
             case SeasonNotFoundException ex -> new SeasonNotFoundError(ex.getMessage(), seasonId);
             case LeagueTeamNotFoundException ex -> new LeagueTeamNotFoundError(ex.getMessage(), ex.getTeamId());
             case ArchivedLeagueTeamException ex -> new ArchivedLeagueTeamError(ex.getMessage(), ex.getTeamId());

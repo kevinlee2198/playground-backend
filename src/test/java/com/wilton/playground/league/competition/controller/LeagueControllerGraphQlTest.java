@@ -64,7 +64,7 @@ class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
                         mutation {
                           createLeague(input: {
                             requestId: "7b0c1a52-3f0e-4a57-9d6e-2f1f4f6f0a11",
-                            organizationId: "42", name: "My League",
+                            organizationId: "42", name: "My League", firstSeasonName: "Season 1",
                             timezone: "America/New_York"
                           }) {
                             __typename
@@ -91,7 +91,7 @@ class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
                         mutation {
                           createLeague(input: {
                             requestId: "7b0c1a52-3f0e-4a57-9d6e-2f1f4f6f0a11",
-                            organizationId: "42", name: "My League",
+                            organizationId: "42", name: "My League", firstSeasonName: "Season 1",
                             timezone: "America/New_York",
                             gameDefaults: { tennis: {} }
                           }) {

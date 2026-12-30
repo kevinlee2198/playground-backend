@@ -17,6 +17,7 @@ public class CreateLeagueInputGraphQLDtoToCreateLeagueRequest
                 source.description(),
                 source.visibility(),
                 source.timezone(),
-                source.gameDefaults().metadata());
+                source.gameDefaults().metadata(),
+                source.firstSeasonName());
     }
 }

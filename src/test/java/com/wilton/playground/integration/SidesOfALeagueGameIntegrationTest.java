@@ -2,8 +2,6 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
@@ -97,30 +95,8 @@ class SidesOfALeagueGameIntegrationTest extends AbstractGameRecordingIntegration
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void deletingTheSeason_leavesTheSidesOfAFinishedGame_emptiesTheirLinks_andTellsItsPages(boolean gameHasTheSeason) {
-        String gameId = gameHasTheSeason ? scheduledGame() : scheduledGameWithoutASeason();
-        for (String step : List.of("startGame", "endGame")) {
-            assertThat(mutationTypename(admin, "%s(input: { id: %s })".formatted(step, gameId)))
-                    .endsWith("Response");
-        }
-        List<Long> sides = rosters.sidesOf(Long.valueOf(gameId));
-        assertThat(rosters.leagueTeamsIn(Long.valueOf(gameId)))
-                .containsExactly(Long.valueOf(homeTeamId), Long.valueOf(awayTeamId));
-        long before = revisionOf(gameId);
-
-        assertThat(mutationTypename(admin, "deleteSeason(seasonId: %s)".formatted(seasonId)))
-                .isEqualTo("DeleteSeasonResponse");
-
-        assertThat(rosters.sidesOf(Long.valueOf(gameId))).isEqualTo(sides);
-        assertThat(rosters.teamNamesOf(Long.valueOf(gameId))).containsExactly("Home", "Away");
-        assertThat(rosters.leagueTeamsIn(Long.valueOf(gameId))).containsExactly(null, null);
-        assertThat(revisionOf(gameId)).isEqualTo(before + 1);
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
     void theSeasonIsDeletedWhileASideIsRefreshed_oneWaitsForTheOther(boolean refreshIsFirst) throws Exception {
-        String gameId = scheduledGameWithoutASeason();
+        String gameId = scheduledGame();
         Callable<String> refresh = () -> mutationTypename(
                 admin, RosterMutations.refreshSide(sidesOf(gameId).first()));
         Callable<String> deletion = () -> mutationTypename(admin, "deleteSeason(seasonId: %s)".formatted(seasonId));
@@ -140,26 +116,11 @@ class SidesOfALeagueGameIntegrationTest extends AbstractGameRecordingIntegration
             }
         }
 
-        assertThat(rosters.leagueTeamsIn(Long.valueOf(gameId))).containsExactly(null, null);
+        assertThat(rosters.sidesOf(Long.valueOf(gameId))).isEmpty();
     }
 
     private String scheduledGame() {
-        return leagues.scheduleGame(leagueId, seasonId, homeTeamId, awayTeamId, "PUBLIC");
-    }
-
-    private String scheduledGameWithoutASeason() {
-        Map<String, Object> created = mutation(
-                admin,
-                "createScheduledGame(input: { leagueId: %s, homeTeamId: %s, awayTeamId: %s, localStart: \"%s\", visibility: PUBLIC })"
-                        .formatted(
-                                leagueId,
-                                homeTeamId,
-                                awayTeamId,
-                                LeagueTestFixtures.newYorkClockTime(
-                                        Instant.now().plus(3, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS))),
-                "... on CreateScheduledGameResponse { game { id } }");
-        assertThat(created).containsEntry("__typename", "CreateScheduledGameResponse");
-        return (String) map(created.get("game")).get("id");
+        return leagues.scheduleGame(seasonId, homeTeamId, awayTeamId, "PUBLIC");
     }
 
     private long revisionOf(String gameId) {

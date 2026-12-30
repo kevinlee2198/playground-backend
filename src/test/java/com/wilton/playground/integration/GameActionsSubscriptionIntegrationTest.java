@@ -137,11 +137,7 @@ class GameActionsSubscriptionIntegrationTest extends AbstractGameRecordingIntegr
         String leagueId = fixtures.createLeague(fixtures.createOrganization("Push Org"), "Push League", "PUBLIC");
         String seasonId = fixtures.createSeason(leagueId);
         return fixtures.scheduleGame(
-                leagueId,
-                seasonId,
-                fixtures.createTeam(seasonId, "Reds"),
-                fixtures.createTeam(seasonId, "Blues"),
-                "PUBLIC");
+                seasonId, fixtures.createTeam(seasonId, "Reds"), fixtures.createTeam(seasonId, "Blues"), "PUBLIC");
     }
 
     private void startGame(String gameId) {

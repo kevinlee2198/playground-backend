@@ -6,6 +6,8 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.repository.GameAthleteRepository;
+import com.wilton.playground.core.repository.GameInvitationRepository;
+import com.wilton.playground.core.repository.GameMediaRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.repository.SideRosterRow;
@@ -13,6 +15,8 @@ import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
+import com.wilton.playground.resource.domain.UploadPurpose;
+import com.wilton.playground.resource.service.FileRemoval;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -35,49 +39,64 @@ class GameCommandsImpl implements GameCommands {
 
     private final GameRepository gameRepository;
     private final GameSideRepository gameSideRepository;
+    private final GameInvitationRepository gameInvitationRepository;
+    private final GameMediaRepository gameMediaRepository;
     private final GameAthleteRepository gameAthleteRepository;
     private final GameAthleteAdder gameAthleteAdder;
     private final GameEventPublisher gameEventPublisher;
     private final GameWriteGate gameWriteGate;
     private final GameMover gameMover;
+    private final FileRemoval fileRemoval;
     private final Clock clock;
 
     @Autowired
     GameCommandsImpl(
             GameRepository gameRepository,
             GameSideRepository gameSideRepository,
+            GameInvitationRepository gameInvitationRepository,
+            GameMediaRepository gameMediaRepository,
             GameAthleteRepository gameAthleteRepository,
             GameAthleteAdder gameAthleteAdder,
             GameEventPublisher gameEventPublisher,
             GameWriteGate gameWriteGate,
-            GameMover gameMover) {
+            GameMover gameMover,
+            FileRemoval fileRemoval) {
         this(
                 gameRepository,
                 gameSideRepository,
+                gameInvitationRepository,
+                gameMediaRepository,
                 gameAthleteRepository,
                 gameAthleteAdder,
                 gameEventPublisher,
                 gameWriteGate,
                 gameMover,
+                fileRemoval,
                 Clock.systemUTC());
     }
 
     GameCommandsImpl(
             GameRepository gameRepository,
             GameSideRepository gameSideRepository,
+            GameInvitationRepository gameInvitationRepository,
+            GameMediaRepository gameMediaRepository,
             GameAthleteRepository gameAthleteRepository,
             GameAthleteAdder gameAthleteAdder,
             GameEventPublisher gameEventPublisher,
             GameWriteGate gameWriteGate,
             GameMover gameMover,
+            FileRemoval fileRemoval,
             Clock clock) {
         this.gameRepository = gameRepository;
         this.gameSideRepository = gameSideRepository;
+        this.gameInvitationRepository = gameInvitationRepository;
+        this.gameMediaRepository = gameMediaRepository;
         this.gameAthleteRepository = gameAthleteRepository;
         this.gameAthleteAdder = gameAthleteAdder;
         this.gameEventPublisher = gameEventPublisher;
         this.gameWriteGate = gameWriteGate;
         this.gameMover = gameMover;
+        this.fileRemoval = fileRemoval;
         this.clock = clock;
     }
 
@@ -153,6 +172,20 @@ class GameCommandsImpl implements GameCommands {
             gameEventPublisher.pushGameChanged(gameId);
         }
         return side;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void deleteGames(List<LockedGame> locked) {
+        if (locked.isEmpty()) {
+            return;
+        }
+        List<Long> ids = locked.stream().map(game -> game.game().getId()).toList();
+        gameSideRepository.findWithLockByGame_IdInOrderByIdAsc(ids);
+        gameInvitationRepository.findWithLockByGame_IdInOrderByIdAsc(ids);
+        gameMediaRepository.findWithLockByGame_IdInOrderByIdAsc(ids);
+        gameRepository.deleteAllByIdInBatch(ids);
+        fileRemoval.removeAllOf(UploadPurpose.GAME_MEDIA, ids);
     }
 
     private static boolean isScheduledAfter(Instant moment, Game game) {

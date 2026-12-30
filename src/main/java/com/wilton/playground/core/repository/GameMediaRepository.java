@@ -3,6 +3,7 @@ package com.wilton.playground.core.repository;
 import com.wilton.playground.core.domain.GameMedia;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -21,7 +22,7 @@ public interface GameMediaRepository extends JpaRepository<GameMedia, Long>, Jpa
     Optional<GameMedia> findWithLockById(Long id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    List<GameMedia> findWithLockByGame_IdOrderByIdAsc(Long gameId);
+    List<GameMedia> findWithLockByGame_IdInOrderByIdAsc(Collection<Long> gameIds);
 
     Optional<GameMedia> findByUrlAndGame_Id(String url, Long gameId);
 

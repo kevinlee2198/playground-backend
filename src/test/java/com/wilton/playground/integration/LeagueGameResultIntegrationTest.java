@@ -41,7 +41,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         Long seasonId = Long.parseLong(createSeason(admin, leagueId, "2026"));
         Long redsTeamId = Long.parseLong(createLeagueTeam(admin, seasonId, "Reds"));
         Long bluesTeamId = Long.parseLong(createLeagueTeam(admin, seasonId, "Blues"));
-        Long gameId = Long.parseLong(createScheduledGame(admin, leagueId, seasonId, redsTeamId, bluesTeamId));
+        Long gameId = Long.parseLong(createScheduledGame(admin, seasonId, redsTeamId, bluesTeamId));
 
         Long redsSideId = findSideIdByName(admin, gameId, "Reds");
 
@@ -106,8 +106,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         HttpGraphQlTester morty = authenticatedTester("morty-captain");
         ProvisionedCaptain mortyCaptain = provisionLeagueMemberAsCaptain(admin, morty, leagueId, seasonId, "Blues");
 
-        Long gameId = Long.parseLong(
-                createScheduledGame(admin, leagueId, seasonId, rickCaptain.teamId(), mortyCaptain.teamId()));
+        Long gameId = Long.parseLong(createScheduledGame(admin, seasonId, rickCaptain.teamId(), mortyCaptain.teamId()));
         Long redsSideId = findSideIdByName(admin, gameId, "Reds");
         Long bluesSideId = findSideIdByName(admin, gameId, "Blues");
 
@@ -194,7 +193,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         fixtures.addMember(leagueId, awayCaptain, awayId);
         fixtures.rosterAndCaptain(redsId, fixtures.leaguePlayerId(leagueId, homeId), homeId);
         fixtures.rosterAndCaptain(bluesId, fixtures.leaguePlayerId(leagueId, awayId), awayId);
-        String gameId = fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC");
+        String gameId = fixtures.scheduleGame(seasonId, redsId, bluesId, "PUBLIC");
         String redsSideId = fixtures.sideId(gameId, "Reds");
         String bluesSideId = fixtures.sideId(gameId, "Blues");
 
@@ -282,11 +281,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         String leagueId = fixtures.createLeague(fixtures.createOrganization("Score Org"), "Score League", "PUBLIC");
         String seasonId = fixtures.createSeason(leagueId);
         String gameId = fixtures.scheduleGame(
-                leagueId,
-                seasonId,
-                fixtures.createTeam(seasonId, "Reds"),
-                fixtures.createTeam(seasonId, "Blues"),
-                "PUBLIC");
+                seasonId, fixtures.createTeam(seasonId, "Reds"), fixtures.createTeam(seasonId, "Blues"), "PUBLIC");
         return new LeagueGame(owner, gameId, fixtures.sideId(gameId, "Reds"), fixtures.sideId(gameId, "Blues"));
     }
 
@@ -309,7 +304,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         Long seasonId = Long.parseLong(createSeason(admin, leagueId, "2026"));
         Long redsTeamId = Long.parseLong(createLeagueTeam(admin, seasonId, "Reds"));
         Long bluesTeamId = Long.parseLong(createLeagueTeam(admin, seasonId, "Blues"));
-        Long gameId = Long.parseLong(createScheduledGame(admin, leagueId, seasonId, redsTeamId, bluesTeamId));
+        Long gameId = Long.parseLong(createScheduledGame(admin, seasonId, redsTeamId, bluesTeamId));
         Long redsSideId = findSideIdByName(admin, gameId, "Reds");
         Long bluesSideId = findSideIdByName(admin, gameId, "Blues");
 
@@ -357,7 +352,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         HttpGraphQlTester captain = authenticatedTester("sc-captain");
         ProvisionedCaptain captainCtx = provisionLeagueMemberAsCaptain(admin, captain, leagueId, seasonId, "Reds");
         Long bluesTeamId = Long.parseLong(createLeagueTeam(admin, seasonId, "Blues"));
-        Long gameId = Long.parseLong(createScheduledGame(admin, leagueId, seasonId, captainCtx.teamId(), bluesTeamId));
+        Long gameId = Long.parseLong(createScheduledGame(admin, seasonId, captainCtx.teamId(), bluesTeamId));
         Long redsSideId = findSideIdByName(admin, gameId, "Reds");
         Long bluesSideId = findSideIdByName(admin, gameId, "Blues");
 
@@ -404,8 +399,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         HttpGraphQlTester confirmer = authenticatedTester("race-confirmer");
         ProvisionedCaptain confirmerCtx = provisionLeagueMemberAsCaptain(admin, confirmer, leagueId, seasonId, "Blues");
 
-        Long gameId = Long.parseLong(
-                createScheduledGame(admin, leagueId, seasonId, reporterCtx.teamId(), confirmerCtx.teamId()));
+        Long gameId = Long.parseLong(createScheduledGame(admin, seasonId, reporterCtx.teamId(), confirmerCtx.teamId()));
         Long redsSideId = findSideIdByName(admin, gameId, "Reds");
         Long bluesSideId = findSideIdByName(admin, gameId, "Blues");
 
@@ -439,11 +433,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         String leagueId = fixtures.createLeague(fixtures.createOrganization("Winner Org"), "Winner League", "PUBLIC");
         String seasonId = fixtures.createSeason(leagueId);
         String gameId = fixtures.scheduleGame(
-                leagueId,
-                seasonId,
-                fixtures.createTeam(seasonId, "Reds"),
-                fixtures.createTeam(seasonId, "Blues"),
-                "PUBLIC");
+                seasonId, fixtures.createTeam(seasonId, "Reds"), fixtures.createTeam(seasonId, "Blues"), "PUBLIC");
         String homeSideId = fixtures.sideId(gameId, "Reds");
         String awaySideId = fixtures.sideId(gameId, "Blues");
 
@@ -471,7 +461,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         String bluesId = fixtures.createTeam(seasonId, "Blues");
         fixtures.addMember(leagueId, homeCaptain, homeCaptainId);
         fixtures.rosterAndCaptain(redsId, fixtures.leaguePlayerId(leagueId, homeCaptainId), homeCaptainId);
-        String gameId = fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC");
+        String gameId = fixtures.scheduleGame(seasonId, redsId, bluesId, "PUBLIC");
         String homeSideId = fixtures.sideId(gameId, "Reds");
         String awaySideId = fixtures.sideId(gameId, "Blues");
         fixtures.reportWithScore(homeCaptain, gameId, homeSideId, 3, awaySideId, 1);
@@ -512,7 +502,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         Long seasonId = Long.parseLong(createSeason(admin, leagueId, "2026"));
         Long redsTeamId = Long.parseLong(createLeagueTeam(admin, seasonId, "Reds"));
         Long bluesTeamId = Long.parseLong(createLeagueTeam(admin, seasonId, "Blues"));
-        Long gameId = Long.parseLong(createScheduledGame(admin, leagueId, seasonId, redsTeamId, bluesTeamId));
+        Long gameId = Long.parseLong(createScheduledGame(admin, seasonId, redsTeamId, bluesTeamId));
 
         admin.document("""
                         query { league(idOrSlug: "%d") { currentSeason {
@@ -559,18 +549,17 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    private String createScheduledGame(
-            HttpGraphQlTester admin, Long leagueId, Long seasonId, Long homeTeamId, Long awayTeamId) {
+    private String createScheduledGame(HttpGraphQlTester admin, Long seasonId, Long homeTeamId, Long awayTeamId) {
         return admin.document("""
                         mutation { createScheduledGame(input: {
-                          leagueId: "%d", seasonId: "%d",
+                          seasonId: "%d",
                           homeTeamId: "%d", awayTeamId: "%d",
                           localStart: "2026-06-01T14:00"
                         }) {
                           __typename
                           ... on CreateScheduledGameResponse { game { id } }
                         } }
-                        """.formatted(leagueId, seasonId, homeTeamId, awayTeamId))
+                        """.formatted(seasonId, homeTeamId, awayTeamId))
                 .execute()
                 .path("createScheduledGame.game.id")
                 .entity(String.class)

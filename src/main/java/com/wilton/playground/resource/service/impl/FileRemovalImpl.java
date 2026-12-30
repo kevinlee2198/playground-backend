@@ -5,6 +5,7 @@ import com.wilton.playground.resource.domain.ResourceStatus;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.repository.ResourceMetadataRepository;
 import com.wilton.playground.resource.service.FileRemoval;
+import java.util.Collection;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
@@ -28,9 +29,9 @@ class FileRemovalImpl implements FileRemoval {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void removeAllOf(UploadPurpose purpose, Long ownerEntityId) {
-        List<ResourceMetadata> files = resourceMetadataRepository.findByPurposeAndOwnerEntityIdAndResourceStatus(
-                purpose, ownerEntityId, ResourceStatus.PERMANENT);
+    public void removeAllOf(UploadPurpose purpose, Collection<Long> ownerEntityIds) {
+        List<ResourceMetadata> files = resourceMetadataRepository.findByPurposeAndOwnerEntityIdInAndResourceStatus(
+                purpose, ownerEntityIds, ResourceStatus.PERMANENT);
         resourceMetadataRepository.deleteAll(files);
         files.forEach(file -> applicationEventPublisher.publishEvent(new StoredFileRemovedEvent(file.getKey())));
     }

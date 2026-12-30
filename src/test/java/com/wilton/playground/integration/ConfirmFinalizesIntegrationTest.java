@@ -350,7 +350,7 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
         Long participantId = getCurrentUserId(participant);
         fixtures.addMember(leagueId, participant, participantId);
         fixtures.rosterAndCaptain(redsId, fixtures.leaguePlayerId(leagueId, participantId), null);
-        String gameId = fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC");
+        String gameId = fixtures.scheduleGame(seasonId, redsId, bluesId, "PUBLIC");
         return new Seeded(
                 leagueId, gameId, fixtures.sideId(gameId, "Reds"), fixtures.sideId(gameId, "Blues"), participantId);
     }

@@ -34,7 +34,6 @@ import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
-import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.event.GameScheduledEvent;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
@@ -44,7 +43,6 @@ import com.wilton.playground.league.exception.ArchivedLeagueTeamException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.InvalidScheduleInputException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
-import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.LeagueTeamNotFoundException;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
 import com.wilton.playground.league.shared.domain.OwnerType;
@@ -67,7 +65,6 @@ class ScheduledGameCreatorTest {
     private static final Long CREATOR_ID = 7L;
     private static final Long ORG_ID = 42L;
     private static final Long LEAGUE_ID = 100L;
-    private static final Long OTHER_LEAGUE_ID = 200L;
     private static final Long SEASON_ID = 10L;
     private static final Long HOME_TEAM_ID = 50L;
     private static final Long AWAY_TEAM_ID = 51L;
@@ -124,6 +121,8 @@ class ScheduledGameCreatorTest {
                 eventPublisher);
         lockedGame = locked(game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.SCHEDULED));
         when(gameWriteGate.lockForWrite(GAME_ID)).thenReturn(Optional.of(lockedGame));
+        when(seasonRepository.findLeagueIdById(SEASON_ID)).thenReturn(Optional.of(LEAGUE_ID));
+        when(seasonRepository.lockForNewGame(SEASON_ID)).thenReturn(Optional.of(SEASON_ID));
     }
 
     private static PlaygroundPrincipal principal() {
@@ -141,14 +140,6 @@ class ScheduledGameCreatorTest {
         l.setTimezone("America/New_York");
         l.setGameDefaults(new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4));
         return l;
-    }
-
-    private Season season(Long seasonId, Long leagueId) {
-        Season s = new Season();
-        s.setId(seasonId);
-        s.setLeagueId(leagueId);
-        s.setName("2026 Spring");
-        return s;
     }
 
     private LeagueTeam team(Long teamId, Long seasonId) {
@@ -189,12 +180,11 @@ class ScheduledGameCreatorTest {
 
         private CreateScheduledGameRequest request(Long homeTeamId, Long awayTeamId) {
             return new CreateScheduledGameRequest(
-                    LEAGUE_ID, SEASON_ID, homeTeamId, awayTeamId, LOCAL_START, null, null, GameVisibility.PUBLIC);
+                    SEASON_ID, homeTeamId, awayTeamId, LOCAL_START, null, null, GameVisibility.PUBLIC);
         }
 
-        private void stubLeagueAndSeason() {
+        private void stubLeague() {
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
-            when(seasonRepository.findById(SEASON_ID)).thenReturn(Optional.of(season(SEASON_ID, LEAGUE_ID)));
         }
 
         private void stubTeams() {
@@ -202,12 +192,11 @@ class ScheduledGameCreatorTest {
             LeagueTeam away = team(AWAY_TEAM_ID, SEASON_ID);
             when(teamRepository.findById(HOME_TEAM_ID)).thenReturn(Optional.of(home));
             when(teamRepository.findById(AWAY_TEAM_ID)).thenReturn(Optional.of(away));
-            when(seasonRepository.findById(SEASON_ID)).thenReturn(Optional.of(season(SEASON_ID, LEAGUE_ID)));
         }
 
         @Test
         void happyPath_returnsGameAndPublishesEvent() {
-            stubLeagueAndSeason();
+            stubLeague();
             stubTeams();
             Game created = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.SCHEDULED);
             when(gameService.createGame(any(), any())).thenReturn(created);
@@ -231,34 +220,6 @@ class ScheduledGameCreatorTest {
         }
 
         @Test
-        void pinnedSeason_reusedForBothTeams_noRedundantSeasonFetch() {
-            stubLeagueAndSeason();
-            stubTeams();
-            when(gameService.createGame(any(), any()))
-                    .thenReturn(game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.SCHEDULED));
-
-            creator.create(request(HOME_TEAM_ID, AWAY_TEAM_ID), principal());
-
-            verify(seasonRepository, times(1)).findById(SEASON_ID);
-        }
-
-        @Test
-        void unpinnedSeason_sharedByBothTeams_fetchedOnce() {
-            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
-            when(teamRepository.findById(HOME_TEAM_ID)).thenReturn(Optional.of(team(HOME_TEAM_ID, SEASON_ID)));
-            when(teamRepository.findById(AWAY_TEAM_ID)).thenReturn(Optional.of(team(AWAY_TEAM_ID, SEASON_ID)));
-            when(seasonRepository.findById(SEASON_ID)).thenReturn(Optional.of(season(SEASON_ID, LEAGUE_ID)));
-            when(gameService.createGame(any(), any()))
-                    .thenReturn(game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.SCHEDULED));
-
-            CreateScheduledGameRequest noSeasonRequest = new CreateScheduledGameRequest(
-                    LEAGUE_ID, null, HOME_TEAM_ID, AWAY_TEAM_ID, LOCAL_START, null, null, GameVisibility.PUBLIC);
-            creator.create(noSeasonRequest, principal());
-
-            verify(seasonRepository, times(1)).findById(SEASON_ID);
-        }
-
-        @Test
         void homeAwaySame_throwsInvalidScheduleInput() {
             assertThatThrownBy(() -> creator.create(request(HOME_TEAM_ID, HOME_TEAM_ID), principal()))
                     .isInstanceOf(InvalidScheduleInputException.class);
@@ -269,16 +230,8 @@ class ScheduledGameCreatorTest {
         }
 
         @Test
-        void leagueNotFound_throwsLeagueNotFound() {
-            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.empty());
-
-            assertThatThrownBy(() -> creator.create(request(HOME_TEAM_ID, AWAY_TEAM_ID), principal()))
-                    .isInstanceOf(LeagueNotFoundException.class);
-        }
-
-        @Test
         void leagueArchived_throwsLeagueArchived() {
-            stubLeagueAndSeason();
+            stubLeague();
             stubArchivedLeague();
 
             assertThatThrownBy(() -> creator.create(request(HOME_TEAM_ID, AWAY_TEAM_ID), principal()))
@@ -289,7 +242,7 @@ class ScheduledGameCreatorTest {
             InOrder order = inOrder(permissionContext, ownerArchiveGate);
             order.verify(permissionContext).assertLeagueAdmin(any(), any(), any());
             order.verify(ownerArchiveGate).requireNotArchived(OwnerType.LEAGUE, LEAGUE_ID);
-            verify(seasonRepository, never()).findById(any());
+            verify(seasonRepository, never()).lockForNewGame(any());
             verify(gameService, never()).createGame(any(), any());
             verify(eventPublisher, never()).publishEvent(any());
         }
@@ -308,7 +261,7 @@ class ScheduledGameCreatorTest {
             InOrder order = inOrder(permissionContext, ownerArchiveGate, seasonRepository, gameService);
             order.verify(permissionContext).assertLeagueAdmin(any(), any(), any());
             order.verify(ownerArchiveGate).requireNotArchived(OwnerType.LEAGUE, LEAGUE_ID);
-            order.verify(seasonRepository).findById(SEASON_ID);
+            order.verify(seasonRepository).lockForNewGame(SEASON_ID);
             order.verify(gameService).createGame(any(), any());
         }
 
@@ -345,25 +298,26 @@ class ScheduledGameCreatorTest {
 
         @Test
         void seasonNotFound_throwsSeasonNotFound() {
-            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
-            when(seasonRepository.findById(SEASON_ID)).thenReturn(Optional.empty());
+            when(seasonRepository.findLeagueIdById(SEASON_ID)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> creator.create(request(HOME_TEAM_ID, AWAY_TEAM_ID), principal()))
                     .isInstanceOf(SeasonNotFoundException.class);
         }
 
         @Test
-        void seasonNotInLeague_throwsInvalidScheduleInput() {
-            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
-            when(seasonRepository.findById(SEASON_ID)).thenReturn(Optional.of(season(SEASON_ID, OTHER_LEAGUE_ID)));
+        void seasonGoneOnceLocked_throwsSeasonNotFound() {
+            stubLeague();
+            when(seasonRepository.lockForNewGame(SEASON_ID)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> creator.create(request(HOME_TEAM_ID, AWAY_TEAM_ID), principal()))
-                    .isInstanceOf(InvalidScheduleInputException.class);
+                    .isInstanceOf(SeasonNotFoundException.class);
+
+            verify(gameService, never()).createGame(any(), any());
         }
 
         @Test
         void teamNotFound_throwsLeagueTeamNotFound() {
-            stubLeagueAndSeason();
+            stubLeague();
             when(teamRepository.findById(HOME_TEAM_ID)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> creator.create(request(HOME_TEAM_ID, AWAY_TEAM_ID), principal()))
@@ -372,7 +326,7 @@ class ScheduledGameCreatorTest {
 
         @Test
         void teamArchived_throwsArchivedLeagueTeam() {
-            stubLeagueAndSeason();
+            stubLeague();
             LeagueTeam archivedTeam = team(HOME_TEAM_ID, SEASON_ID);
             archivedTeam.setArchivedAt(Instant.parse("2026-01-01T00:00:00Z"));
             when(teamRepository.findById(HOME_TEAM_ID)).thenReturn(Optional.of(archivedTeam));
@@ -384,7 +338,6 @@ class ScheduledGameCreatorTest {
         @Test
         void teamNotInSeason_throwsInvalidScheduleInput() {
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
-            when(seasonRepository.findById(SEASON_ID)).thenReturn(Optional.of(season(SEASON_ID, LEAGUE_ID)));
             Long otherSeasonId = 99L;
             LeagueTeam homeWrongSeason = team(HOME_TEAM_ID, otherSeasonId);
             when(teamRepository.findById(HOME_TEAM_ID)).thenReturn(Optional.of(homeWrongSeason));
@@ -394,24 +347,10 @@ class ScheduledGameCreatorTest {
         }
 
         @Test
-        void teamNotInLeague_throwsInvalidScheduleInput() {
-            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
-            CreateScheduledGameRequest noSeasonRequest = new CreateScheduledGameRequest(
-                    LEAGUE_ID, null, HOME_TEAM_ID, AWAY_TEAM_ID, LOCAL_START, null, null, GameVisibility.PUBLIC);
-            LeagueTeam homeTeam = team(HOME_TEAM_ID, SEASON_ID);
-            when(teamRepository.findById(HOME_TEAM_ID)).thenReturn(Optional.of(homeTeam));
-            when(seasonRepository.findById(SEASON_ID)).thenReturn(Optional.of(season(SEASON_ID, OTHER_LEAGUE_ID)));
-
-            assertThatThrownBy(() -> creator.create(noSeasonRequest, principal()))
-                    .isInstanceOf(InvalidScheduleInputException.class);
-        }
-
-        @Test
         void nullGameDefaults_throwsIllegalState() {
             League malformedLeague = league(LEAGUE_ID, LeagueStatus.ACTIVE);
             malformedLeague.setGameDefaults(null);
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(malformedLeague));
-            when(seasonRepository.findById(SEASON_ID)).thenReturn(Optional.of(season(SEASON_ID, LEAGUE_ID)));
 
             assertThatThrownBy(() -> creator.create(request(HOME_TEAM_ID, AWAY_TEAM_ID), principal()))
                     .isInstanceOf(IllegalStateException.class);
@@ -425,7 +364,6 @@ class ScheduledGameCreatorTest {
             League singlesLeague = league(LEAGUE_ID, LeagueStatus.ACTIVE);
             singlesLeague.setGameDefaults(new TennisGameMetadataRequest(TennisFormat.SINGLES, 3, null));
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(singlesLeague));
-            when(seasonRepository.findById(SEASON_ID)).thenReturn(Optional.of(season(SEASON_ID, LEAGUE_ID)));
 
             assertThatThrownBy(() -> creator.create(request(HOME_TEAM_ID, AWAY_TEAM_ID), principal()))
                     .isInstanceOf(InvalidScheduleInputException.class)

@@ -22,6 +22,7 @@ class CreatedOnceIntegrationTest extends AbstractFollowIntegrationTest {
         LEAGUE("community", """
                 createLeague(input: {
                   requestId: "%s", organizationId: %s, name: "Hoops", timezone: "America/New_York",
+                  firstSeasonName: "Season 1",
                   gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
                 })""", "league { id }", "archiveLeague(leagueId: %s)"),
         GROUP(
@@ -77,6 +78,23 @@ class CreatedOnceIntegrationTest extends AbstractFollowIntegrationTest {
         assertThat(created(founder, kind, call)).isEqualTo(first);
 
         assertThat(rows(kind)).isEqualTo(before + 1);
+    }
+
+    @Test
+    void aNewLeague_hasOneSeason_alsoWhenItIsCreatedAgain() {
+        String call = call(Kind.LEAGUE, parentOf(Kind.LEAGUE));
+        String league = created(founder, Kind.LEAGUE, call);
+        created(founder, Kind.LEAGUE, call);
+
+        assertThat(jdbcTemplate.queryForList(
+                        "select name, status, start_date, end_date from season where league_id = ?",
+                        Long.valueOf(league)))
+                .singleElement()
+                .satisfies(season -> assertThat(season)
+                        .containsEntry("name", "Season 1")
+                        .containsEntry("status", "ACTIVE")
+                        .containsEntry("start_date", null)
+                        .containsEntry("end_date", null));
     }
 
     @ParameterizedTest
