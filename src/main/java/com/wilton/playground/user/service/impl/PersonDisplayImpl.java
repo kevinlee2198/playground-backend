@@ -4,9 +4,9 @@ import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.user.service.PersonDisplay;
 import com.wilton.playground.user.service.PersonToShow;
 import com.wilton.playground.user.service.ShownPerson;
+import java.util.ArrayList;
 import java.util.Collection;
-import java.util.LinkedHashMap;
-import java.util.Map;
+import java.util.List;
 import java.util.function.Function;
 import org.springframework.stereotype.Service;
 
@@ -16,15 +16,20 @@ class PersonDisplayImpl implements PersonDisplay {
     private static final ShownPerson NOTHING = new ShownPerson(null, null);
 
     @Override
-    public <T> Map<T, ShownPerson> inGame(
+    public ShownPerson inGame(PersonToShow athlete, BlockedUserContext viewersBlocks) {
+        return show(athlete, viewersBlocks);
+    }
+
+    @Override
+    public <T> List<T> inOrder(
             Collection<T> athletes, Function<T, PersonToShow> person, BlockedUserContext viewersBlocks) {
-        Map<T, ShownPerson> shown = new LinkedHashMap<>();
-        Map<T, ShownPerson> notShown = new LinkedHashMap<>();
+        List<T> shown = new ArrayList<>();
+        List<T> notShown = new ArrayList<>();
         for (T athlete : athletes) {
-            ShownPerson answer = show(person.apply(athlete), viewersBlocks);
-            (answer.equals(NOTHING) ? notShown : shown).put(athlete, answer);
+            boolean nothingIsShown = show(person.apply(athlete), viewersBlocks).equals(NOTHING);
+            (nothingIsShown ? notShown : shown).add(athlete);
         }
-        shown.putAll(notShown);
+        shown.addAll(notShown);
         return shown;
     }
 

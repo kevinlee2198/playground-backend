@@ -96,9 +96,7 @@ class GameSideController {
             List<GameAthleteGraphQLDto> athletes = athletesBySideId.getOrDefault(side.id(), List.of()).stream()
                     .map(GameAthleteGraphQLDto::of)
                     .toList();
-            Map<GameAthleteGraphQLDto, ShownPerson> inOrder =
-                    personDisplay.inGame(athletes, athlete -> toShow(athlete, null), blockedUserContext);
-            result.put(side, List.copyOf(inOrder.keySet()));
+            result.put(side, personDisplay.inOrder(athletes, athlete -> toShow(athlete, null), blockedUserContext));
         }
         return result;
     }
@@ -116,10 +114,11 @@ class GameSideController {
                 loadUsersById(PersonDisplay.shown(accountIds, blockedUserContext), principal);
 
         Map<GameAthleteGraphQLDto, PersonGraphQLDto> persons = new HashMap<>();
-        personDisplay
-                .inGame(athletes, athlete -> toShow(athlete, accountsById.get(athlete.accountId())), blockedUserContext)
-                .forEach((athlete, shown) ->
-                        persons.put(athlete, PersonGraphQLDto.of(shown, accountsById.get(shown.accountId()))));
+        for (GameAthleteGraphQLDto athlete : athletes) {
+            UserGraphQLDto account = accountsById.get(athlete.accountId());
+            ShownPerson shown = personDisplay.inGame(toShow(athlete, account), blockedUserContext);
+            persons.put(athlete, PersonGraphQLDto.of(shown, account));
+        }
         return persons;
     }
 

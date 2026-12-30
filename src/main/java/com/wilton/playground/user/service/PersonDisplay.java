@@ -3,7 +3,7 @@ package com.wilton.playground.user.service;
 import com.wilton.playground.common.security.BlockedUserContext;
 import java.util.Collection;
 import java.util.LinkedHashSet;
-import java.util.Map;
+import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -11,12 +11,14 @@ import java.util.stream.Collectors;
 /** Decides how a person is shown to a viewer. Everything that gives an athlete of a game or a member asks here. */
 public interface PersonDisplay {
 
+    /** How an athlete of a game is shown to the viewer whose blocks these are. */
+    ShownPerson inGame(PersonToShow athlete, BlockedUserContext viewersBlocks);
+
     /**
-     * How these athletes of games are shown to the viewer whose blocks these are, in the order to list them on a side:
-     * as given, and those of whom nothing is shown last.
+     * The athletes of a side in the order to list them for the viewer whose blocks these are: as given, and those of
+     * whom nothing is shown last.
      */
-    <T> Map<T, ShownPerson> inGame(
-            Collection<T> athletes, Function<T, PersonToShow> person, BlockedUserContext viewersBlocks);
+    <T> List<T> inOrder(Collection<T> athletes, Function<T, PersonToShow> person, BlockedUserContext viewersBlocks);
 
     /**
      * How a member of a league, group or organization is shown to somebody who may read its list of members and whose
