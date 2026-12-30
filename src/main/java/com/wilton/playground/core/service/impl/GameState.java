@@ -24,6 +24,11 @@ record GameState(
                 .anyMatch(athletes -> athletes.userIds().contains(viewerId));
     }
 
+    boolean viewerPlaysOn(Long sideId) {
+        SideAthletes athletes = athletesBySide.get(sideId);
+        return athletes != null && athletes.userIds().contains(viewerId);
+    }
+
     boolean hasRoomForSingles() {
         return isSingles() && hasRoomForASide();
     }
