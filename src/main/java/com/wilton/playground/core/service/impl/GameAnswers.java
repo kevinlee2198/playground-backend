@@ -29,7 +29,7 @@ import org.springframework.stereotype.Component;
 @Component
 class GameAnswers {
 
-    private static final Comparator<GameAthlete> LONGEST_WAITING_FIRST =
+    static final Comparator<GameAthlete> LONGEST_WAITING_FIRST =
             Comparator.comparing(GameAthlete::getWaitingSince).thenComparing(GameAthlete::getId);
 
     private final GameAthleteRepository gameAthleteRepository;

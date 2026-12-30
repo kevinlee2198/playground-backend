@@ -27,7 +27,6 @@ import com.wilton.playground.core.service.dto.AnswersOfGame;
 import com.wilton.playground.core.service.dto.GivenAnswer;
 import java.time.Instant;
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -35,7 +34,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -141,7 +142,7 @@ class GameAnswerServiceImpl implements GameAnswerService {
         }
         Map<Long, List<GameAthlete>> athletes = gameAthleteRepository.findByGame_IdInOrderByIdAsc(gameIds).stream()
                 .collect(Collectors.groupingBy(athlete -> athlete.getGame().getId()));
-        Set<Long> known = viewer == null ? Set.of() : gameAccessSql.findAnswersReadable(gameIds, viewer);
+        Set<Long> known = findGamesWithReadableAnswers(gameIds, viewer);
         Instant now = Instant.now();
         Set<Long> groupIds = games.stream()
                 .filter(game -> known.contains(game.getId()) && ComingGames.isComing(game, now))
@@ -177,7 +178,7 @@ class GameAnswerServiceImpl implements GameAnswerService {
                 .collect(Collectors.groupingBy(athlete -> athlete.getSide().getId()))
                 .forEach((sideId, onSide) -> countBySideId.put(sideId, countOf(onSide, 0, known, coming)));
         List<GameAthlete> waiting = withAnswer(athletes, GameAnswer.WAITING).stream()
-                .sorted(Comparator.comparing(GameAthlete::getWaitingSince))
+                .sorted(GameAnswers.LONGEST_WAITING_FIRST)
                 .toList();
         return new AnswersOfGame(
                 game.getId(),
@@ -219,28 +220,28 @@ class GameAnswerServiceImpl implements GameAnswerService {
     @Override
     @Transactional(readOnly = true)
     public Set<GivenAnswer> findKnownAnswers(Collection<GivenAnswer> answers, PlaygroundPrincipal viewer) {
-        Set<GivenAnswer> known = new HashSet<>();
-        Set<GivenAnswer> ofOthers = new HashSet<>();
-        for (GivenAnswer given : answers) {
-            if (given.answer() != null) {
-                boolean own = viewer != null && viewer.id().equals(given.userId());
-                (own ? known : ofOthers).add(given);
-            }
-        }
-        Set<Long> outsideALeague = findGamesOutsideALeague(ofOthers.stream()
-                .filter(given -> given.answer() == GameAnswer.IN)
-                .map(GivenAnswer::gameId)
-                .collect(Collectors.toSet()));
-        ofOthers.stream()
-                .filter(given -> given.answer() == GameAnswer.IN && outsideALeague.contains(given.gameId()))
-                .forEach(known::add);
-        ofOthers.removeAll(known);
-        if (viewer != null && !ofOthers.isEmpty()) {
-            Set<Long> readable = gameAccessSql.findAnswersReadable(
-                    ofOthers.stream().map(GivenAnswer::gameId).collect(Collectors.toSet()), viewer);
-            ofOthers.stream().filter(given -> readable.contains(given.gameId())).forEach(known::add);
-        }
-        return known;
+        Predicate<GivenAnswer> isOwn = given -> viewer != null && viewer.id().equals(given.userId());
+        List<GivenAnswer> ofOthers = answers.stream()
+                .filter(given -> given.answer() != null && !isOwn.test(given))
+                .toList();
+        Set<Long> outsideALeague =
+                findGamesOutsideALeague(gameIdsOf(ofOthers.stream().filter(given -> given.answer() == GameAnswer.IN)));
+        Predicate<GivenAnswer> isForEverybody =
+                given -> given.answer() == GameAnswer.IN && outsideALeague.contains(given.gameId());
+        Set<Long> readable = findGamesWithReadableAnswers(
+                gameIdsOf(ofOthers.stream().filter(Predicate.not(isForEverybody))), viewer);
+        return answers.stream()
+                .filter(given -> given.answer() != null)
+                .filter(isOwn.or(isForEverybody).or(given -> readable.contains(given.gameId())))
+                .collect(Collectors.toSet());
+    }
+
+    private Set<Long> findGamesWithReadableAnswers(Set<Long> gameIds, PlaygroundPrincipal viewer) {
+        return viewer == null || gameIds.isEmpty() ? Set.of() : gameAccessSql.findAnswersReadable(gameIds, viewer);
+    }
+
+    private static Set<Long> gameIdsOf(Stream<GivenAnswer> answers) {
+        return answers.map(GivenAnswer::gameId).collect(Collectors.toSet());
     }
 
     private Set<Long> findGamesOutsideALeague(Set<Long> gameIds) {
@@ -266,8 +267,11 @@ class GameAnswerServiceImpl implements GameAnswerService {
         Set<Long> knownIds = known.stream().map(GivenAnswer::athleteId).collect(Collectors.toSet());
         Map<Long, Integer> waitingInGame = new HashMap<>();
         Map<Long, Integer> positions = new HashMap<>();
-        for (GameAthlete athlete : gameAthleteRepository.findByGame_IdInAndAnswerOrderByWaitingSinceAscIdAsc(
-                known.stream().map(GivenAnswer::gameId).collect(Collectors.toSet()), GameAnswer.WAITING)) {
+        List<GameAthlete> inLine =
+                gameAthleteRepository.findByGame_IdInAndAnswer(gameIdsOf(known.stream()), GameAnswer.WAITING).stream()
+                        .sorted(GameAnswers.LONGEST_WAITING_FIRST)
+                        .toList();
+        for (GameAthlete athlete : inLine) {
             int position = waitingInGame.merge(athlete.getGame().getId(), 1, Integer::sum);
             if (knownIds.contains(athlete.getId())) {
                 positions.put(athlete.getId(), position);

@@ -20,6 +20,7 @@ import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameGroupMembers;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.dto.GivenAnswer;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -90,10 +91,11 @@ class GameAnswerServiceImplTest {
         List<GameAuthRow> games = List.of(authRow(GAME, null), authRow(LEAGUE_GAME, 5L));
         when(gameRepository.findAuthRowsByIdIn(any())).thenReturn(games);
         when(gameAccessSql.findAnswersReadable(any(), eq(organizer))).thenReturn(Set.of(GAME, LEAGUE_GAME));
-        List<GameAthlete> line = List.of(athlete(FIRST_IN_LINE), athlete(SECOND_IN_LINE));
-        when(gameAthleteRepository.findByGame_IdInAndAnswerOrderByWaitingSinceAscIdAsc(
-                        anyCollection(), eq(GameAnswer.WAITING)))
-                .thenReturn(line);
+        List<GameAthlete> waiting = List.of(
+                waiting(SECOND_IN_LINE, Instant.parse("2026-12-01T18:00:01Z")),
+                waiting(FIRST_IN_LINE, Instant.parse("2026-12-01T18:00:00Z")));
+        when(gameAthleteRepository.findByGame_IdInAndAnswer(anyCollection(), eq(GameAnswer.WAITING)))
+                .thenReturn(waiting);
     }
 
     @Test
@@ -135,12 +137,13 @@ class GameAnswerServiceImplTest {
         return row;
     }
 
-    private static GameAthlete athlete(GivenAnswer given) {
+    private static GameAthlete waiting(GivenAnswer given, Instant since) {
         Game game = mock(Game.class);
         when(game.getId()).thenReturn(given.gameId());
         GameAthlete athlete = mock(GameAthlete.class);
         when(athlete.getId()).thenReturn(given.athleteId());
         when(athlete.getGame()).thenReturn(game);
+        when(athlete.getWaitingSince()).thenReturn(since);
         return athlete;
     }
 }

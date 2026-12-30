@@ -60,7 +60,7 @@ public interface GameAthleteRepository extends JpaRepository<GameAthlete, Long> 
             + " from GameAthlete p where p.game.id = :gameId and p.id in :ids")
     List<SideRosterRow> findRosterRowsInGame(@Param("gameId") Long gameId, @Param("ids") Collection<Long> ids);
 
-    List<GameAthlete> findByGame_IdInAndAnswerOrderByWaitingSinceAscIdAsc(Collection<Long> gameIds, GameAnswer answer);
+    List<GameAthlete> findByGame_IdInAndAnswer(Collection<Long> gameIds, GameAnswer answer);
 
     Optional<GameAthlete> findByIdAndGame_Id(Long id, Long gameId);
 
