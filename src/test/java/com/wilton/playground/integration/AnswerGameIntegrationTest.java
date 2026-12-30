@@ -724,7 +724,7 @@ class AnswerGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
         }
 
         @Test
-        void inALeague_aRowOfStatistics_tellsAnAnswerOnlyToWhoMayReadIt() {
+        void inALeague_aRowOfStatistics_tellsAnAnswerOnlyToWhoMayReadIt_andNobodyWhoCannotCome() {
             LeagueTestFixtures leagues = new LeagueTestFixtures(owner.tester());
             String leagueId = leagues.createLeague(leagues.createOrganization("Rows Org"), "Rows League", "PUBLIC");
             String seasonId = leagues.createSeason(leagueId);
@@ -733,17 +733,24 @@ class AnswerGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
             leagues.addPlayerToTeam(homeTeam, leagues.memberId(leagueId, ann.id()));
             String gameId = leagues.scheduleGame(seasonId, homeTeam, leagues.createTeam(seasonId, "Away"), "PUBLIC");
             answers(ann, sayIn(gameId));
-            starts(gameId);
+            Long home = rosters.teamNamed("Home", Long.valueOf(gameId));
+            Long away = rosters.teamNamed("Away", Long.valueOf(gameId));
+            assertThat(mutationTypename(owner, LeagueTestFixtures.report(gameId, home, 3, away, 1)))
+                    .isEqualTo("ReportGameResultResponse");
             assertThat(savesAssistsOf(ann, gameId)).containsEntry("__typename", StatsTestClient.SAVED);
 
             assertThat(answersOnRows(owner, gameId)).containsExactly("IN", "IN");
             assertThat(answersOnRows(ann, gameId)).containsExactly("IN", "IN");
             assertThat(answersOnRows(ben, gameId)).containsExactly(null, null);
 
-            rosters.sayOut(ann.id(), Long.valueOf(gameId));
+            answers(ann, sayCannot(gameId));
 
-            assertThat(answersOnRows(owner, gameId)).containsExactly("OUT", "OUT");
-            assertThat(answersOnRows(ann, gameId)).containsExactly("OUT", "OUT");
+            for (Account viewer : List.of(owner, ann, ben)) {
+                assertThat(answersOnRows(viewer, gameId)).isEmpty();
+            }
+
+            answers(ann, sayIn(gameId));
+
             assertThat(answersOnRows(ben, gameId)).containsExactly(null, null);
         }
 

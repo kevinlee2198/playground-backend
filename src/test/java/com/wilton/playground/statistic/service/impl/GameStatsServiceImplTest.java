@@ -44,7 +44,7 @@ class GameStatsServiceImplTest {
     @Test
     void pushChanged_leavesTheReadingToTheSubscribers() {
         List<TennisStats> rows = List.of(new TennisStats());
-        when(tennis.findByAthlete_Game_IdInOrderByAthlete_IdAsc(Set.of(GAME_ID)))
+        when(tennis.findByAthlete_Game_IdInAndAthlete_PlaysTrueOrderByAthlete_IdAsc(Set.of(GAME_ID)))
                 .thenReturn(rows);
 
         gameStatsService.pushChanged(GAME_ID, StatCategory.TENNIS);

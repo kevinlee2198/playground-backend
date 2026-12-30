@@ -17,7 +17,10 @@ type GameStats {
 }
 
 extend type Game {
-  """Every statistics row of the game, the same for everybody who may see it. Null: they could not be read."""
+  """
+  The statistics rows of everybody who plays, the same for everybody who may see the game. What was saved for somebody
+  who then said they can't come is kept, but shown to nobody until they are in again. Null: they could not be read.
+  """
   stats: GameStats
 }
 

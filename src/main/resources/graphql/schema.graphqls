@@ -903,8 +903,9 @@ type Subscription {
   changes. An event says what is true now, not what happened. Replace what you hold, and never combine old and new
   parts.
   Do not replace a game with one of a lower Game.revision. Of two versions of the same statistics row, keep the higher.
-  An athlete who is taken off the game takes their statistics along, and no GameStatsChangedEvent says so: when a
-  GameChangedEvent no longer lists an athlete, drop their rows. No event after the first is left out.
+  The statistics of an athlete go when they are taken off the game or say that they can't come, and no
+  GameStatsChangedEvent says so: show only the rows of athletes whom the last GameChangedEvent lists on a side. No event
+  after the first is left out.
   A subscriber that falls too far behind is ended with an error; subscribe again. Someone who may no longer see the game
   is ended with FORBIDDEN. Someone who loses a role in a league, a group or an organization is sent the game again, alone
   and with the same revision, if they may still see it.

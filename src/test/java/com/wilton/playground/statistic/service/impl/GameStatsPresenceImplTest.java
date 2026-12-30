@@ -10,7 +10,6 @@ import com.wilton.playground.statistic.domain.volleyball.VolleyballStats;
 import com.wilton.playground.statistic.repository.TennisStatsRepository;
 import com.wilton.playground.statistic.repository.VolleyballStatsRepository;
 import java.util.List;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -36,10 +35,8 @@ class GameStatsPresenceImplTest {
         MockitoAnnotations.openMocks(this);
         gameStatsPresence = new GameStatsPresenceImpl(new StatisticCategories(
                 mock(), mock(), tennis, volleyball, mock(), mock(), mock(), mock(), mock(), mock(), mock()));
-        when(tennis.findByAthlete_Game_IdInOrderByAthlete_IdAsc(Set.of(GAME_ID)))
-                .thenReturn(List.of(new TennisStats()));
-        when(volleyball.findByAthlete_Game_IdInOrderByAthlete_IdAsc(Set.of(GAME_ID)))
-                .thenReturn(List.of(firstRow, secondRow));
+        when(tennis.findByAthlete_Game_Id(GAME_ID)).thenReturn(List.of(new TennisStats()));
+        when(volleyball.findByAthlete_Game_Id(GAME_ID)).thenReturn(List.of(firstRow, secondRow));
     }
 
     @Test

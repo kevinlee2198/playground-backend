@@ -310,7 +310,7 @@ Until a game starts, a person answers it with `answerGame`: `IN` or `OUT`. A pla
 
 **A block** with one of the game's organizers stops `IN` as it stops joining, but not for a member of the game's group, nor for somebody a league put on a side. Nobody is stopped from saying `OUT`.
 
-**Statistics** can be entered for somebody who plays and is on a side, not for one who has no side yet, waits or can't come. What was saved for a place is read as long as the place is there. The `athlete` of a row tells their answer by the rule above, like the one on a side.
+**Statistics** can be entered for somebody who plays and is on a side, not for one who has no side yet, waits or can't come. Reads give the rows of those who play, to everybody alike: a row of somebody who said `OUT` would tell in a league game what only the organizers may know. What was saved for them stays with their place and is shown again once they are in. The `athlete` of a row tells their answer by the rule above, like the one on a side.
 
 ---
 
@@ -721,7 +721,7 @@ This section documents the **exact behavior** for every query and nested field w
 
 **The statistics query of every category**
 
-- **Behavior:** **Anonymized** — every row is there for everyone who may see the game, in the same order. The row's `athlete` is the place in the game, and the person of someone in a block with the viewer has no name and no account, see [Field-Level Anonymization](#field-level-anonymization)
+- **Behavior:** **Anonymized** — the row of every athlete who plays is there for everyone who may see the game, in the same order. The row's `athlete` is the place in the game, and the person of someone in a block with the viewer has no name and no account, see [Field-Level Anonymization](#field-level-anonymization)
 - The same holds for `Game.stats`, the answer of a save and the live event
 - A `userIds` filter that names someone in a block with the viewer finds nothing for them, the same as for an account without statistics, so it cannot be used to find out whose row it is
 - Cursors hold the row, its place and the value the list is sorted by, never an account

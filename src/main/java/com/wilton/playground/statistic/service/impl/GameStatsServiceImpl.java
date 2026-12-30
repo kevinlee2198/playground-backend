@@ -23,7 +23,10 @@ class GameStatsServiceImpl implements GameStatsService {
 
     @Override
     public List<? extends AbstractStatistic> rowsOf(StatCategory category, Set<Long> gameIds) {
-        return categories.of(category).repository().findByAthlete_Game_IdInOrderByAthlete_IdAsc(gameIds);
+        return categories
+                .of(category)
+                .repository()
+                .findByAthlete_Game_IdInAndAthlete_PlaysTrueOrderByAthlete_IdAsc(gameIds);
     }
 
     @Override

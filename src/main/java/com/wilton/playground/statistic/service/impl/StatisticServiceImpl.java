@@ -111,7 +111,7 @@ class StatisticServiceImpl implements StatisticService {
                 GameVisibilityAttributeMaps.forJpa(StatisticServiceImpl::gameOf, linkGrantedGameIds);
         QueryPlanResult<T> gameResult = JpaQueryPlanAdapter.toSpecification(gamePlan, gameAttrMap);
 
-        Specification<T> spec = requested.and(withAthletes());
+        Specification<T> spec = requested.and(ofWhoPlays()).and(withAthletes());
 
         switch (gameResult) {
             case QueryPlanResult.AlwaysDenied<?> _ -> {
@@ -141,6 +141,10 @@ class StatisticServiceImpl implements StatisticService {
         } else {
             return (root, _, _) -> gameOf(root).get("id").in(gameIds);
         }
+    }
+
+    private static <T extends AbstractStatistic> Specification<T> ofWhoPlays() {
+        return (root, _, cb) -> cb.isTrue(root.get("athlete").get("plays"));
     }
 
     private static <T extends AbstractStatistic> Specification<T> withAthletes() {
