@@ -158,7 +158,7 @@ class GameSideServiceImpl implements GameSideService {
         if (!athlete.isPlays()) {
             throw new WrongStateException();
         }
-        if (athlete.getSide() != null && athlete.getSide().getId().equals(sideId)) {
+        if (athlete.isOn(sideId)) {
             return side;
         }
         requireMayAdd(

@@ -88,7 +88,7 @@ class GameAnswers {
             gameAthleteRepository.save(athlete);
             return;
         }
-        if (sideId != null && !isOn(athlete, sideId)) {
+        if (sideId != null && !athlete.isOn(sideId)) {
             athlete.moveTo(gameSides.lockSideWithRoom(sideId, game));
         }
         athlete.sayIn();
@@ -171,7 +171,7 @@ class GameAnswers {
     void takeSideAway(LockedGame locked, GameSide side) {
         Game game = locked.game();
         List<GameAthlete> onSide = gameAthleteRepository.findByGame_IdOrderByIdAsc(game.getId()).stream()
-                .filter(athlete -> isOn(athlete, side.getId()))
+                .filter(athlete -> athlete.isOn(side.getId()))
                 .toList();
         if (gameSides.ruleOf(game).isSingles() && !onSide.isEmpty()) {
             takeOff(locked, onSide);
@@ -275,10 +275,6 @@ class GameAnswers {
 
     private static boolean isAccount(GameAthlete athlete) {
         return athlete.getPerson().getUserId() != null;
-    }
-
-    private static boolean isOn(GameAthlete athlete, Long sideId) {
-        return athlete.getSide() != null && sideId.equals(athlete.getSide().getId());
     }
 
     private record Roster(List<GameAthlete> athletes, Attendance attendance) {

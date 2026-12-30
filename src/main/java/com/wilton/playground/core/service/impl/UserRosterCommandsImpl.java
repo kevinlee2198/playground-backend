@@ -105,11 +105,10 @@ class UserRosterCommandsImpl implements UserRosterCommands {
                     .filter(GameAthlete::isPlays)
                     .orElse(null);
             if (current != null) {
-                GameSide side = current.getSide();
-                if (request.sideId() == null || side != null && side.getId().equals(request.sideId())) {
-                    return side;
+                if (request.sideId() == null || current.isOn(request.sideId())) {
+                    return current.getSide();
                 }
-                if (side != null) {
+                if (current.getSide() != null) {
                     sidePermissions.requireOrganizer(
                             PlaygroundResourceAction.CREATE, sidePermissions.behindTheLock(locked), principal);
                     throw new DuplicateException();

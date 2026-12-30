@@ -105,9 +105,7 @@ class GameAnswerServiceImpl implements GameAnswerService {
         return gameAthleteRepository
                 .findByGame_IdAndPerson_UserId(gameId, principal.id())
                 .filter(athlete -> athlete.getAnswer() == answer)
-                .filter(athlete -> sideId == null
-                        || athlete.getSide() != null
-                                && sideId.equals(athlete.getSide().getId()))
+                .filter(athlete -> sideId == null || athlete.isOn(sideId))
                 .isPresent();
     }
 

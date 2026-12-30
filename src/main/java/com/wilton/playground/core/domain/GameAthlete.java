@@ -78,6 +78,10 @@ public class GameAthlete extends AbstractAuditingEntity<Long> {
         this.side = null;
     }
 
+    public boolean isOn(Long sideId) {
+        return side != null && sideId.equals(side.getId());
+    }
+
     public void sayIn() {
         this.answer = GameAnswer.IN;
         this.waitingSince = null;

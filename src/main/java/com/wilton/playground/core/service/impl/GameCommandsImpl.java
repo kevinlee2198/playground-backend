@@ -162,11 +162,10 @@ class GameCommandsImpl implements GameCommands {
                 continue;
             }
             joining.remove(userId);
-            GameSide current = athlete.getSide();
-            if (current == null && userIds.contains(userId)) {
+            if (athlete.getSide() == null && userIds.contains(userId)) {
                 athlete.moveTo(side);
                 placed = true;
-            } else if (current != null && current.getId().equals(sideId) && !userIds.contains(userId)) {
+            } else if (athlete.isOn(sideId) && !userIds.contains(userId)) {
                 leaving.add(userId);
             }
         }

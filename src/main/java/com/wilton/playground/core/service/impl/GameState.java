@@ -33,7 +33,7 @@ record GameState(
     }
 
     boolean viewerPlaysOn(Long sideId) {
-        return viewerIs(athlete -> athlete.plays() && sideId.equals(athlete.sideId()));
+        return viewerIs(athlete -> athlete.playsOn(sideId));
     }
 
     boolean viewerSaidIn() {
@@ -60,9 +60,8 @@ record GameState(
     }
 
     boolean hasRoomOn(Long sideId) {
-        long playing = athletes.stream()
-                .filter(athlete -> athlete.plays() && sideId.equals(athlete.sideId()))
-                .count();
+        long playing =
+                athletes.stream().filter(athlete -> athlete.playsOn(sideId)).count();
         return !isSingles() && sideIds.contains(sideId) && rule.allowsTeamOf(playing + 1);
     }
 
