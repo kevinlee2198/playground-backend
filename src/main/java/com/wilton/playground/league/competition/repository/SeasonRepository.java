@@ -27,10 +27,6 @@ public interface SeasonRepository extends JpaRepository<Season, Long> {
     @Query(value = "SELECT id FROM season WHERE id = :id FOR UPDATE", nativeQuery = true)
     Optional<Long> lockAgainstNewGames(@Param("id") Long id);
 
-    /**
-     * Locks the season {@code FOR KEY SHARE} until the transaction ends, so it is not deleted before the game that is
-     * put into it: waits for {@link #lockAgainstNewGames}, and is empty when that transaction deleted the season.
-     */
     @Query(value = "SELECT id FROM season WHERE id = :id FOR KEY SHARE", nativeQuery = true)
     Optional<Long> lockForNewGame(@Param("id") Long id);
 
