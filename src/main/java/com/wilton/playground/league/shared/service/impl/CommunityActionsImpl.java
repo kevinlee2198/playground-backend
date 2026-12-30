@@ -6,7 +6,6 @@ import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.league.casual.repository.GroupRepository;
-import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.OrganizationRepository;
 import com.wilton.playground.league.shared.domain.Community;
@@ -106,7 +105,7 @@ class CommunityActionsImpl implements CommunityActions {
             if (rule.possibleNow().test(state)) {
                 PermissionResource resource = question.action() == Action.LEAVE
                         ? LeaguePermissionContext.membershipResource(membership)
-                        : resourceOf(community);
+                        : permissionContext.communityResource(community);
                 requests.put(question, new PermissionActionsOnResource(resource, rule.policyActions()));
             }
         }
@@ -186,14 +185,6 @@ class CommunityActionsImpl implements CommunityActions {
             case LEAGUE -> leagueRepository.findAllById(ids);
             case GROUP -> groupRepository.findAllById(ids);
             case ORGANIZATION -> organizationRepository.findAllById(ids);
-        };
-    }
-
-    private PermissionResource resourceOf(Community community) {
-        return switch (community.getKind()) {
-            case LEAGUE -> permissionContext.leagueResource((League) community);
-            case GROUP -> LeaguePermissionContext.groupResource(community.getId());
-            case ORGANIZATION -> LeaguePermissionContext.organizationResource(community.getId());
         };
     }
 

@@ -8,7 +8,6 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
@@ -338,18 +337,11 @@ class MembershipServiceImpl implements MembershipService {
                 .flatMap(communityRepository::findById)
                 .orElseThrow(() -> memberNotFound(membershipId));
         communities.lock(community);
-        requireReadable(community, principal);
+        permissionContext.requireReadable(
+                principal,
+                permissionContext.communityResource(community),
+                () -> notFound(community.getKind(), community.getId()));
         return community;
-    }
-
-    private void requireReadable(Community community, PlaygroundPrincipal principal) {
-        PermissionResource resource =
-                switch (community.getKind()) {
-                    case LEAGUE -> permissionContext.leagueResource((League) community);
-                    case GROUP -> LeaguePermissionContext.groupResource(community.getId());
-                    case ORGANIZATION -> LeaguePermissionContext.organizationResource(community.getId());
-                };
-        permissionContext.requireReadable(principal, resource, () -> notFound(community.getKind(), community.getId()));
     }
 
     private Community locked(CommunityKind kind, Long communityId) {

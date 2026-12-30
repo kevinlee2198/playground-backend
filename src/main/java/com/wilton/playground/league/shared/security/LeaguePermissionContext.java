@@ -15,6 +15,7 @@ import com.wilton.playground.league.exception.InsufficientGroupRoleException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.security.CommunityRoles;
 import com.wilton.playground.league.security.LeaguePrincipalAttributes;
+import com.wilton.playground.league.shared.domain.Community;
 import com.wilton.playground.league.shared.domain.Membership;
 import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.domain.OwnerType;
@@ -133,6 +134,14 @@ public class LeaguePermissionContext {
                 .id(resourceId == null ? null : resourceId.toString())
                 .attributes(communityAttributes(communityId))
                 .build();
+    }
+
+    public PermissionResource communityResource(Community community) {
+        return switch (community.getKind()) {
+            case LEAGUE -> leagueResource((League) community);
+            case GROUP -> groupResource(community.getId());
+            case ORGANIZATION -> organizationResource(community.getId());
+        };
     }
 
     public static PermissionResource groupResource(Long groupId) {
