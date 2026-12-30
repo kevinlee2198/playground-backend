@@ -14,6 +14,7 @@ import graphql.execution.TypeResolutionParameters;
 import graphql.language.Definition;
 import graphql.language.ObjectTypeDefinition;
 import graphql.parser.Parser;
+import graphql.schema.GraphQLArgument;
 import graphql.schema.GraphQLCompositeType;
 import graphql.schema.GraphQLEnumType;
 import graphql.schema.GraphQLEnumValueDefinition;
@@ -27,6 +28,7 @@ import graphql.schema.GraphQLNamedType;
 import graphql.schema.GraphQLNonNull;
 import graphql.schema.GraphQLObjectType;
 import graphql.schema.GraphQLSchema;
+import graphql.schema.GraphQLType;
 import graphql.schema.GraphQLTypeUtil;
 import graphql.schema.GraphQLUnionType;
 import graphql.schema.TypeResolver;
@@ -869,6 +871,94 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                                 .collect(Collectors.toCollection(TreeSet::new)));
             }
             return valuesByName;
+        }
+    }
+
+    @Nested
+    class Actions {
+
+        private static final String SUFFIX = "Action";
+
+        @Test
+        void whatAPersonMayDo_isAskedWithTheEnumOfThatType() {
+            List<String> offenders = typesWithCan()
+                    .filter(type -> !signatureOf(type.getFieldDefinition("can"))
+                            .equals("(action: %s!): Boolean!".formatted(actionEnumOf(type))))
+                    .map(type -> type.getName() + ".can" + signatureOf(type.getFieldDefinition("can")))
+                    .sorted()
+                    .toList();
+
+            assertThat(offenders)
+                    .as(
+                            "Write can(action: <Type>Action!): Boolean!, with an enum of the type's own that holds only what"
+                                    + " can be asked about it. The name leaves out Room: ChatRoom takes ChatAction.")
+                    .isEmpty();
+        }
+
+        @Test
+        void anEnumOfActions_isForTheCanOfOneType() {
+            Set<String> actionEnums = graphQlSource.schema().getAllTypesAsList().stream()
+                    .filter(type -> type instanceof GraphQLEnumType)
+                    .map(GraphQLNamedType::getName)
+                    .filter(name -> name.endsWith(SUFFIX))
+                    .collect(Collectors.toSet());
+
+            assertThat(actionEnums)
+                    .as("An enum that ends in Action lists what can be asked about one type with a can field")
+                    .containsExactlyInAnyOrderElementsOf(
+                            typesWithCan().map(Actions::actionEnumOf).toList());
+            assertThat(placesThatTakeOrReturn(actionEnums))
+                    .as("Only can takes an enum that ends in Action. Give this one a type of its own.")
+                    .isEmpty();
+        }
+
+        private Stream<GraphQLFieldsContainer> typesWithCan() {
+            return fieldsContainers()
+                    .filter(type -> type.getFieldDefinition("can") != null)
+                    .filter(type -> !(type instanceof GraphQLImplementingType implementing
+                            && implementing.getInterfaces().stream()
+                                    .anyMatch(parent ->
+                                            ((GraphQLInterfaceType) parent).getFieldDefinition("can") != null)));
+        }
+
+        private Stream<GraphQLFieldsContainer> fieldsContainers() {
+            return graphQlSource.schema().getAllTypesAsList().stream()
+                    .filter(GraphQLFieldsContainer.class::isInstance)
+                    .map(GraphQLFieldsContainer.class::cast);
+        }
+
+        private static String actionEnumOf(GraphQLFieldsContainer type) {
+            return type.getName().replace("Room", "") + SUFFIX;
+        }
+
+        private static String signatureOf(GraphQLFieldDefinition field) {
+            return field.getArguments().stream()
+                            .map(argument ->
+                                    argument.getName() + ": " + GraphQLTypeUtil.simplePrint(argument.getType()))
+                            .collect(Collectors.joining(", ", "(", "): "))
+                    + GraphQLTypeUtil.simplePrint(field.getType());
+        }
+
+        private List<String> placesThatTakeOrReturn(Set<String> enums) {
+            Stream<String> fields = fieldsContainers()
+                    .flatMap(type -> type.getFieldDefinitions().stream()
+                            .filter(field -> !field.getName().equals("can"))
+                            .filter(field -> Stream.concat(
+                                            Stream.of(field.getType()),
+                                            field.getArguments().stream().map(GraphQLArgument::getType))
+                                    .anyMatch(used -> isOneOf(enums, used)))
+                            .map(field -> type.getName() + "." + field.getName()));
+            Stream<String> inputFields = graphQlSource.schema().getAllTypesAsList().stream()
+                    .filter(GraphQLInputObjectType.class::isInstance)
+                    .map(GraphQLInputObjectType.class::cast)
+                    .flatMap(input -> input.getFieldDefinitions().stream()
+                            .filter(field -> isOneOf(enums, field.getType()))
+                            .map(field -> input.getName() + "." + field.getName()));
+            return Stream.concat(fields, inputFields).sorted().toList();
+        }
+
+        private static boolean isOneOf(Set<String> names, GraphQLType type) {
+            return names.contains(GraphQLTypeUtil.unwrapAll(type).getName());
         }
     }
 

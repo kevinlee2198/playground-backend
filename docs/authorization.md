@@ -49,6 +49,10 @@ This document describes every authorization rule enforced by the backend. Use it
 
 ## Roles and Identity
 
+### What the Viewer May Do
+
+A type that the viewer can act on has a field `can(action)`. It says whether the viewer may do that right now: a hint for showing a button. It protects nothing; the check when the action runs does. Each type has an enum of its own that lists what can be asked about it, such as `GameAction` for a `Game`, and the schema refuses any other question. The same word means the same action everywhere.
+
 ### Principal Roles
 
 | Role        | Description                                           |
@@ -104,7 +108,7 @@ For profile visibility behavior, see [Profile Visibility](#profile-visibility). 
 | `User.can(action)`    | `Boolean!` | Whether the viewer may do this now. `false` for anonymous users. The mutation checks again.                                                       |
 | `User.profileVisible` | `Boolean!` | Whether the viewer may see the full profile, by the rule under [Profile Visibility](#profile-visibility). Blocks are not considered.              |
 
-**The actions.** Show a button when its action is `true`. Asking a user about any other action is an error.
+**The actions** (`UserAction`). Show a button when its action is `true`.
 
 | Action | Who, and when | Mutation |
 | --- | --- | --- |
@@ -138,10 +142,10 @@ A DM that exists still opens when `SEND_MESSAGE` is `false`.
 | Field                      | Type                   | Description                                                                                                                                              |
 | -------------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Game.can(action)`         | `Boolean!`             | Whether the current viewer may do this now. `false` for anonymous users. The mutation checks again.                                                      |
-| `GameSide.can(action)`     | `Boolean!`             | The same for one side. Only `JOIN` can be asked about a side. Ask it on the page of one game, not in a list.                                             |
+| `GameSide.can(action)`     | `Boolean!`             | The same for one side. Ask it on the page of one game, not in a list.                                                                                    |
 | `Game.members(...)`        | `GameMemberConnection` | Paginated list of management members (owner + editors). Use for the editor management screen. Each `GameMember` has `user: User!` and `role: GameRole!`. |
 
-**The actions.** Show a button when its action is `true`. "Owner" and "editor" are the game's; "admin" is an admin of the game's league or group.
+**The actions** (`GameAction`, and `GameSideAction` for a side). Show a button when its action is `true`. "Owner" and "editor" are the game's; "admin" is an admin of the game's league or group.
 
 | Action | Who, and when | Mutation |
 | --- | --- | --- |
@@ -167,8 +171,8 @@ Every rule is also refused when the game's league or group is archived, except `
 
 **To add an action:**
 
-1. Add the value to the enum `Action`, in Java and in `action.graphqls`.
-2. Add its row to `GameRules.GAME_RULES`: the policy it asks, the kind of write, and when it is possible. An action on a side also needs a row in `SIDE_RULES` and its value in `GameQuestion.ACTIONS_ON_A_SIDE`. If an archive does not refuse the action, use a kind of write outside `GameWriteGate.REFUSED_WHEN_PARENT_ARCHIVED`.
+1. Add the value to the enum `GameAction`, or `GameSideAction` for an action on a side, in Java and in `game.graphqls`. If another kind of thing already has a word for it, use that word.
+2. Add its row to `GameRules.GAME_RULES`, or to `SIDE_RULES`: the policy it asks, the kind of write, and when it is possible. If an archive does not refuse the action, use a kind of write outside `GameWriteGate.REFUSED_WHEN_PARENT_ARCHIVED`.
 3. In the mutation, take the locks, load the game, then call `gameActions.require` before anything is decided or written.
 4. Add the action to `POSSIBLE_WHEN` and `thePolicyOfEveryAction` in `GameRulesTest`, and to `ALSO_WHEN_ARCHIVED` if an archive does not refuse it. Add its rows to `GameActionsMatchTheChecksIntegrationTest`: one allowed, one refused by the policy, one by the game's state if a state refuses it, and one in an archived league or group.
 5. Add its row to the table above.
@@ -275,7 +279,7 @@ Nobody can add or remove a side, or add, move or remove an athlete, when the gam
 
 `moveAthlete` keeps the athlete's place and what is saved for it. An organizer may move somebody into a full team, so that two partners can change places in two steps. Nobody counts as having left or been added: a move in a game that was logged after it was played leaves no note, sends no notice and does not touch the link to a profile. An athlete who is on the team already counts as moved. A place or a team of another game is refused like one that does not exist.
 
-**Joining a game yourself** follows the rule of `Action.JOIN`: besides the visibility, the game is not finalized, cancelled or forfeited and was not logged after it was played, the team or the singles game has room, and no block stands between you and one of its organizers. From the moment a place of the game's own closes to everyone else ([The place after a game](#visibility-based-access)), and at the same moment for a game at a venue, only the people involved can still add themselves; the organizers can add anybody else. Being on that team already counts as success. Whoever is on another team of the game changes teams with `moveAthlete`; `addAthlete` refuses them. A refusal never says which of these it was. The owner, editors and admins of the game's league or group add themselves as they add anyone else, whatever blocks there are. A league game's sides are filled by the league: nobody but these people can put themselves on one, whatever the game's visibility, and an accepted invitation does not change that.
+**Joining a game yourself** follows the rule of `GameAction.JOIN` in singles and of `GameSideAction.JOIN` for a team: besides the visibility, the game is not finalized, cancelled or forfeited and was not logged after it was played, the team or the singles game has room, and no block stands between you and one of its organizers. From the moment a place of the game's own closes to everyone else ([The place after a game](#visibility-based-access)), and at the same moment for a game at a venue, only the people involved can still add themselves; the organizers can add anybody else. Being on that team already counts as success. Whoever is on another team of the game changes teams with `moveAthlete`; `addAthlete` refuses them. A refusal never says which of these it was. The owner, editors and admins of the game's league or group add themselves as they add anyone else, whatever blocks there are. A league game's sides are filled by the league: nobody but these people can put themselves on one, whatever the game's visibility, and an accepted invitation does not change that.
 
 ---
 
@@ -457,7 +461,7 @@ Every refusal of a chat mutation, by the policy or by one of these rules, is the
 | `ChatRoom.can(action)`             | `Boolean!` | Whether the viewer may do this in the chat now. The mutation checks again. |
 | `ChatRoomMember.can(action)`       | `Boolean!` | The same for one member of the chat. |
 
-**The actions.** Show a button when its action is `true`. Asking a chat about a member's action, or a member about a chat's, is an error.
+**The actions** (`ChatAction` for the chat, `ChatMemberAction` for a member). Show a button when its action is `true`.
 
 | Action | Asked of | Who, and when | Mutation |
 | --- | --- | --- | --- |
