@@ -471,7 +471,7 @@ class GameSeriesServiceImplTest {
     }
 
     @Nested
-    class FindDatesWithoutAGame {
+    class FindComingDatesWithoutAGame {
 
         private final Instant threeWeeksLater = Instant.parse("2026-06-02T23:00:00Z");
 
@@ -487,7 +487,7 @@ class GameSeriesServiceImplTest {
                             List.of(SERIES_ID), TODAY_IN_NEW_YORK))
                     .thenReturn(List.of(made));
 
-            assertThat(service.findDatesWithoutAGame(GROUP_ID, threeWeeksLater))
+            assertThat(service.findComingDatesWithoutAGame(GROUP_ID, threeWeeksLater))
                     .containsExactly(
                             new SeriesDate(
                                     existing, LocalDate.of(2026, 5, 12), Instant.parse("2026-05-12T23:00:00Z"), false),
@@ -502,14 +502,15 @@ class GameSeriesServiceImplTest {
             existing.setDays(new DayOfWeek[] {DayOfWeek.MONDAY, DayOfWeek.TUESDAY});
             when(gameSeriesRepository.findByGroupIdOrderByIdAsc(GROUP_ID)).thenReturn(List.of(existing));
 
-            assertThat(service.findDatesWithoutAGame(GROUP_ID, Instant.parse("2026-05-19T22:59:59Z")))
+            assertThat(service.findComingDatesWithoutAGame(GROUP_ID, Instant.parse("2026-05-19T22:59:59Z")))
                     .extracting(SeriesDate::date)
                     .containsExactly(LocalDate.of(2026, 5, 12), LocalDate.of(2026, 5, 18));
         }
 
         @Test
         void aGroupWithoutSeries_asksForNoGames() {
-            assertThat(service.findDatesWithoutAGame(GROUP_ID, threeWeeksLater)).isEmpty();
+            assertThat(service.findComingDatesWithoutAGame(GROUP_ID, threeWeeksLater))
+                    .isEmpty();
             verifyNoInteractions(gameRepository);
         }
     }

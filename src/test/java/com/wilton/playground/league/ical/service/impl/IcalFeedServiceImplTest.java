@@ -465,7 +465,7 @@ class IcalFeedServiceImplTest {
                             argThat(p -> p.id().equals(USER_ID)),
                             argThat(r -> r.getKind().equals("group")),
                             eq(PlaygroundResourceAction.READ));
-            verify(gameSeriesService, never()).findDatesWithoutAGame(any(), any());
+            verify(gameSeriesService, never()).findComingDatesWithoutAGame(any(), any());
             assertSingleInfoLog("ical_feed_read_denied userId=7 kind=GROUP", groupToken);
         }
 
@@ -475,7 +475,7 @@ class IcalFeedServiceImplTest {
             group.setArchivedAt(NOW);
 
             assertThat(service.groupFeed(groupToken, GROUP_ID).events()).isEmpty();
-            verify(gameSeriesService, never()).findDatesWithoutAGame(any(), any());
+            verify(gameSeriesService, never()).findComingDatesWithoutAGame(any(), any());
         }
 
         @Test
@@ -497,7 +497,7 @@ class IcalFeedServiceImplTest {
                     .thenReturn(Map.of(series.getPlace(), new PlaceDetails(null, "Rec Center", null, null, "Court 1")));
             when(gameSeriesRepository.findAllById(anyCollection())).thenReturn(List.of(series));
             Instant skippedStart = NOW.plus(Duration.ofDays(2));
-            when(gameSeriesService.findDatesWithoutAGame(GROUP_ID, NOW.plus(Duration.ofDays(90))))
+            when(gameSeriesService.findComingDatesWithoutAGame(GROUP_ID, NOW.plus(Duration.ofDays(90))))
                     .thenReturn(List.of(new SeriesDate(series, LocalDate.of(2026, 5, 3), skippedStart, true)));
 
             IcalCalendar calendar = service.groupFeed(groupToken, GROUP_ID);

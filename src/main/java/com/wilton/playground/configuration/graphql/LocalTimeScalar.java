@@ -13,7 +13,7 @@ import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.Locale;
 
-public class LocalTimeScalar implements Coercing<LocalTime, String> {
+class LocalTimeScalar implements Coercing<LocalTime, String> {
 
     private static final String REFUSED = "Not a clock time without a zone";
 

@@ -31,7 +31,7 @@ public interface GameSeriesService {
     Map<Long, List<Game>> findComingGames(Collection<Long> seriesIds);
 
     /** The dates of the group's series that have no game and start later than now, until {@code to}. */
-    List<SeriesDate> findDatesWithoutAGame(Long groupId, Instant to);
+    List<SeriesDate> findComingDatesWithoutAGame(Long groupId, Instant to);
 
     Optional<GameSeries> findInGroup(Long seriesId, Long groupId);
 

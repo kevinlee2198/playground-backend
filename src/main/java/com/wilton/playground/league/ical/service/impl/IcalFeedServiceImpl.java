@@ -226,7 +226,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
         }
         List<SeriesDate> datesWithoutAGame = group.isArchived()
                 ? List.of()
-                : gameSeriesService.findDatesWithoutAGame(group.getId(), now.plus(WINDOW));
+                : gameSeriesService.findComingDatesWithoutAGame(group.getId(), now.plus(WINDOW));
         Map<Place, PlaceDetails> seriesPlaces = venues.detailsOf(
                 datesWithoutAGame.stream().map(date -> date.series().getPlace()).toList());
         for (SeriesDate date : datesWithoutAGame) {

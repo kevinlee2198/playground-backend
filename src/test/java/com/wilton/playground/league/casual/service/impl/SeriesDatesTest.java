@@ -6,12 +6,15 @@ import static java.time.DayOfWeek.THURSDAY;
 import static java.time.DayOfWeek.TUESDAY;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.wilton.playground.common.util.TimeZones;
 import com.wilton.playground.league.casual.domain.GameSeries;
+import com.wilton.playground.league.casual.service.dto.SeriesDate;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class SeriesDatesTest {
@@ -77,10 +80,9 @@ class SeriesDatesTest {
     void theClockTime_staysWhenTheClocksChange_andIsReadInTheGivenZone() {
         GameSeries series = series(1, TUESDAY_APRIL_21, TUESDAY);
 
-        assertThat(SeriesDates.startOf(series, day(10, 27), NEW_YORK)).isEqualTo(Instant.parse("2026-10-27T23:00:00Z"));
-        assertThat(SeriesDates.startOf(series, day(11, 3), NEW_YORK)).isEqualTo(Instant.parse("2026-11-04T00:00:00Z"));
-        assertThat(SeriesDates.startOf(series, day(11, 3), "Europe/Paris"))
-                .isEqualTo(Instant.parse("2026-11-03T18:00:00Z"));
+        assertThat(startOn(series, day(10, 27), NEW_YORK)).isEqualTo(Instant.parse("2026-10-27T23:00:00Z"));
+        assertThat(startOn(series, day(11, 3), NEW_YORK)).isEqualTo(Instant.parse("2026-11-04T00:00:00Z"));
+        assertThat(startOn(series, day(11, 3), "Europe/Paris")).isEqualTo(Instant.parse("2026-11-03T18:00:00Z"));
         assertThat(SeriesDates.localStart(series, day(11, 3))).isEqualTo("2026-11-03T19:00");
     }
 
@@ -91,13 +93,22 @@ class SeriesDatesTest {
         GameSeries twice = series(1, TUESDAY_APRIL_21, SUNDAY);
         twice.setStartTime(LocalTime.of(1, 30));
 
-        assertThat(SeriesDates.startOf(skipped, LocalDate.of(2027, 3, 14), NEW_YORK))
+        assertThat(startOn(skipped, LocalDate.of(2027, 3, 14), NEW_YORK))
                 .isEqualTo(Instant.parse("2027-03-14T07:30:00Z"));
-        assertThat(SeriesDates.startOf(twice, day(11, 1), NEW_YORK)).isEqualTo(Instant.parse("2026-11-01T05:30:00Z"));
+        assertThat(startOn(twice, day(11, 1), NEW_YORK)).isEqualTo(Instant.parse("2026-11-01T05:30:00Z"));
     }
 
     private static List<LocalDate> between(GameSeries series, LocalDate from, LocalDate to) {
-        return SeriesDates.between(series, from, to);
+        return coming(series, NEW_YORK, from, to).stream().map(SeriesDate::date).toList();
+    }
+
+    private static Instant startOn(GameSeries series, LocalDate date, String timeZone) {
+        return coming(series, timeZone, date, date).getFirst().start();
+    }
+
+    private static List<SeriesDate> coming(GameSeries series, String timeZone, LocalDate from, LocalDate to) {
+        Instant startOfFrom = TimeZones.momentOf(from.atStartOfDay(), timeZone);
+        return SeriesDates.comingWithoutAGame(series, timeZone, startOfFrom, to, Set.of());
     }
 
     private static LocalDate day(int month, int dayOfMonth) {

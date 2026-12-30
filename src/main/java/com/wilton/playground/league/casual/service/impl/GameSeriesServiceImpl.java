@@ -9,6 +9,7 @@ import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.common.util.TimeZones;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameSourceDateRow;
@@ -34,8 +35,6 @@ import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -129,7 +128,7 @@ class GameSeriesServiceImpl implements GameSeriesService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<SeriesDate> findDatesWithoutAGame(Long groupId, Instant to) {
+    public List<SeriesDate> findComingDatesWithoutAGame(Long groupId, Instant to) {
         List<GameSeries> seriesOfTheGroup = gameSeriesRepository.findByGroupIdOrderByIdAsc(groupId);
         if (seriesOfTheGroup.isEmpty()) {
             return List.of();
@@ -138,7 +137,7 @@ class GameSeriesServiceImpl implements GameSeriesService {
         Map<Long, Set<LocalDate>> datesWithAGame = gameRepository
                 .findBySourceSeriesIdInAndSourceOccurrenceDateGreaterThanEqual(
                         seriesOfTheGroup.stream().map(GameSeries::getId).toList(),
-                        now.atZone(ZoneOffset.UTC).toLocalDate().minusDays(1))
+                        SeriesDates.earliestTodayAnywhere(now))
                 .stream()
                 .collect(Collectors.groupingBy(
                         GameSourceDateRow::getSourceSeriesId,
@@ -147,15 +146,11 @@ class GameSeriesServiceImpl implements GameSeriesService {
         List<SeriesDate> result = new ArrayList<>();
         for (GameSeries series : seriesOfTheGroup) {
             String timeZone = seriesTimeZones.zoneOf(series);
-            ZoneId zone = ZoneId.of(timeZone);
+            LocalDate lastDate = TimeZones.clockTimeOf(to, timeZone).toLocalDate();
             Set<LocalDate> made = datesWithAGame.getOrDefault(series.getId(), Set.of());
-            for (LocalDate date : SeriesDates.between(
-                    series, now.atZone(zone).toLocalDate(), to.atZone(zone).toLocalDate())) {
-                Instant start = SeriesDates.startOf(series, date, timeZone);
-                if (!made.contains(date) && start.isAfter(now) && !start.isAfter(to)) {
-                    result.add(new SeriesDate(series, date, start, series.isSkipped(date)));
-                }
-            }
+            SeriesDates.comingWithoutAGame(series, timeZone, now, lastDate, made).stream()
+                    .filter(date -> !date.start().isAfter(to))
+                    .forEach(result::add);
         }
         return result;
     }
@@ -331,7 +326,8 @@ class GameSeriesServiceImpl implements GameSeriesService {
     }
 
     private LocalDate todayAt(GameSeries series) {
-        return LocalDate.now(clock.withZone(ZoneId.of(seriesTimeZones.zoneOf(series))));
+        return TimeZones.clockTimeOf(clock.instant(), seriesTimeZones.zoneOf(series))
+                .toLocalDate();
     }
 
     private void requireMayCreateIn(Long groupId, PlaygroundPrincipal principal) {
