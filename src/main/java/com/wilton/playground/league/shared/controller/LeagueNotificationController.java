@@ -16,6 +16,7 @@ import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.competition.service.LeagueService;
+import com.wilton.playground.league.shared.controller.dto.CommunityGraphQLDto;
 import com.wilton.playground.league.shared.controller.dto.InvitationGraphQLDto;
 import com.wilton.playground.league.shared.controller.dto.InviteLinkGraphQLDto;
 import com.wilton.playground.league.shared.domain.Invitation;
@@ -144,7 +145,7 @@ class LeagueNotificationController {
     }
 
     @BatchMapping(typeName = "MemberRemovedNotification", field = "community")
-    public Map<MemberRemovedNotificationGraphQLDto, Object> memberRemovedCommunity(
+    public Map<MemberRemovedNotificationGraphQLDto, CommunityGraphQLDto> memberRemovedCommunity(
             List<MemberRemovedNotificationGraphQLDto> notifications,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
         return fromLeaguesAndGroups(

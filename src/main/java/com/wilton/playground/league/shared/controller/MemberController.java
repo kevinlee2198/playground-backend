@@ -4,15 +4,13 @@ import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.league.casual.controller.dto.GroupGraphQLDto;
 import com.wilton.playground.league.competition.controller.BatchUserResolver;
-import com.wilton.playground.league.competition.controller.dto.LeagueGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.LeagueTeamGraphQLDto;
-import com.wilton.playground.league.competition.controller.dto.OrganizationGraphQLDto;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.service.LeagueTeamService;
 import com.wilton.playground.league.competition.service.dto.PlayerInSeason;
 import com.wilton.playground.league.shared.controller.dto.ChangeMemberRoleResponseGraphQLDto;
+import com.wilton.playground.league.shared.controller.dto.CommunityGraphQLDto;
 import com.wilton.playground.league.shared.controller.dto.CommunityRefInputGraphQLDto;
 import com.wilton.playground.league.shared.controller.dto.LeaveCommunityResponseGraphQLDto;
 import com.wilton.playground.league.shared.controller.dto.MemberFilterInputGraphQLDto;
@@ -33,7 +31,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.dataloader.DataLoader;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -81,42 +78,13 @@ class MemberController {
                         (players, _) -> Mono.fromCallable(() -> leagueTeamService.findTeamsOf(players)));
     }
 
-    @SchemaMapping(typeName = "League", field = "members")
-    public Window<MemberGraphQLDto> leagueMembers(
-            LeagueGraphQLDto league,
+    @SchemaMapping(typeName = "Community", field = "members")
+    public Window<MemberGraphQLDto> members(
+            CommunityGraphQLDto community,
             @Argument MemberFilterInputGraphQLDto filter,
             ScrollSubrange subrange,
             @ContextValue(required = false) PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        return members(league.getId(), filter, subrange, principal, blockedUserContext);
-    }
-
-    @SchemaMapping(typeName = "Group", field = "members")
-    public Window<MemberGraphQLDto> groupMembers(
-            GroupGraphQLDto group,
-            @Argument MemberFilterInputGraphQLDto filter,
-            ScrollSubrange subrange,
-            @ContextValue(required = false) PlaygroundPrincipal principal,
-            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        return members(group.getId(), filter, subrange, principal, blockedUserContext);
-    }
-
-    @SchemaMapping(typeName = "Organization", field = "members")
-    public Window<MemberGraphQLDto> organizationMembers(
-            OrganizationGraphQLDto organization,
-            @Argument MemberFilterInputGraphQLDto filter,
-            ScrollSubrange subrange,
-            @ContextValue(required = false) PlaygroundPrincipal principal,
-            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        return members(organization.getId(), filter, subrange, principal, blockedUserContext);
-    }
-
-    private Window<MemberGraphQLDto> members(
-            Long communityId,
-            MemberFilterInputGraphQLDto filter,
-            ScrollSubrange subrange,
-            PlaygroundPrincipal principal,
-            BlockedUserContext blockedUserContext) {
         MemberFilter wanted = filter == null
                 ? new MemberFilter(null, null)
                 : new MemberFilter(filter.nameContains(), filter.withoutTeamInSeasonId());
@@ -125,37 +93,21 @@ class MemberController {
                 GraphQLScrollUtil.defaultLimit(subrange),
                 ADMINS_FIRST);
         return membershipService
-                .findMembers(communityId, wanted, scrollable, principal, blockedUserContext)
+                .findMembers(community.getId(), wanted, scrollable, principal, blockedUserContext)
                 .map(MemberGraphQLDto::of);
     }
 
-    @BatchMapping(typeName = "League", field = "viewerMember")
-    public Map<LeagueGraphQLDto, MemberGraphQLDto> leagueViewerMember(
-            List<LeagueGraphQLDto> leagues, @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return viewerMember(leagues, LeagueGraphQLDto::getId, principal);
-    }
-
-    @BatchMapping(typeName = "Group", field = "viewerMember")
-    public Map<GroupGraphQLDto, MemberGraphQLDto> groupViewerMember(
-            List<GroupGraphQLDto> groups, @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return viewerMember(groups, GroupGraphQLDto::getId, principal);
-    }
-
-    @BatchMapping(typeName = "Organization", field = "viewerMember")
-    public Map<OrganizationGraphQLDto, MemberGraphQLDto> organizationViewerMember(
-            List<OrganizationGraphQLDto> organizations, @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return viewerMember(organizations, OrganizationGraphQLDto::getId, principal);
-    }
-
-    private <C> Map<C, MemberGraphQLDto> viewerMember(
-            List<C> communities, Function<C, Long> id, PlaygroundPrincipal principal) {
+    @BatchMapping(typeName = "Community", field = "viewerMember")
+    public Map<CommunityGraphQLDto, MemberGraphQLDto> viewerMember(
+            List<CommunityGraphQLDto> communities, @ContextValue(required = false) PlaygroundPrincipal principal) {
         Map<Long, Membership> own = principal == null
                 ? Map.of()
                 : membershipService.findActive(
-                        communities.stream().map(id).collect(Collectors.toSet()), principal.id());
-        Map<C, MemberGraphQLDto> result = new HashMap<>();
-        for (C community : communities) {
-            Membership membership = own.get(id.apply(community));
+                        communities.stream().map(CommunityGraphQLDto::getId).collect(Collectors.toSet()),
+                        principal.id());
+        Map<CommunityGraphQLDto, MemberGraphQLDto> result = new HashMap<>();
+        for (CommunityGraphQLDto community : communities) {
+            Membership membership = own.get(community.getId());
             result.put(community, membership == null ? null : MemberGraphQLDto.of(membership));
         }
         return result;

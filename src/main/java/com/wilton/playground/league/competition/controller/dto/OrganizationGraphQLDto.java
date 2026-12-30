@@ -1,8 +1,9 @@
 package com.wilton.playground.league.competition.controller.dto;
 
+import com.wilton.playground.league.shared.controller.dto.CommunityGraphQLDto;
 import java.time.Instant;
 
-public class OrganizationGraphQLDto {
+public class OrganizationGraphQLDto implements CommunityGraphQLDto {
     private Long id;
     private String name;
     private String description;
