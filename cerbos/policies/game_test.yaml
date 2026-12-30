@@ -24,7 +24,7 @@ resources:
       game_owner_id: "1"
       game_editor_ids: []
       game_visibility: PUBLIC
-      game_participant_ids: ["5"]
+      game_place_user_ids: ["5"]
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: []
       game_origin: PLANNED
@@ -36,7 +36,7 @@ resources:
       game_owner_id: "1"
       game_editor_ids: []
       game_visibility: PUBLIC
-      game_participant_ids: ["5"]
+      game_place_user_ids: ["5"]
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: []
       game_origin: LOGGED
@@ -48,7 +48,7 @@ resources:
       game_owner_id: "1"
       game_editor_ids: []
       game_visibility: PUBLIC
-      game_participant_ids: ["5"]
+      game_place_user_ids: ["5"]
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: []
       game_origin: LOGGED
@@ -60,7 +60,7 @@ resources:
       game_owner_id: "1"
       game_editor_ids: []
       game_visibility: PRIVATE
-      game_participant_ids: ["5"]
+      game_place_user_ids: ["5"]
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: []
       game_origin: LOGGED
@@ -72,7 +72,7 @@ resources:
       game_owner_id: "1"
       game_editor_ids: []
       game_visibility: PRIVATE
-      game_participant_ids: ["5"]
+      game_place_user_ids: ["5"]
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: []
       game_origin: LOGGED
@@ -84,7 +84,7 @@ resources:
       game_owner_id: "1"
       game_editor_ids: []
       game_visibility: PUBLIC
-      game_participant_ids: ["5"]
+      game_place_user_ids: ["5"]
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: []
       game_origin: SOMETHING_ELSE
@@ -96,7 +96,7 @@ resources:
       game_owner_id: "1"
       game_editor_ids: []
       game_visibility: PUBLIC
-      game_participant_ids: ["5"]
+      game_place_user_ids: ["5"]
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: []
       game_origin: SOMETHING_ELSE
@@ -108,7 +108,7 @@ resources:
       game_owner_id: "1"
       game_editor_ids: []
       game_visibility: PUBLIC
-      game_participant_ids: ["5"]
+      game_place_user_ids: ["5"]
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: []
 

@@ -18,10 +18,6 @@ public interface MembershipService {
     /** Makes the account a member without asking whether anybody may. */
     Membership join(CommunityKind kind, Long communityId, Long userId, MembershipRole role, Long actorUserId);
 
-    Membership addOrganizationAdmin(Long organizationId, Long userId, PlaygroundPrincipal principal);
-
-    Membership removeOrganizationAdmin(Long organizationId, Long userId, PlaygroundPrincipal principal);
-
     Membership addTypedName(
             CommunityKind kind, Long communityId, String name, UUID requestId, PlaygroundPrincipal principal);
 
@@ -45,6 +41,9 @@ public interface MembershipService {
             Scrollable scrollable,
             PlaygroundPrincipal principal,
             BlockedUserContext viewersBlocks);
+
+    /** The members with an account, without these accounts. The caller has checked that the viewer may know them. */
+    Window<Membership> findMembersWithAccountExcept(Long communityId, Set<Long> userIds, Scrollable scrollable);
 
     Set<Long> findReadableLists(Collection<Long> communityIds, PlaygroundPrincipal principal);
 

@@ -43,7 +43,7 @@ class AdminStatEntryIntegrationTest extends AbstractIntegrationTest {
         seasonId = fixtures.createSeason(leagueId);
         redsId = fixtures.createTeam(seasonId, "Reds");
         bluesId = fixtures.createTeam(seasonId, "Blues");
-        fixtures.addOrgAdmin(orgId, getCurrentUserId(orgAdmin));
+        fixtures.addOrgAdmin(orgId, orgAdmin, getCurrentUserId(orgAdmin));
         fixtures.addMember(leagueId, player, playerId);
         fixtures.addMember(leagueId, otherPlayer, otherPlayerId);
         fixtures.addMember(leagueId, plainMember, getCurrentUserId(plainMember));

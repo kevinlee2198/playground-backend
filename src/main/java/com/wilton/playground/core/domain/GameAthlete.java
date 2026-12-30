@@ -4,6 +4,8 @@ import com.wilton.playground.common.domain.AbstractAuditingEntity;
 import com.wilton.playground.user.domain.Person;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -13,6 +15,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
+import java.time.Instant;
 import java.util.UUID;
 import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
@@ -31,7 +34,6 @@ public class GameAthlete extends AbstractAuditingEntity<Long> {
     @JoinColumn(name = "game_id", updatable = false)
     private Game game;
 
-    @NotNull
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "side_id")
     private GameSide side;
@@ -44,6 +46,13 @@ public class GameAthlete extends AbstractAuditingEntity<Long> {
     @Column(name = "request_id", updatable = false)
     private UUID requestId;
 
+    @Column(name = "answer")
+    @Enumerated(EnumType.STRING)
+    private GameAnswer answer;
+
+    @Column(name = "waiting_since")
+    private Instant waitingSince;
+
     @Generated(event = {EventType.INSERT, EventType.UPDATE})
     @Column(name = "plays", insertable = false, updatable = false)
     private boolean plays;
@@ -51,18 +60,41 @@ public class GameAthlete extends AbstractAuditingEntity<Long> {
     protected GameAthlete() {}
 
     public GameAthlete(GameSide side, Person person) {
-        this(side, person, null);
+        this(side.getGame(), person, null);
+        this.side = side;
     }
 
-    public GameAthlete(GameSide side, Person person, UUID requestId) {
-        this.game = side.getGame();
-        this.side = side;
+    public GameAthlete(Game game, Person person, UUID requestId) {
+        this.game = game;
         this.person = person;
         this.requestId = requestId;
     }
 
     public void moveTo(GameSide otherSide) {
         this.side = otherSide;
+    }
+
+    public void leaveSide() {
+        this.side = null;
+    }
+
+    public boolean isOn(Long sideId) {
+        return side != null && sideId.equals(side.getId());
+    }
+
+    public void sayIn() {
+        this.answer = GameAnswer.IN;
+        this.waitingSince = null;
+    }
+
+    public void sayOut() {
+        this.answer = GameAnswer.OUT;
+        this.waitingSince = null;
+    }
+
+    public void waitSince(Instant now) {
+        this.answer = GameAnswer.WAITING;
+        this.waitingSince = now;
     }
 
     public Long getId() {
@@ -79,6 +111,14 @@ public class GameAthlete extends AbstractAuditingEntity<Long> {
 
     public Person getPerson() {
         return person;
+    }
+
+    public GameAnswer getAnswer() {
+        return answer;
+    }
+
+    public Instant getWaitingSince() {
+        return waitingSince;
     }
 
     public boolean isPlays() {

@@ -197,6 +197,9 @@ class AuthenticationGraphQlInterceptorTest {
                     (PlaygroundPrincipal) operationContext.getAuthentication().getPrincipal();
             assertThat(operationPrincipal).isEqualTo(sessionPrincipal).isNotSameAs(sessionPrincipal);
             assertThat(operationPrincipal.attributes()).isEmpty();
+            assertThat(operationPrincipal.authorities())
+                    .isNotEmpty()
+                    .containsExactlyInAnyOrderElementsOf(sessionPrincipal.authorities());
             assertThat(sessionPrincipal.attributes()).containsKey("league.roles");
             assertThat(handshakeContext.getAuthentication().getPrincipal()).isSameAs(sessionPrincipal);
             assertThat(graphQlContextPrincipal.get()).isSameAs(operationPrincipal);

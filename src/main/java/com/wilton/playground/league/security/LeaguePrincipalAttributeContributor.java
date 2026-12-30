@@ -2,21 +2,24 @@ package com.wilton.playground.league.security;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.service.GameCommunityAccessLookup;
+import com.wilton.playground.core.service.GameGroupMembers;
 import com.wilton.playground.core.service.GameParentAdmins;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.shared.domain.MembershipRole;
+import com.wilton.playground.league.shared.repository.CommunityAccountRow;
 import com.wilton.playground.league.shared.repository.CommunityRoleRow;
 import com.wilton.playground.league.shared.repository.MembershipRepository;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
 public class LeaguePrincipalAttributeContributor
-        implements LeaguePrincipalAttributes, GameCommunityAccessLookup, GameParentAdmins {
+        implements LeaguePrincipalAttributes, GameCommunityAccessLookup, GameParentAdmins, GameGroupMembers {
 
     private final MembershipRepository membershipRepository;
     private final LeagueTeamRepository leagueTeamRepository;
@@ -64,6 +67,14 @@ public class LeaguePrincipalAttributeContributor
                 roles.groupIds(MembershipRole.ADMIN),
                 roles.leagueIds(MembershipRole.ADMIN),
                 roles.leagueIds(MembershipRole.SCOREKEEPER));
+    }
+
+    @Override
+    public Map<Long, Set<Long>> accountIdsByGroupId(Set<Long> groupIds) {
+        return membershipRepository.findAccountRowsByCommunityIdIn(groupIds).stream()
+                .collect(Collectors.groupingBy(
+                        CommunityAccountRow::getCommunityId,
+                        Collectors.mapping(CommunityAccountRow::getUserId, Collectors.toSet())));
     }
 
     @Override

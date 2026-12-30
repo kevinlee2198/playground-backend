@@ -4,18 +4,14 @@ import com.wilton.playground.common.domain.geo.Address;
 import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.domain.geo.PlaceDetails;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.queryplan.SqlFragment;
 import com.wilton.playground.core.repository.GamePlaceRow;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GamePlaces;
 import com.wilton.playground.core.service.Venues;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.Query;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -29,15 +25,12 @@ class GamePlacesImpl implements GamePlaces {
     private final GameRepository gameRepository;
     private final Venues venues;
     private final GameAccessSql gameAccessSql;
-    private final EntityManager entityManager;
 
     @Autowired
-    GamePlacesImpl(
-            GameRepository gameRepository, Venues venues, GameAccessSql gameAccessSql, EntityManager entityManager) {
+    GamePlacesImpl(GameRepository gameRepository, Venues venues, GameAccessSql gameAccessSql) {
         this.gameRepository = gameRepository;
         this.venues = venues;
         this.gameAccessSql = gameAccessSql;
-        this.entityManager = entityManager;
     }
 
     @Override
@@ -59,7 +52,7 @@ class GamePlacesImpl implements GamePlaces {
             }
         }
         if (!closed.isEmpty()) {
-            Set<Long> wholePlaceReadable = findWholePlaceReadable(closed, viewer);
+            Set<Long> wholePlaceReadable = gameAccessSql.findWholePlaceReadable(closed, viewer);
             for (Long gameId : closed) {
                 if (!wholePlaceReadable.contains(gameId)) {
                     places.computeIfPresent(gameId, (_, place) -> onlyCityOf(place));
@@ -69,16 +62,6 @@ class GamePlacesImpl implements GamePlaces {
         Map<Place, PlaceDetails> details = venues.detailsOf(places.values());
         return places.entrySet().stream()
                 .collect(Collectors.toMap(Map.Entry::getKey, entry -> details.get(entry.getValue())));
-    }
-
-    private Set<Long> findWholePlaceReadable(Set<Long> gameIds, PlaygroundPrincipal viewer) {
-        SqlFragment readable = gameAccessSql.wholePlaceReadableBy(viewer).condition();
-        Query query = entityManager
-                .createNativeQuery("SELECT g.id FROM game g WHERE g.id IN (:gameIds) AND " + readable.sql(), Long.class)
-                .setParameter("gameIds", gameIds);
-        readable.parameters().forEach(query::setParameter);
-        List<?> ids = query.getResultList();
-        return ids.stream().map(Long.class::cast).collect(Collectors.toSet());
     }
 
     private static Place onlyCityOf(Place place) {

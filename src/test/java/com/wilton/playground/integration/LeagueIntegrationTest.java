@@ -127,7 +127,7 @@ class LeagueIntegrationTest extends AbstractIntegrationTest {
         String leagueId = fixtures.createLeague(orgId, "Chat League", "PUBLIC");
         HttpGraphQlTester orgAdmin = authenticatedTester("orgadmin-chat-other");
         provisionUser(orgAdmin);
-        fixtures.addOrgAdmin(orgId, getCurrentUserId(orgAdmin));
+        fixtures.addOrgAdmin(orgId, orgAdmin, getCurrentUserId(orgAdmin));
 
         orgAdmin.document("""
                         query { league(idOrSlug: "%s") { id chatRoom { id } } }

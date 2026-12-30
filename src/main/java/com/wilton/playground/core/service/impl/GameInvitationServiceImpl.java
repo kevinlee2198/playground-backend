@@ -93,7 +93,7 @@ class GameInvitationServiceImpl implements GameInvitationService {
         gameActions.require(Set.of(GameQuestion.ofGame(gameId, GameAction.INVITE)), locked, principal);
 
         var ownership = gameOwnershipResolver.resolve(gameId);
-        Set<Long> athleteUserIds = gameAthleteUserIdResolver.resolveAthleteUserIds(gameId);
+        Set<Long> placeUserIds = gameAthleteUserIdResolver.resolvePlaceUserIds(gameId);
 
         List<GameInvitation> invitations = new ArrayList<>();
         List<Long> notInvited = new ArrayList<>();
@@ -107,7 +107,7 @@ class GameInvitationServiceImpl implements GameInvitationService {
                 continue;
             }
             try {
-                invitations.add(invite(locked.game(), inviteeUserId, existing, principal, ownership, athleteUserIds));
+                invitations.add(invite(locked.game(), inviteeUserId, existing, principal, ownership, placeUserIds));
                 sent = true;
             } catch (ResourceNotFoundException | DuplicateException _) {
                 notInvited.add(inviteeUserId);
@@ -125,7 +125,7 @@ class GameInvitationServiceImpl implements GameInvitationService {
             GameInvitation closedInvitation,
             PlaygroundPrincipal principal,
             GameOwnershipResolver.GameOwnership ownership,
-            Set<Long> athleteUserIds) {
+            Set<Long> placeUserIds) {
         playgroundUserRepository
                 .findById(inviteeUserId)
                 .orElseThrow(() -> new ResourceNotFoundException("user", "id", inviteeUserId));
@@ -133,7 +133,7 @@ class GameInvitationServiceImpl implements GameInvitationService {
         if (inviteeUserId.equals(principal.id())
                 || inviteeUserId.equals(ownership.ownerId())
                 || ownership.editorIds().contains(inviteeUserId)
-                || athleteUserIds.contains(inviteeUserId)) {
+                || placeUserIds.contains(inviteeUserId)) {
             throw new DuplicateException();
         }
 

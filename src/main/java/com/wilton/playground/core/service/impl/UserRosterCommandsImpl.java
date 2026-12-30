@@ -8,10 +8,13 @@ import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameAthlete;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.repository.GameAthleteRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
-import com.wilton.playground.core.service.GameMetadataService;
+import com.wilton.playground.core.service.GameAction;
+import com.wilton.playground.core.service.GameActions;
+import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameSideService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
@@ -41,8 +44,10 @@ class UserRosterCommandsImpl implements UserRosterCommands {
     private final SidePermissions sidePermissions;
     private final FollowService followService;
     private final RecordedGameAthletes recordedGameAthletes;
-    private final GameMetadataService gameMetadataService;
+    private final GameSides gameSides;
     private final PlaygroundUserRepository playgroundUserRepository;
+    private final GameAnswers gameAnswers;
+    private final GameActions gameActions;
 
     @Autowired
     UserRosterCommandsImpl(
@@ -53,8 +58,10 @@ class UserRosterCommandsImpl implements UserRosterCommands {
             SidePermissions sidePermissions,
             FollowService followService,
             RecordedGameAthletes recordedGameAthletes,
-            GameMetadataService gameMetadataService,
-            PlaygroundUserRepository playgroundUserRepository) {
+            GameSides gameSides,
+            PlaygroundUserRepository playgroundUserRepository,
+            GameAnswers gameAnswers,
+            GameActions gameActions) {
         this.gameSideService = gameSideService;
         this.gameWriteGate = gameWriteGate;
         this.gameSideRepository = gameSideRepository;
@@ -62,8 +69,10 @@ class UserRosterCommandsImpl implements UserRosterCommands {
         this.sidePermissions = sidePermissions;
         this.followService = followService;
         this.recordedGameAthletes = recordedGameAthletes;
-        this.gameMetadataService = gameMetadataService;
+        this.gameSides = gameSides;
         this.playgroundUserRepository = playgroundUserRepository;
+        this.gameAnswers = gameAnswers;
+        this.gameActions = gameActions;
     }
 
     @Override
@@ -89,27 +98,48 @@ class UserRosterCommandsImpl implements UserRosterCommands {
         Long gameId = request.gameId();
         sidePermissions.requireAdding(request.userId(), gameAccess(gameId), principal);
         LockedGame locked = lockedGame(gameId);
-        Optional<GameSide> added = gameSideRepository.findSideOfAthleteAddedWith(gameId, request.requestId());
+        Optional<GameAthlete> added = gameAthleteRepository.findByGame_IdAndRequestId(gameId, request.requestId());
         if (added.isPresent()) {
-            return added.get();
+            return added.get().getSide();
         }
-        boolean singles = ruleOf(locked.game()).isSingles();
-        if (singles != (request.sideId() == null)) {
-            throw new InvalidRequestException();
-        }
+        requireSideIfNeeded(request.sideId(), locked.game());
         if (request.userId() != null) {
             refuseMissingOrBlocked(List.of(request.userId()), principal);
-            Optional<GameSide> current = gameSideRepository.findSideOfUser(gameId, request.userId());
-            if (current.isPresent()) {
-                if (singles || current.get().getId().equals(request.sideId())) {
-                    return current.get();
+            GameAthlete current = gameAthleteRepository
+                    .findByGame_IdAndPerson_UserId(gameId, request.userId())
+                    .filter(GameAthlete::isPlays)
+                    .orElse(null);
+            if (current != null && !getsASideNow(current, locked.game(), principal)) {
+                if (request.sideId() == null || current.isOn(request.sideId())) {
+                    return current.getSide();
                 }
-                sidePermissions.requireOrganizer(
-                        PlaygroundResourceAction.CREATE, sidePermissions.behindTheLock(locked), principal);
+                if (current.getSide() != null) {
+                    sidePermissions.requireOrganizer(
+                            PlaygroundResourceAction.CREATE, sidePermissions.behindTheLock(locked), principal);
+                    throw new DuplicateException();
+                }
             }
             refuseSelfRemoved(locked.game(), Set.of(request.userId()), principal);
         }
         return joining(locked.game(), () -> gameSideService.addAthlete(locked, request, principal), principal);
+    }
+
+    private boolean getsASideNow(GameAthlete athlete, Game game, PlaygroundPrincipal principal) {
+        GameQuestion adding = GameQuestion.ofGame(game.getId(), GameAction.ADD_PARTICIPANTS);
+        return athlete.getSide() == null
+                && gameSides.ruleOf(game).addsASideEach(game.getPlaces())
+                && !gameAnswers.isComing(game)
+                && gameSides.hasRoomForASide(game)
+                && gameActions.can(Set.of(adding), principal).get(adding);
+    }
+
+    private void requireSideIfNeeded(Long sideId, Game game) {
+        boolean fits = gameSides.ruleOf(game).isSingles()
+                ? sideId == null
+                : sideId != null || game.getLeagueId() == null && gameAnswers.isComing(game);
+        if (!fits) {
+            throw new InvalidRequestException();
+        }
     }
 
     private GameSide joining(Game game, Supplier<GameSide> write, PlaygroundPrincipal principal) {
@@ -137,18 +167,14 @@ class UserRosterCommandsImpl implements UserRosterCommands {
         return gameWriteGate.lockForWrite(gameId).orElseThrow(() -> gameNotFound(gameId));
     }
 
-    private ParticipationRule ruleOf(Game game) {
-        return ParticipationRule.of(gameMetadataService.getGameMetadata(game));
-    }
-
     private void refuseSecondSideOrTooMany(Game game, Set<Long> userIds) {
         if (userIds.isEmpty()) {
             return;
         }
-        if (!gameAthleteRepository.findUserIdsInGame(game.getId(), userIds).isEmpty()) {
+        if (!gameAthleteRepository.findUserIdsOnASide(game.getId(), userIds).isEmpty()) {
             throw new DuplicateException();
         }
-        if (!ruleOf(game).allowsTeamOf(userIds.size())) {
+        if (!gameSides.ruleOf(game).allowsTeamOf(userIds.size())) {
             throw new SizeException();
         }
     }

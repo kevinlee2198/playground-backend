@@ -2,37 +2,26 @@ package com.wilton.playground.league.shared.service;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.league.shared.domain.Community;
+import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.domain.Invitation;
-import com.wilton.playground.league.shared.domain.InvitationStatus;
-import com.wilton.playground.league.shared.domain.OwnerType;
-import com.wilton.playground.league.shared.service.dto.AcceptInvitationRequest;
-import com.wilton.playground.league.shared.service.dto.InvitePreview;
-import com.wilton.playground.league.shared.service.dto.SendInvitationsRequest;
-import com.wilton.playground.league.shared.service.dto.SendInvitationsResult;
-import java.time.Instant;
-import java.util.Optional;
+import com.wilton.playground.league.shared.domain.Membership;
+import java.util.List;
 import org.springframework.data.domain.Window;
 
 public interface InvitationService {
 
-    SendInvitationsResult sendInvitations(SendInvitationsRequest request, PlaygroundPrincipal principal);
+    InvitedPeople invite(CommunityKind kind, Long communityId, List<Long> userIds, PlaygroundPrincipal principal);
 
-    Invitation resendInvitation(Long invitationId, PlaygroundPrincipal principal);
+    Community accept(Long invitationId, PlaygroundPrincipal principal);
 
-    Invitation revokeInvitation(Long invitationId, PlaygroundPrincipal principal);
+    void decline(Long invitationId, PlaygroundPrincipal principal);
 
-    Invitation acceptInvitation(AcceptInvitationRequest request, PlaygroundPrincipal principal);
+    void revoke(Long invitationId, PlaygroundPrincipal principal);
 
-    Invitation declineInvitation(Long invitationId, PlaygroundPrincipal principal);
+    Window<Invitation> findMine(Scrollable scrollable, PlaygroundPrincipal principal);
 
-    Window<Invitation> listForOwner(
-            OwnerType ownerType,
-            Long ownerId,
-            InvitationStatus status,
-            Scrollable scrollable,
-            PlaygroundPrincipal principal);
+    Window<Invitation> findOpen(Long communityId, Scrollable scrollable, PlaygroundPrincipal principal);
 
-    int expireOverdueInvitations(Instant now);
-
-    Optional<InvitePreview> resolveInvite(String token);
+    record InvitedPeople(List<Membership> members, List<Invitation> invitations, List<Long> notInvited) {}
 }

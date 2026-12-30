@@ -5,6 +5,7 @@ import com.wilton.playground.common.util.EnumUtil;
 public enum PlaygroundResourceAction {
     READ,
     READ_WHOLE_PLACE,
+    ANSWER,
     CREATE,
     UPDATE,
     DELETE,
@@ -28,7 +29,6 @@ public enum PlaygroundResourceAction {
     REVOKE,
     ACCEPT,
     DECLINE,
-    REDEEM,
     LIST,
     LIST_DEPARTED,
     ARCHIVE,

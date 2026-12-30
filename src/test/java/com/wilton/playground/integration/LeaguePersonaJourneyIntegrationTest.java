@@ -38,7 +38,7 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
         String reds1 = createTeam(rick, season1, "Reds");
         createTeam(rick, season1, "Blues");
 
-        inviteAndAccept(rick, "leagueId: " + leagueId, player, playerId);
+        MemberTestFixtures.join(rick, "leagueId", leagueId, player, playerId);
         ricksFixtures.addPlayerToTeam(reds1, ricksFixtures.memberId(leagueId, playerId));
 
         String season2 = createSeason(rick, leagueId, "Fall");
@@ -169,7 +169,7 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
                         }
                         """.formatted(UUID.randomUUID())).execute();
         String groupId = group.path("createGroup.group.id").entity(String.class).get();
-        inviteAndAccept(maya, "groupId: " + groupId, bob, bobId);
+        MemberTestFixtures.join(maya, "groupId", groupId, bob, bobId);
 
         LocalDate next = LocalDate.now(NEW_YORK).plusDays(1);
         LocalDate following = next.plusWeeks(1);
@@ -232,27 +232,6 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
         HttpGraphQlTester tester = authenticatedTester(keycloakSub);
         provisionUser(tester);
         return tester;
-    }
-
-    private void inviteAndAccept(HttpGraphQlTester inviter, String owner, HttpGraphQlTester invitee, Long inviteeId) {
-        String invitationId = inviter.document("""
-                        mutation { sendInvitations(input: { owner: { %s }, recipients: [{ userId: %d }] }) {
-                          ... on SendInvitationsResponse { invitations { id } }
-                        } }
-                        """.formatted(owner, inviteeId))
-                .execute()
-                .path("sendInvitations.invitations[0].id")
-                .entity(String.class)
-                .get();
-        invitee.document("""
-                        mutation { acceptInvitation(input: { invitationId: %s }) {
-                          ... on AcceptInvitationResponse { invitation { status } }
-                        } }
-                        """.formatted(invitationId))
-                .execute()
-                .path("acceptInvitation.invitation.status")
-                .entity(String.class)
-                .isEqualTo("ACCEPTED");
     }
 
     private String createSeason(HttpGraphQlTester tester, String leagueId, String name) {

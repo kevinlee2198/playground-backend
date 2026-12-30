@@ -3,6 +3,7 @@ package com.wilton.playground.league.shared.controller;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyIterable;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
@@ -23,12 +24,11 @@ import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.competition.service.LeagueService;
-import com.wilton.playground.league.shared.controller.dto.InvitationGraphQLDto;
-import com.wilton.playground.league.shared.controller.dto.InviteLinkGraphQLDto;
+import com.wilton.playground.league.competition.service.OrganizationService;
 import com.wilton.playground.league.shared.domain.Invitation;
-import com.wilton.playground.league.shared.domain.InviteLink;
+import com.wilton.playground.league.shared.domain.InvitationStatus;
 import com.wilton.playground.league.shared.repository.InvitationRepository;
-import com.wilton.playground.league.shared.repository.InviteLinkRepository;
+import com.wilton.playground.league.shared.service.Communities;
 import com.wilton.playground.notification.controller.TestNotificationControllerConfiguration;
 import com.wilton.playground.notification.controller.dto.GameForfeitedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameIssueReportedNotificationGraphQLDto;
@@ -36,20 +36,20 @@ import com.wilton.playground.notification.controller.dto.GameReminderNotificatio
 import com.wilton.playground.notification.controller.dto.GameResultConfirmedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultReportedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameScheduledNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.InvitationAcceptedNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.InvitationDeclinedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.InvitationReceivedNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.InviteLinkRedeemedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.LeagueArchivedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.MemberJoinedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.MemberRemovedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.SeasonStatusChangedNotificationGraphQLDto;
 import com.wilton.playground.notification.domain.Notification;
 import com.wilton.playground.notification.service.NotificationService;
+import com.wilton.playground.user.controller.dto.PersonGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.FollowRequestRepository;
 import com.wilton.playground.user.service.PlaygroundUserService;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -57,6 +57,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
@@ -98,13 +99,19 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
     private GroupService groupService;
 
     @MockitoBean
+    private OrganizationService organizationService;
+
+    @MockitoBean
     private SeasonRepository seasonRepository;
 
     @MockitoBean
     private InvitationRepository invitationRepository;
 
     @MockitoBean
-    private InviteLinkRepository inviteLinkRepository;
+    private Communities communities;
+
+    @MockitoBean
+    private PersonResolver personResolver;
 
     private static final Long SEASON_LEAGUE_ID = 30L;
     private static final Set<Long> LEAGUE_IDS = Set.of(10L, SEASON_LEAGUE_ID);
@@ -234,78 +241,39 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
                     return dto;
                 });
 
-        when(invitationRepository.findAllById(anyIterable())).thenAnswer(a -> {
-            List<Invitation> out = new ArrayList<>();
-            for (Long id : (Iterable<Long>) a.getArgument(0)) {
-                if (existingInvitationIds.contains(id)) {
-                    Invitation i = new Invitation();
-                    i.setId(id);
-                    out.add(i);
-                }
-            }
-            return out;
-        });
-        when(conversionService.convert(any(Invitation.class), eq(InvitationGraphQLDto.class)))
-                .thenAnswer(a -> new InvitationGraphQLDto(
-                        ((Invitation) a.getArgument(0)).getId(),
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null));
-
-        when(inviteLinkRepository.findAllById(anyIterable())).thenAnswer(a -> {
-            List<InviteLink> out = new ArrayList<>();
-            for (Long id : (Iterable<Long>) a.getArgument(0)) {
-                InviteLink l = new InviteLink();
-                l.setId(id);
-                out.add(l);
-            }
-            return out;
-        });
-        when(conversionService.convert(any(InviteLink.class), eq(InviteLinkGraphQLDto.class)))
-                .thenAnswer(a -> new InviteLinkGraphQLDto(
-                        ((InviteLink) a.getArgument(0)).getId(),
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null));
+        when(invitationRepository.findByIdInAndStatus(anyCollection(), eq(InvitationStatus.SENT)))
+                .thenAnswer(a -> {
+                    List<Invitation> out = new ArrayList<>();
+                    for (Long id : (Collection<Long>) a.getArgument(0)) {
+                        if (existingInvitationIds.contains(id)) {
+                            Invitation i = new Invitation(10L, 1L, 1L, Instant.EPOCH);
+                            i.setId(id);
+                            out.add(i);
+                        }
+                    }
+                    return out;
+                });
+        when(communities.findAllById(anyCollection()))
+                .thenAnswer(a -> a.<Collection<Long>>getArgument(0).stream()
+                        .map(id -> LEAGUE_IDS.contains(id) ? league(id) : group(id))
+                        .toList());
+        when(personResolver.accounts(anyList(), any(), any(), any()))
+                .thenAnswer(a -> a.<List<Object>>getArgument(0).stream()
+                        .collect(Collectors.toMap(source -> source, _ -> new PersonGraphQLDto("Sam", null))));
     }
 
     @Test
     void notifications_everyLeagueTypeResolvesWithItsLinks() {
         var invitationReceived = new InvitationReceivedNotificationGraphQLDto();
         invitationReceived.setInvitationId(5L);
+        invitationReceived.setCommunityId(11L);
         invitationReceived.setInviterId(1L);
         add(invitationReceived);
 
-        var invitationAccepted = new InvitationAcceptedNotificationGraphQLDto();
-        invitationAccepted.setInvitationId(5L);
-        invitationAccepted.setAccepterId(42L);
-        add(invitationAccepted);
-
-        var invitationDeclined = new InvitationDeclinedNotificationGraphQLDto();
-        invitationDeclined.setInvitationId(5L);
-        invitationDeclined.setDeclinerId(42L);
-        add(invitationDeclined);
-
-        var linkRedeemed = new InviteLinkRedeemedNotificationGraphQLDto();
-        linkRedeemed.setInviteLinkId(6L);
-        linkRedeemed.setRedeemerId(42L);
-        add(linkRedeemed);
+        var memberJoined = new MemberJoinedNotificationGraphQLDto();
+        memberJoined.setCommunityId(11L);
+        memberJoined.setUserId(42L);
+        add(memberJoined);
 
         var leagueRemoved = new MemberRemovedNotificationGraphQLDto();
         leagueRemoved.setCommunityId(10L);
@@ -353,10 +321,10 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
                           notifications(first: 50) {
                             edges { node {
                               __typename
-                              ... on InvitationReceivedNotification { invitation { id } inviter { id } }
-                              ... on InvitationAcceptedNotification { invitation { id } acceptedBy { id } }
-                              ... on InvitationDeclinedNotification { invitation { id } declinedBy { id } }
-                              ... on InviteLinkRedeemedNotification { inviteLink { id } redeemedBy { id } }
+                              ... on InvitationReceivedNotification {
+                                community { id kind name } invitation { id } inviter { id }
+                              }
+                              ... on MemberJoinedNotification { community { id kind name } person { name } }
                               ... on MemberRemovedNotification {
                                 community { __typename id } communityName removedBy { id }
                               }
@@ -382,72 +350,75 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("notifications.edges[0].node.inviter.id")
                 .entity(String.class)
                 .isEqualTo("1")
-                .path("notifications.edges[1].node.acceptedBy.id")
-                .entity(String.class)
-                .isEqualTo("42")
-                .path("notifications.edges[2].node.declinedBy.id")
-                .entity(String.class)
-                .isEqualTo("42")
-                .path("notifications.edges[3].node.inviteLink.id")
-                .entity(String.class)
-                .isEqualTo("6")
-                .path("notifications.edges[3].node.redeemedBy.id")
-                .entity(String.class)
-                .isEqualTo("42")
-                .path("notifications.edges[4].node.__typename")
-                .entity(String.class)
-                .isEqualTo("MemberRemovedNotification")
-                .path("notifications.edges[4].node.community.__typename")
-                .entity(String.class)
-                .isEqualTo("League")
-                .path("notifications.edges[4].node.community.id")
-                .entity(String.class)
-                .isEqualTo("10")
-                .path("notifications.edges[4].node.communityName")
-                .entity(String.class)
-                .isEqualTo("League 10")
-                .path("notifications.edges[4].node.removedBy.id")
-                .entity(String.class)
-                .isEqualTo("1")
-                .path("notifications.edges[5].node.community.__typename")
-                .entity(String.class)
-                .isEqualTo("Group")
-                .path("notifications.edges[5].node.community.id")
-                .entity(String.class)
-                .isEqualTo("11")
-                .path("notifications.edges[5].node.communityName")
+                .path("notifications.edges[0].node.community.name")
                 .entity(String.class)
                 .isEqualTo("Group 11")
-                .path("notifications.edges[5].node.removedBy")
+                .path("notifications.edges[1].node.community.id")
+                .entity(String.class)
+                .isEqualTo("11")
+                .path("notifications.edges[1].node.community.kind")
+                .entity(String.class)
+                .isEqualTo("GROUP")
+                .path("notifications.edges[1].node.community.name")
+                .entity(String.class)
+                .isEqualTo("Group 11")
+                .path("notifications.edges[1].node.person.name")
+                .entity(String.class)
+                .isEqualTo("Sam")
+                .path("notifications.edges[2].node.__typename")
+                .entity(String.class)
+                .isEqualTo("MemberRemovedNotification")
+                .path("notifications.edges[2].node.community.__typename")
+                .entity(String.class)
+                .isEqualTo("League")
+                .path("notifications.edges[2].node.community.id")
+                .entity(String.class)
+                .isEqualTo("10")
+                .path("notifications.edges[2].node.communityName")
+                .entity(String.class)
+                .isEqualTo("League 10")
+                .path("notifications.edges[2].node.removedBy.id")
+                .entity(String.class)
+                .isEqualTo("1")
+                .path("notifications.edges[3].node.community.__typename")
+                .entity(String.class)
+                .isEqualTo("Group")
+                .path("notifications.edges[3].node.community.id")
+                .entity(String.class)
+                .isEqualTo("11")
+                .path("notifications.edges[3].node.communityName")
+                .entity(String.class)
+                .isEqualTo("Group 11")
+                .path("notifications.edges[3].node.removedBy")
                 .valueIsNull()
-                .path("notifications.edges[6].node.season.id")
+                .path("notifications.edges[4].node.season.id")
                 .entity(String.class)
                 .isEqualTo("3")
-                .path("notifications.edges[6].node.previousStatus")
+                .path("notifications.edges[4].node.previousStatus")
                 .entity(String.class)
                 .isEqualTo("ACTIVE")
-                .path("notifications.edges[6].node.newStatus")
+                .path("notifications.edges[4].node.newStatus")
                 .entity(String.class)
                 .isEqualTo("COMPLETED")
-                .path("notifications.edges[7].node.game.id")
+                .path("notifications.edges[5].node.game.id")
                 .entity(String.class)
                 .isEqualTo("200")
-                .path("notifications.edges[8].node.__typename")
+                .path("notifications.edges[6].node.__typename")
                 .entity(String.class)
                 .isEqualTo("GameForfeitedNotification")
-                .path("notifications.edges[9].node.reporter.id")
+                .path("notifications.edges[7].node.reporter.id")
                 .entity(String.class)
                 .isEqualTo("42")
-                .path("notifications.edges[9].node.concernType")
+                .path("notifications.edges[7].node.concernType")
                 .entity(String.class)
                 .isEqualTo("INCORRECT_SCORE")
-                .path("notifications.edges[9].node.note")
+                .path("notifications.edges[7].node.note")
                 .entity(String.class)
                 .isEqualTo("Final was 21-19")
-                .path("notifications.edges[10].node.reporter.id")
+                .path("notifications.edges[8].node.reporter.id")
                 .entity(String.class)
                 .isEqualTo("42")
-                .path("notifications.edges[11].node.confirmedBy.id")
+                .path("notifications.edges[9].node.confirmedBy.id")
                 .entity(String.class)
                 .isEqualTo("43");
     }

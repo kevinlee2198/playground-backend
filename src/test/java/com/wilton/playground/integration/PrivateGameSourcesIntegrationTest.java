@@ -18,6 +18,7 @@ class PrivateGameSourcesIntegrationTest extends AbstractGameRecordingIntegration
     private Account member;
     private LeagueTestFixtures leagues;
     private String leagueId;
+    private String homeId;
     private String publicGame;
     private String privateGame;
 
@@ -29,7 +30,7 @@ class PrivateGameSourcesIntegrationTest extends AbstractGameRecordingIntegration
         leagues = new LeagueTestFixtures(admin.tester());
         leagueId = leagues.createLeague(leagues.createOrganization("Game Sources"), "Open", "PUBLIC");
         String seasonId = leagues.createSeason(leagueId);
-        String homeId = leagues.createTeam(seasonId, "Home");
+        homeId = leagues.createTeam(seasonId, "Home");
         String awayId = leagues.createTeam(seasonId, "Away");
         leagues.addMember(leagueId, player.tester(), player.id());
         leagues.addMember(leagueId, member.tester(), member.id());
@@ -69,8 +70,12 @@ class PrivateGameSourcesIntegrationTest extends AbstractGameRecordingIntegration
         assertThat(scheduledGames().containsAll(List.of(publicGame, privateGame)))
                 .isTrue();
 
-        assertThat(mutationTypename(admin, rosters.takeOff(leagues.sideId(privateGame, "Home"), player.id())))
-                .isEqualTo(RosterMutations.ATHLETES_REMOVED);
+        assertThat(mutationTypename(player, RosterMutations.sayCannot(privateGame)))
+                .isEqualTo(RosterMutations.ANSWERED);
+        assertThat(scheduledGames().contains(privateGame)).isTrue();
+        leagues.removePlayerFromTeam(homeId, leagues.memberId(leagueId, player.id()));
+        assertThat(mutationTypename(admin, RosterMutations.refreshSide(leagues.sideId(privateGame, "Home"))))
+                .isEqualTo("RefreshSideResponse");
 
         List<String> shown = scheduledGames();
         assertThat(shown.contains(publicGame)).isTrue();

@@ -72,11 +72,6 @@ public class OwnerArchiveGate implements GameParentArchiveLookup {
         }
     }
 
-    public void requireNotArchivedToJoin(OwnerType ownerType, Long ownerId) {
-        communityRepository.lock(ownerId);
-        requireNotArchived(ownerType, ownerId);
-    }
-
     /**
      * The league lock of a write that targets a game. Call it before the game is loaded and before any other lock, so
      * the lock order is league → game → game_result → game_side. Only a role check on scalar rows may come before

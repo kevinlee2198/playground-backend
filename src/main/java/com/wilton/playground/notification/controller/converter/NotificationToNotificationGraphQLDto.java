@@ -15,11 +15,9 @@ import com.wilton.playground.notification.controller.dto.GameResultReportedNotif
 import com.wilton.playground.notification.controller.dto.GameResultVoidedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameScheduledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameStartedNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.InvitationAcceptedNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.InvitationDeclinedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.InvitationReceivedNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.InviteLinkRedeemedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.LeagueArchivedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.MemberJoinedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.MemberRemovedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NewFollowerNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NotificationGraphQLDto;
@@ -81,28 +79,15 @@ public class NotificationToNotificationGraphQLDto implements Converter<Notificat
                 InvitationReceivedNotificationGraphQLDto dto = new InvitationReceivedNotificationGraphQLDto();
                 setCommonFields(dto, source);
                 dto.setInvitationId(longOrNull(source, "invitationId"));
+                dto.setCommunityId(longOrNull(source, "communityId"));
                 dto.setInviterId(longOrNull(source, "inviterId"));
                 yield dto;
             }
-            case INVITATION_ACCEPTED -> {
-                InvitationAcceptedNotificationGraphQLDto dto = new InvitationAcceptedNotificationGraphQLDto();
+            case MEMBER_JOINED -> {
+                MemberJoinedNotificationGraphQLDto dto = new MemberJoinedNotificationGraphQLDto();
                 setCommonFields(dto, source);
-                dto.setInvitationId(longOrNull(source, "invitationId"));
-                dto.setAccepterId(longOrNull(source, "accepterId"));
-                yield dto;
-            }
-            case INVITATION_DECLINED -> {
-                InvitationDeclinedNotificationGraphQLDto dto = new InvitationDeclinedNotificationGraphQLDto();
-                setCommonFields(dto, source);
-                dto.setInvitationId(longOrNull(source, "invitationId"));
-                dto.setDeclinerId(longOrNull(source, "declinerId"));
-                yield dto;
-            }
-            case INVITE_LINK_REDEEMED -> {
-                InviteLinkRedeemedNotificationGraphQLDto dto = new InviteLinkRedeemedNotificationGraphQLDto();
-                setCommonFields(dto, source);
-                dto.setInviteLinkId(longOrNull(source, "inviteLinkId"));
-                dto.setRedeemerId(longOrNull(source, "redeemerId"));
+                dto.setCommunityId(longOrNull(source, "communityId"));
+                dto.setUserId(longOrNull(source, "userId"));
                 yield dto;
             }
             case MEMBER_REMOVED -> {

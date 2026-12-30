@@ -19,6 +19,7 @@ public class CreateGameRequest {
     private Place place;
     private GameVisibility visibility = GameVisibility.PUBLIC;
     private StatEntryMode statEntryMode = StatEntryMode.OPEN;
+    private Integer places;
     private Long leagueId;
     private Long seasonId;
     private Long groupId;
@@ -95,6 +96,14 @@ public class CreateGameRequest {
 
     public void setStatEntryMode(StatEntryMode statEntryMode) {
         this.statEntryMode = statEntryMode;
+    }
+
+    public Integer getPlaces() {
+        return places;
+    }
+
+    public void setPlaces(Integer places) {
+        this.places = places;
     }
 
     public Long getLeagueId() {

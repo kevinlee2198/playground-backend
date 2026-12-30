@@ -162,6 +162,7 @@ CREATE TABLE game
     court              TEXT,
     visibility         TEXT        NOT NULL DEFAULT 'PUBLIC',
     stat_entry_mode    TEXT        NOT NULL DEFAULT 'OPEN',
+    places             INT,
     origin                TEXT        NOT NULL DEFAULT 'PLANNED',
     start_day             DATE,
     result_recorded_at    TIMESTAMPTZ,
@@ -182,6 +183,7 @@ CREATE TABLE game
     CONSTRAINT game_court_needs_place CHECK (court IS NULL
         OR place_name IS NOT NULL OR place_city IS NOT NULL OR venue_id IS NOT NULL),
     CONSTRAINT game_court_length CHECK (char_length(court) BETWEEN 1 AND 50),
+    CONSTRAINT game_places_positive CHECK (places > 0),
     CONSTRAINT game_origin_chk CHECK (origin IN ('PLANNED', 'LOGGED')),
     CONSTRAINT game_recording_atomic CHECK (
         (result_recorded_at IS NULL AND record_request_id IS NULL AND result_recorded_by_id IS NULL)
@@ -414,7 +416,7 @@ CREATE TABLE game_athlete
 (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('game_athlete_seq'),
     game_id            BIGINT NOT NULL,
-    side_id            BIGINT NOT NULL,
+    side_id            BIGINT,
     person_id          BIGINT NOT NULL,
     request_id         UUID,
     answer             TEXT CHECK (answer IN ('IN', 'WAITING', 'OUT')),
@@ -1587,62 +1589,37 @@ CREATE INDEX game_series_status_idx ON game_series(status) WHERE status = 'ACTIV
 CREATE INDEX game_series_venue_idx ON game_series(venue_id) WHERE venue_id IS NOT NULL;
 
 CREATE TABLE invitation (
-    id                  BIGINT PRIMARY KEY DEFAULT nextval('invitation_seq'),
-    owner_type          TEXT NOT NULL,
-    owner_id            BIGINT NOT NULL,
-    email               TEXT,
-    invitee_user_id     BIGINT REFERENCES playground_user(id),
-    invited_by_id       BIGINT NOT NULL REFERENCES playground_user(id),
-    role                TEXT NOT NULL,
-    status              TEXT NOT NULL DEFAULT 'SENT',
-    token               VARCHAR(64) NOT NULL UNIQUE,
-    expires_at          TIMESTAMPTZ NOT NULL,
-    sent_at             TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    last_event_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    accepted_by_user_id BIGINT REFERENCES playground_user(id),
-    created_date        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    last_modified_date  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    created_by          BIGINT,
-    last_modified_by    BIGINT,
-    CONSTRAINT invitation_recipient_exactly_one
-        CHECK ((email IS NOT NULL AND invitee_user_id IS NULL)
-            OR (email IS NULL AND invitee_user_id IS NOT NULL))
-);
-CREATE UNIQUE INDEX invitation_pending_email_uidx
-    ON invitation(owner_type, owner_id, email) WHERE status = 'SENT' AND email IS NOT NULL;
-CREATE UNIQUE INDEX invitation_pending_user_uidx
-    ON invitation(owner_type, owner_id, invitee_user_id) WHERE status = 'SENT' AND invitee_user_id IS NOT NULL;
-CREATE INDEX invitation_owner_status_idx ON invitation(owner_type, owner_id, status, id);
-CREATE INDEX invitation_expiry_sweep_idx ON invitation(expires_at) WHERE status = 'SENT';
-
-CREATE TABLE invite_link (
-    id                 BIGINT PRIMARY KEY DEFAULT nextval('invite_link_seq'),
-    owner_type         TEXT NOT NULL,
-    owner_id           BIGINT NOT NULL,
-    created_by_id      BIGINT NOT NULL REFERENCES playground_user(id),
-    token              VARCHAR(64) NOT NULL UNIQUE,
-    role               TEXT NOT NULL DEFAULT 'MEMBER',
-    max_uses           INT,
-    uses_remaining     INT,
-    expires_at         TIMESTAMPTZ,
-    revoked_at         TIMESTAMPTZ,
-    revoked_by_id      BIGINT REFERENCES playground_user(id),
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('invitation_seq'),
+    community_id       BIGINT NOT NULL REFERENCES community(id) ON DELETE CASCADE,
+    invitee_user_id    BIGINT NOT NULL REFERENCES playground_user(id),
+    invited_by_id      BIGINT NOT NULL REFERENCES playground_user(id),
+    status             TEXT NOT NULL DEFAULT 'SENT',
+    sent_at            TIMESTAMPTZ NOT NULL,
+    answered_at        TIMESTAMPTZ,
     created_date       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     created_by         BIGINT,
     last_modified_by   BIGINT,
-    CONSTRAINT invite_link_uses_consistent
-        CHECK ((max_uses IS NULL AND uses_remaining IS NULL)
-            OR (max_uses IS NOT NULL AND uses_remaining IS NOT NULL AND uses_remaining >= 0))
+    CONSTRAINT invitation_status_known CHECK (status IN ('SENT', 'ACCEPTED', 'DECLINED', 'REVOKED')),
+    CONSTRAINT invitation_answered CHECK ((answered_at IS NOT NULL) = (status IN ('ACCEPTED', 'DECLINED')))
 );
-CREATE INDEX invite_link_owner_idx ON invite_link(owner_type, owner_id, id);
+CREATE UNIQUE INDEX invitation_open_uidx ON invitation(community_id, invitee_user_id) WHERE status = 'SENT';
+CREATE INDEX invitation_community_invitee_idx ON invitation(community_id, invitee_user_id);
+CREATE INDEX invitation_open_invitee_idx ON invitation(invitee_user_id) WHERE status = 'SENT';
 
-CREATE TABLE invite_link_redemption (
-    invite_link_id BIGINT NOT NULL REFERENCES invite_link(id) ON DELETE CASCADE,
-    user_id        BIGINT NOT NULL REFERENCES playground_user(id),
-    redeemed_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    PRIMARY KEY (invite_link_id, user_id)
+CREATE TABLE invite_link (
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('invite_link_seq'),
+    community_id       BIGINT NOT NULL REFERENCES community(id) ON DELETE CASCADE,
+    created_by_id      BIGINT NOT NULL REFERENCES playground_user(id),
+    token              VARCHAR(64) NOT NULL UNIQUE,
+    expires_at         TIMESTAMPTZ NOT NULL,
+    revoked_at         TIMESTAMPTZ,
+    created_date       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_by         BIGINT,
+    last_modified_by   BIGINT
 );
+CREATE UNIQUE INDEX invite_link_not_revoked_uidx ON invite_link(community_id) WHERE revoked_at IS NULL;
 
 CREATE TABLE game_result (
     id                     BIGINT PRIMARY KEY REFERENCES game(id) ON DELETE CASCADE,
@@ -1706,6 +1683,7 @@ ALTER TABLE game ADD CONSTRAINT game_logged_shape CHECK (origin = 'PLANNED' OR (
     visibility IN ('PUBLIC', 'PRIVATE') AND league_id IS NULL AND group_id IS NULL AND source_series_id IS NULL));
 ALTER TABLE game ADD CONSTRAINT game_recorded_standalone CHECK (result_recorded_at IS NULL OR (
     league_id IS NULL AND group_id IS NULL AND source_series_id IS NULL));
+ALTER TABLE game ADD CONSTRAINT game_season_without_places CHECK (season_id IS NULL OR places IS NULL);
 CREATE INDEX game_league_season_idx ON game(league_id, season_id) WHERE league_id IS NOT NULL;
 CREATE INDEX game_season_idx ON game(season_id) WHERE season_id IS NOT NULL;
 CREATE INDEX game_league_start_idx ON game(league_id, start_date) WHERE league_id IS NOT NULL;

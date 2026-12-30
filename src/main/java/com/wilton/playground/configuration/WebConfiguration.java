@@ -40,12 +40,8 @@ import com.wilton.playground.league.competition.controller.converter.UpdateLeagu
 import com.wilton.playground.league.competition.controller.converter.UpdateLeagueTeamInputGraphQLDtoToUpdateLeagueTeamRequest;
 import com.wilton.playground.league.competition.controller.converter.UpdateOrganizationInputGraphQLDtoToUpdateOrganizationRequest;
 import com.wilton.playground.league.competition.controller.converter.UpdateSeasonInputGraphQLDtoToUpdateSeasonRequest;
-import com.wilton.playground.league.shared.controller.converter.CreateInviteLinkInputGraphQLDtoToCreateInviteLinkRequest;
-import com.wilton.playground.league.shared.controller.converter.InvitationToInvitationGraphQLDto;
-import com.wilton.playground.league.shared.controller.converter.InviteLinkToInviteLinkGraphQLDto;
-import com.wilton.playground.league.shared.controller.converter.InvitePreviewToInvitePreviewGraphQLDto;
+import com.wilton.playground.league.shared.controller.converter.CommunityToCommunityGraphQLDto;
 import com.wilton.playground.league.shared.controller.converter.ReportGameIssueInputGraphQLDtoToReportGameIssueRequest;
-import com.wilton.playground.league.shared.controller.converter.SendInvitationsInputGraphQLDtoToSendInvitationsRequest;
 import com.wilton.playground.notification.controller.converter.ChatMessageToChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.converter.ChatRoomMemberToChatRoomMemberGraphQLDto;
 import com.wilton.playground.notification.controller.converter.ChatRoomToChatRoomGraphQLDto;
@@ -104,6 +100,7 @@ class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new ChatMessageToChatMessageGraphQLDto());
         registry.addConverter(new ChatRoomMemberToChatRoomMemberGraphQLDto());
         registry.addConverter(new ChatRoomToChatRoomGraphQLDto());
+        registry.addConverter(new CommunityToCommunityGraphQLDto());
         registry.addConverter(new CreateDirectMessageInputGraphQLDtoToCreateDirectMessageRequest());
         registry.addConverter(new CreateGameInputGraphQLDtoToCreateGameRequest());
         registry.addConverter(new CreateGroupChatInputGraphQLDtoToCreateGroupChatRequest());
@@ -113,7 +110,6 @@ class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new CreateGroupInputGraphQLDtoToCreateGroupRequest());
         registry.addConverter(new GroupToGroupGraphQLDto());
         registry.addConverter(new UpdateGroupInputGraphQLDtoToUpdateGroupRequest());
-        registry.addConverter(new CreateInviteLinkInputGraphQLDtoToCreateInviteLinkRequest());
         registry.addConverter(new CopyTeamsFromPreviousSeasonInputGraphQLDtoToCopyTeamsRequest());
         registry.addConverter(new CreateLeagueInputGraphQLDtoToCreateLeagueRequest());
         registry.addConverter(new CreateLeagueTeamInputGraphQLDtoToCreateLeagueTeamRequest());
@@ -141,9 +137,6 @@ class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new GameMediaToGameMediaGraphQLDto());
         registry.addConverter(new GameToGameGraphQLDto());
         registry.addConverter(new OwnedGuestToGuestGraphQLDto());
-        registry.addConverter(new InvitationToInvitationGraphQLDto());
-        registry.addConverter(new InviteLinkToInviteLinkGraphQLDto());
-        registry.addConverter(new InvitePreviewToInvitePreviewGraphQLDto());
         registry.addConverter(new LogGameInputGraphQLDtoToLogGameRequest());
         registry.addConverter(new NotificationToNotificationGraphQLDto());
         registry.addConverter(new PickleballGameMetadataToPickleballGameMetadataGraphQLDto());
@@ -154,7 +147,6 @@ class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new SaveGameScoreInputGraphQLDtoToSaveGameScoreRequest());
         registry.addConverter(new SaveStatsInputGraphQLDtoToStatsSaveRequest());
         registry.addConverter(new SendChatMessageInputGraphQLDtoToSendChatMessageRequest());
-        registry.addConverter(new SendInvitationsInputGraphQLDtoToSendInvitationsRequest());
         registry.addConverter(new ReportGameIssueInputGraphQLDtoToReportGameIssueRequest());
         registry.addConverter(new SoccerGameMetadataToSoccerGameMetadataGraphQLDto());
         registry.addConverter(new SoccerStatsToSoccerStatsGraphQLDto());

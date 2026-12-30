@@ -133,20 +133,17 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
         Long ownerId = role == AdminRole.ORGANIZATION
                 ? jdbc.queryForObject("SELECT organization_id FROM league WHERE id = ?", Long.class, team.parentId())
                 : team.parentId();
-        String grantCall;
         String revokeCall;
         if (role == AdminRole.ORGANIZATION) {
-            grantCall = "addOrganizationAdmin(input: { organizationId: %d, recipient: { userId: %d } })"
-                    .formatted(ownerId, member.id());
-            revokeCall = "removeOrganizationAdmin(input: { organizationId: %d, userId: %d })"
-                    .formatted(ownerId, member.id());
+            MemberTestFixtures.join(admin.tester(), "organizationId", ownerId.toString(), member.tester(), member.id());
+            revokeCall = MemberTestFixtures.remove(
+                    MemberTestFixtures.memberId(admin.tester(), role.community, ownerId.toString(), member.id()));
         } else {
             String memberId =
                     MemberTestFixtures.memberId(admin.tester(), role.community, ownerId.toString(), member.id());
-            grantCall = MemberTestFixtures.changeRole(memberId, "ADMIN");
+            MemberTestFixtures.does(admin.tester(), MemberTestFixtures.changeRole(memberId, "ADMIN"));
             revokeCall = MemberTestFixtures.changeRole(memberId, "MEMBER");
         }
-        MemberTestFixtures.does(admin.tester(), grantCall);
         long before = gameRevision(admin.tester(), team.gameId().toString());
 
         Callable<String> revoke = () -> answer(admin, revokeCall);
@@ -367,7 +364,7 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
     private enum AdminRole {
         GROUP(Parent.GROUP, MemberTestFixtures.GROUP, "ChangeMemberRoleResponse"),
         LEAGUE(Parent.LEAGUE, MemberTestFixtures.LEAGUE, "ChangeMemberRoleResponse"),
-        ORGANIZATION(Parent.LEAGUE, MemberTestFixtures.ORGANIZATION, "RemoveOrganizationAdminResponse");
+        ORGANIZATION(Parent.LEAGUE, MemberTestFixtures.ORGANIZATION, "RemoveMemberResponse");
 
         private final Parent parent;
         private final String community;

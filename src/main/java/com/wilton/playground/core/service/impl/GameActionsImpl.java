@@ -3,32 +3,33 @@ package com.wilton.playground.core.service.impl;
 import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.core.domain.ComingGames;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameAnswer;
+import com.wilton.playground.core.repository.AthletePlaceRow;
+import com.wilton.playground.core.repository.GameAthleteRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
-import com.wilton.playground.core.repository.SideRosterRow;
+import com.wilton.playground.core.repository.SideIdRow;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameInviteeResolver;
-import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameResultPresence;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
 import com.wilton.playground.core.service.LockedGame;
-import com.wilton.playground.core.service.impl.GameState.SideAthletes;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -46,7 +47,8 @@ class GameActionsImpl implements GameActions {
 
     private final GameRepository gameRepository;
     private final GameSideRepository gameSideRepository;
-    private final GameMetadataService gameMetadataService;
+    private final GameAthleteRepository gameAthleteRepository;
+    private final GameSides gameSides;
     private final GameOwnershipResolver gameOwnershipResolver;
     private final GameInviteeResolver gameInviteeResolver;
     private final GameResultPresence gameResultPresence;
@@ -59,7 +61,8 @@ class GameActionsImpl implements GameActions {
     GameActionsImpl(
             GameRepository gameRepository,
             GameSideRepository gameSideRepository,
-            GameMetadataService gameMetadataService,
+            GameAthleteRepository gameAthleteRepository,
+            GameSides gameSides,
             GameOwnershipResolver gameOwnershipResolver,
             GameInviteeResolver gameInviteeResolver,
             GameResultPresence gameResultPresence,
@@ -69,7 +72,8 @@ class GameActionsImpl implements GameActions {
             SelfJoinAcrossABlock selfJoinAcrossABlock) {
         this.gameRepository = gameRepository;
         this.gameSideRepository = gameSideRepository;
-        this.gameMetadataService = gameMetadataService;
+        this.gameAthleteRepository = gameAthleteRepository;
+        this.gameSides = gameSides;
         this.gameOwnershipResolver = gameOwnershipResolver;
         this.gameInviteeResolver = gameInviteeResolver;
         this.gameResultPresence = gameResultPresence;
@@ -84,8 +88,9 @@ class GameActionsImpl implements GameActions {
     public Map<GameQuestion, Boolean> can(Set<GameQuestion> questions, PlaygroundPrincipal principal) {
         Map<Long, Game> games = gameRepository.findAllById(gameIdsOf(questions)).stream()
                 .collect(Collectors.toMap(Game::getId, Function.identity()));
-        FactsByGame<GameState> knownStates = principal.getAttribute(GAME_STATES_ATTRIBUTE, FactsByGame::new);
-        Map<Long, GameState> states = knownStates.of(games.values(), missing -> statesOf(missing, principal.id()));
+        FactsByGame<GameState> knownStates = known(GAME_STATES_ATTRIBUTE, principal);
+        Map<Long, GameState> states =
+                knownStates.of(games.values(), missing -> statesOf(missing, SecurityUtil.signedInId(principal)));
 
         Set<GameQuestion> possible = possibleNow(questions, states);
         Set<Long> archivedGameIds = gameWriteGate.readOnlyGameIds(
@@ -94,11 +99,15 @@ class GameActionsImpl implements GameActions {
         if (writable.isEmpty()) {
             return answers(questions, Set.of());
         }
-        FactsByGame<PolicyFacts> knownFacts = principal.getAttribute(POLICY_FACTS_ATTRIBUTE, FactsByGame::new);
+        FactsByGame<PolicyFacts> knownFacts = known(POLICY_FACTS_ATTRIBUTE, principal);
         Map<Long, PolicyFacts> facts =
                 knownFacts.of(gameIdsOf(writable).stream().map(games::get).toList(), this::policyFactsOf);
         Set<GameQuestion> permitted = permitted(writable, facts, states, principal);
-        return answers(questions, withoutJoinsAcrossABlock(permitted, facts, principal.id()));
+        return answers(questions, withoutWhatABlockStops(permitted, facts, states, principal));
+    }
+
+    private static <T> FactsByGame<T> known(String attribute, PlaygroundPrincipal principal) {
+        return principal == null ? new FactsByGame<>() : principal.getAttribute(attribute, FactsByGame::new);
     }
 
     @Override
@@ -125,7 +134,7 @@ class GameActionsImpl implements GameActions {
     private void requireOneOf(
             Set<GameQuestion> anyOf, Game game, Set<Long> archivedGameIds, PlaygroundPrincipal principal) {
         Long gameId = game.getId();
-        Map<Long, GameState> states = Map.of(gameId, stateOf(game, principal.id()));
+        Map<Long, GameState> states = statesOf(List.of(game), principal.id());
         Map<Long, PolicyFacts> facts = policyFactsOf(List.of(game));
 
         Set<GameQuestion> permitted = permitted(anyOf, facts, states, principal);
@@ -137,7 +146,7 @@ class GameActionsImpl implements GameActions {
             throw new GameReadOnlyException();
         }
         Set<GameQuestion> possible = possibleNow(writable, states);
-        if (withoutJoinsAcrossABlock(possible, facts, principal.id()).isEmpty()) {
+        if (withoutWhatABlockStops(possible, facts, states, principal).isEmpty()) {
             throw new WrongStateException();
         }
     }
@@ -147,34 +156,41 @@ class GameActionsImpl implements GameActions {
     }
 
     private Map<Long, GameState> statesOf(List<Game> games, Long viewerId) {
-        return games.stream().collect(Collectors.toMap(Game::getId, game -> stateOf(game, viewerId)));
+        Set<Long> gameIds = games.stream().map(Game::getId).collect(Collectors.toSet());
+        Map<Long, Set<Long>> sideIds = gameSideRepository.findIdRowsByGameIdIn(gameIds).stream()
+                .collect(Collectors.groupingBy(
+                        SideIdRow::gameId, Collectors.mapping(SideIdRow::sideId, Collectors.toSet())));
+        Map<Long, List<AthletePlaceRow>> athletes = gameAthleteRepository.findPlaceRowsByGameIdIn(gameIds).stream()
+                .collect(Collectors.groupingBy(AthletePlaceRow::gameId));
+        Instant now = Instant.now();
+        return games.stream()
+                .collect(Collectors.toMap(
+                        Game::getId,
+                        game -> stateOf(
+                                game,
+                                sideIds.getOrDefault(game.getId(), Set.of()),
+                                athletes.getOrDefault(game.getId(), List.of()),
+                                viewerId,
+                                now)));
     }
 
-    private GameState stateOf(Game game, Long viewerId) {
-        Map<Long, SideAthletes> athletesBySide = gameSideRepository.findPlayingRosterRowsByGameId(game.getId()).stream()
-                .collect(Collectors.groupingBy(
-                        SideRosterRow::getSideId,
-                        Collectors.collectingAndThen(Collectors.toList(), GameActionsImpl::athletesIn)));
-        Instant now = Instant.now();
+    private GameState stateOf(
+            Game game, Set<Long> sideIds, List<AthletePlaceRow> athletes, Long viewerId, Instant now) {
+        long playing = athletes.stream().filter(AthletePlaceRow::plays).count();
+        long waiting = athletes.stream()
+                .filter(athlete -> athlete.answer() == GameAnswer.WAITING)
+                .count();
         return new GameState(
                 game.getGameStatus(),
                 game.isRecorded(),
                 game.getLeagueId() != null,
                 ComingGames.hasBegun(game, now),
                 OpenPlaces.isOpen(game, now),
-                ParticipationRule.of(gameMetadataService.getGameMetadata(game)),
-                athletesBySide,
+                gameSides.ruleOf(game),
+                Attendance.of(game, now, playing, waiting),
+                sideIds,
+                athletes,
                 viewerId);
-    }
-
-    private static SideAthletes athletesIn(List<SideRosterRow> rowsOfOneSide) {
-        Set<Long> userIds = rowsOfOneSide.stream()
-                .map(SideRosterRow::getUserId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-        long count =
-                rowsOfOneSide.stream().filter(row -> row.getAthleteId() != null).count();
-        return new SideAthletes(userIds, count);
     }
 
     private static Set<GameQuestion> possibleNow(Set<GameQuestion> questions, Map<Long, GameState> states) {
@@ -213,17 +229,20 @@ class GameActionsImpl implements GameActions {
                 .collect(Collectors.toSet());
     }
 
-    private Set<GameQuestion> withoutJoinsAcrossABlock(
-            Set<GameQuestion> questions, Map<Long, PolicyFacts> facts, Long viewerId) {
-        Set<Long> gameIdsWithABlock = questions.stream()
-                .filter(GameRules::isJoin)
-                .map(GameQuestion::gameId)
-                .distinct()
+    private Set<GameQuestion> withoutWhatABlockStops(
+            Set<GameQuestion> questions,
+            Map<Long, PolicyFacts> facts,
+            Map<Long, GameState> states,
+            PlaygroundPrincipal principal) {
+        Set<GameQuestion> stoppable = questions.stream()
+                .filter(question -> GameRules.isStoppedByABlock(question, states.get(question.gameId())))
+                .collect(Collectors.toSet());
+        Set<Long> gameIdsWithABlock = gameIdsOf(stoppable).stream()
                 .filter(gameId -> selfJoinAcrossABlock.stops(
-                        facts.get(gameId).scope(), facts.get(gameId).ownership(), viewerId))
+                        facts.get(gameId).scope(), facts.get(gameId).ownership(), principal))
                 .collect(Collectors.toSet());
         return questions.stream()
-                .filter(question -> !(GameRules.isJoin(question) && gameIdsWithABlock.contains(question.gameId())))
+                .filter(question -> !(stoppable.contains(question) && gameIdsWithABlock.contains(question.gameId())))
                 .collect(Collectors.toSet());
     }
 

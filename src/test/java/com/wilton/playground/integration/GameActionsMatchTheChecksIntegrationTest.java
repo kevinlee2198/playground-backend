@@ -56,6 +56,7 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.MediaSource;
 import com.wilton.playground.core.domain.MediaType;
 import com.wilton.playground.core.service.GameAction;
+import com.wilton.playground.core.service.GameSideAction;
 import com.wilton.playground.core.service.UrlResolutionService;
 import com.wilton.playground.core.service.dto.UrlResolutionResult;
 import com.wilton.playground.resource.domain.FileFormat;
@@ -110,6 +111,8 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
     private static final String MOVE_ONESELF = "moveAthlete(input: { athleteId: %6$d, sideId: %4$d })";
     private static final String MOVE_ANOTHER = "moveAthlete(input: { athleteId: %12$d, sideId: %4$d })";
     private static final String TAKE_ANOTHER_OFF = "removeAthletes(input: { gameId: %1$s, athleteIds: [%12$d] })";
+    private static final String SAY_IN = "answerGame(input: { gameId: %1$s, answer: IN })";
+    private static final String SAY_IN_ON_THE_TEAM = "answerGame(input: { gameId: %1$s, answer: IN, sideId: %4$d })";
 
     private static final String SAVE_OWN_STATS =
             "saveBasketballStats(input: { gameId: %1$s, requestId: \"%7$s\", stats: [{ athleteId: %6$d, set: { assists: 2 } }] })";
@@ -237,6 +240,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
         "movingOneself",
         "movingOthers",
         "leaving",
+        "answering",
         "enteringStats",
         "theScore",
         "addingMedia",
@@ -251,7 +255,9 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
         awaitEventPublicationsDrained();
         List<Map<String, Object>> before = stored(gameId);
 
-        boolean offered = offered(person, gameId, teamId, row.anyOf());
+        boolean offered = row.mutation().equals(SAY_IN_ON_THE_TEAM)
+                ? offeredOnTeam(person, gameId, teamId, GameSideAction.ANSWER)
+                : offered(person, gameId, teamId, row.anyOf());
         String answer = mutationTypename(
                 person,
                 row.mutation()
@@ -507,6 +513,32 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 row(LEAVE, LEAVING, PLAYER, ARCHIVED_SINGLES, SCHEDULED, REFUSED));
     }
 
+    private static Stream<Row> answering() {
+        Stream<Row> onlyTheGame = Stream.of(
+                row(SAY_IN, GameAction.ANSWER, STRANGER, PROTECTED, SCHEDULED, REFUSED),
+                row(SAY_IN, GameAction.ANSWER, STRANGER, FULL_TEAM, SCHEDULED, ALLOWED),
+                row(SAY_IN, GameAction.ANSWER, INVITED, LEAGUE, SCHEDULED, ALLOWED),
+                row(SAY_IN, GameAction.ANSWER, LEAGUE_ADMIN, LEAGUE, SCHEDULED, REFUSED),
+                row(SAY_IN, GameAction.ANSWER, STRANGER, SINGLES, SCHEDULED, ALLOWED),
+                row(SAY_IN_ON_THE_TEAM, GameAction.ANSWER, STRANGER, FULL_TEAM, SCHEDULED, REFUSED),
+                row(SAY_IN_ON_THE_TEAM, GameAction.ANSWER, ON_THE_OTHER_TEAM, PICKUP, SCHEDULED, ALLOWED),
+                row(SAY_IN_ON_THE_TEAM, GameAction.ANSWER, INVITED, LEAGUE, SCHEDULED, REFUSED));
+        return Stream.concat(
+                onlyTheGame,
+                Stream.of(SAY_IN, SAY_IN_ON_THE_TEAM)
+                        .flatMap(mutation -> Stream.of(
+                                row(mutation, GameAction.ANSWER, STRANGER, PICKUP, SCHEDULED, ALLOWED),
+                                row(mutation, GameAction.ANSWER, INVITED, PROTECTED, SCHEDULED, ALLOWED),
+                                row(mutation, GameAction.ANSWER, GROUP_MEMBER, GROUP, SCHEDULED, ALLOWED),
+                                row(mutation, GameAction.ANSWER, OWNER, PICKUP, SCHEDULED, ALLOWED),
+                                row(mutation, GameAction.ANSWER, LEAGUE_MEMBER, LEAGUE, SCHEDULED, REFUSED),
+                                row(mutation, GameAction.ANSWER, STRANGER, PICKUP, IN_PROGRESS, REFUSED),
+                                row(mutation, GameAction.ANSWER, STRANGER, PICKUP, CANCELLED, REFUSED),
+                                row(mutation, GameAction.ANSWER, BLOCKED_THE_OWNER, PICKUP, SCHEDULED, REFUSED),
+                                row(mutation, GameAction.ANSWER, BLOCKED_BY_AN_EDITOR, PICKUP, SCHEDULED, REFUSED),
+                                row(mutation, GameAction.ANSWER, GROUP_MEMBER, ARCHIVED_GROUP, SCHEDULED, REFUSED))));
+    }
+
     private static Stream<Row> enteringStats() {
         return Stream.of(
                 row(SAVE_OWN_STATS, ENTERING_OWN_STATS, PLAYER, PICKUP, IN_PROGRESS, ALLOWED),
@@ -582,13 +614,15 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
         Map<String, Object> game =
                 field(body(person, "query { game(id: %s) { %s } }".formatted(gameId, ofGame)), "game");
         return game.containsValue(true)
-                || teamId != null && actions.contains(GameAction.JOIN) && offeredToJoin(person, gameId, teamId);
+                || teamId != null
+                        && actions.contains(GameAction.JOIN)
+                        && offeredOnTeam(person, gameId, teamId, GameSideAction.JOIN);
     }
 
-    private static boolean offeredToJoin(Account person, String gameId, Long teamId) {
+    private static boolean offeredOnTeam(Account person, String gameId, Long teamId, GameSideAction action) {
         Map<String, Object> game = field(body(person, """
-                        query { game(id: %s) { sides { id can(action: JOIN) } } }
-                        """.formatted(gameId)), "game");
+                        query { game(id: %s) { sides { id can(action: %s) } } }
+                        """.formatted(gameId, action)), "game");
         return listOf(game.get("sides")).stream()
                 .filter(team -> teamId.toString().equals(team.get("id")))
                 .anyMatch(team -> (boolean) team.get("can"));
@@ -759,6 +793,9 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
             default -> {}
         }
         bringTo(row.status(), owner, gameId);
+        if (row.field().equals("answerGame") && row.status() != IN_PROGRESS) {
+            moveStart(gameId, Instant.now().plus(2, ChronoUnit.DAYS));
+        }
         return new Scene(gameId, people, otherEditor, account("match-newcomer"));
     }
 

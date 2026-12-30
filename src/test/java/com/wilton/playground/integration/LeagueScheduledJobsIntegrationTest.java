@@ -5,9 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.wilton.playground.league.competition.service.LeagueGameReminderService;
 import com.wilton.playground.league.competition.service.SeasonService;
-import com.wilton.playground.league.job.InvitationExpirySweepJob;
 import com.wilton.playground.league.job.SeasonAutoTransitionJob;
-import com.wilton.playground.league.shared.service.InvitationService;
 import jakarta.persistence.EntityManagerFactory;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -49,7 +47,6 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
               notifications(first: 50) { edges { node {
                 __typename
                 ... on SeasonStatusChangedNotification { season { id } previousStatus newStatus }
-                ... on InvitationReceivedNotification { invitation { id status } }
                 ... on GameReminderNotification { game { id } }
               } } }
             }
@@ -60,9 +57,6 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private SeasonService seasonService;
-
-    @Autowired
-    private InvitationService invitationService;
 
     @Autowired
     private LeagueGameReminderService leagueGameReminderService;
@@ -78,11 +72,8 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void theTriggersAreRegistered() throws SchedulerException {
-        for (String trigger : List.of(
-                "afterCommitRetryTrigger",
-                "seasonAutoTransitionTrigger",
-                "invitationExpirySweepTrigger",
-                "preGameReminderTrigger")) {
+        for (String trigger :
+                List.of("afterCommitRetryTrigger", "seasonAutoTransitionTrigger", "preGameReminderTrigger")) {
             assertThat(scheduler.checkExists(TriggerKey.triggerKey(trigger)))
                     .as(trigger)
                     .isTrue();
@@ -176,36 +167,6 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
             for (HttpGraphQlTester recipient : List.of(admin, member)) {
                 assertThat(typenames(notifications(recipient))).doesNotContain("SeasonStatusChangedNotification");
             }
-        }
-    }
-
-    @Nested
-    class InvitationExpiry {
-
-        @Test
-        void overdueInvitation_readsExpiredBeforeTheSweep_thenTheSweepPersistsIt() {
-            HttpGraphQlTester admin = provisionedTester("j-invite-admin");
-            Long leagueId = createLeague(admin, "Expiry League");
-            HttpGraphQlTester invitee = provisionedTester("j-invitee");
-            Long invitationId = Long.parseLong(sendInvitation(admin, leagueId, getCurrentUserId(invitee)));
-            execute("UPDATE invitation SET expires_at = NOW() - INTERVAL '1 hour' WHERE id = ?", invitationId);
-            awaitNoIncompletePublications();
-
-            Map<String, Object> received = single(notifications(invitee), "InvitationReceivedNotification");
-            assertThat(link(received, "invitation").get("status")).isEqualTo("EXPIRED");
-            assertThat(selectString("SELECT status FROM invitation WHERE id = ?", invitationId))
-                    .isEqualTo("SENT");
-
-            new InvitationExpirySweepJob(invitationService).execute(null);
-
-            assertThat(selectString("SELECT status FROM invitation WHERE id = ?", invitationId))
-                    .isEqualTo("EXPIRED");
-            assertThat(selectLong(
-                            "SELECT count(*) FROM invitation WHERE id = ? AND last_event_at = expires_at",
-                            invitationId))
-                    .isEqualTo(1L);
-            assertThat(invitationService.expireOverdueInvitations(Instant.now()))
-                    .isZero();
         }
     }
 
@@ -469,26 +430,11 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String sendInvitation(HttpGraphQlTester admin, Long leagueId, Long userId) {
-        return admin.document("""
-                        mutation { sendInvitations(input: {
-                          owner: { leagueId: %d },
-                          recipients: [{ userId: %d }]
-                        }) { ... on SendInvitationsResponse { invitations { id } } } }
-                        """.formatted(leagueId, userId))
-                .execute()
-                .path("sendInvitations.invitations[0].id")
-                .entity(String.class)
-                .get();
+        return MemberTestFixtures.invite(admin, "leagueId", leagueId.toString(), userId);
     }
 
     private void acceptInvitation(HttpGraphQlTester member, String invitationId) {
-        member.document("""
-                        mutation { acceptInvitation(input: { invitationId: %s }) { __typename } }
-                        """.formatted(invitationId))
-                .execute()
-                .path("acceptInvitation.__typename")
-                .entity(String.class)
-                .isEqualTo("AcceptInvitationResponse");
+        MemberTestFixtures.does(member, MemberTestFixtures.accept(invitationId));
     }
 
     private Long provisionLeagueMemberAsCaptain(

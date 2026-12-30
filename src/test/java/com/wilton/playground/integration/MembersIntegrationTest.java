@@ -204,7 +204,7 @@ class MembersIntegrationTest extends AbstractFollowIntegrationTest {
     void whoRunsTheOrganization_seesTheMembersOfItsLeagues_withoutBeingOne() {
         String organization = leagues.createOrganization("Metro");
         String inside = leagues.createLeague(organization, "Inside", "UNLISTED");
-        leagues.addOrgAdmin(organization, stranger.id());
+        leagues.addOrgAdmin(organization, stranger.tester(), stranger.id());
 
         GraphQlTester.Response response =
                 stranger.tester().document("""

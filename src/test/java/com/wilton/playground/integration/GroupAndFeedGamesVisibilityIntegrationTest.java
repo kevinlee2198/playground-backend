@@ -326,7 +326,7 @@ class GroupAndFeedGamesVisibilityIntegrationTest extends AbstractGameRecordingIn
                     leagues.addMember(leagueId, reader.tester(), reader.id());
                     leagues.changeRole(leagueId, reader.id(), "ADMIN");
                 }
-                case ORGANIZATION_ADMIN -> leagues.addOrgAdmin(organizationId, reader.id());
+                case ORGANIZATION_ADMIN -> leagues.addOrgAdmin(organizationId, reader.tester(), reader.id());
             }
         }
 

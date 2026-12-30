@@ -95,12 +95,11 @@ class GameSidesIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     @Test
-    void aTeamInASinglesGame_andAPlayerWithoutATeamInATeamGame_areRefused() {
+    void aTeamInASinglesGame_isRefused() {
         Account owner = account("integ-participant-type-enforce");
         String singlesId = createTennisSinglesGameAndGetId(owner.tester());
 
         assertRefused(owner, RosterMutations.addSide(singlesId, "Team X"));
-        assertRefused(owner, RosterMutations.addToSingles(basketballGame(owner), owner.id()));
 
         assertThat(rosters.countSides()).isZero();
     }

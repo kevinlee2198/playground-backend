@@ -1,85 +1,30 @@
-"""
-Lifecycle status of an `Invitation`.
+"""Which of the three a Community is."""
+enum CommunityKind {
+  LEAGUE
+  GROUP
+  ORGANIZATION
+}
 
-- `SENT`: active, awaiting response. Only `SENT` invitations can transition.
-- `ACCEPTED`: invitee accepted; membership was created in the same transaction.
-- `DECLINED`: invitee declined. Terminal. Firing `declineInvitation` on a
-  direct-add invite sends notification #3 to the inviter; no notification
-  is fired for link-based or email-only invites.
-- `REVOKED`: an Admin revoked the invitation before it was answered, or its
-  League or Group was archived. Terminal. A new send to the same recipient
-  auto-revokes the prior `SENT` invitation and starts fresh.
-- `EXPIRED`: Quartz `InvitationExpirySweepJob` flipped a `SENT` invitation
-  past its `expiresAt`. Terminal.
-"""
-enum InvitationStatus {
-  SENT
-  ACCEPTED
-  DECLINED
-  REVOKED
-  EXPIRED
+"""What somebody who is asked to join sees of a League, a Group or an Organization before they are in it."""
+type CommunityPreview {
+  id: ID!
+  kind: CommunityKind!
+  name: String!
 }
 
 """
-An outstanding or historical invitation to join a League or Group.
-
-Exactly one of `email` or `invitee` is set at creation time (CHECK
-constraint). Once accepted, `acceptedBy` identifies the user who performed
-the accept — this may differ from `invitee` when an email invitation is
-accepted by a user whose account email matches but whose user id was
-unknown at send time.
-
-Viewer permissions:
-- Admins of the `owner` aggregate can read all fields.
-- The `invitee` (if set) can read their own invitation; its `owner` stays
-  null until they can read the aggregate (e.g. after accepting).
-- Token-gated reads (see `resolveInvite` query) return an `InvitePreview`
-  rather than this full type.
+An open invitation to join a League, a Group or an Organization. Who accepts becomes a MEMBER, and in an Organization
+an ADMIN. It stays open until it is answered or revoked, until its community is archived, or until the person joins in
+another way.
 """
 type Invitation implements Node {
   id: ID!
-  """Which aggregate kind this invitation targets (`LEAGUE` or `GROUP`)."""
-  ownerType: OwnerType!
-  """The League or Group this belongs to. Null when the viewer cannot read the owner."""
-  owner: Community
-  """
-  Invited email address. Null when the invitation is direct-add against a
-  known user (in which case `invitee` is populated).
-  """
-  email: String
-  """
-  Invited user. Null when the invitation is email-only (no matching user at
-  send time). Exactly one of `email` or `invitee` is non-null.
-  """
-  invitee: User
-  """User who sent the invitation."""
-  invitedBy: User!
-  """Role the invitee will receive on accept."""
-  role: InvitationRole!
-  """Current lifecycle status."""
-  status: InvitationStatus!
-  """
-  The user who accepted this invitation. Usually equal to `invitee`; may
-  differ for email invites accepted by a matched-by-email user. Null until
-  `status = ACCEPTED`.
-  """
-  acceptedBy: User
-  """When the invitation expires. Server clamps max expiry per the module policy."""
-  expiresAt: DateTime!
-  """When the invitation was initially sent."""
+  community: CommunityPreview!
+  """Who is invited. In a block, name and user are null."""
+  invitee: Person!
+  """Who sent it. In a block, name and user are null."""
+  invitedBy: Person!
   sentAt: DateTime!
-  """
-  When the most recent lifecycle event fired (resend, accept, revoke,
-  decline, expire). Drives list ordering when sorting by activity.
-  """
-  lastEventAt: DateTime!
-  """
-  True exactly when `acceptInvitation` would answer this invitation's
-  recipient with `InvitationOwnerArchivedError`: the owning League or Group is
-  archived and the invitation is `SENT` or `REVOKED` and not past `expiresAt`.
-  `owner` stays null for a viewer who cannot read it.
-  """
-  ownerArchived: Boolean!
 }
 
 type InvitationEdge implements Edge {
@@ -87,629 +32,136 @@ type InvitationEdge implements Edge {
   node: Invitation!
 }
 
-"""
-Connection of `Invitation` rows. Cursor-based pagination; no `totalCount`
-— clients that need counters should page to exhaustion.
-"""
 type InvitationConnection implements Connection {
   edges: [InvitationEdge!]!
   pageInfo: PageInfo!
 }
 
-"""Which kind of token `resolveInvite` resolved."""
-enum InviteTokenKind {
-  """A targeted `Invitation`; acted on by `acceptInvitation`."""
-  INVITATION
-  """A shareable `InviteLink`; acted on by `redeemInviteLink`."""
-  INVITE_LINK
-}
-
 """
-Token-resolved preview of an `Invitation` or `InviteLink`, returned by the
-public `resolveInvite(token)` query. Exposes only the fields a
-not-yet-authenticated recipient needs to make an accept/decline decision —
-no full membership rosters, no Admin-only fields.
-
-Member count coarsening: exact for PUBLIC Leagues (viewable anyway);
-rounded down to the nearest 5 (min 5) for UNLISTED Leagues and all
-Groups to avoid leaking precise headcounts.
+The one good link of a League or a Group. Everybody who opens it can join as a MEMBER, any number of people, until it
+expires or is revoked. What goes into the address is in ShareInviteLinkResponse only.
 """
-type InvitePreview {
-  """Display name of the owning `League` or `Group`."""
-  ownerName: String!
-  """Which aggregate kind is being joined."""
-  ownerType: OwnerType!
-  """
-  Sport of the owning aggregate. Null when the aggregate itself has no
-  required sport (e.g., a multi-sport Group where series set their own
-  sport).
-  """
-  sport: SportType
-  """
-  Current member count. Exact for PUBLIC Leagues; coarsened (floor to 5,
-  minimum 5) for UNLISTED Leagues and all Groups.
-  """
-  memberCount: Int!
-  """The user who sent the invitation. Null for untargeted invite links."""
-  invitedByUser: User
-  """
-  Up to 3 Admins of the owning aggregate (by join date ASC) for social
-  proof in the preview UI.
-  """
-  displayAdmins: [User!]!
-  """
-  Which mutation acts on this token: `acceptInvitation` (`INVITATION`) or
-  `redeemInviteLink` (`INVITE_LINK`).
-  """
-  kind: InviteTokenKind!
-  """SENT for an actionable token; REVOKED when ownerArchived is true."""
-  status: InvitationStatus!
-  """
-  When the underlying token expires. Null for links without an expiry.
-  """
-  expiresAt: DateTime
-  """
-  Remaining redemptions on an invite link. Null for `Invitation` tokens
-  (which are one-shot) and for links without a max-uses cap.
-  """
-  usesRemaining: Int
-  """
-  True when the owning League or Group is archived: the token would work on
-  an active owner, but nobody can join now. `status` is REVOKED then, so a
-  client that gates Join on SENT stays correct.
-  """
-  ownerArchived: Boolean!
-}
-
-"""
-Shareable link that grants the `role` in the owning aggregate to any user
-who redeems its token. Use `createInviteLink` to mint, `redeemInviteLink`
-to consume. Atomic `usesRemaining` decrement guards against concurrent
-redeems exceeding the cap.
-
-Existing-member redeem is a no-op (returns success). Re-visiting the same
-link as a user who has already redeemed and is still a member is a no-op;
-if the League or Group is archived, a former member gets
-`InvitationOwnerArchivedError` instead.
-"""
-type InviteLink implements Node {
+type InviteLink {
   id: ID!
-  """Which aggregate kind this link targets."""
-  ownerType: OwnerType!
-  """The League or Group this belongs to. Null when the viewer cannot read the owner."""
-  owner: Community
-  """User who created the link."""
-  createdBy: User!
-  """
-  Last 6 characters of the token, prefixed with an ellipsis (e.g. `…abc123`).
-  Safe to display to Admins in the UI; the full token is never returned
-  outside the redeem flow.
-  """
-  tokenPreview: String!
-  """Role granted on redeem. Always `MEMBER` in v1 — links cannot mint Admins."""
-  role: InvitationRole!
-  """
-  Total redemption cap at creation time. Null for unlimited links.
-  Immutable post-create.
-  """
-  maxUses: Int
-  """
-  Remaining redemptions. Null when `maxUses` is null (unlimited).
-  Decremented atomically on each successful redeem.
-  """
-  usesRemaining: Int
-  """Expiry instant. Null for links that do not expire."""
-  expiresAt: DateTime
-  """
-  When the link was revoked. Null until `revokeInviteLink` is called or its
-  League or Group is archived.
-  """
-  revokedAt: DateTime
-  """
-  Admin who revoked the link, if revoked. Null when the link was revoked by
-  archiving its League or Group.
-  """
-  revokedBy: User
-  createdDate: DateTime!
+  expiresAt: DateTime!
 }
 
-type InviteLinkEdge implements Edge {
-  cursor: String!
-  node: InviteLink!
+"""What the page of an invite link shows, also to somebody who is not signed in."""
+type InviteLinkPage {
+  community: CommunityPreview!
+  """Null when the Group has no sport."""
+  sport: SportType
+  """Whether everybody can see who is in it, as in a PUBLIC League. Otherwise only those who are in it can."""
+  namesArePublic: Boolean!
 }
 
-"""
-Connection of `InviteLink` rows. Cursor-based pagination; no `totalCount`.
-"""
-type InviteLinkConnection implements Connection {
-  edges: [InviteLinkEdge!]!
-  pageInfo: PageInfo!
-}
-
-"""
-Identifies the recipient of an `Invitation`. Exactly one field must be set
-(enforced by `@oneOf`). User-id path is used for direct-add against known
-users; email path covers outreach to non-users (the account may or may not
-exist at send time).
-"""
-input InvitationRecipientInput @oneOf {
-  """Database id of an existing `PlaygroundUser`."""
-  userId: ID
-  """
-  Email address. Rejected until email delivery ships: `sendInvitations`
-  returns `EmailInvitationsUnavailableError` for the whole batch when any
-  recipient sets this field. Invite existing users by `userId` instead.
-  """
-  email: String
-}
-
-"""
-Identifies the owning aggregate of an `Invitation` or `InviteLink`.
-Exactly one field must be set.
-"""
-input OwnerRefInput @oneOf {
-  leagueId: ID
-  groupId: ID
-}
-
-"""
-Batch invitation send. Server-side caps:
-- `recipients` length ≤ 200 per call (requirements §3.16); over-cap
-  requests return `InvitationBatchCapExceededError`.
-- Email recipients are not supported yet: any email recipient rejects the
-  whole batch with `EmailInvitationsUnavailableError` and nothing is sent.
-- Per-caller rate limit (Bucket4j) on `(ownerId, invitedByUserId)`;
-  exceeding returns `RateLimitError` with `retryAfterSeconds`.
-
-Deduplication: duplicate recipients (same email or userId) within the same
-call are collapsed server-side; the returned `skippedDuplicates` list
-echoes the dropped values so the client can reconcile.
-
-If a `SENT` invitation already exists for the same owner + recipient, it
-is auto-revoked and replaced by the new row (preserves dedupe semantics
-without violating uniqueness).
-"""
-input SendInvitationsInput {
-  """Which aggregate (League or Group) to invite into."""
-  owner: OwnerRefInput!
-  """Recipients to invite. Max 200 per call."""
-  recipients: [InvitationRecipientInput!]!
-  """Role the invitees will receive on accept. Defaults to `MEMBER`."""
-  role: InvitationRole = MEMBER
-}
-
-"""
-Create a new `InviteLink` on the given owner. The plaintext token is
-returned exactly once in the response; only `tokenPreview` is retrievable
-afterwards.
-"""
-input CreateInviteLinkInput {
-  owner: OwnerRefInput!
-  """
-  Total redemption cap. Null = unlimited. Must be > 0 when set.
-  Bounded by server-side per-aggregate policy.
-  """
-  maxUses: Int
-  """Expiry instant. Null = never expires. Must be in the future when set."""
-  expiresAt: DateTime
-}
-
-"""
-Accept an invitation. Exactly one identifier must be supplied:
-- `invitationId`: used by in-app direct-add recipients (already
-  authenticated, clicked an in-app notification).
-- `token`: used by email / deep-link recipients clicking a mailer link.
-  The caller must be the invited account, or hold a verified email equal
-  to the invitation's email (case-insensitive); anyone else gets
-  `InvitationRecipientMismatchError`.
-"""
-input AcceptInvitationInput @oneOf {
-  invitationId: ID
-  token: String
-}
-
-"""
-Redeem an `InviteLink`. Token is always required (links have no stable id
-surface for non-Admin callers — only the token).
-"""
-input RedeemInviteLinkInput {
-  token: String!
-}
-
-"""
-Successful batch send. `invitations` contains every row that was actually
-persisted (deduped + auto-revoked priors are replaced, not duplicated).
-`skippedDuplicates` lists the duplicate keys within the call that were
-collapsed.
-"""
-type SendInvitationsResponse {
+type InviteMembersResponse {
+  """Those of the people asked who were in it already."""
+  members: [Member!]!
+  """The open invitation of everyone asked who has one now, whether it was sent now or before."""
   invitations: [Invitation!]!
-  """
-  Recipient keys that were collapsed as duplicates of another recipient in
-  the same call. Emails are lowercased; user ids are stringified.
-  """
-  skippedDuplicates: [String!]!
-}
-
-type ResendInvitationResponse {
-  invitation: Invitation!
-}
-
-type RevokeInvitationResponse {
-  invitation: Invitation!
+  """The accounts asked that are not in it and have no open invitation now. Why is never said."""
+  notInvited: [ID!]!
 }
 
 type AcceptInvitationResponse {
-  invitation: Invitation!
+  """What the viewer is in now."""
+  community: Community!
 }
 
 type DeclineInvitationResponse {
-  invitation: Invitation!
+  invitationId: ID!
 }
 
-"""
-Response for `createInviteLink`. The plaintext `token` is returned exactly
-once and cannot be retrieved afterwards; Admins viewing the link later
-will only see `InviteLink.tokenPreview`.
-"""
-type CreateInviteLinkResponse {
+type RevokeInvitationResponse {
+  invitationId: ID!
+}
+
+type ShareInviteLinkResponse {
   inviteLink: InviteLink!
-  """Plaintext token. Show once and never again."""
+  """What `inviteLink` and `joinByLink` take. Whoever has it can join: never log it."""
   token: String!
 }
 
 type RevokeInviteLinkResponse {
-  inviteLink: InviteLink!
-}
-
-"""
-Response for `redeemInviteLink`. `alreadyMember` is true when the redeemer
-was already a member of the owning aggregate (the redemption is a no-op
-but still succeeds; `usesRemaining` is NOT decremented in this case).
-"""
-type RedeemInviteLinkResponse {
-  inviteLink: InviteLink!
-  """True when the redeemer was already a member — redemption was a no-op."""
-  alreadyMember: Boolean!
-}
-
-"""
-A Bucket4j rate limit was hit on a mutation (send / resend / dispute /
-report-issue / etc.). Caller should back off for at least
-`retryAfterSeconds` before retrying.
-
-This type is shared across every rate-limited mutation in the leagues
-module. Subsequent schema files (`league/schedule.graphqls`,
-`league/game-result.graphqls`) reference this type by name rather than
-redefining it.
-"""
-type RateLimitError implements Error {
-  message: String!
-  """
-  Seconds the caller must wait before the bucket will accept another
-  request. Derived from `Bucket4j.estimateAbilityToConsume(...)
-  .getNanosToWaitForRefill()` with `Math.ceil(nanos / 1e9)`, so the value
-  is always >= 1 when returned.
-  """
-  retryAfterSeconds: Int!
-}
-
-"""
-The owning `League` or `Group` referenced by an invitation operation does
-not exist or is not visible to the caller. Used in PR 4
-before aggregate-specific `LeagueNotFoundError` / `GroupNotFoundError` are
-introduced; subsequent schemas may narrow this to the aggregate-specific
-variant.
-"""
-type InvitationOwnerNotFoundError implements Error {
-  message: String!
-  ownerType: OwnerType!
-  ownerId: ID!
-}
-
-"""
-The invitation is past its `expiresAt` and was swept to `EXPIRED`. The
-invitee may request a fresh send from the aggregate Admin.
-"""
-type InvitationExpiredError implements Error {
-  message: String!
-  invitationId: ID!
-}
-
-"""
-The invitation has already been answered (`ACCEPTED` / `DECLINED` /
-`REVOKED` / `EXPIRED`) and cannot accept a new response. Returned by
-`acceptInvitation`, `declineInvitation`, and `revokeInvitation` when the
-row is not in `SENT` state.
-"""
-type InvitationAlreadyRespondedError implements Error {
-  message: String!
-  invitationId: ID!
-  currentStatus: InvitationStatus!
-}
-
-"""This invitation was sent to a different account. Fixed copy; never echoes the invited email or account."""
-type InvitationRecipientMismatchError implements Error & AuthorizationError {
-  message: String!
-}
-
-"""Email invitations are not available yet. Invite existing users by id or share an invite link."""
-type EmailInvitationsUnavailableError implements Error {
-  message: String!
-}
-
-"""
-The batch exceeded the 200-recipient cap for `sendInvitations`.
-"""
-type InvitationBatchCapExceededError implements Error {
-  message: String!
-  """Number of recipients supplied by the caller."""
-  submittedCount: Int!
-  """Server-enforced maximum (currently 200)."""
-  maxCount: Int!
-}
-
-type InviteLinkNotFoundError implements Error {
-  message: String!
-}
-
-"""
-The link's `usesRemaining` reached 0. Terminal — Admins must mint a new
-link.
-"""
-type InviteLinkExhaustedError implements Error {
-  message: String!
   linkId: ID!
 }
 
-"""
-The link was revoked by an Admin before this redemption attempt.
-"""
-type InviteLinkRevokedError implements Error {
-  message: String!
-  linkId: ID!
+type JoinByLinkResponse {
+  """What the viewer is in now."""
+  community: Community!
 }
 
-"""
-The link is past its `expiresAt`. Terminal.
-"""
-type InviteLinkExpiredError implements Error {
-  message: String!
-  linkId: ID!
-}
+union InviteMembersResult = InviteMembersResponse | InputError | RefusedError | RateLimitedError
 
-"""
-The League or Group is archived and is not accepting new members. Returned
-only to the invitation's recipient (for a SENT or REVOKED, unexpired
-invitation), to a holder of a link that would otherwise still work (not
-revoked by an Admin, expired or used up), or to a former member re-using an
-unexpired link they already redeemed (not revoked by an Admin). Carries no owner id: the caller may not
-be able to read the owner.
-"""
-type InvitationOwnerArchivedError implements Error {
-  message: String!
-  ownerType: OwnerType!
-}
+union AcceptInvitationResult = AcceptInvitationResponse | RefusedError
 
-union SendInvitationsResult =
-    SendInvitationsResponse
-  | InvitationOwnerNotFoundError
-  | InsufficientLeagueRoleError
-  | InsufficientGroupRoleError
-  | InvitationBatchCapExceededError
-  | EmailInvitationsUnavailableError
-  | LeagueArchivedError
-  | GroupArchivedError
-  | RateLimitError
+union DeclineInvitationResult = DeclineInvitationResponse | RefusedError
 
-union ResendInvitationResult =
-    ResendInvitationResponse
-  | InvitationNotFoundError
-  | InsufficientLeagueRoleError
-  | InsufficientGroupRoleError
-  | LeagueArchivedError
-  | GroupArchivedError
-  | InvitationAlreadyRespondedError
-  | InvitationExpiredError
-  | RateLimitError
+union RevokeInvitationResult = RevokeInvitationResponse | RefusedError
 
-union RevokeInvitationResult =
-    RevokeInvitationResponse
-  | InvitationNotFoundError
-  | InsufficientLeagueRoleError
-  | InsufficientGroupRoleError
-  | InvitationAlreadyRespondedError
+union ShareInviteLinkResult = ShareInviteLinkResponse | RefusedError
 
-union AcceptInvitationResult =
-    AcceptInvitationResponse
-  | InvitationNotFoundError
-  | InvitationAlreadyRespondedError
-  | InvitationExpiredError
-  | InvitationRecipientMismatchError
-  | InvitationOwnerArchivedError
+union RevokeInviteLinkResult = RevokeInviteLinkResponse | RefusedError
 
-union DeclineInvitationResult =
-    DeclineInvitationResponse
-  | InvitationNotFoundError
-  | InvitationAlreadyRespondedError
-  | InvitationExpiredError
-  | InvitationRecipientMismatchError
-
-union CreateInviteLinkResult =
-    CreateInviteLinkResponse
-  | InvitationOwnerNotFoundError
-  | InvalidInputError
-  | RateLimitError
-  | InsufficientLeagueRoleError
-  | InsufficientGroupRoleError
-  | LeagueArchivedError
-  | GroupArchivedError
-
-union RevokeInviteLinkResult =
-    RevokeInviteLinkResponse
-  | InviteLinkNotFoundError
-  | InsufficientLeagueRoleError
-  | InsufficientGroupRoleError
-
-union RedeemInviteLinkResult =
-    RedeemInviteLinkResponse
-  | InviteLinkNotFoundError
-  | InviteLinkExhaustedError
-  | InviteLinkRevokedError
-  | InviteLinkExpiredError
-  | InvitationOwnerArchivedError
+union JoinByLinkResult = JoinByLinkResponse | RefusedError
 
 extend type Query {
+  """The viewer's own open invitations, newest first. Requires authentication."""
+  myInvitations(first: Int, after: String): InvitationConnection!
   """
-  Resolve an invitation or invite-link token to a minimal preview suitable
-  for rendering an accept/decline landing page. Token-gated: the caller
-  does not need to be authenticated, but anonymous callers cannot act on
-  the preview (they must sign in to call `acceptInvitation` /
-  `redeemInviteLink`). Returns null when the token is unknown, revoked by an
-  Admin, expired or used up. When the owning League or Group is archived, an
-  invite link or invitation that would otherwise still work resolves with
-  ownerArchived = true and status REVOKED.
+  The page of an invite link, also for somebody who is not signed in. Null for every link that does not work for the
+  viewer: a wrong one, one that expired or was revoked, one of an archived League or Group, and any link of one that
+  the viewer was removed from.
   """
-  resolveInvite(token: String!): InvitePreview
+  inviteLink(token: String!): InviteLinkPage
 }
 
 extend type Mutation {
   """
-  Send one or more invitations to join a League or Group. Batch cap 200
-  per call. Rate-limited per `(ownerId, invitedByUserId)`. Duplicates
-  within the batch are collapsed and echoed in `skippedDuplicates`; a
-  prior `SENT` invitation for the same owner + recipient is auto-revoked
-  before the new row is written.
+  Invite accounts to a League, a Group or an Organization. Its administrators only. The people are told. Who has an
+  open invitation keeps it and is not told again.
 
-  A caller who cannot read the owner (or an owner that does not exist)
-  gets `InvitationOwnerNotFoundError`; a caller who can read it but is not
-  its Admin gets `InsufficientLeagueRoleError` / `InsufficientGroupRoleError`.
-
-  An Admin of an archived League or Group gets `LeagueArchivedError` /
-  `GroupArchivedError` for every call, an empty `recipients` list included.
+  Somebody in a block with the caller, or who declined and was never in it after that, is in notInvited, without a
+  reason. No account at all, or more than 60 at once, must be fixed; nobody can send more than 60 new invitations in an
+  hour. Refused once it is archived.
   """
-  sendInvitations(input: SendInvitationsInput!): SendInvitationsResult!
-
+  inviteMembers(in: CommunityRefInput!, userIds: [ID!]!): InviteMembersResult!
   """
-  Re-send an existing `SENT` invitation, extending `expiresAt` to the
-  server's default window and refreshing `lastEventAt`. Rate-limited.
-
-  Checks run in order: a caller who cannot read the invitation or its
-  owner gets `InvitationNotFoundError`; a non-Admin of the owner gets
-  `InsufficientLeagueRoleError` / `InsufficientGroupRoleError`; an Admin of
-  an archived League or Group gets `LeagueArchivedError` /
-  `GroupArchivedError`, whatever the invitation's state; only then does a
-  terminal or expired invitation yield
-  `InvitationAlreadyRespondedError` / `InvitationExpiredError`.
+  Join by an invitation. For the invitee only. Accepting it again while the viewer is in changes nothing. Refused when
+  it was declined, revoked or used before, also by joining in another way.
   """
-  resendInvitation(invitationId: ID!): ResendInvitationResult!
-
+  acceptInvitation(invitationId: ID!): AcceptInvitationResult!
   """
-  Revoke a still-pending invitation. Only Admins of the owning aggregate
-  can call this. Terminal for the invitation row.
-
-  Checks run in order: a caller who cannot read the invitation or its
-  owner gets `InvitationNotFoundError`; a non-Admin of the owner gets
-  `InsufficientLeagueRoleError` / `InsufficientGroupRoleError`; only then
-  does a non-`SENT` invitation yield `InvitationAlreadyRespondedError`.
-  """
-  revokeInvitation(invitationId: ID!): RevokeInvitationResult!
-
-  """
-  Accept an invitation. See `AcceptInvitationInput` for the token vs.
-  invitation-id path distinction. An unknown token, or an invitation id
-  the caller cannot read, gets `InvitationNotFoundError`; a caller who is
-  not the recipient gets `InvitationRecipientMismatchError` whatever the
-  invitation's status, so only the recipient learns that it is expired
-  (`InvitationExpiredError`) or already answered
-  (`InvitationAlreadyRespondedError`). When the League or Group is archived,
-  the recipient of a `SENT` or `REVOKED` invitation that is not past
-  `expiresAt` gets `InvitationOwnerArchivedError`. On success, atomically:
-  - sets `status = ACCEPTED` + `acceptedBy`
-  - creates the `Member` with the invited role
-  - emits `MembershipChanged`, which drives the chat-room sync
-  - fires notification #2 `INVITATION_ACCEPTED` to the inviter
-  """
-  acceptInvitation(input: AcceptInvitationInput!): AcceptInvitationResult!
-
-  """
-  Decline an invitation. For direct-add invitations, fires notification #3
-  `INVITATION_DECLINED` to the inviter; for email-only or link-derived
-  invitations, no notification is sent (declining an email outreach is
-  silent).
-
-  Only the invitee can decline. A caller who cannot read the invitation
-  gets `InvitationNotFoundError`; one who can read it but is not the
-  invitee (an Admin of the owner) gets `InvitationRecipientMismatchError`.
-  Expiry and already-answered errors are returned only to the invitee.
+  Say no to an invitation. For the invitee only. Nobody is told, and administrators cannot invite the viewer again;
+  a link still works. Declining it again changes nothing.
   """
   declineInvitation(invitationId: ID!): DeclineInvitationResult!
-
+  """Take an open invitation back. Administrators only. Nobody is told. Revoking it again changes nothing."""
+  revokeInvitation(invitationId: ID!): RevokeInvitationResult!
   """
-  Mint a new shareable `InviteLink`. The plaintext token is returned
-  exactly once on the response — Admins viewing the link afterwards will
-  only see `InviteLink.tokenPreview`. In v1, links can only grant
-  `MEMBER` role (Admin role is reserved for direct-add invitations).
-
-  An Admin of an archived League or Group gets `LeagueArchivedError` /
-  `GroupArchivedError`, invalid input included.
+  Give the link of a League or a Group and make it good for 30 days from now. Administrators only. There is one link:
+  sharing again gives the same one, until it is revoked. Refused for an Organization, which people join by invitation
+  only, and once it is archived.
   """
-  createInviteLink(input: CreateInviteLinkInput!): CreateInviteLinkResult!
-
+  shareInviteLink(in: CommunityRefInput!): ShareInviteLinkResult!
   """
-  Revoke an invite link. Idempotent — revoking an already-revoked link
-  returns success with the existing `revokedAt`.
+  End a link for good. Administrators only. The next one that is shared is another. Revoking it again changes nothing.
   """
   revokeInviteLink(linkId: ID!): RevokeInviteLinkResult!
-
   """
-  Redeem an invite-link token. Requires an authenticated caller. Atomic
-  decrement on `usesRemaining` (skipped when the caller is already a
-  member of the owning aggregate — returns `alreadyMember = true` with no
-  decrement). On successful first-time redeem, performs the same
-  membership + chat-sync + notification side-effects as
-  `acceptInvitation`.
-
-  When the League or Group is archived, a link that would otherwise still
-  work (not revoked by an Admin, expired or used up) gets
-  `InvitationOwnerArchivedError`, as does a prior redeemer of an unexpired
-  link who is no longer a member; a prior redeemer of this link who is
-  still a member gets `alreadyMember = true`. A current member who joined
-  another way gets `InvitationOwnerArchivedError`.
+  Join by a link, as a MEMBER. Joining where the viewer is already in changes nothing. Refused for every link that
+  `inviteLink` answers with null, without saying why.
   """
-  redeemInviteLink(input: RedeemInviteLinkInput!): RedeemInviteLinkResult!
+  joinByLink(token: String!): JoinByLinkResult!
 }
 
 extend type League {
-  """
-  Admins only; empty connection for everyone else.
-  Ordered newest first (id DESC); page with first/after.
-
-  `status: null` lists every status. `SENT` leaves out invitations already
-  past `expiresAt` (they read as `EXPIRED`); `EXPIRED` lists them once the
-  hourly sweep has run.
-  """
-  invitations(status: InvitationStatus = SENT, first: Int, after: String, last: Int, before: String): InvitationConnection!
-  """
-  Admins only; empty connection for everyone else.
-  Excludes revoked/expired/exhausted links unless includeInactive. Ordered newest first (id DESC); page with first/after.
-  """
-  inviteLinks(includeInactive: Boolean = false, first: Int, after: String, last: Int, before: String): InviteLinkConnection!
+  """The link that is good now. Administrators only; null for everyone else and when there is none."""
+  inviteLink: InviteLink
 }
 
 extend type Group {
-  """
-  Admins only; empty connection for everyone else.
-  Ordered newest first (id DESC); page with first/after.
-
-  `status: null` lists every status. `SENT` leaves out invitations already
-  past `expiresAt` (they read as `EXPIRED`); `EXPIRED` lists them once the
-  hourly sweep has run.
-  """
-  invitations(status: InvitationStatus = SENT, first: Int, after: String, last: Int, before: String): InvitationConnection!
-  """
-  Admins only; empty connection for everyone else.
-  Excludes revoked/expired/exhausted links unless includeInactive. Ordered newest first (id DESC); page with first/after.
-  """
-  inviteLinks(includeInactive: Boolean = false, first: Int, after: String, last: Int, before: String): InviteLinkConnection!
+  """The link that is good now. Administrators only; null for everyone else and when there is none."""
+  inviteLink: InviteLink
 }

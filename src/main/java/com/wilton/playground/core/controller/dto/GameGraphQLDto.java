@@ -24,6 +24,7 @@ public class GameGraphQLDto {
     private GameStatus gameStatus;
     private GameVisibility visibility;
     private StatEntryMode statEntryMode;
+    private Integer places;
     private Double distance;
     private Long leagueId;
     private Long seasonId;
@@ -134,6 +135,14 @@ public class GameGraphQLDto {
 
     public void setStatEntryMode(StatEntryMode statEntryMode) {
         this.statEntryMode = statEntryMode;
+    }
+
+    public Integer getPlaces() {
+        return places;
+    }
+
+    public void setPlaces(Integer places) {
+        this.places = places;
     }
 
     public Double getDistance() {

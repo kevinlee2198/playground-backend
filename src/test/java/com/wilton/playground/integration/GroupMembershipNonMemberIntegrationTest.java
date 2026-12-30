@@ -123,25 +123,17 @@ class GroupMembershipNonMemberIntegrationTest extends AbstractIntegrationTest {
     }
 
     private Long sendGroupInvitation(Long inviteeId) {
-        return Long.parseLong(admin.document("""
-                        mutation { sendInvitations(input: {
-                          owner: { groupId: %s }, recipients: [{ userId: %d }]
-                        }) { ... on SendInvitationsResponse { invitations { id } } } }
-                        """.formatted(groupId, inviteeId))
-                .execute()
-                .path("sendInvitations.invitations[0].id")
-                .entity(String.class)
-                .get());
+        return Long.valueOf(MemberTestFixtures.invite(admin, "groupId", groupId, inviteeId));
     }
 
     private Long createGroupInviteLink() {
         return Long.parseLong(admin.document("""
-                        mutation { createInviteLink(input: { owner: { groupId: %s } }) {
-                          ... on CreateInviteLinkResponse { inviteLink { id } }
+                        mutation { shareInviteLink(in: { groupId: "%s" }) {
+                          ... on ShareInviteLinkResponse { inviteLink { id } }
                         } }
                         """.formatted(groupId))
                 .execute()
-                .path("createInviteLink.inviteLink.id")
+                .path("shareInviteLink.inviteLink.id")
                 .entity(String.class)
                 .get());
     }
@@ -164,7 +156,7 @@ class GroupMembershipNonMemberIntegrationTest extends AbstractIntegrationTest {
         return List.of(
                 groupRow(),
                 jdbcTemplate.queryForMap("select status from invitation where id = ?", invitationId),
-                jdbcTemplate.queryForMap("select revoked_at, revoked_by_id from invite_link where id = ?", linkId),
+                jdbcTemplate.queryForMap("select expires_at, revoked_at from invite_link where id = ?", linkId),
                 jdbcTemplate.queryForMap("select status from game_series where id = ?", seriesId),
                 jdbcTemplate.queryForMap("select game_status from game where id = ?", gameId));
     }

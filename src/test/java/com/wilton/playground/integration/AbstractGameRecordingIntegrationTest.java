@@ -9,8 +9,12 @@ import static com.wilton.playground.integration.RosterMutations.removeSide;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.shared.GameVisibility;
+import java.time.Duration;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -282,6 +286,17 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
                     .isEqualTo(ATHLETE_ADDED);
         }
         return sidesOf(gameId);
+    }
+
+    static String comingGame(Account owner, String sport, String visibility, Duration untilTheStart, Integer places) {
+        LocalDateTime start =
+                LocalDateTime.now(ZoneOffset.UTC).plus(untilTheStart).truncatedTo(ChronoUnit.SECONDS);
+        Map<String, Object> created = mutation(
+                owner,
+                "createGame(input: { sport: %s, requestId: \"%s\", localStart: \"%s\", timeZone: \"UTC\", visibility: %s, places: %s })"
+                        .formatted(sport, UUID.randomUUID(), start, visibility, places),
+                "... on CreateGameResponse { game { id } }");
+        return (String) map(created.get("game")).get("id");
     }
 
     private static String plannedGame(Account owner, String sport, String metadata, String visibility) {

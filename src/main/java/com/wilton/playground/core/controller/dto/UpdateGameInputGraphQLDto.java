@@ -18,4 +18,5 @@ public record UpdateGameInputGraphQLDto(
         ArgumentValue<@Size(max = 50) String> court,
         ArgumentValue<GameMetadataInputGraphQLDto> metadata,
         ArgumentValue<GameVisibility> visibility,
-        ArgumentValue<StatEntryMode> statEntryMode) {}
+        ArgumentValue<StatEntryMode> statEntryMode,
+        ArgumentValue<Integer> places) {}

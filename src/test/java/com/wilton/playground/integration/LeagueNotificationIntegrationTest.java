@@ -28,8 +28,10 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
             query {
               notifications(first: 50) { edges { node {
                 __typename
-                ... on InvitationReceivedNotification { invitation { id } inviter { id } }
-                ... on InvitationAcceptedNotification { invitation { id } acceptedBy { id } }
+                ... on InvitationReceivedNotification {
+                  community { id kind name } invitation { id } inviter { id }
+                }
+                ... on MemberJoinedNotification { community { id kind name } person { user { id } } }
                 ... on MemberRemovedNotification { community { id } communityName removedBy { id } }
                 ... on GameScheduledNotification { game { id } }
                 ... on GameIssueReportedNotification { game { id } reporter { id } concernType note }
@@ -47,7 +49,7 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
     private EntityManagerFactory emf;
 
     @Test
-    void inviteAccepted_notifiesInviteeOfInvitationOnly_andInviterOfAcceptance() {
+    void inviteAccepted_notifiesInviteeOfInvitationOnly_andInviterOfWhoJoined() {
         HttpGraphQlTester admin = provisionedTester("n-invite-admin");
         Long adminId = getCurrentUserId(admin);
         Long leagueId = createLeague(admin, "Invite League");
@@ -55,7 +57,6 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
         Long memberId = getCurrentUserId(member);
 
         String invitationId = sendInvitation(admin, leagueId, memberId);
-        acceptInvitation(member, invitationId);
         awaitNoIncompletePublications();
 
         List<Map<String, Object>> memberNotifications = notifications(member);
@@ -63,12 +64,20 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
         Map<String, Object> received = memberNotifications.getFirst();
         assertThat(id(received, "invitation")).isEqualTo(invitationId);
         assertThat(id(received, "inviter")).isEqualTo(String.valueOf(adminId));
+        Map<String, Object> league = Map.of("id", leagueId.toString(), "kind", "LEAGUE", "name", "Invite League");
+        assertThat(received.get("community")).isEqualTo(league);
 
+        acceptInvitation(member, invitationId);
+        awaitNoIncompletePublications();
+
+        assertThat(single(notifications(member), "InvitationReceivedNotification")
+                        .get("invitation"))
+                .isNull();
         List<Map<String, Object>> adminNotifications = notifications(admin);
-        assertThat(typenames(adminNotifications)).containsExactly("InvitationAcceptedNotification");
-        Map<String, Object> accepted = adminNotifications.getFirst();
-        assertThat(id(accepted, "invitation")).isEqualTo(invitationId);
-        assertThat(id(accepted, "acceptedBy")).isEqualTo(String.valueOf(memberId));
+        assertThat(typenames(adminNotifications)).containsExactly("MemberJoinedNotification");
+        Map<String, Object> joined = adminNotifications.getFirst();
+        assertThat(joined.get("community")).isEqualTo(league);
+        assertThat(joined.get("person")).extracting("user").isEqualTo(Map.of("id", memberId.toString()));
     }
 
     @Test
@@ -94,7 +103,30 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(typenames(notifications(leaver))).doesNotContain("MemberRemovedNotification");
         assertThat(typenames(notifications(admin)))
-                .containsExactly("InvitationAcceptedNotification", "InvitationAcceptedNotification");
+                .containsExactly("MemberJoinedNotification", "MemberJoinedNotification");
+    }
+
+    @Test
+    void whoIsRemovedFromAnOrganization_isTold_andWhoLeavesItIsNot() {
+        HttpGraphQlTester admin = provisionedTester("n-org-admin");
+        Long adminId = getCurrentUserId(admin);
+        LeagueTestFixtures leagues = new LeagueTestFixtures(admin);
+        String organization = leagues.createOrganization("Metro");
+        HttpGraphQlTester removed = provisionedTester("n-org-removed");
+        Long removedId = getCurrentUserId(removed);
+        HttpGraphQlTester leaver = provisionedTester("n-org-leaver");
+        leagues.addOrgAdmin(organization, removed, removedId);
+        leagues.addOrgAdmin(organization, leaver, getCurrentUserId(leaver));
+
+        leagues.removeOrgAdmin(organization, removedId);
+        MemberTestFixtures.does(leaver, MemberTestFixtures.leave("organizationId", organization));
+        awaitNoIncompletePublications();
+
+        Map<String, Object> removal = single(notifications(removed), "MemberRemovedNotification");
+        assertThat(removal.get("community")).isEqualTo(Map.of("id", organization));
+        assertThat(removal.get("communityName")).isEqualTo("Metro");
+        assertThat(id(removal, "removedBy")).isEqualTo(String.valueOf(adminId));
+        assertThat(typenames(notifications(leaver))).doesNotContain("MemberRemovedNotification");
     }
 
     @Test
@@ -692,26 +724,11 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String sendInvitation(HttpGraphQlTester admin, Long leagueId, Long userId) {
-        return admin.document("""
-                        mutation { sendInvitations(input: {
-                          owner: { leagueId: %d },
-                          recipients: [{ userId: %d }]
-                        }) { ... on SendInvitationsResponse { invitations { id } } } }
-                        """.formatted(leagueId, userId))
-                .execute()
-                .path("sendInvitations.invitations[0].id")
-                .entity(String.class)
-                .get();
+        return MemberTestFixtures.invite(admin, "leagueId", leagueId.toString(), userId);
     }
 
     private void acceptInvitation(HttpGraphQlTester member, String invitationId) {
-        member.document("""
-                        mutation { acceptInvitation(input: { invitationId: %s }) { __typename } }
-                        """.formatted(invitationId))
-                .execute()
-                .path("acceptInvitation.__typename")
-                .entity(String.class)
-                .isEqualTo("AcceptInvitationResponse");
+        MemberTestFixtures.does(member, MemberTestFixtures.accept(invitationId));
     }
 
     private Long provisionLeagueMemberAsCaptain(

@@ -40,7 +40,7 @@ class OperationAccessConventionsTest {
             entry("Query.leagues", "finds public leagues only"),
             entry("Query.organization", "organizations are public"),
             entry("Query.organizations", "organizations are public"),
-            entry("Query.resolveInvite", "the page an invite opens before signing in; the token decides"),
+            entry("Query.inviteLink", "the page a link opens before signing in; the token decides"),
             entry("Query.baseballBattingStats", "statistics of games the visitor may see"),
             entry("Query.baseballFieldingStats", "statistics of games the visitor may see"),
             entry("Query.baseballPitchingStats", "statistics of games the visitor may see"),

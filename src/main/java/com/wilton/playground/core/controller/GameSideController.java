@@ -1,6 +1,5 @@
 package com.wilton.playground.core.controller;
 
-import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.AddAthleteInputGraphQLDto;
@@ -24,11 +23,6 @@ import com.wilton.playground.core.service.dto.AddAthleteRequest;
 import com.wilton.playground.core.service.dto.AddSideRequest;
 import com.wilton.playground.user.controller.dto.PersonGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
-import com.wilton.playground.user.domain.PlaygroundUser;
-import com.wilton.playground.user.service.PersonDisplay;
-import com.wilton.playground.user.service.PersonToShow;
-import com.wilton.playground.user.service.PlaygroundUserService;
-import com.wilton.playground.user.service.ShownPerson;
 import jakarta.validation.Valid;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -38,7 +32,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.convert.ConversionService;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.ContextValue;
@@ -51,22 +44,14 @@ import org.springframework.web.bind.annotation.RestController;
 class GameSideController {
     private final GameSideService gameSideService;
     private final UserRosterCommands userRosterCommands;
-    private final ConversionService conversionService;
-    private final PlaygroundUserService playgroundUserService;
-    private final PersonDisplay personDisplay;
+    private final AthletesAsShown athletesAsShown;
 
     @Autowired
     GameSideController(
-            GameSideService gameSideService,
-            UserRosterCommands userRosterCommands,
-            ConversionService conversionService,
-            PlaygroundUserService playgroundUserService,
-            PersonDisplay personDisplay) {
+            GameSideService gameSideService, UserRosterCommands userRosterCommands, AthletesAsShown athletesAsShown) {
         this.gameSideService = gameSideService;
         this.userRosterCommands = userRosterCommands;
-        this.conversionService = conversionService;
-        this.playgroundUserService = playgroundUserService;
-        this.personDisplay = personDisplay;
+        this.athletesAsShown = athletesAsShown;
     }
 
     @BatchMapping(typeName = "Game", field = "sides")
@@ -93,10 +78,8 @@ class GameSideController {
 
         Map<GameSideGraphQLDto, List<GameAthleteGraphQLDto>> result = new HashMap<>();
         for (GameSideGraphQLDto side : sides) {
-            List<GameAthleteGraphQLDto> athletes = athletesBySideId.getOrDefault(side.id(), List.of()).stream()
-                    .map(GameAthleteGraphQLDto::of)
-                    .toList();
-            result.put(side, personDisplay.inOrder(athletes, athlete -> toShow(athlete, null), blockedUserContext));
+            List<GameAthlete> athletes = athletesBySideId.getOrDefault(side.id(), List.of());
+            result.put(side, athletesAsShown.inOrder(athletes, blockedUserContext));
         }
         return result;
     }
@@ -106,25 +89,7 @@ class GameSideController {
             List<GameAthleteGraphQLDto> athletes,
             @ContextValue(required = false) PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        List<Long> accountIds = athletes.stream()
-                .map(GameAthleteGraphQLDto::accountId)
-                .filter(Objects::nonNull)
-                .toList();
-        Map<Long, UserGraphQLDto> accountsById =
-                loadUsersById(PersonDisplay.shown(accountIds, blockedUserContext), principal);
-
-        Map<GameAthleteGraphQLDto, PersonGraphQLDto> persons = new HashMap<>();
-        for (GameAthleteGraphQLDto athlete : athletes) {
-            UserGraphQLDto account = accountsById.get(athlete.accountId());
-            ShownPerson shown = personDisplay.inGame(toShow(athlete, account), blockedUserContext);
-            persons.put(athlete, PersonGraphQLDto.of(shown, account));
-        }
-        return persons;
-    }
-
-    private static PersonToShow toShow(GameAthleteGraphQLDto athlete, UserGraphQLDto account) {
-        return new PersonToShow(
-                athlete.typedName(), athlete.accountId(), account == null ? null : account.getDisplayName());
+        return athletesAsShown.persons(athletes, principal, blockedUserContext);
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -146,8 +111,8 @@ class GameSideController {
                 input.sideId(),
                 input.athlete().userId(),
                 input.athlete().guestName());
-        return new AddAthleteResponseGraphQLDto(
-                GameSideGraphQLDto.of(userRosterCommands.addAthlete(request, principal)));
+        GameSide side = userRosterCommands.addAthlete(request, principal);
+        return new AddAthleteResponseGraphQLDto(side == null ? null : GameSideGraphQLDto.of(side));
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -197,8 +162,7 @@ class GameSideController {
 
         Set<Long> userIds = new HashSet<>();
         userIdsByGameId.values().forEach(userIds::addAll);
-        Map<Long, UserGraphQLDto> usersById =
-                loadUsersById(PersonDisplay.shown(userIds, blockedUserContext), principal);
+        Map<Long, UserGraphQLDto> usersById = athletesAsShown.accounts(userIds, principal, blockedUserContext);
 
         for (GameGraphQLDto game : games) {
             List<Long> gameUserIds = userIdsByGameId.get(game.getId());
@@ -212,17 +176,5 @@ class GameSideController {
             }
         }
         return result;
-    }
-
-    private Map<Long, UserGraphQLDto> loadUsersById(Set<Long> userIds, PlaygroundPrincipal principal) {
-        Map<Long, UserGraphQLDto> usersById = new HashMap<>();
-        if (userIds.isEmpty()) {
-            return usersById;
-        }
-        for (PlaygroundUser user :
-                playgroundUserService.getUsers(userIds, Scrollable.ofSize(userIds.size()), principal)) {
-            usersById.put(user.getId(), conversionService.convert(user, UserGraphQLDto.class));
-        }
-        return usersById;
     }
 }

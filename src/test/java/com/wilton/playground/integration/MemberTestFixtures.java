@@ -16,28 +16,27 @@ final class MemberTestFixtures {
 
     static String invite(HttpGraphQlTester admin, String refField, String communityId, Long userId) {
         return admin.document("""
-                        mutation { sendInvitations(input: {
-                          owner: { %s: %s }, recipients: [{ userId: %d }]
-                        }) { ... on SendInvitationsResponse { invitations { id } } } }
+                        mutation { inviteMembers(in: { %s: "%s" }, userIds: ["%d"]) {
+                          ... on InviteMembersResponse { invitations { id } }
+                        } }
                         """.formatted(refField, communityId, userId))
                 .execute()
-                .path("sendInvitations.invitations[0].id")
+                .path("inviteMembers.invitations[0].id")
                 .entity(String.class)
                 .get();
     }
 
+    static String accept(String invitationId) {
+        return "acceptInvitation(invitationId: \"%s\")".formatted(invitationId);
+    }
+
+    static String joinByLink(String token) {
+        return "joinByLink(token: \"%s\")".formatted(token);
+    }
+
     static void join(
             HttpGraphQlTester admin, String refField, String communityId, HttpGraphQlTester member, Long userId) {
-        String invitationId = invite(admin, refField, communityId, userId);
-        member.document("""
-                        mutation { acceptInvitation(input: { invitationId: %s }) {
-                          ... on AcceptInvitationResponse { invitation { status } }
-                        } }
-                        """.formatted(invitationId))
-                .execute()
-                .path("acceptInvitation.invitation.status")
-                .entity(String.class)
-                .isEqualTo("ACCEPTED");
+        does(member, accept(invite(admin, refField, communityId, userId)));
     }
 
     static String add(String refField, String communityId, String name, UUID requestId) {
