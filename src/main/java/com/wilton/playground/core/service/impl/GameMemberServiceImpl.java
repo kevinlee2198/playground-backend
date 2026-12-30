@@ -94,12 +94,6 @@ class GameMemberServiceImpl implements GameMemberService {
     public GameMember transferOwnership(Long gameId, Long userId, PlaygroundPrincipal principal) {
         Game game = lockGameToManageEditors(gameId, principal);
 
-        GameMember currentOwner = gameMemberRepository
-                .findByGame_IdAndUser_Id(gameId, principal.id())
-                .orElseThrow(() -> new IllegalStateException("Current owner membership not found"));
-        currentOwner.setRole(GameRole.EDITOR);
-        gameMemberRepository.save(currentOwner);
-
         GameMember newOwner = gameMemberRepository
                 .findByGame_IdAndUser_Id(gameId, userId)
                 .orElseGet(() -> {
@@ -108,11 +102,19 @@ class GameMemberServiceImpl implements GameMemberService {
                     m.setUser(findNewMember(userId, principal));
                     return m;
                 });
+        if (newOwner.getRole() == GameRole.OWNER) {
+            return newOwner;
+        }
+        gameMemberRepository
+                .findByGame_IdAndUser_Id(gameId, principal.id())
+                .filter(caller -> caller.getRole() == GameRole.OWNER)
+                .ifPresent(previousOwner -> {
+                    previousOwner.setRole(GameRole.EDITOR);
+                    gameMemberRepository.save(previousOwner);
+                });
         newOwner.setRole(GameRole.OWNER);
         GameMember saved = gameMemberRepository.save(newOwner);
-        if (!userId.equals(principal.id())) {
-            gameEventPublisher.pushGameChanged(gameId);
-        }
+        gameEventPublisher.pushGameChanged(gameId);
         return saved;
     }
 

@@ -511,7 +511,7 @@ type Game implements Node {
   """
   viewerFollowingUsers: ViewerFollowingUsers!
   """
-  Management members of this game (owner + editors). For the editor management screen.
+  Management members of this game (its owner, if it has one, and its editors). For the editor management screen.
   """
   members(
     first: Int
@@ -1171,7 +1171,7 @@ type RemoveGameEditorResponse {
 
 """
 Transfer game ownership to another user.
-The current owner becomes an editor.
+The current owner, if there is one, becomes an editor.
 """
 input TransferGameOwnershipInput {
   gameId: ID!

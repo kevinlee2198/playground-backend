@@ -133,6 +133,19 @@ class GameMemberServiceImplTest {
         }
 
         @Test
+        void transferOwnership_ofAGameWithoutAnOwner_makesTheNewOneOnly_andPushes_alsoForTheCaller() {
+            Long admin = STRANGER_ID;
+            when(gameMemberRepository.findByGame_IdAndUser_Id(1L, admin)).thenReturn(Optional.empty());
+            when(playgroundUserRepository.findById(admin)).thenReturn(Optional.of(new PlaygroundUser()));
+
+            GameMember result = gameMemberService.transferOwnership(1L, admin, TestConstants.principal(admin));
+
+            assertEquals(GameRole.OWNER, result.getRole());
+            verify(gameMemberRepository).save(any());
+            verify(gameEventPublisher).pushGameChanged(1L);
+        }
+
+        @Test
         void addingAnEditorTwice_returnsTheSameMember() {
             GameMember editor = gameMemberService.addEditor(1L, EDITOR_1_ID, TestConstants.principal(OWNER_1_ID));
             GameMember owner = gameMemberService.addEditor(1L, OWNER_1_ID, TestConstants.principal(OWNER_1_ID));

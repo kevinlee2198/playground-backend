@@ -149,6 +149,15 @@ resourcePolicy:
         - game_owner
 
     - actions:
+        - manage_editors
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_group_admin
+      condition:
+        match:
+          expr: "!has(request.resource.attr.game_owner_id)"
+
+    - actions:
         - "*"
       effect: EFFECT_ALLOW
       roles:
