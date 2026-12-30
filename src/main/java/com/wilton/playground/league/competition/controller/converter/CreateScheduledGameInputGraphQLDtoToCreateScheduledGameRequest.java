@@ -11,7 +11,6 @@ public class CreateScheduledGameInputGraphQLDtoToCreateScheduledGameRequest
     @Override
     public CreateScheduledGameRequest convert(CreateScheduledGameInputGraphQLDto source) {
         return new CreateScheduledGameRequest(
-                source.leagueId(),
                 source.seasonId(),
                 source.homeTeamId(),
                 source.awayTeamId(),

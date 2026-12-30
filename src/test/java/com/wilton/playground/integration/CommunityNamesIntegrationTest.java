@@ -56,13 +56,22 @@ class CommunityNamesIntegrationTest extends AbstractIntegrationTest {
                         } }
                         """.formatted(UUID.randomUUID(), leagueId)).execute(), "createSeason");
         assertInputError(rename("Season", seasonId), "updateSeason");
+        assertInputError(
+                founder.document("""
+                        mutation { createLeague(input: {
+                          requestId: "%s", organizationId: "%s", name: "Runners", timezone: "UTC",
+                          firstSeasonName: "\\u200B", gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
+                        }) { __typename } }
+                        """.formatted(UUID.randomUUID(), organizationId))
+                        .execute(),
+                "createLeague");
     }
 
     private HttpGraphQlTester.Response create(String kind, String name) {
         String rest =
                 switch (kind) {
                     case "League" -> """
-                            , organizationId: "%s", timezone: "UTC", visibility: PUBLIC
+                            , organizationId: "%s", timezone: "UTC", visibility: PUBLIC, firstSeasonName: "Season 1"
                             gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
                             """.formatted(organizationId);
                     case "Group" -> ", timezone: \"UTC\"";

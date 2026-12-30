@@ -388,7 +388,7 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
             "gamesToCancelCount", 2,
             "unconfirmedResultCount", 1,
             "unreportedPastGameCount", 1,
-            "activeSeasonCount", 1);
+            "activeSeasonCount", 2);
 
     private record Books(
             Long leagueId,

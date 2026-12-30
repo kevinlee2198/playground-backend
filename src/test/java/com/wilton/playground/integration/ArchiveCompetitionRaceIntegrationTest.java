@@ -1,7 +1,6 @@
 package com.wilton.playground.integration;
 
 import static com.wilton.playground.integration.ArchiveRaceSupport.GAMES_IN_ID_ORDER_LOCK;
-import static com.wilton.playground.integration.ArchiveRaceSupport.GAME_INSERT;
 import static com.wilton.playground.integration.ArchiveRaceSupport.GROUP_ROW_LOCK;
 import static com.wilton.playground.integration.ArchiveRaceSupport.GROUP_SHARE_LOCK;
 import static com.wilton.playground.integration.ArchiveRaceSupport.GROUP_UPDATE;
@@ -192,10 +191,9 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 LEAGUE_SHARE_LOCK,
                 () -> typename(admin, """
                         createScheduledGame(input: {
-                          leagueId: "%d", seasonId: "%d", homeTeamId: "%d", awayTeamId: "%d",
+                          seasonId: "%d", homeTeamId: "%d", awayTeamId: "%d",
                           localStart: "%s", visibility: PUBLIC
                         })""".formatted(
-                                competition.leagueId(),
                                 competition.seasonId(),
                                 competition.homeTeamId(),
                                 competition.awayTeamId(),
@@ -667,15 +665,14 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
             season.hold();
             Future<String> schedule = pool.submit(() -> typename(admin, """
                     createScheduledGame(input: {
-                      leagueId: "%d", seasonId: "%d", homeTeamId: "%d", awayTeamId: "%d",
+                      seasonId: "%d", homeTeamId: "%d", awayTeamId: "%d",
                       localStart: "%s", visibility: PUBLIC
                     })""".formatted(
-                            competition.leagueId(),
                             competition.seasonId(),
                             competition.homeTeamId(),
                             competition.awayTeamId(),
                             newYorkClockTime(start))));
-            season.awaitWaiterOn(GAME_INSERT);
+            season.awaitWaiterOn("for key share");
             Future<String> archiving = pool.submit(() -> archive(competition.leagueId()));
             season.awaitWaiterOn(LEAGUE_UPDATE);
             season.release();

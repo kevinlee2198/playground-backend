@@ -251,7 +251,7 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         archive(competition.leagueId());
 
         assertRefused(answer(admin, createSeason(competition.leagueId()), "createSeason"));
-        assertThat(seasonRows(competition.leagueId())).isOne();
+        assertThat(seasonRows(competition.leagueId())).isEqualTo(2);
     }
 
     @Test
@@ -285,7 +285,7 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
 
         assertRefused(
                 answer(admin, "deleteSeason(seasonId: \"%d\")".formatted(competition.seasonId()), "deleteSeason"));
-        assertThat(seasonRows(competition.leagueId())).isOne();
+        assertThat(seasonRows(competition.leagueId())).isEqualTo(2);
         assertThat(jdbcTemplate.queryForObject(
                         "select season_id from game where id = ?", Long.class, competition.gameId()))
                 .isEqualTo(competition.seasonId());
@@ -299,8 +299,8 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
 
         assertRefused(answer(member, createSeason(archived.leagueId()), "createSeason"));
         assertRefused(answer(member, createSeason(active.leagueId()), "createSeason"));
-        assertThat(seasonRows(archived.leagueId())).isOne();
-        assertThat(seasonRows(active.leagueId())).isOne();
+        assertThat(seasonRows(archived.leagueId())).isEqualTo(2);
+        assertThat(seasonRows(active.leagueId())).isEqualTo(2);
     }
 
     @Test
@@ -659,10 +659,9 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
     private static String scheduledGameInput(Competition competition) {
         return """
                 {
-                  leagueId: "%d", seasonId: "%d", homeTeamId: "%d", awayTeamId: "%d",
+                  seasonId: "%d", homeTeamId: "%d", awayTeamId: "%d",
                   localStart: "%s", visibility: PUBLIC
                 }""".formatted(
-                        competition.leagueId(),
                         competition.seasonId(),
                         competition.homeTeamId(),
                         competition.awayTeamId(),

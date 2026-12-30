@@ -222,7 +222,7 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester morty = authenticatedTester("j-lg-morty");
             Long mortyTeamId = provisionLeagueMemberAsCaptain(admin, morty, leagueId, seasonId, "Blues");
             Instant start = Instant.now().plus(Duration.ofDays(3)).truncatedTo(ChronoUnit.MINUTES);
-            Long gameId = createScheduledGame(admin, leagueId, seasonId, rickTeamId, mortyTeamId, start);
+            Long gameId = createScheduledGame(admin, seasonId, rickTeamId, mortyTeamId, start);
 
             Instant now = start.minus(Duration.ofMinutes(100));
             assertThat(leagueGameReminderService.findDueGameIds(now)).containsExactly(gameId);
@@ -247,7 +247,7 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
             Long rickTeamId = provisionLeagueMemberAsCaptain(admin, rick, leagueId, seasonId, "Reds");
             Long otherTeamId = createLeagueTeam(admin, seasonId, "Blues");
             Instant start = Instant.now().plus(Duration.ofDays(3)).truncatedTo(ChronoUnit.MINUTES);
-            Long gameId = createScheduledGame(admin, leagueId, seasonId, rickTeamId, otherTeamId, start);
+            Long gameId = createScheduledGame(admin, seasonId, rickTeamId, otherTeamId, start);
             awaitNoIncompletePublications();
             Instant now = start.minus(Duration.ofMinutes(100));
 
@@ -334,12 +334,7 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
             Long teamId = provisionLeagueMemberAsCaptain(admin, player, leagueId, seasonId, "Reds");
             Long otherTeamId = createLeagueTeam(admin, seasonId, "Blues");
             Long gameId = createScheduledGame(
-                    admin,
-                    leagueId,
-                    seasonId,
-                    teamId,
-                    otherTeamId,
-                    start.atZone(NEW_YORK).toInstant());
+                    admin, seasonId, teamId, otherTeamId, start.atZone(NEW_YORK).toInstant());
             return new LeagueGame(admin, player, gameId);
         }
 
@@ -444,17 +439,17 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
     }
 
     private Long createScheduledGame(
-            HttpGraphQlTester admin, Long leagueId, Long seasonId, Long homeTeamId, Long awayTeamId, Instant start) {
-        return Long.parseLong(admin.document("""
+            HttpGraphQlTester admin, Long seasonId, Long homeTeamId, Long awayTeamId, Instant start) {
+        return Long.parseLong(admin.document(
+                        """
                         mutation { createScheduledGame(input: {
-                          leagueId: "%d", seasonId: "%d",
+                          seasonId: "%d",
                           homeTeamId: "%d", awayTeamId: "%d",
                           localStart: "%s"
                         }) {
                           ... on CreateScheduledGameResponse { game { id } }
                         } }
-                        """.formatted(
-                                leagueId, seasonId, homeTeamId, awayTeamId, LeagueTestFixtures.newYorkClockTime(start)))
+                        """.formatted(seasonId, homeTeamId, awayTeamId, LeagueTestFixtures.newYorkClockTime(start)))
                 .execute()
                 .path("createScheduledGame.game.id")
                 .entity(String.class)

@@ -410,7 +410,7 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
         String leagueId = admin.document("""
                         mutation { createLeague(input: {
                           requestId: "%s", organizationId: %s, name: "Ical League %s",
-                          visibility: %s, timezone: "America/New_York",
+                          visibility: %s, timezone: "America/New_York", firstSeasonName: "Season 1",
                           gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
                         }) {
                           ... on CreateLeagueResponse { league { id } }
@@ -425,12 +425,12 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
         String awayId = createTeam(seasonId, "Away");
         admin.document("""
                         mutation { createScheduledGame(input: {
-                          leagueId: "%s", seasonId: "%s", homeTeamId: "%s", awayTeamId: "%s", localStart: "%s"
+                          seasonId: "%s", homeTeamId: "%s", awayTeamId: "%s", localStart: "%s"
                         }) {
                           __typename
                         } }
                         """.formatted(
-                        leagueId, seasonId, homeId, awayId, LocalDateTime.now().plusDays(1)))
+                                seasonId, homeId, awayId, LocalDateTime.now().plusDays(1)))
                 .execute()
                 .path("createScheduledGame.__typename")
                 .entity(String.class)

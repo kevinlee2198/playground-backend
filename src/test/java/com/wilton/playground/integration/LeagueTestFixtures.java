@@ -40,7 +40,7 @@ final class LeagueTestFixtures {
                         mutation { createLeague(input: {
                           requestId: "%s", organizationId: %s, name: "%s",
                           gameDefaults: { %s },
-                          visibility: %s, timezone: "America/New_York"
+                          visibility: %s, timezone: "America/New_York", firstSeasonName: "Season 1"
                         }) { ... on CreateLeagueResponse { league { id } } } }
                         """.formatted(UUID.randomUUID(), orgId, name, gameDefaults, visibility))
                 .execute()
@@ -96,11 +96,10 @@ final class LeagueTestFixtures {
             Instant startDate) {
         return admin.document("""
                         mutation { createScheduledGame(input: {
-                          leagueId: "%s", seasonId: "%s", homeTeamId: "%s", awayTeamId: "%s",
+                          seasonId: "%s", homeTeamId: "%s", awayTeamId: "%s",
                           localStart: "%s", visibility: %s
                         }) { ... on CreateScheduledGameResponse { game { id } } } }
-                        """.formatted(
-                                leagueId, seasonId, homeTeamId, awayTeamId, newYorkClockTime(startDate), visibility))
+                        """.formatted(seasonId, homeTeamId, awayTeamId, newYorkClockTime(startDate), visibility))
                 .execute()
                 .path("createScheduledGame.game.id")
                 .entity(String.class)

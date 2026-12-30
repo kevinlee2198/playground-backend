@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.league.competition.domain.SeasonStatus;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
+import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -30,14 +32,19 @@ class SeasonDeletionRaceIntegrationTest extends AbstractIntegrationTest {
 
     private HttpGraphQlTester admin;
     private Long seasonId;
+    private String homeTeamId;
+    private String awayTeamId;
 
     @BeforeEach
     void setUp() {
         admin = authenticatedTester("season-deletion-admin");
         provisionUser(admin);
         LeagueTestFixtures leagues = new LeagueTestFixtures(admin);
-        seasonId = Long.valueOf(leagues.createSeason(
-                leagues.createLeague(leagues.createOrganization("Deletion Org"), "Deletion League", "PUBLIC")));
+        String leagueId = leagues.createLeague(leagues.createOrganization("Deletion Org"), "Deletion League", "PUBLIC");
+        String season = leagues.createSeason(leagueId);
+        seasonId = Long.valueOf(season);
+        homeTeamId = leagues.createTeam(season, "Home");
+        awayTeamId = leagues.createTeam(season, "Away");
     }
 
     @Test
@@ -59,6 +66,48 @@ class SeasonDeletionRaceIntegrationTest extends AbstractIntegrationTest {
         });
 
         assertThat(answer).isEqualTo("RefusedError");
+    }
+
+    @Test
+    void aGameScheduledBeforeTheDelete_goesWithTheSeason() throws Exception {
+        assertThat(whileTheSeasonIsHeld(this::scheduleGame, this::deleteSeason))
+                .containsExactly("CreateScheduledGameResponse", "DeleteSeasonResponse");
+
+        assertThat(gameRows()).isZero();
+    }
+
+    @Test
+    void aGameScheduledAfterTheDelete_isRefused_andNotKept() throws Exception {
+        assertThat(whileTheSeasonIsHeld(this::deleteSeason, this::scheduleGame))
+                .containsExactly("DeleteSeasonResponse", "SeasonNotFoundError");
+
+        assertThat(gameRows()).isZero();
+    }
+
+    private List<String> whileTheSeasonIsHeld(Callable<String> first, Callable<String> second) throws Exception {
+        try (GameRowLockGate gate = GameRowLockGate.holding(
+                transactionManager,
+                jdbc,
+                "Season " + seasonId,
+                () -> jdbc.queryForObject("select id from season where id = ? for update", Long.class, seasonId))) {
+            return gate.runInQueueOrder(first, second);
+        }
+    }
+
+    private String scheduleGame() {
+        return admin.document("""
+                        mutation { createScheduledGame(input: {
+                          seasonId: %d, homeTeamId: %s, awayTeamId: %s, localStart: "2030-05-01T18:00"
+                        }) { __typename } }
+                        """.formatted(seasonId, homeTeamId, awayTeamId))
+                .execute()
+                .path("createScheduledGame.__typename")
+                .entity(String.class)
+                .get();
+    }
+
+    private int gameRows() {
+        return jdbc.queryForObject("select count(*) from game", Integer.class);
     }
 
     private String deleteBehind(Runnable seasonWrite) throws Exception {

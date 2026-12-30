@@ -3,6 +3,7 @@ package com.wilton.playground.core.repository;
 import com.wilton.playground.core.domain.GameInvitation;
 import com.wilton.playground.core.domain.GameInvitationStatus;
 import jakarta.persistence.LockModeType;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -26,7 +27,7 @@ public interface GameInvitationRepository extends JpaRepository<GameInvitation, 
     Optional<GameInvitation> findWithLockById(Long id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    List<GameInvitation> findWithLockByGame_IdOrderByIdAsc(Long gameId);
+    List<GameInvitation> findWithLockByGame_IdInOrderByIdAsc(Collection<Long> gameIds);
 
     Optional<GameInvitation> findByGame_IdAndInvitee_Id(Long gameId, Long inviteeId);
 

@@ -216,7 +216,7 @@ class LeagueScheduleServiceImplTest {
 
     private static CreateScheduledGameRequest anyRequest() {
         return new CreateScheduledGameRequest(
-                LEAGUE_ID, SEASON_ID, HOME_TEAM_ID, AWAY_TEAM_ID, LOCAL_START, null, null, GameVisibility.PUBLIC);
+                SEASON_ID, HOME_TEAM_ID, AWAY_TEAM_ID, LOCAL_START, null, null, GameVisibility.PUBLIC);
     }
 
     @Nested

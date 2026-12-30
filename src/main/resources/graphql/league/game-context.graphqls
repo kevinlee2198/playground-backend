@@ -15,9 +15,8 @@ extend type Game {
   """
   league: League
   """
-  The Season this Game is scheduled under. Always null when `league` is
-  null; may be null for Games scheduled in a League without a Season, and
-  is null after its Season is deleted.
+  The Season this Game is scheduled under. Null exactly when `league` is
+  null.
   """
   season: Season
   """

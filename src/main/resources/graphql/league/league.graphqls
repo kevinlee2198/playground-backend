@@ -153,6 +153,8 @@ input CreateLeagueInput {
   visibility: LeagueVisibility = PUBLIC
   """IANA timezone id. Required — drives season end-of-day transitions."""
   timezone: String!
+  """The name of the Season the League starts with. The Season is ACTIVE and has no dates; `updateSeason` sets them."""
+  firstSeasonName: String!
 }
 
 input UpdateLeagueInput {
@@ -239,11 +241,11 @@ extend type Query {
 
 extend type Mutation {
   """
-  Create a League. Atomic: League row + its chat room + creator's
+  Create a League. Atomic: League row + its first Season + its chat room + creator's
   `Member(ADMIN)` + creator's `ChatRoomMember(ADMIN)` all
   committed together, or rolled back together. Emits `MembershipChanged`.
   In an Organization its admins only, and refused once it is archived. Without one anyone signed in.
-  An empty name and an unknown timezone must be fixed.
+  An empty name, of the League or of the Season, and an unknown timezone must be fixed.
   """
   createLeague(input: CreateLeagueInput!): CreateLeagueResult!
   """

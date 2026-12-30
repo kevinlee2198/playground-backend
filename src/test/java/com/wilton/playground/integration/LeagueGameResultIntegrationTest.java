@@ -41,7 +41,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         Long seasonId = Long.parseLong(createSeason(admin, leagueId, "2026"));
         Long redsTeamId = Long.parseLong(createLeagueTeam(admin, seasonId, "Reds"));
         Long bluesTeamId = Long.parseLong(createLeagueTeam(admin, seasonId, "Blues"));
-        Long gameId = Long.parseLong(createScheduledGame(admin, leagueId, seasonId, redsTeamId, bluesTeamId));
+        Long gameId = Long.parseLong(createScheduledGame(admin, seasonId, redsTeamId, bluesTeamId));
 
         Long redsSideId = findSideIdByName(admin, gameId, "Reds");
 
@@ -106,8 +106,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         HttpGraphQlTester morty = authenticatedTester("morty-captain");
         ProvisionedCaptain mortyCaptain = provisionLeagueMemberAsCaptain(admin, morty, leagueId, seasonId, "Blues");
 
-        Long gameId = Long.parseLong(
-                createScheduledGame(admin, leagueId, seasonId, rickCaptain.teamId(), mortyCaptain.teamId()));
+        Long gameId = Long.parseLong(createScheduledGame(admin, seasonId, rickCaptain.teamId(), mortyCaptain.teamId()));
         Long redsSideId = findSideIdByName(admin, gameId, "Reds");
         Long bluesSideId = findSideIdByName(admin, gameId, "Blues");
 
@@ -309,7 +308,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         Long seasonId = Long.parseLong(createSeason(admin, leagueId, "2026"));
         Long redsTeamId = Long.parseLong(createLeagueTeam(admin, seasonId, "Reds"));
         Long bluesTeamId = Long.parseLong(createLeagueTeam(admin, seasonId, "Blues"));
-        Long gameId = Long.parseLong(createScheduledGame(admin, leagueId, seasonId, redsTeamId, bluesTeamId));
+        Long gameId = Long.parseLong(createScheduledGame(admin, seasonId, redsTeamId, bluesTeamId));
         Long redsSideId = findSideIdByName(admin, gameId, "Reds");
         Long bluesSideId = findSideIdByName(admin, gameId, "Blues");
 
@@ -357,7 +356,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         HttpGraphQlTester captain = authenticatedTester("sc-captain");
         ProvisionedCaptain captainCtx = provisionLeagueMemberAsCaptain(admin, captain, leagueId, seasonId, "Reds");
         Long bluesTeamId = Long.parseLong(createLeagueTeam(admin, seasonId, "Blues"));
-        Long gameId = Long.parseLong(createScheduledGame(admin, leagueId, seasonId, captainCtx.teamId(), bluesTeamId));
+        Long gameId = Long.parseLong(createScheduledGame(admin, seasonId, captainCtx.teamId(), bluesTeamId));
         Long redsSideId = findSideIdByName(admin, gameId, "Reds");
         Long bluesSideId = findSideIdByName(admin, gameId, "Blues");
 
@@ -404,8 +403,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         HttpGraphQlTester confirmer = authenticatedTester("race-confirmer");
         ProvisionedCaptain confirmerCtx = provisionLeagueMemberAsCaptain(admin, confirmer, leagueId, seasonId, "Blues");
 
-        Long gameId = Long.parseLong(
-                createScheduledGame(admin, leagueId, seasonId, reporterCtx.teamId(), confirmerCtx.teamId()));
+        Long gameId = Long.parseLong(createScheduledGame(admin, seasonId, reporterCtx.teamId(), confirmerCtx.teamId()));
         Long redsSideId = findSideIdByName(admin, gameId, "Reds");
         Long bluesSideId = findSideIdByName(admin, gameId, "Blues");
 
@@ -512,7 +510,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         Long seasonId = Long.parseLong(createSeason(admin, leagueId, "2026"));
         Long redsTeamId = Long.parseLong(createLeagueTeam(admin, seasonId, "Reds"));
         Long bluesTeamId = Long.parseLong(createLeagueTeam(admin, seasonId, "Blues"));
-        Long gameId = Long.parseLong(createScheduledGame(admin, leagueId, seasonId, redsTeamId, bluesTeamId));
+        Long gameId = Long.parseLong(createScheduledGame(admin, seasonId, redsTeamId, bluesTeamId));
 
         admin.document("""
                         query { league(idOrSlug: "%d") { currentSeason {
@@ -559,18 +557,17 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    private String createScheduledGame(
-            HttpGraphQlTester admin, Long leagueId, Long seasonId, Long homeTeamId, Long awayTeamId) {
+    private String createScheduledGame(HttpGraphQlTester admin, Long seasonId, Long homeTeamId, Long awayTeamId) {
         return admin.document("""
                         mutation { createScheduledGame(input: {
-                          leagueId: "%d", seasonId: "%d",
+                          seasonId: "%d",
                           homeTeamId: "%d", awayTeamId: "%d",
                           localStart: "2026-06-01T14:00"
                         }) {
                           __typename
                           ... on CreateScheduledGameResponse { game { id } }
                         } }
-                        """.formatted(leagueId, seasonId, homeTeamId, awayTeamId))
+                        """.formatted(seasonId, homeTeamId, awayTeamId))
                 .execute()
                 .path("createScheduledGame.game.id")
                 .entity(String.class)

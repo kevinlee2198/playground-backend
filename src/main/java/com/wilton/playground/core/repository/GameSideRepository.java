@@ -51,6 +51,9 @@ public interface GameSideRepository extends JpaRepository<GameSide, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     List<GameSide> findWithLockByGame_IdOrderByIdAsc(Long gameId);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    List<GameSide> findWithLockByGame_IdInOrderByIdAsc(Collection<Long> gameIds);
+
     long countByGame_Id(Long gameId);
 
     long countByLeagueTeamId(Long leagueTeamId);

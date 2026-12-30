@@ -8,7 +8,6 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDateTime;
 
 public record CreateScheduledGameInputGraphQLDto(
-        Long leagueId,
         Long seasonId,
         Long homeTeamId,
         Long awayTeamId,

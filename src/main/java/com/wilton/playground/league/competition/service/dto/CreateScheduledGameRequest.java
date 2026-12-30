@@ -6,7 +6,6 @@ import java.time.LocalDateTime;
 import java.util.Objects;
 
 public record CreateScheduledGameRequest(
-        Long leagueId,
         Long seasonId,
         Long homeTeamId,
         Long awayTeamId,
@@ -21,6 +20,6 @@ public record CreateScheduledGameRequest(
 
     public CreateScheduledGameRequest withPlace(Place newPlace) {
         return new CreateScheduledGameRequest(
-                leagueId, seasonId, homeTeamId, awayTeamId, localStart, description, newPlace, visibility);
+                seasonId, homeTeamId, awayTeamId, localStart, description, newPlace, visibility);
     }
 }

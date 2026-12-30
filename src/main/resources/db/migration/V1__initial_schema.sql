@@ -1783,7 +1783,7 @@ CREATE TABLE game_reminder_sent (
 
 ALTER TABLE game ADD COLUMN league_id              BIGINT REFERENCES league(id)       ON DELETE SET NULL;
 ALTER TABLE game ADD COLUMN group_id               BIGINT REFERENCES casual_group(id) ON DELETE SET NULL;
-ALTER TABLE game ADD COLUMN season_id              BIGINT REFERENCES season(id)       ON DELETE SET NULL;
+ALTER TABLE game ADD COLUMN season_id              BIGINT REFERENCES season(id)       ON DELETE RESTRICT;
 ALTER TABLE game ADD COLUMN source_series_id       BIGINT REFERENCES game_series(id)  ON DELETE RESTRICT;
 ALTER TABLE game ADD COLUMN source_occurrence_date DATE;
 ALTER TABLE game ADD COLUMN create_request_id      UUID;

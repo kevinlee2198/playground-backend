@@ -17,17 +17,18 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.repository.GameRepository;
-import com.wilton.playground.core.service.GameEventPublisher;
+import com.wilton.playground.core.service.GameCommands;
+import com.wilton.playground.core.service.GameParentLocks;
 import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.GameWriteGate;
+import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.league.competition.domain.League;
-import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.domain.SeasonStatus;
 import com.wilton.playground.league.competition.event.SeasonStatusChangedEvent;
+import com.wilton.playground.league.competition.repository.GameResultRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
-import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.competition.service.dto.CreateSeasonRequest;
 import com.wilton.playground.league.competition.service.dto.UpdateSeasonRequest;
@@ -80,10 +81,13 @@ class SeasonServiceImplTest {
     private LeagueRepository leagueRepository;
 
     @Mock
-    private LeagueTeamRepository leagueTeamRepository;
+    private GameResultRepository gameResultRepository;
 
     @Mock
-    private GameRepository gameRepository;
+    private GameWriteGate gameWriteGate;
+
+    @Mock
+    private GameCommands gameCommands;
 
     @Mock
     private GameService gameService;
@@ -96,9 +100,6 @@ class SeasonServiceImplTest {
 
     @Mock
     private OwnerArchiveGate ownerArchiveGate;
-
-    @Mock
-    private GameEventPublisher gameEventPublisher;
 
     @Mock
     private EntityManager entityManager;
@@ -116,13 +117,13 @@ class SeasonServiceImplTest {
         service = new SeasonServiceImpl(
                 seasonRepository,
                 leagueRepository,
-                leagueTeamRepository,
-                gameRepository,
+                gameResultRepository,
+                gameWriteGate,
+                gameCommands,
                 gameService,
                 permissionContext,
                 eventPublisher,
                 ownerArchiveGate,
-                gameEventPublisher,
                 entityManager,
                 Clock.fixed(NOW, ZoneOffset.UTC));
         when(seasonRepository.save(any(Season.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -132,40 +133,32 @@ class SeasonServiceImplTest {
     class DeleteSeason {
 
         @Test
-        void locksTheLeagueThenTheSeasonBeforeLoadingIt_thenItsGames_pushesAGameUpdateForEach_andDeletesLast() {
+        void locksTheLeagueThenTheSeasonBeforeLoadingIt_thenItsGames_beforeItAsksWhetherOneWasPlayed_deletesItLast() {
             Season season = season(SEASON_ID, LEAGUE_ID, SeasonStatus.ACTIVE, NOV_30);
             stubLeague(LEAGUE_ID, "UTC");
             stubLockableSeason(season);
-            LeagueTeam team = new LeagueTeam();
-            team.setId(50L);
-            when(leagueTeamRepository.findBySeasonId(SEASON_ID)).thenReturn(List.of(team));
-            when(gameRepository.findWithLockBySeasonOrLeagueTeams(SEASON_ID, List.of(50L)))
-                    .thenReturn(List.of(game(1L), game(2L)));
+            List<LockedGame> games = List.of(GameParentLocks.locked(game(1L)), GameParentLocks.locked(game(2L)));
+            when(gameResultRepository.findGameIdsOfSeason(SEASON_ID)).thenReturn(List.of(1L, 2L));
+            when(gameWriteGate.lockForWrite(List.of(1L, 2L))).thenReturn(games);
 
             service.deleteSeason(SEASON_ID, principal());
 
-            InOrder order =
-                    inOrder(ownerArchiveGate, seasonRepository, permissionContext, gameRepository, gameEventPublisher);
+            InOrder order = inOrder(
+                    ownerArchiveGate,
+                    seasonRepository,
+                    permissionContext,
+                    gameWriteGate,
+                    gameResultRepository,
+                    gameCommands);
             order.verify(seasonRepository).findLeagueIdById(SEASON_ID);
             order.verify(ownerArchiveGate).lockArchived(LEAGUE_ID);
             order.verify(seasonRepository).lockAgainstNewGames(SEASON_ID);
             order.verify(seasonRepository).findById(SEASON_ID);
             order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.DELETE));
-            order.verify(gameRepository).findWithLockBySeasonOrLeagueTeams(SEASON_ID, List.of(50L));
-            order.verify(gameEventPublisher).pushGameChanged(1L);
-            order.verify(gameEventPublisher).pushGameChanged(2L);
+            order.verify(gameWriteGate).lockForWrite(List.of(1L, 2L));
+            order.verify(gameResultRepository).findSeasonIdsWithAPlayedGame(Set.of(SEASON_ID));
+            order.verify(gameCommands).deleteGames(games);
             order.verify(seasonRepository).delete(season);
-        }
-
-        @Test
-        void aSeasonWithoutGames_pushesNothing() {
-            stubLeague(LEAGUE_ID, "UTC");
-            stubLockableSeason(season(SEASON_ID, LEAGUE_ID, SeasonStatus.ACTIVE, NOV_30));
-
-            service.deleteSeason(SEASON_ID, principal());
-
-            verify(seasonRepository).delete(any());
-            verifyNoInteractions(gameEventPublisher);
         }
 
         @Test

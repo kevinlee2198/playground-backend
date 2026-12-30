@@ -176,27 +176,6 @@ class GameChangedEventIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
-    @Test
-    void deletedSeason_isPushedToItsGames() throws InterruptedException {
-        LeagueTestFixtures leagues = new LeagueTestFixtures(owner);
-        String leagueId = leagues.createLeague(leagues.createOrganization("Updated Org"), "Updated League", "PUBLIC");
-        String seasonId = leagues.createSeason(leagueId);
-        String gameId = leagues.scheduleGame(
-                leagueId,
-                seasonId,
-                leagues.createTeam(seasonId, "Updated Home"),
-                leagues.createTeam(seasonId, "Updated Away"),
-                "PUBLIC");
-        long before = revisionOf(gameId);
-
-        try (Watcher watcher = watch(OWNER_SUB, gameId, "season { id }")) {
-            assertThat(mutate(owner, "deleteSeason(seasonId: %s)".formatted(seasonId)))
-                    .isEqualTo("DeleteSeasonResponse");
-
-            watcher.nextUpdate(before + 1).path("gameEvents.game.season").valueIsNull();
-        }
-    }
-
     private static void assertSeesNoInvitation(GraphQlTester.Response push) {
         push.path("gameEvents.game.viewerInvitation").valueIsNull();
         assertThat(invitationStatuses(push)).isEmpty();

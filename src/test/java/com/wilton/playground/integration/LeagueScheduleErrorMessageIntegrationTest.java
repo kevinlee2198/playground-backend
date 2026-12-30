@@ -115,8 +115,7 @@ class LeagueScheduleErrorMessageIntegrationTest extends AbstractIntegrationTest 
 
     private static String row(League league, int daysAhead) {
         return """
-                { leagueId: "%s", seasonId: "%s", homeTeamId: "%s", awayTeamId: "%s", localStart: "%s" }""".formatted(
-                        league.id(),
+                { seasonId: "%s", homeTeamId: "%s", awayTeamId: "%s", localStart: "%s" }""".formatted(
                         league.seasonId(),
                         league.homeTeamId(),
                         league.awayTeamId(),

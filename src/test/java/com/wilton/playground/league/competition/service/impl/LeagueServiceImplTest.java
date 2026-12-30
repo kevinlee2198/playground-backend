@@ -199,7 +199,8 @@ class LeagueServiceImplTest {
                     null,
                     LeagueVisibility.PUBLIC,
                     "America/New_York",
-                    new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4));
+                    new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4),
+                    "Season 1");
 
             League result = service.createLeague(request, principal());
 
@@ -214,7 +215,15 @@ class LeagueServiceImplTest {
         void organizationMissing_throwsOrgNotFound() {
             when(organizationRepository.findById(ORG_ID)).thenReturn(Optional.empty());
             CreateLeagueRequest request = new CreateLeagueRequest(
-                    REQUEST_ID, ORG_ID, "My League", null, null, LeagueVisibility.PUBLIC, "America/New_York", null);
+                    REQUEST_ID,
+                    ORG_ID,
+                    "My League",
+                    null,
+                    null,
+                    LeagueVisibility.PUBLIC,
+                    "America/New_York",
+                    null,
+                    "Season 1");
 
             assertThatThrownBy(() -> service.createLeague(request, principal()))
                     .isInstanceOf(OrganizationNotFoundException.class);
@@ -234,7 +243,8 @@ class LeagueServiceImplTest {
                     null,
                     LeagueVisibility.PUBLIC,
                     "America/New_York",
-                    new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4));
+                    new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4),
+                    "Season 1");
 
             assertThatThrownBy(() -> service.createLeague(request, principal()))
                     .isInstanceOf(OrganizationArchivedException.class)
@@ -262,7 +272,8 @@ class LeagueServiceImplTest {
                     null,
                     LeagueVisibility.PUBLIC,
                     "America/New_York",
-                    new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4));
+                    new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4),
+                    "Season 1");
 
             assertThatThrownBy(() -> service.createLeague(request, principal()))
                     .isInstanceOf(AccessDeniedException.class);
@@ -275,7 +286,15 @@ class LeagueServiceImplTest {
         @Test
         void invalidTimezone_throwsInvalidTimezone() {
             CreateLeagueRequest request = new CreateLeagueRequest(
-                    REQUEST_ID, ORG_ID, "My League", null, null, LeagueVisibility.PUBLIC, "Not/A/Zone", null);
+                    REQUEST_ID,
+                    ORG_ID,
+                    "My League",
+                    null,
+                    null,
+                    LeagueVisibility.PUBLIC,
+                    "Not/A/Zone",
+                    null,
+                    "Season 1");
 
             assertThatThrownBy(() -> service.createLeague(request, principal()))
                     .isInstanceOf(InvalidTimezoneException.class)
@@ -299,7 +318,8 @@ class LeagueServiceImplTest {
                     null,
                     LeagueVisibility.PUBLIC,
                     "America/New_York",
-                    new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4));
+                    new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4),
+                    "Season 1");
 
             assertThatThrownBy(() -> service.createLeague(request, principal()))
                     .isInstanceOf(RuntimeException.class)
@@ -322,7 +342,8 @@ class LeagueServiceImplTest {
                             null,
                             LeagueVisibility.PUBLIC,
                             "America/New_York",
-                            defaults),
+                            defaults,
+                            "Season 1"),
                     principal());
 
             assertThat(result.getSportType()).isEqualTo(SportType.TENNIS);

@@ -86,7 +86,8 @@ class LeagueRuleZeroIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(jdbcTemplate.queryForList(
                         "select name, status from season where league_id = ?", Long.valueOf(leagueId)))
-                .containsExactly(Map.of("name", "Spring", "status", "ACTIVE"));
+                .containsExactlyInAnyOrder(
+                        Map.of("name", "Season 1", "status", "ACTIVE"), Map.of("name", "Spring", "status", "ACTIVE"));
         for (String call : calls) {
             assertThat(typename(admin, call)).as(call).endsWith("Response");
         }

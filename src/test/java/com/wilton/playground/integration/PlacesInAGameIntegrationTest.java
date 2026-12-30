@@ -312,9 +312,8 @@ class PlacesInAGameIntegrationTest extends AbstractGameRecordingIntegrationTest 
         }
 
         private String row(String home, String away) {
-            return "{ leagueId: %s, seasonId: %s, homeTeamId: %s, awayTeamId: %s, localStart: \"%s\" }"
+            return "{ seasonId: %s, homeTeamId: %s, awayTeamId: %s, localStart: \"%s\" }"
                     .formatted(
-                            leagueId,
                             seasonId,
                             home,
                             away,

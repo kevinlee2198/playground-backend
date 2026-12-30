@@ -67,6 +67,7 @@ class LeagueWithoutOrganizationIntegrationTest extends AbstractFollowIntegration
         String create = """
                 createLeague(input: {
                   requestId: "%s", name: "Quiet Runners", timezone: "America/New_York", visibility: UNLISTED,
+                  firstSeasonName: "Season 1",
                   gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
                 })""".formatted(UUID.randomUUID());
         String league = created(create);
@@ -84,6 +85,7 @@ class LeagueWithoutOrganizationIntegrationTest extends AbstractFollowIntegration
         String create = """
                 createLeague(input: {
                   requestId: "%s", organizationId: %s, name: "Runners", timezone: "America/New_York",
+                  firstSeasonName: "Season 1",
                   gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
                 })""";
         UUID requestId = UUID.randomUUID();
