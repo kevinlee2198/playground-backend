@@ -33,7 +33,7 @@ import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.util.StringUtils;
 
-class StatsHiddenPlayersIntegrationTest extends AbstractGameRecordingIntegrationTest {
+class StatsOfNamelessAthletesIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static final String FIVE_ON_FIVE = "format: FIVE_ON_FIVE";
     private static final Pattern NUMBER = Pattern.compile("\\d+");

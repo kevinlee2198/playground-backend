@@ -49,7 +49,7 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
     }
 
     @ParameterizedTest
-    @MethodSource("com.wilton.playground.integration.StatsHiddenPlayersIntegrationTest#everyStatistic")
+    @MethodSource("com.wilton.playground.integration.StatsOfNamelessAthletesIntegrationTest#everyStatistic")
     void everyCategory_sendsAllItsRows(StatsMutation statistic, String sport, String metadata, String values) {
         String gameId = startedGame(owner, sport, metadata, viewer, member);
         String field = values.substring(0, values.indexOf(':'));

@@ -60,7 +60,7 @@ class StatPolicyIntegrationTest extends AbstractIntegrationTest {
     @EnumSource(Column.class)
     void everyoneMayRead_andEntryFollowsTheTable(Column column) {
         boolean staff = column.staffMayEnter();
-        boolean player = column.playerMayEnter();
+        boolean player = column.athleteMayEnter();
 
         SoftAssertions.assertSoftly(softly -> {
             for (boolean resultReported : resultReportedValues(column)) {
@@ -110,7 +110,7 @@ class StatPolicyIntegrationTest extends AbstractIntegrationTest {
                     .attributes(caller.attributes)
                     .build();
             PermissionResource row = PermissionResource.builder()
-                    .kind("player_stats")
+                    .kind("athlete_stats")
                     .id("row")
                     .attributes(gameAttributes(statEntryMode, target))
                     .build();

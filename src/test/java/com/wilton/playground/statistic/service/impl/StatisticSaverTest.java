@@ -161,7 +161,7 @@ class StatisticSaverTest {
 
     @Test
     void theRule_isAskedOnce_aboutEveryRow_whenTheOwnRowIsNotAlone() {
-        save(rowsForPlayers(200));
+        save(rowsForAthletes(200));
 
         verify(gameActions).require(Set.of(ANY_ROW), game, parentLock, SAVER);
         verifyNoMoreInteractions(gameActions);
@@ -246,7 +246,7 @@ class StatisticSaverTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("changesThatEnterNoValue")
-    void playerWithoutARow_forWhomNoValueIsEntered_getsNoRow(String shape, StatsChange change) {
+    void athleteWithoutARow_forWhomNoValueIsEntered_getsNoRow(String shape, StatsChange change) {
         assertThat(save(change, assists(11L, 1)))
                 .extracting(row -> row.getAthlete().getId())
                 .containsExactly(athleteIdOf(11L));
@@ -265,7 +265,7 @@ class StatisticSaverTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("changesThatEnterNoValue")
-    void playerWithARow_forWhomNoValueIsEntered_isSavedAndPublished(String shape, StatsChange change) {
+    void athleteWithARow_forWhomNoValueIsEntered_isSavedAndPublished(String shape, StatsChange change) {
         BasketballStats stored = storedRow(4);
 
         assertThat(save(change)).containsExactly(stored);
@@ -288,12 +288,12 @@ class StatisticSaverTest {
 
     @Test
     void twoHundredRows_areSaved() {
-        assertThat(save(rowsForPlayers(200))).hasSize(200);
+        assertThat(save(rowsForAthletes(200))).hasSize(200);
     }
 
     @Test
     void moreThanTwoHundredRows_areRefusedBeforeAnythingIsLockedOrRead() {
-        assertNotAccepted(rowsForPlayers(201));
+        assertNotAccepted(rowsForAthletes(201));
         verifyNothingLockedOrRead();
     }
 
@@ -304,7 +304,7 @@ class StatisticSaverTest {
     }
 
     @Test
-    void aPlayerTwice_isRefusedBeforeAnythingIsLockedOrRead() {
+    void anAthleteTwice_isRefusedBeforeAnythingIsLockedOrRead() {
         assertNotAccepted(assists(11L, 1), assists(10L, 2), assists(11L, 3));
         verifyNothingLockedOrRead();
     }
@@ -317,7 +317,7 @@ class StatisticSaverTest {
     }
 
     @Test
-    void aPlayerOutsideTheGame_isNotAccepted_andNoOtherRowIsSaved() {
+    void anAthleteOutsideTheGame_isNotAccepted_andNoOtherRowIsSaved() {
         when(gameSideService.getAthletesOfGame(GAME_ID))
                 .thenReturn(List.of(athlete(athleteIdOf(12L), Person.ofAccount(12L))));
 
@@ -336,7 +336,7 @@ class StatisticSaverTest {
     }
 
     @Test
-    void playerOutsideAnArchivedGame_isReadOnlyFirst() {
+    void athleteOutsideAnArchivedGame_isReadOnlyFirst() {
         refusesAsReadOnly();
         when(gameSideService.getAthletesOfGame(GAME_ID)).thenReturn(List.of());
 
@@ -387,7 +387,7 @@ class StatisticSaverTest {
         return row;
     }
 
-    private static StatsChange[] rowsForPlayers(int count) {
+    private static StatsChange[] rowsForAthletes(int count) {
         return LongStream.rangeClosed(1, count)
                 .mapToObj(userId -> assists(userId, 1))
                 .toArray(StatsChange[]::new);

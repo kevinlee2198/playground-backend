@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
 
 class StatRowEditTest {
 
-    private static final long USER_ID = 10L;
+    private static final long ATHLETE_ID = 10L;
 
     private final VolleyballStats volleyball = new VolleyballStats();
     private final BaseballPitchingStats pitching = new BaseballPitchingStats();
@@ -169,10 +169,10 @@ class StatRowEditTest {
     }
 
     private static StatsChange set(Map<String, Object> values) {
-        return new StatsChange(USER_ID, values, List.of());
+        return new StatsChange(ATHLETE_ID, values, List.of());
     }
 
     private static StatsChange increments(StatIncrement... increments) {
-        return new StatsChange(USER_ID, Map.of(), List.of(increments));
+        return new StatsChange(ATHLETE_ID, Map.of(), List.of(increments));
     }
 }

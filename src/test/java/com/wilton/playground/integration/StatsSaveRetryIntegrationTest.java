@@ -78,7 +78,7 @@ class StatsSaveRetryIntegrationTest extends AbstractGameRecordingIntegrationTest
 
     @ParameterizedTest
     @ValueSource(strings = {"assists: null", ""})
-    void playerWithoutARow_forWhomNoValueIsLeft_getsNoRow_andARepeatAnswersTheSame(String values) {
+    void athleteWithoutARow_forWhomNoValueIsLeft_getsNoRow_andARepeatAnswersTheSame(String values) {
         String change = row(friendsPlace, values);
 
         Map<String, Object> first = answer(save(owner, requestId, change), StatsMutation.BASKETBALL);
