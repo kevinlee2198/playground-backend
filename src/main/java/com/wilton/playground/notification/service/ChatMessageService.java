@@ -15,6 +15,7 @@ public interface ChatMessageService {
 
     Map<Long, ChatMessage> findMessagesWhereMember(Set<Long> ids, Long userId);
 
+    /** No permission check: pass only rooms that the person may read. */
     Map<Long, ChatMessage> findLastMessages(Set<Long> chatRoomIds);
 
     ChatMessage sendChatMessage(SendChatMessageRequest request, PlaygroundPrincipal principal);

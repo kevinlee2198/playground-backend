@@ -12,6 +12,7 @@ import org.springframework.data.domain.Window;
 
 public interface MembershipService {
 
+    /** Makes the account a member without asking whether anybody may. */
     Membership join(CommunityKind kind, Long communityId, Long userId, MembershipRole role, Long actorUserId);
 
     Membership addOrganizationAdmin(Long organizationId, Long userId, PlaygroundPrincipal principal);
@@ -24,6 +25,10 @@ public interface MembershipService {
 
     Membership leave(CommunityKind kind, Long communityId, PlaygroundPrincipal principal);
 
+    /**
+     * Takes the person out of everything, each community in a transaction of its own, also where they are the only
+     * administrator: who runs it then is for the caller to settle before.
+     */
     void endAllMemberships(Long personId);
 
     Window<Membership> findMembers(

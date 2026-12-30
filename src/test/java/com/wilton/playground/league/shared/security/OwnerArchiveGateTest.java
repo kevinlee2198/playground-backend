@@ -162,6 +162,7 @@ class OwnerArchiveGateTest {
             when(communityRepository.lockArchivedForShare(5L)).thenReturn(Optional.of(false));
             when(communityRepository.lockArchivedForShare(7L)).thenReturn(Optional.of(true));
 
+            // Iterates 7, 3 and 5, 2 on every run, so an unsorted loop always locks the higher id first.
             ArchivedParents archived =
                     gate.lockArchived(new LinkedHashSet<>(List.of(7L, 3L)), new LinkedHashSet<>(List.of(5L, 2L)));
 
