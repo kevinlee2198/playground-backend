@@ -6,13 +6,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-/**
- * What one account may act as in each community.
- *
- * @param leagueRoles with every league of an organization the account administers, as its administrator, whatever the
- *     account is in the league itself
- * @param organizationIds an organization has administrators only
- */
 public record CommunityRoles(
         Map<Long, MembershipRole> leagueRoles, Map<Long, MembershipRole> groupRoles, Set<Long> organizationIds) {
 
@@ -24,7 +17,6 @@ public record CommunityRoles(
         organizationIds = Set.copyOf(organizationIds);
     }
 
-    /** By the community's id, which is unique across the kinds. */
     public Map<Long, MembershipRole> byCommunityId() {
         Map<Long, MembershipRole> roles = new HashMap<>(leagueRoles);
         roles.putAll(groupRoles);

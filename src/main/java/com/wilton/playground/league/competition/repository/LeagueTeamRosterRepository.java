@@ -39,7 +39,6 @@ public interface LeagueTeamRosterRepository extends JpaRepository<LeagueTeamRost
             """)
     boolean existsActiveRosterByTeamIdAndUserId(@Param("teamId") Long teamId, @Param("userId") Long userId);
 
-    /** The teams these accounts play for in these seasons, the one joined first at the top. */
     @Query("""
             select s.leagueId as leagueId, p.userId as userId, t as team
             from LeagueTeamRoster r, LeaguePlayer p, LeagueTeam t, Season s

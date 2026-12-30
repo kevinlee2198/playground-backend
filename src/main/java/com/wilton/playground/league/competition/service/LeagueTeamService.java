@@ -39,6 +39,5 @@ public interface LeagueTeamService {
 
     List<LeagueTeam> findAllByIds(Collection<Long> ids);
 
-    /** Everybody asked about is in the answer, the team they joined first at the top. */
     Map<PlayerInSeason, List<LeagueTeam>> findTeamsOf(Collection<PlayerInSeason> players);
 }

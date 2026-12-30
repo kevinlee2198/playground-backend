@@ -14,7 +14,6 @@ public final class CommunitySpecifications {
 
     private CommunitySpecifications() {}
 
-    /** @param role only where the account is in with this role, or null for any */
     public static <C extends Community> Specification<C> withMember(Long userId, MembershipRole role) {
         return (root, query, cb) -> {
             Subquery<Long> memberships = query.subquery(Long.class);

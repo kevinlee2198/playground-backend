@@ -13,7 +13,6 @@ final class MemberTestFixtures {
 
     private MemberTestFixtures() {}
 
-    /** @param refField leagueId or groupId */
     static String invite(HttpGraphQlTester admin, String refField, String communityId, Long userId) {
         return admin.document("""
                         mutation { sendInvitations(input: {
@@ -26,7 +25,6 @@ final class MemberTestFixtures {
                 .get();
     }
 
-    /** @param refField leagueId or groupId */
     static void join(
             HttpGraphQlTester admin, String refField, String communityId, HttpGraphQlTester member, Long userId) {
         String invitationId = invite(admin, refField, communityId, userId);
@@ -41,10 +39,6 @@ final class MemberTestFixtures {
                 .isEqualTo("ACCEPTED");
     }
 
-    /**
-     * @param viewer somebody who is in, too
-     * @param community {@link #LEAGUE}, {@link #GROUP} or {@link #ORGANIZATION}
-     */
     static String memberId(GraphQlTester viewer, String community, String communityId, Long userId) {
         return viewer.document("""
                         { community: %s { members(first: 100) { edges { node { id person { user { id } } } } } } }
@@ -65,12 +59,10 @@ final class MemberTestFixtures {
         return "removeMember(memberId: \"%s\")".formatted(memberId);
     }
 
-    /** @param refField leagueId, groupId or organizationId */
     static String leave(String refField, String communityId) {
         return "leaveCommunity(in: { %s: \"%s\" })".formatted(refField, communityId);
     }
 
-    /** The type of the answer to one mutation. */
     static String answer(GraphQlTester caller, String call) {
         return caller.document("mutation { " + call + " { __typename } }")
                 .execute()

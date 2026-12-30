@@ -3,8 +3,6 @@ apiVersion: api.cerbos.dev/v1
 derivedRoles:
   name: league_roles
   definitions:
-    # communityRoles says what somebody is in each league, group and organization, by its id. Who runs an organization
-    # is ADMIN there and in each of its leagues.
     - name: community_admin
       parentRoles: ["user"]
       condition:

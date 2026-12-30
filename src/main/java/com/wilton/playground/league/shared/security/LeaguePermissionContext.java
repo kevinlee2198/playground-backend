@@ -127,7 +127,6 @@ public class LeaguePermissionContext {
                 && isAllowed(principal, resourceIn(communityId, resourceKind, null), PlaygroundResourceAction.LIST);
     }
 
-    /** Something of a league, group or organization, whose id is all the policies need to know its people's roles. */
     public static PermissionResource resourceIn(Long communityId, String resourceKind, Long resourceId) {
         return PermissionResource.builder()
                 .kind(resourceKind)

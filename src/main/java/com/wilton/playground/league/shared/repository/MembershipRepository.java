@@ -57,7 +57,6 @@ public interface MembershipRepository extends JpaRepository<Membership, Long>, J
                 or m.communityId = (select l.organizationId from League l where l.id = :communityId))""")
     Set<Long> findUserIdsOfAdmins(@Param("communityId") Long communityId);
 
-    /** Those of these communities that nobody would run without their one administrator. */
     @Query("""
             select m.communityId from Membership m
             where m.communityId in :communityIds and m.endedAt is null
@@ -68,10 +67,6 @@ public interface MembershipRepository extends JpaRepository<Membership, Long>, J
             having count(m) = 1""")
     Set<Long> findCommunityIdsWithOneAdmin(@Param("communityIds") Collection<Long> communityIds);
 
-    /**
-     * What the account is in each community, and administrator of every league of an organization it administers. Such a
-     * league comes twice when the account is in it too.
-     */
     @Query("""
             select m.communityId as communityId, c.kind as kind, m.role as role
             from Membership m join Community c on c.id = m.communityId

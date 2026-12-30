@@ -32,7 +32,6 @@ resourcePolicy:
       derivedRoles:
         - community_member
 
-    # A new league is asked about with the id of the organization it will be in, or with none.
     - actions:
         - create
       effect: EFFECT_ALLOW
