@@ -21,6 +21,7 @@ import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.LeagueOfGame;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.domain.sport.TennisFormat;
 import com.wilton.playground.core.service.GameService;
@@ -155,7 +156,7 @@ class ScheduledGameCreatorTest {
     private Game game(Long id, Long leagueId, Long seasonId, GameStatus status) {
         Game g = new Game();
         g.setId(id);
-        g.setLeagueId(leagueId);
+        LeagueOfGame.setLeagueId(g, leagueId);
         g.setSeasonId(seasonId);
         g.setGameStatus(status);
         g.setSportType(SportType.BASKETBALL);

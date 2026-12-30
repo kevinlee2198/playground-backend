@@ -43,12 +43,8 @@ class GameLeagueColumnsRoundTripTest extends AbstractDataJpaTest {
 
         @Test
         void sourceSeriesIdAndOccurrenceDateRoundTrip() {
-            Long seriesId = seedGameSeriesWithoutGroup();
-
-            Game game = newGame();
-            game.setSourceSeriesId(seriesId);
-            game.setSourceOccurrenceDate(LocalDate.of(2026, 5, 4));
-            Game saved = gameRepository.save(game);
+            Long seriesId = seedGameSeries();
+            Game saved = gameRepository.save(gameOfSeries(seriesId, LocalDate.of(2026, 5, 4)));
 
             entityManager.flush();
             entityManager.clear();
@@ -60,26 +56,37 @@ class GameLeagueColumnsRoundTripTest extends AbstractDataJpaTest {
 
         @Test
         void sourceSeriesAtomicCheck_blocksSeriesIdWithoutDate() {
-            Long seriesId = seedGameSeriesWithoutGroup();
+            gameRepository.save(gameOfSeries(seedGameSeries(), null));
 
-            Game game = newGame();
-            game.setSourceSeriesId(seriesId);
-            gameRepository.save(game);
-
-            assertThatThrownBy(entityManager::flush).isInstanceOf(PersistenceException.class);
+            assertThatThrownBy(entityManager::flush)
+                    .isInstanceOf(PersistenceException.class)
+                    .hasStackTraceContaining("game_source_series_atomic");
         }
 
         @Test
-        void leagueOrGroupNotBothCheck_blocksBoth() {
+        void aSeason_givesTheGameItsLeague() {
             Long leagueId = seedLeague();
-            Long groupId = seedCasualGroup();
-
+            Long seasonId = new CommunityRows(jdbc).season(leagueId, "Season");
             Game game = newGame();
-            game.setLeagueId(leagueId);
-            game.setGroupId(groupId);
-            gameRepository.save(game);
+            game.setSeasonId(seasonId);
+            Game saved = gameRepository.save(game);
 
-            assertThatThrownBy(entityManager::flush).isInstanceOf(PersistenceException.class);
+            entityManager.flush();
+            entityManager.refresh(saved);
+
+            assertThat(saved.getSeasonId()).isEqualTo(seasonId);
+            assertThat(saved.getLeagueId()).isEqualTo(leagueId);
+            assertThat(saved.getGroupId()).isNull();
+        }
+
+        @Test
+        void aGameThatBelongsToNothing_hasNoLeague() {
+            Game saved = gameRepository.save(newGame());
+
+            entityManager.flush();
+            entityManager.refresh(saved);
+
+            assertThat(saved.getLeagueId()).isNull();
         }
     }
 
@@ -88,11 +95,8 @@ class GameLeagueColumnsRoundTripTest extends AbstractDataJpaTest {
 
         @Test
         void findBySourceSeriesIdAndSourceOccurrenceDate_matchesExactOccurrence() {
-            Long seriesId = seedGameSeriesWithoutGroup();
-            Game game = newGame();
-            game.setSourceSeriesId(seriesId);
-            game.setSourceOccurrenceDate(LocalDate.of(2026, 5, 4));
-            Game saved = gameRepository.save(game);
+            Long seriesId = seedGameSeries();
+            Game saved = gameRepository.save(gameOfSeries(seriesId, LocalDate.of(2026, 5, 4)));
             entityManager.flush();
 
             assertThat(gameRepository.findBySourceSeriesIdAndSourceOccurrenceDate(seriesId, LocalDate.of(2026, 5, 4)))
@@ -104,12 +108,9 @@ class GameLeagueColumnsRoundTripTest extends AbstractDataJpaTest {
 
         @Test
         void findBySourceSeriesIdAndSourceOccurrenceDateIn_returnsOnlyRequestedDates() {
-            Long seriesId = seedGameSeriesWithoutGroup();
+            Long seriesId = seedGameSeries();
             for (LocalDate date : List.of(LocalDate.of(2026, 5, 4), LocalDate.of(2026, 5, 11))) {
-                Game game = newGame();
-                game.setSourceSeriesId(seriesId);
-                game.setSourceOccurrenceDate(date);
-                gameRepository.save(game);
+                gameRepository.save(gameOfSeries(seriesId, date));
             }
             entityManager.flush();
 
@@ -196,6 +197,14 @@ class GameLeagueColumnsRoundTripTest extends AbstractDataJpaTest {
         return game;
     }
 
+    private Game gameOfSeries(Long seriesId, LocalDate date) {
+        Game game = newGame();
+        game.setGroupId(jdbc.queryForObject("SELECT group_id FROM game_series WHERE id = ?", Long.class, seriesId));
+        game.setSourceSeriesId(seriesId);
+        game.setSourceOccurrenceDate(date);
+        return game;
+    }
+
     private PlaygroundUser insertUser(Long id, String username) {
         entityManager
                 .createNativeQuery(
@@ -208,7 +217,7 @@ class GameLeagueColumnsRoundTripTest extends AbstractDataJpaTest {
         return playgroundUserRepository.findById(id).orElseThrow();
     }
 
-    private Long seedGameSeriesWithoutGroup() {
+    private Long seedGameSeries() {
         Long creatorId = 60L;
         insertUser(creatorId, "core-creator");
         Long groupId = new CommunityRows(jdbc).group(creatorId, "Core Test");
@@ -234,11 +243,5 @@ class GameLeagueColumnsRoundTripTest extends AbstractDataJpaTest {
                 "INSERT INTO season (league_id, name) VALUES (?, 'Season') RETURNING id", Long.class, seedLeague());
         return jdbc.queryForObject(
                 "INSERT INTO league_team (season_id, name) VALUES (?, 'Home') RETURNING id", Long.class, seasonId);
-    }
-
-    private Long seedCasualGroup() {
-        Long creatorId = 62L;
-        insertUser(creatorId, "core-grp-creator");
-        return new CommunityRows(jdbc).group(creatorId, "Core Test");
     }
 }

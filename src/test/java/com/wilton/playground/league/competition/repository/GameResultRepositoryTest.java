@@ -444,12 +444,12 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
         private Long insertLeagueGame(Long id, Long leagueId, String gameStatus, Instant startDate) {
             return ((Number) entityManager
                             .createNativeQuery(
-                                    "INSERT INTO game (id, sport_type, game_status, start_date, time_zone, league_id) "
-                                            + "VALUES (:id, 'BASKETBALL', :status, :startDate, 'UTC', :leagueId) RETURNING id")
+                                    "INSERT INTO game (id, sport_type, game_status, start_date, time_zone, season_id) "
+                                            + "VALUES (:id, 'BASKETBALL', :status, :startDate, 'UTC', :seasonId) RETURNING id")
                             .setParameter("id", id)
                             .setParameter("status", gameStatus)
                             .setParameter("startDate", startDate)
-                            .setParameter("leagueId", leagueId)
+                            .setParameter("seasonId", new CommunityRows(jdbc).season(leagueId, "Season of " + id))
                             .getSingleResult())
                     .longValue();
         }

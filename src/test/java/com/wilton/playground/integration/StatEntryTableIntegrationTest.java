@@ -199,7 +199,7 @@ class StatEntryTableIntegrationTest extends AbstractIntegrationTest {
     private void moveToAGroupOf(HttpGraphQlTester admin) {
         String groupId = new GroupTestFixtures(admin).createGroup("Table Group");
         jdbcTemplate.update(
-                "update game set league_id = null, season_id = null, group_id = ? where id = ?",
+                "update game set season_id = null, group_id = ? where id = ?",
                 Long.valueOf(groupId),
                 Long.valueOf(gameId));
     }

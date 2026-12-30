@@ -58,12 +58,13 @@ public interface GameResultRepository extends JpaRepository<GameResult, Long> {
     Set<Long> findSeasonIdsWithAPlayedGame(@Param("seasonIds") Collection<Long> seasonIds);
 
     @Query(
-            value = "select g.id from game g where g.league_id = :leagueId and " + ARCHIVE_CANCELS + " order by g.id",
+            value = "select g.id from game g join season s on s.id = g.season_id "
+                    + "where s.league_id = :leagueId and " + ARCHIVE_CANCELS + " order by g.id",
             nativeQuery = true)
     List<Long> findIdsToCancelAtArchive(@Param("leagueId") Long leagueId, @Param("now") Instant now);
 
     @Query(
-            value = "select g.league_id as leagueId, "
+            value = "select s.league_id as leagueId, "
                     + "count(*) filter (where " + ARCHIVE_CANCELS + ") as gamesToCancel, "
                     + "count(*) filter (where r.id is not null and r.confirmed_at is null "
                     + "  and g.game_status <> 'CANCELLED' "
@@ -71,9 +72,10 @@ public interface GameResultRepository extends JpaRepository<GameResult, Long> {
                     + "count(*) filter (where r.id is null and not (" + ComingGames.SQL + ") "
                     + "  and g.game_status in ('SCHEDULED', 'IN_PROGRESS', 'COMPLETE', 'FINALIZED')) "
                     + "  as unreportedPastGames "
-                    + "from game g left join game_result r on r.id = g.id "
-                    + "where g.league_id in (:leagueIds) "
-                    + "group by g.league_id",
+                    + "from game g join season s on s.id = g.season_id "
+                    + "left join game_result r on r.id = g.id "
+                    + "where s.league_id in (:leagueIds) "
+                    + "group by s.league_id",
             nativeQuery = true)
     List<ArchivePreviewCountsRow> countArchivePreview(
             @Param("leagueIds") Collection<Long> leagueIds, @Param("now") Instant now);

@@ -4,6 +4,7 @@ import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
 import com.wilton.playground.common.controller.dto.error.RefusedError;
 import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.exception.GameNotFoundException;
+import com.wilton.playground.common.exception.InputNotAcceptedException;
 import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
 import com.wilton.playground.common.exception.RefusedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
@@ -99,6 +100,7 @@ class LeagueScheduleController {
                 | ArchivedLeagueTeamException
                 | InsufficientLeagueRoleException
                 | InvalidScheduleInputException
+                | InputNotAcceptedException
                 | ResourceNotFoundException e) {
             return mapCreateScheduledGameError(e, input.seasonId());
         }
@@ -208,6 +210,7 @@ class LeagueScheduleController {
             case InsufficientLeagueRoleException ex ->
                 new InsufficientLeagueRoleError(ex.getMessage(), ex.getLeagueId());
             case InvalidScheduleInputException ex -> new InvalidScheduleInputError(ex.getMessage());
+            case InputNotAcceptedException ex -> new InvalidScheduleInputError(ex.getMessage());
             case ResourceNotFoundException ex -> refused("a scheduled game", ex);
             default -> {
                 FailureLog.write(log, Level.ERROR, "Mutation.createScheduledGames", RequestReference.current(), e);

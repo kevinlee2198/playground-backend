@@ -156,9 +156,8 @@ class GameRecordingServiceImpl implements GameRecordingService {
 
         String timeZone = placeTimeZones.zoneOf(request.place(), request.start().timeZone());
         ResolvedStart start = GameStartResolver.resolve(request.start(), timeZone, clock);
-        if (!LoggedGameRules.ALLOWED_VISIBILITIES.contains(request.visibility())) {
-            throw new InvalidRequestException();
-        }
+        Game newGame = newLoggedGame(request, start, timeZone, principal.id());
+        GameVisibilityChoices.requireAllowed(newGame, request.visibility());
         if (request.description() != null && request.description().length() > LoggedGameRules.MAX_DESCRIPTION_LENGTH) {
             throw new SizeException();
         }
@@ -174,7 +173,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
         others.remove(principal.id());
         requireAddable(others, principal.id());
 
-        Game game = gameRepository.saveAndFlush(newLoggedGame(request, start, timeZone, principal.id()));
+        Game game = gameRepository.saveAndFlush(newGame);
         saveOwner(game, principal.id());
         requireStoredRule(rule, gameMetadataService.createGameMetadata(game, request.metadata()));
         List<SideScoreEntry> scores = new ArrayList<>();

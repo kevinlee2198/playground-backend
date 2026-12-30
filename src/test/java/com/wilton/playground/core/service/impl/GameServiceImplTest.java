@@ -52,6 +52,7 @@ import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.domain.GameOrigin;
+import com.wilton.playground.core.domain.LeagueOfGame;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.repository.GameMemberRepository;
@@ -836,7 +837,7 @@ class GameServiceImplTest {
             Game game = recordedGame(1L);
             stubPermissionAllowed(PlaygroundResourceAction.READ);
 
-            assertUpdateThrows(visibilityRequest(1L, GameVisibility.PROTECTED), WrongStateException.class);
+            assertUpdateThrows(visibilityRequest(1L, GameVisibility.PROTECTED), InputNotAcceptedException.class);
             assertThat(game.getVisibility()).isEqualTo(GameVisibility.PRIVATE);
             verify(gameRepository, never()).save(any());
 
@@ -1320,7 +1321,7 @@ class GameServiceImplTest {
 
     private Game readOnlyLeagueGame(Long id) {
         Game game = createGame(id, 1L);
-        game.setLeagueId(7L);
+        LeagueOfGame.setLeagueId(game, 7L);
         when(gameRepository.findById(id)).thenReturn(Optional.of(game));
         LockedGame locked = lockedReadOnly(game);
         doReturn(Optional.of(locked)).when(gameWriteGate).lockForWrite(id);

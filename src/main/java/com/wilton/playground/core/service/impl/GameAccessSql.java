@@ -93,7 +93,9 @@ class GameAccessSql {
                     List<Long> leagueIds = GameVisibilityAttributeMaps.toLongIds(val);
                     return leagueIds.isEmpty()
                             ? new SqlFragment("FALSE", Map.of())
-                            : new SqlFragment("g.league_id IN (:" + prefix + ")", Map.of(prefix, leagueIds));
+                            : new SqlFragment(
+                                    "g.season_id IN (SELECT s.id FROM season s WHERE s.league_id IN (:" + prefix + "))",
+                                    Map.of(prefix, leagueIds));
                 }));
 
         return Map.copyOf(map);

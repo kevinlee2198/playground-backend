@@ -17,6 +17,7 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.LeagueOfGame;
 import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameParentLocks;
 import com.wilton.playground.core.service.GameService;
@@ -604,7 +605,7 @@ class SeasonServiceImplTest {
         Game g = new Game();
         g.setId(id);
         g.setSeasonId(SEASON_ID);
-        g.setLeagueId(LEAGUE_ID);
+        LeagueOfGame.setLeagueId(g, LEAGUE_ID);
         return g;
     }
 

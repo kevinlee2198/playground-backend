@@ -29,6 +29,18 @@ public final class CommunityRows {
         return id;
     }
 
+    public Long season(Long leagueId, String name) {
+        return jdbc.queryForObject(
+                "insert into season (league_id, name) values (?, ?) returning id", Long.class, leagueId, name);
+    }
+
+    public void putInLeague(Long gameId, Long leagueId) {
+        jdbc.update(
+                "update game set season_id = (select max(id) from season where league_id = ?) where id = ?",
+                leagueId,
+                gameId);
+    }
+
     public Long group(Long creatorId, String name) {
         Long id = community("GROUP", creatorId, name);
         jdbc.update("insert into casual_group (id, timezone) values (?, 'UTC')", id);

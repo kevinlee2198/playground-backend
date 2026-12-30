@@ -130,8 +130,8 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
 
     /**
      * The game's league id, read without a lock and without loading the entity, so a caller can take the league
-     * lock before {@link #findWithLockById}. Empty for a missing or non-league game. {@code league_id} is written
-     * only at insert.
+     * lock before {@link #findWithLockById}. Empty for a missing or non-league game. A game's season is
+     * written only at insert, and a season never changes its league.
      */
     @Query("select g.leagueId from Game g where g.id = :id")
     Optional<Long> findLeagueIdById(@Param("id") Long id);
@@ -172,7 +172,7 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
     @Query("select g.id from Game g where g.sourceSeriesId = :seriesId and " + ComingGames.JPQL + " order by g.id")
     List<Long> findComingIdsBySourceSeriesId(@Param("seriesId") Long seriesId, @Param("now") Instant now);
 
-    @Query("select g.id from Game g where g.leagueId is not null and " + ComingGames.JPQL
+    @Query("select g.id from Game g where g.seasonId is not null and " + ComingGames.JPQL
             + " and g.startDate <= :atOrBefore")
     List<Long> findComingLeagueGameIds(@Param("now") Instant now, @Param("atOrBefore") Instant atOrBefore);
 

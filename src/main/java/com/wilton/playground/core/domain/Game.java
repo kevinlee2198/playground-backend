@@ -86,7 +86,7 @@ public class Game extends AbstractAuditingEntity<Long> {
     @Column(name = "places")
     private Integer places;
 
-    @Column(name = "league_id")
+    @Formula("(select s.league_id from season s where s.id = season_id)")
     private Long leagueId;
 
     @Column(name = "group_id")
@@ -264,12 +264,12 @@ public class Game extends AbstractAuditingEntity<Long> {
         this.places = places;
     }
 
+    /**
+     * The league of the game's season, read by a formula in the game's own select: after {@link #setSeasonId} it is
+     * right once the game was flushed and refreshed. {@link #getRevision} names the queries that fail with a formula.
+     */
     public Long getLeagueId() {
         return leagueId;
-    }
-
-    public void setLeagueId(Long leagueId) {
-        this.leagueId = leagueId;
     }
 
     public Long getGroupId() {

@@ -191,6 +191,8 @@ Nothing connects an action to its mutation: when step 3 is forgotten, only the a
 | **PROTECTED** | Anyone (incl. anonymous) | Owner, editors, admins and accepted invitees only | Appears in all feeds and searches |
 | **PRIVATE**   | Involved people only     | Owner, editors, admins and accepted invitees only | Invisible to uninvolved users     |
 
+Only a planned game that belongs to no league and no group can be `PROTECTED`. A league's game, a group's game and a game logged after it was played are `PUBLIC` or `PRIVATE`.
+
 In a league game only the owner, editors and admins can put themselves on a side, in every tier, see [Joining a game yourself](#athletes).
 
 "Involved" means the user is the owner, an editor, somebody with a place in the game (also one who waits or can't come), an invitee (PENDING or ACCEPTED), a member of the game's group, or an admin of its group or league. A game that was logged after it was played is read by other people only through its link, and only when it is not `PRIVATE`.

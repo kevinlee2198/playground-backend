@@ -680,7 +680,8 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
         assertThat(scheduled).isEqualTo("CreateScheduledGameResponse");
         assertThat(archived).isEqualTo("ArchiveLeagueResponse, cancelled 1");
         assertThat(jdbcTemplate.queryForList(
-                        "select game_status from game where league_id = ? and start_date = ?",
+                        "select game_status from game where season_id in (select id from season where league_id = ?)"
+                                + " and start_date = ?",
                         String.class,
                         competition.leagueId(),
                         Timestamp.from(start)))
@@ -1159,7 +1160,10 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     private int gameRows(Long leagueId) {
-        return jdbcTemplate.queryForObject("select count(*) from game where league_id = ?", Integer.class, leagueId);
+        return jdbcTemplate.queryForObject(
+                "select count(*) from game where season_id in (select id from season where league_id = ?)",
+                Integer.class,
+                leagueId);
     }
 
     private int seasonRows(Long leagueId) {
