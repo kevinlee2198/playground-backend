@@ -21,7 +21,6 @@ import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.LeagueOfGame;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.domain.sport.TennisFormat;
 import com.wilton.playground.core.service.GameService;
@@ -121,7 +120,7 @@ class ScheduledGameCreatorTest {
                 permissionContext,
                 ownerArchiveGate,
                 eventPublisher);
-        lockedGame = locked(game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.SCHEDULED));
+        lockedGame = locked(game(GAME_ID, SEASON_ID, GameStatus.SCHEDULED));
         when(gameWriteGate.lockForWrite(GAME_ID)).thenReturn(Optional.of(lockedGame));
         when(seasonRepository.findLeagueIdById(SEASON_ID)).thenReturn(Optional.of(LEAGUE_ID));
         when(seasonRepository.lockForNewGame(SEASON_ID)).thenReturn(Optional.of(SEASON_ID));
@@ -153,10 +152,9 @@ class ScheduledGameCreatorTest {
         return t;
     }
 
-    private Game game(Long id, Long leagueId, Long seasonId, GameStatus status) {
+    private Game game(Long id, Long seasonId, GameStatus status) {
         Game g = new Game();
         g.setId(id);
-        LeagueOfGame.setLeagueId(g, leagueId);
         g.setSeasonId(seasonId);
         g.setGameStatus(status);
         g.setSportType(SportType.BASKETBALL);
@@ -200,7 +198,7 @@ class ScheduledGameCreatorTest {
         void happyPath_returnsGameAndPublishesEvent() {
             stubLeague();
             stubTeams();
-            Game created = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.SCHEDULED);
+            Game created = game(GAME_ID, SEASON_ID, GameStatus.SCHEDULED);
             when(gameService.createGame(any(), any())).thenReturn(created);
 
             Game result = creator.create(request(HOME_TEAM_ID, AWAY_TEAM_ID), principal());
@@ -254,8 +252,7 @@ class ScheduledGameCreatorTest {
             stubTeams();
             when(leagueRepository.findById(LEAGUE_ID))
                     .thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ARCHIVED)));
-            when(gameService.createGame(any(), any()))
-                    .thenReturn(game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.SCHEDULED));
+            when(gameService.createGame(any(), any())).thenReturn(game(GAME_ID, SEASON_ID, GameStatus.SCHEDULED));
 
             Game result = creator.create(request(HOME_TEAM_ID, AWAY_TEAM_ID), principal());
 

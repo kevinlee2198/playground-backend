@@ -544,12 +544,7 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
     private Long insertSeason() {
         Long orgId = insertOrganization();
         Long leagueId = insertLeague(orgId);
-        return ((Number) entityManager
-                        .createNativeQuery(
-                                "INSERT INTO season (league_id, name) VALUES (:leagueId, 'Test Season') RETURNING id")
-                        .setParameter("leagueId", leagueId)
-                        .getSingleResult())
-                .longValue();
+        return new CommunityRows(jdbc).season(leagueId, "Test Season");
     }
 
     private Long insertOrganization() {

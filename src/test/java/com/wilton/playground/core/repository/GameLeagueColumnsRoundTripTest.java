@@ -242,8 +242,7 @@ class GameLeagueColumnsRoundTripTest extends AbstractDataJpaTest {
     }
 
     private Long seedLeagueTeam() {
-        Long seasonId = jdbc.queryForObject(
-                "INSERT INTO season (league_id, name) VALUES (?, 'Season') RETURNING id", Long.class, seedLeague());
+        Long seasonId = new CommunityRows(jdbc).season(seedLeague(), "Season");
         return jdbc.queryForObject(
                 "INSERT INTO league_team (season_id, name) VALUES (?, 'Home') RETURNING id", Long.class, seasonId);
     }
