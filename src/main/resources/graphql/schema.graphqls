@@ -524,17 +524,18 @@ type Mutation {
   Take athletes off a game, all of them or none. In a singles game the side and its score go with the athlete.
   A caller who is not the Game's owner, an editor, or an admin of its League or Group may take off only themselves
   (GameAction.LEAVE; for everybody else GameAction.ADD_PARTICIPANTS).
-  On a game whose result was entered after it was played, an account taken off it loses its stats for that game; one that
-  takes itself off cannot be added back by others, and in singles its side and score stay.
+  Their stats go with them: an athlete who is added again starts without any.
+  On a game whose result was entered after it was played, an account that takes itself off cannot be added back by
+  others, and in singles its side and score stay.
   Refused when the Game is gone, the caller may not take off one of the athletes, or the Game's League or Group is
   archived.
   An athlete who is not in the Game already counts as taken off for a caller who may take off others.
   """
   removeAthletes(input: RemoveAthletesInput!): RemoveAthletesResult!
   """
-  Remove a side of any game with its athletes and its score: a team, a singles side, or one that nobody is on.
+  Remove a side of any game with its athletes, their stats and its score: a team, a singles side, or one that nobody is
+  on.
   Only the Game's owner, an editor, or an admin of its League or Group may (GameAction.ADD_PARTICIPANTS).
-  On a game whose result was entered after it was played, the accounts on the side lose their stats for that game.
   Refused when the side is gone, the caller may not remove it, the Game is forfeited, or its League or Group is archived.
   """
   removeSide(input: RemoveSideInput!): RemoveSideResult!
