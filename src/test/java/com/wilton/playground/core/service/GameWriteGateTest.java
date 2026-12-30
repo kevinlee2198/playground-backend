@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.LeagueOfGame;
 import com.wilton.playground.core.exception.GameParentLockMismatchException;
 import com.wilton.playground.core.repository.GameParentRow;
 import com.wilton.playground.core.repository.GameRepository;
@@ -289,7 +290,7 @@ class GameWriteGateTest {
     private static Game leagueGame(Long id, Long leagueId) {
         Game game = new Game();
         game.setId(id);
-        game.setLeagueId(leagueId);
+        LeagueOfGame.setLeagueId(game, leagueId);
         return game;
     }
 

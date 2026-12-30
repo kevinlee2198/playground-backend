@@ -308,8 +308,7 @@ class GameAthletePlaysTest extends AbstractDataJpaTest {
     private Long insertLeagueTeam() {
         CommunityRows communities = new CommunityRows(jdbc);
         Long leagueId = communities.league(communities.organization(aliceId, "Plays Org"), aliceId, "Plays League");
-        Long seasonId = jdbc.queryForObject(
-                "INSERT INTO season (league_id, name) VALUES (?, 'Season') RETURNING id", Long.class, leagueId);
+        Long seasonId = communities.season(leagueId, "Season");
         return jdbc.queryForObject(
                 "INSERT INTO league_team (season_id, name) VALUES (?, 'Home') RETURNING id", Long.class, seasonId);
     }

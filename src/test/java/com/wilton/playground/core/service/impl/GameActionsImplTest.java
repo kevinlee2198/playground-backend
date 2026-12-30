@@ -28,6 +28,7 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.LeagueOfGame;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.domain.sport.BasketballGameMetadata;
 import com.wilton.playground.core.domain.sport.TennisFormat;
@@ -436,7 +437,7 @@ class GameActionsImplTest {
             game(gameId, status, row(TEAM_ID, VIEWER_ID));
             gamesById.get(gameId).setStartDate(Instant.now().plus(untilTheStart));
         }
-        gamesById.get(GAME_ID).setLeagueId(20L);
+        LeagueOfGame.setLeagueId(gamesById.get(GAME_ID), 20L);
         GameQuestion leagueGame = GameQuestion.ofGame(GAME_ID, GameAction.LEAVE);
         GameQuestion withoutALeague = GameQuestion.ofGame(OTHER_GAME_ID, GameAction.LEAVE);
 
@@ -447,7 +448,7 @@ class GameActionsImplTest {
     @Test
     void thePolicyIsToldWhoRunsTheGame_whoPlays_andWhoIsInvited() {
         game(GAME_ID, GameStatus.IN_PROGRESS, row(TEAM_ID, 8L));
-        gamesById.get(GAME_ID).setLeagueId(20L);
+        LeagueOfGame.setLeagueId(gamesById.get(GAME_ID), 20L);
         gamesById.get(GAME_ID).setGroupId(21L);
         when(gameOwnershipResolver.resolve(GAME_ID)).thenReturn(new GameOwnership(OWNER_ID, List.of(2L)));
         when(gameInviteeResolver.resolve(GAME_ID)).thenReturn(new GameInvitees(List.of(3L), List.of(4L)));

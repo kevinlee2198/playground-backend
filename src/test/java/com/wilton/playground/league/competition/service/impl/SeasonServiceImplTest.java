@@ -604,7 +604,6 @@ class SeasonServiceImplTest {
         Game g = new Game();
         g.setId(id);
         g.setSeasonId(SEASON_ID);
-        g.setLeagueId(LEAGUE_ID);
         return g;
     }
 

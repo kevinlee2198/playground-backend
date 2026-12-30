@@ -11,6 +11,7 @@ import com.wilton.playground.common.exception.GameNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.LeagueOfGame;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.league.competition.domain.League;
@@ -66,7 +67,7 @@ class LeagueGameReadGateTest {
 
     private static Game leagueGame(Long leagueId) {
         Game game = new Game();
-        game.setLeagueId(leagueId);
+        LeagueOfGame.setLeagueId(game, leagueId);
         return game;
     }
 

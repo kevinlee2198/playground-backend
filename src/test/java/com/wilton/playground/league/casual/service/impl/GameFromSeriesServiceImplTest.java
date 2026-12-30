@@ -152,7 +152,7 @@ class GameFromSeriesServiceImplTest {
             assertThat(r.getSourceOccurrenceDate()).isEqualTo(TODAY_NY);
             assertThat(r.getVisibility()).isEqualTo(GameVisibility.PRIVATE);
             assertThat(r.getPlace()).isNull();
-            assertThat(r.getLeagueId()).isNull();
+            assertThat(r.getSeasonId()).isNull();
             assertThat(r.getMetadata()).isEqualTo(new TennisGameMetadataRequest(TennisFormat.SINGLES, 3, true));
         }
 

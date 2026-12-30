@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.LeagueOfGame;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.league.competition.repository.GameReminderSentRepository;
@@ -134,7 +135,7 @@ class LeagueGameReminderServiceImplTest {
     private static Game game(GameStatus status, Instant startDate) {
         Game g = new Game();
         g.setId(GAME_ID);
-        g.setLeagueId(10L);
+        LeagueOfGame.setLeagueId(g, 10L);
         g.setGameStatus(status);
         g.setStartDate(startDate);
         return g;

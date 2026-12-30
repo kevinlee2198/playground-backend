@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.LeagueOfGame;
 import com.wilton.playground.core.repository.GameAuthRow;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
@@ -17,7 +18,7 @@ class GameAuthScopeTest {
         game.setId(10L);
         game.setGameStatus(GameStatus.COMPLETE);
         game.setVisibility(GameVisibility.PRIVATE);
-        game.setLeagueId(40L);
+        LeagueOfGame.setLeagueId(game, 40L);
         game.setGroupId(50L);
 
         GameAuthScope scope = GameAuthScope.of(game);

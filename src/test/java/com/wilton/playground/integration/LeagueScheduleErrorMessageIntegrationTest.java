@@ -124,7 +124,9 @@ class LeagueScheduleErrorMessageIntegrationTest extends AbstractIntegrationTest 
 
     private int gameRows(String leagueId) {
         return jdbcTemplate.queryForObject(
-                "select count(*) from game where league_id = ?", Integer.class, Long.parseLong(leagueId));
+                "select count(*) from game where season_id in (select id from season where league_id = ?)",
+                Integer.class,
+                Long.parseLong(leagueId));
     }
 
     private record League(String id, String seasonId, String homeTeamId, String awayTeamId) {}

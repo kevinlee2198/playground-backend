@@ -55,10 +55,10 @@ public interface GameService {
             Long seasonId, GameStatus status, Scrollable scrollable, PlaygroundPrincipal principal);
 
     /**
-     * The league's games starting from {@code from} to {@code to}, both included, that {@code principal} may read, in
-     * order of start. Says nothing about the right to read the league itself.
+     * The games of these seasons starting from {@code from} to {@code to}, both included, that {@code principal} may
+     * read, in order of start. Says nothing about the right to read the seasons themselves.
      */
-    List<Game> getGamesOfLeague(Long leagueId, Instant from, Instant to, PlaygroundPrincipal principal);
+    List<Game> getGamesOfSeasons(Collection<Long> seasonIds, Instant from, Instant to, PlaygroundPrincipal principal);
 
     Set<Long> findLinkedGameIds(Collection<String> tokens);
 

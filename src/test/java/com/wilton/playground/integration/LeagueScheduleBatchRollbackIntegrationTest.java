@@ -157,12 +157,15 @@ class LeagueScheduleBatchRollbackIntegrationTest extends AbstractIntegrationTest
                 LocalDateTime.now().plusDays(daysAhead),
                 null,
                 null,
+                null,
                 null);
     }
 
     private List<String> gameIdsInLeague(String leagueId) {
         return jdbcTemplate.queryForList(
-                "select id::text from game where league_id = ?", String.class, Long.parseLong(leagueId));
+                "select id::text from game where season_id in (select id from season where league_id = ?)",
+                String.class,
+                Long.parseLong(leagueId));
     }
 
     private List<String> leagueTeamIds(String gameId) {

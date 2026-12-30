@@ -14,6 +14,7 @@ import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.LeagueOfGame;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.league.exception.RateLimitException;
 import com.wilton.playground.league.shared.domain.GameIssueConcernType;
@@ -116,7 +117,7 @@ class GameIssueReportServiceImplTest {
     private static Game game(Long leagueId, Long groupId) {
         Game game = new Game();
         game.setId(GAME_ID);
-        game.setLeagueId(leagueId);
+        LeagueOfGame.setLeagueId(game, leagueId);
         game.setGroupId(groupId);
         return game;
     }

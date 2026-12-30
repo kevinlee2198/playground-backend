@@ -17,6 +17,7 @@ public class CreateScheduledGameInputGraphQLDtoToCreateScheduledGameRequest
                 source.localStart(),
                 source.description(),
                 PlaceInputs.toPlace(source),
-                source.visibility());
+                source.visibility(),
+                source.kind());
     }
 }

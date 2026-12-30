@@ -87,7 +87,7 @@ public final class ResourceAttributeEnrichers {
      *
      * @param base     the enricher supplying the remaining game attributes
      * @param groupId the game's {@code group_id}, or null
-     * @param leagueId the game's {@code league_id}, or null
+     * @param leagueId the league of the game's season, or null
      */
     public static ResourceAttributeEnricher withGameScope(ResourceAttributeEnricher base, Long groupId, Long leagueId) {
         return withGameLeague(withGameGroup(base, groupId), leagueId);

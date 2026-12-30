@@ -120,7 +120,7 @@ class ScheduledGameCreatorTest {
                 permissionContext,
                 ownerArchiveGate,
                 eventPublisher);
-        lockedGame = locked(game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.SCHEDULED));
+        lockedGame = locked(game(GAME_ID, SEASON_ID, GameStatus.SCHEDULED));
         when(gameWriteGate.lockForWrite(GAME_ID)).thenReturn(Optional.of(lockedGame));
         when(seasonRepository.findLeagueIdById(SEASON_ID)).thenReturn(Optional.of(LEAGUE_ID));
         when(seasonRepository.lockForNewGame(SEASON_ID)).thenReturn(Optional.of(SEASON_ID));
@@ -152,10 +152,9 @@ class ScheduledGameCreatorTest {
         return t;
     }
 
-    private Game game(Long id, Long leagueId, Long seasonId, GameStatus status) {
+    private Game game(Long id, Long seasonId, GameStatus status) {
         Game g = new Game();
         g.setId(id);
-        g.setLeagueId(leagueId);
         g.setSeasonId(seasonId);
         g.setGameStatus(status);
         g.setSportType(SportType.BASKETBALL);
@@ -181,7 +180,7 @@ class ScheduledGameCreatorTest {
 
         private CreateScheduledGameRequest request(Long homeTeamId, Long awayTeamId) {
             return new CreateScheduledGameRequest(
-                    SEASON_ID, homeTeamId, awayTeamId, LOCAL_START, null, null, GameVisibility.PUBLIC);
+                    SEASON_ID, homeTeamId, awayTeamId, LOCAL_START, null, null, GameVisibility.PUBLIC, null);
         }
 
         private void stubLeague() {
@@ -199,7 +198,7 @@ class ScheduledGameCreatorTest {
         void happyPath_returnsGameAndPublishesEvent() {
             stubLeague();
             stubTeams();
-            Game created = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.SCHEDULED);
+            Game created = game(GAME_ID, SEASON_ID, GameStatus.SCHEDULED);
             when(gameService.createGame(any(), any())).thenReturn(created);
 
             Game result = creator.create(request(HOME_TEAM_ID, AWAY_TEAM_ID), principal());
@@ -253,8 +252,7 @@ class ScheduledGameCreatorTest {
             stubTeams();
             when(leagueRepository.findById(LEAGUE_ID))
                     .thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ARCHIVED)));
-            when(gameService.createGame(any(), any()))
-                    .thenReturn(game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.SCHEDULED));
+            when(gameService.createGame(any(), any())).thenReturn(game(GAME_ID, SEASON_ID, GameStatus.SCHEDULED));
 
             Game result = creator.create(request(HOME_TEAM_ID, AWAY_TEAM_ID), principal());
 

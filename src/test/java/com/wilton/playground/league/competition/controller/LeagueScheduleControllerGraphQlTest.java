@@ -90,7 +90,7 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
     private void stubCreateRequestConverter() {
         when(conversionService.convert(any(), eq(CreateScheduledGameRequest.class)))
                 .thenAnswer(a -> new CreateScheduledGameRequest(
-                        SEASON_ID, HOME_TEAM_ID, AWAY_TEAM_ID, LocalDateTime.now(), null, null, null));
+                        SEASON_ID, HOME_TEAM_ID, AWAY_TEAM_ID, LocalDateTime.now(), null, null, null, null));
     }
 
     @Test

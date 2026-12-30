@@ -36,6 +36,7 @@ import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.LeagueOfGame;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
@@ -676,7 +677,7 @@ class GameLifecycleServiceImplTest {
         void cancelGame_checksCancelActionWithManagerAttributes() {
             Game game = createGame(1L, 1L, GameStatus.SCHEDULED);
             game.setGroupId(4L);
-            game.setLeagueId(7L);
+            LeagueOfGame.setLeagueId(game, 7L);
             stubCancellable(game);
             ArgumentCaptor<PermissionActionsOnResource> captor =
                     ArgumentCaptor.forClass(PermissionActionsOnResource.class);
@@ -738,7 +739,7 @@ class GameLifecycleServiceImplTest {
         @Test
         void cancel_readOnly_afterReadAndCancelChecks_noEvent() {
             Game game = createGame(1L, 1L, GameStatus.SCHEDULED);
-            game.setLeagueId(7L);
+            LeagueOfGame.setLeagueId(game, 7L);
             stubCancellable(game);
             when(gameWriteGate.lockForWrite(1L)).thenReturn(Optional.of(lockedReadOnly(game)));
             PlaygroundPrincipal owner = TestConstants.principal(1L);
@@ -788,7 +789,7 @@ class GameLifecycleServiceImplTest {
 
     private Game readOnlyLeagueGame(Long id, GameStatus status) {
         Game game = createGame(id, 1L, status);
-        game.setLeagueId(7L);
+        LeagueOfGame.setLeagueId(game, 7L);
         LockedGame locked = lockedReadOnly(game);
         when(gameWriteGate.lockForWrite(id)).thenReturn(Optional.of(locked));
         doThrow(new GameReadOnlyException()).when(gameActions).require(any(), same(locked), any());

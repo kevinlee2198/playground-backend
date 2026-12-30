@@ -393,7 +393,7 @@ class GameRecordingServiceImplTest {
 
         @Test
         void logGame_public_isAccepted_protected_isRefused() {
-            assertRefused(singles(null, GameVisibility.PROTECTED), InvalidRequestException.class);
+            assertRefused(singles(null, GameVisibility.PROTECTED), InputNotAcceptedException.class);
 
             Game game = service.logGame(singles(null, GameVisibility.PUBLIC), caller);
 

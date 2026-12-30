@@ -32,6 +32,7 @@ import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameInvitation;
 import com.wilton.playground.core.domain.GameInvitationStatus;
+import com.wilton.playground.core.domain.LeagueOfGame;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.repository.GameInvitationRepository;
 import com.wilton.playground.core.service.GameAction;
@@ -504,7 +505,7 @@ class GameInvitationServiceImplTest {
         @Test
         void accept_decline_cancel_neverCallTheGate() {
             Game game = createGame(1L);
-            game.setLeagueId(7L);
+            LeagueOfGame.setLeagueId(game, 7L);
             GameInvitation toAccept = createInvitation(10L, game, 2L, GameInvitationStatus.PENDING);
             GameInvitation toDecline = createInvitation(11L, game, 2L, GameInvitationStatus.PENDING);
             GameInvitation toCancel = createInvitation(12L, game, 3L, GameInvitationStatus.PENDING);
@@ -877,7 +878,7 @@ class GameInvitationServiceImplTest {
 
     private Game readOnlyLeagueGame(Long id) {
         Game game = createGame(id);
-        game.setLeagueId(7L);
+        LeagueOfGame.setLeagueId(game, 7L);
         LockedGame locked = lockedReadOnly(game);
         when(gameWriteGate.lockForWrite(id)).thenReturn(Optional.of(locked));
         doThrow(new GameReadOnlyException()).when(gameActions).require(any(), same(locked), any());
