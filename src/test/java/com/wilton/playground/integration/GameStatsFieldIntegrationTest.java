@@ -271,13 +271,6 @@ class GameStatsFieldIntegrationTest extends AbstractGameRecordingIntegrationTest
     }
 
     private String playerOf(Map<String, Object> row) {
-        if (isNameless(map(map(row.get("athlete")).get("person")))) {
-            return "nobody";
-        }
-        Long id = accountOf(row);
-        if (viewer.id().equals(id)) {
-            return "viewer";
-        }
-        return member.id().equals(id) ? "member" : "someone else";
+        return playerOf(row, viewer, member);
     }
 }

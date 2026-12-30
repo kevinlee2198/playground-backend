@@ -272,7 +272,7 @@ class StatsHiddenPlayersIntegrationTest extends AbstractGameRecordingIntegration
         assertThat(listOf(saved.get("stats")))
                 .extracting(stats -> stats.get("assists"))
                 .containsExactly(8, 9);
-        assertThat(listOf(saved.get("stats"))).extracting(this::label).containsExactly("viewer", "nobody");
+        assertThat(listOf(saved.get("stats"))).extracting(this::playerOf).containsExactly("viewer", "nobody");
     }
 
     @Test
@@ -365,7 +365,7 @@ class StatsHiddenPlayersIntegrationTest extends AbstractGameRecordingIntegration
 
     private List<String> playersOf(HttpGraphQlTester reader, StatsMutation statistic, String filter) {
         return listOf(answerTo(reader, statistic, filter).get("edges")).stream()
-                .map(edge -> label(map(edge.get("node"))))
+                .map(edge -> playerOf(map(edge.get("node"))))
                 .toList();
     }
 
@@ -418,14 +418,7 @@ class StatsHiddenPlayersIntegrationTest extends AbstractGameRecordingIntegration
                 .toList();
     }
 
-    private String label(Map<String, Object> statsRow) {
-        if (isNameless(map(map(statsRow.get("athlete")).get("person")))) {
-            return "nobody";
-        }
-        Long id = accountOf(statsRow);
-        if (viewer.id().equals(id)) {
-            return "viewer";
-        }
-        return member.id().equals(id) ? "member" : "someone else";
+    private String playerOf(Map<String, Object> row) {
+        return playerOf(row, viewer, member);
     }
 }

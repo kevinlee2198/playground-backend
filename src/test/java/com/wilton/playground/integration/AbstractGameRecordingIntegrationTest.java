@@ -158,6 +158,17 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
         return user == null ? null : Long.valueOf((String) map(user).get("id"));
     }
 
+    static String playerOf(Map<String, Object> statsRow, Account viewer, Account member) {
+        if (isNameless(map(map(statsRow.get("athlete")).get("person")))) {
+            return "nobody";
+        }
+        Long id = accountOf(statsRow);
+        if (viewer.id().equals(id)) {
+            return "viewer";
+        }
+        return member.id().equals(id) ? "member" : "someone else";
+    }
+
     static List<String> statGameIds(
             HttpGraphQlTester reader, String query, List<String> gameIds, List<String> userIds, List<String> tokens) {
         Map<String, Object> response = reader.document("""
