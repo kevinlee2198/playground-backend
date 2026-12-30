@@ -791,7 +791,7 @@ An athlete in a block with the viewer, whoever blocked whom, is returned without
 }
 ```
 
-The `id` belongs to this place in this one game and is not an account id. Whoever may remove others from the game removes this athlete by it, like any other. Nothing in the answer says that a block is the reason. A guest has a name and no account and is shown to everyone.
+The `id` belongs to this place in this one game and is not an account id. Whoever may remove others from the game removes this athlete by it, like any other. Nothing in the answer says that a block is the reason. A guest has a name and no account, and everyone who may see the game sees that name.
 
 `PersonDisplay` decides this for every place that shows an athlete of a game.
 
@@ -1055,7 +1055,7 @@ An admin of the game's league or group may do what an editor may do here, except
 | ----------------------- | --------------- | ------------------ | ------------------------- | -------------------------- | ----------------------- |
 | Save the score          | Yes             | No                 | No                        | No                         | No                      |
 | Save statistics         | Yes             | Yes                | Own only                  | No                         | No                      |
-| Add/remove athletes     | Yes             | —                  | —                         | —                          | No                      |
+| Add/remove others       | Yes             | No                 | No                        | No                         | No                      |
 
 Saving statistics also depends on the game's status, on whether a result is reported and on blocks between the two people: see [Sport-Specific Statistics](#sport-specific-statistics).
 
