@@ -37,7 +37,6 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameActions;
-import com.wilton.playground.core.service.GameCommunityAccessLookup.CommunityAccess;
 import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameInviteeResolver.GameInvitees;
 import com.wilton.playground.core.service.GameMetadataService;
@@ -136,8 +135,7 @@ class UserRosterCommandsImplTest {
                         gameAthleteRepository,
                         gameOwnershipResolver,
                         gameInviteeResolver,
-                        new GamePermissionPrincipals(
-                                _ -> new CommunityAccess(Set.of(), Set.of(), Set.of(), Set.of(), Set.of()), mock()),
+                        new GamePermissionPrincipals(_ -> TestConstants.NO_COMMUNITIES, mock()),
                         permissionService),
                 followService,
                 recordedGameAthletes,

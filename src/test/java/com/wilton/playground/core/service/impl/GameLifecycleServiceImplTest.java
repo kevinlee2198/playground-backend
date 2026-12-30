@@ -43,7 +43,6 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
-import com.wilton.playground.core.service.GameCommunityAccessLookup.CommunityAccess;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameFinalizationHook;
 import com.wilton.playground.core.service.GameLifecycleService;
@@ -113,8 +112,7 @@ class GameLifecycleServiceImplTest {
                 gameOwnershipResolver,
                 applicationEventPublisher,
                 gameEventPublisher,
-                new GamePermissionPrincipals(
-                        _ -> new CommunityAccess(Set.of(), Set.of(), Set.of(), Set.of(), Set.of()), mock()),
+                new GamePermissionPrincipals(_ -> TestConstants.NO_COMMUNITIES, mock()),
                 gameService,
                 List.of(hookA, hookB),
                 gameWriteGate,
@@ -304,8 +302,7 @@ class GameLifecycleServiceImplTest {
                     gameOwnershipResolver,
                     applicationEventPublisher,
                     gameEventPublisher,
-                    new GamePermissionPrincipals(
-                            _ -> new CommunityAccess(Set.of(), Set.of(), Set.of(), Set.of(), Set.of()), mock()),
+                    new GamePermissionPrincipals(_ -> TestConstants.NO_COMMUNITIES, mock()),
                     gameService,
                     List.of(),
                     gameWriteGate,
