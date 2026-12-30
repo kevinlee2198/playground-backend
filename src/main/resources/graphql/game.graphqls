@@ -975,8 +975,9 @@ input UpdateGameInput {
   """
   places: PositiveInt
   """
-  Omit to leave unchanged. Also accepted once the game was played: the Season's table then follows. Null, and any kind
-  for a game that is in no Season, return an InputError.
+  Omit to leave unchanged. Also accepted once the game was played: the Season's table then follows. A cancelled or
+  forfeited game keeps its kind, like all its details. Null, and any kind for a game that is in no Season, return an
+  InputError.
   """
   kind: GameKind
 }
