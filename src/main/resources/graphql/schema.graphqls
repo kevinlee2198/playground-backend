@@ -514,8 +514,8 @@ type Mutation {
   Everybody else may add themselves, where the Game lets them join (GameAction.JOIN, or GameSideAction.JOIN on a team);
   bring a guest to a game they play in (GameAction.BRING_GUEST); and, as the captain of a League's team, put in somebody
   of that team who has not answered (GameSideAction.ADD_PARTICIPANTS).
-  A guest who was brought never waits for a place, and leaves the Game with whoever brought them. A guest added by who
-  may add anybody belongs to the Game and stays.
+  A guest who was brought never waits for a place, and until the Game has started leaves it with whoever brought them. A
+  guest added by who may add anybody belongs to the Game and stays.
   Everybody on a team counts toward its size, guests included.
   Each account added by someone else to a game whose result was entered after it was played is told with an
   AddedToGameNotification the first time it is added to that game.
@@ -553,7 +553,8 @@ type Mutation {
   The Game's owner, its editors and the admins of its League or Group may take off anybody (GameAction.ADD_PARTICIPANTS).
   Everybody else may take off themselves and the guests they brought (GameAction.LEAVE) and, as the captain of a League's
   team, the people of that team until the game starts (GameSideAction.ADD_PARTICIPANTS).
-  The guests somebody brought go with them.
+  The guests somebody brought go with them, unless the Game has started: then the guests stay, with their side, its score
+  and their stats, and belong to the Game like guests an organizer added. A cancelled Game has not started.
   The stats of a place go with it: an athlete who is added again starts without any. Who keeps their place keeps them.
   On a game whose result was entered after it was played, an account that takes itself off cannot be added back by
   others, and in singles its side and score stay.
