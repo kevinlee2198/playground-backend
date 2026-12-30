@@ -16,7 +16,7 @@ import org.springframework.data.repository.query.Param;
 public interface GameSideRepository extends JpaRepository<GameSide, Long> {
     Optional<GameSide> findByGame_IdAndRequestId(Long gameId, UUID requestId);
 
-    @Query("select p.side from GameAthlete p where p.game.id = :gameId and p.person.userId = :userId")
+    @Query("select p.side from GameAthlete p where p.game.id = :gameId and p.plays and p.person.userId = :userId")
     Optional<GameSide> findSideOfUser(@Param("gameId") Long gameId, @Param("userId") Long userId);
 
     @Query("select p.side from GameAthlete p where p.game.id = :gameId and p.requestId = :requestId")
@@ -33,13 +33,19 @@ public interface GameSideRepository extends JpaRepository<GameSide, Long> {
     List<Long> findLeagueTeamIdsByGameId(@Param("gameId") Long gameId);
 
     @Query("select p.side.leagueTeamId from GameAthlete p"
-            + " where p.game.id = :gameId and p.person.userId = :userId and p.side.leagueTeamId is not null")
+            + " where p.game.id = :gameId and p.plays and p.person.userId = :userId"
+            + " and p.side.leagueTeamId is not null")
     Set<Long> findLeagueTeamIdsByGameIdAndUserId(@Param("gameId") Long gameId, @Param("userId") Long userId);
 
     @Query("select s.id as sideId, p.id as athleteId, person.userId as userId"
             + " from GameSide s left join GameAthlete p on p.side = s left join p.person person"
             + " where s.game.id = :gameId")
     List<SideRosterRow> findRosterRowsByGameId(@Param("gameId") Long gameId);
+
+    @Query("select s.id as sideId, p.id as athleteId, person.userId as userId"
+            + " from GameSide s left join GameAthlete p on p.side = s and p.plays left join p.person person"
+            + " where s.game.id = :gameId")
+    List<SideRosterRow> findPlayingRosterRowsByGameId(@Param("gameId") Long gameId);
 
     /** Locks the side. Read its athletes afterwards: read before, they can be older than a change the lock waited for. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
@@ -68,7 +74,8 @@ public interface GameSideRepository extends JpaRepository<GameSide, Long> {
     @Query("select coalesce(max(s.sideNumber), 0) + 1 from GameSide s where s.game.id = :gameId")
     int nextSideNumber(@Param("gameId") Long gameId);
 
-    @Query("select p.game.id from GameAthlete p where p.game.id in :gameIds and p.person.userId = :userId")
+    @Query("select p.game.id from GameAthlete p"
+            + " where p.game.id in :gameIds and p.plays and p.person.userId = :userId")
     Set<Long> findGameIdsWhereUserIsRosterMember(
             @Param("gameIds") Collection<Long> gameIds, @Param("userId") Long userId);
 }

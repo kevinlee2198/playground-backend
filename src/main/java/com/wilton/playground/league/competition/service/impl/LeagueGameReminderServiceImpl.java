@@ -1,6 +1,6 @@
 package com.wilton.playground.league.competition.service.impl;
 
-import com.wilton.playground.common.shared.GameStatus;
+import com.wilton.playground.core.domain.ComingGames;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameWriteGate;
@@ -51,12 +51,7 @@ class LeagueGameReminderServiceImpl implements LeagueGameReminderService {
     @Override
     @Transactional(readOnly = true)
     public List<Long> findDueGameIds(Instant now) {
-        return gameRepository
-                .findByLeagueIdIsNotNullAndGameStatusAndStartDateGreaterThanAndStartDateLessThanEqual(
-                        GameStatus.SCHEDULED, now, now.plus(ReminderWindows.REMINDER_LEAD))
-                .stream()
-                .map(Game::getId)
-                .toList();
+        return gameRepository.findComingLeagueGameIds(now, now.plus(ReminderWindows.REMINDER_LEAD));
     }
 
     @Override
@@ -65,7 +60,7 @@ class LeagueGameReminderServiceImpl implements LeagueGameReminderService {
         Game game = gameWriteGate.lockForWrite(gameId).map(LockedGame::game).orElse(null);
         if (game == null
                 || game.getLeagueId() == null
-                || game.getGameStatus() != GameStatus.SCHEDULED
+                || !ComingGames.isComing(game, now)
                 || !ReminderWindows.inReminderWindow(game.getStartDate(), now)) {
             return false;
         }

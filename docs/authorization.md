@@ -72,7 +72,7 @@ Derived roles are computed per-request based on the relationship between the aut
 | ----------------------- | ------------------------------------------------------------------------------------------------------ |
 | `game_owner`            | The user has a `GameMember` record with role `OWNER` for the game (`game_owner_id == principal.id`)    |
 | `game_editor`           | The user has a `GameMember` record with role `EDITOR` for the game (`principal.id in game_editor_ids`) |
-| `game_participant`      | The user's account is on a side of the game (`principal.id in game_participant_ids`)                   |
+| `game_participant`      | The user plays in the game (`principal.id in game_participant_ids`)                                    |
 | `game_pending_invitee`  | The user has a PENDING invitation to the game (`principal.id in game_pending_invitee_ids`)             |
 | `game_accepted_invitee` | The user has an ACCEPTED invitation to the game (`principal.id in game_accepted_invitee_ids`)          |
 | `invitation_invitee`\*  | The user is the invitee on a specific game invitation (`principal.id == invitee_id`)                   |

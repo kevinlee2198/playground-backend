@@ -142,7 +142,7 @@ class GameSideServiceImpl implements GameSideService {
         GameSide side = gameSideRepository
                 .findWithLockByIdAndGame_Id(sideId, game.getId())
                 .orElseThrow(() -> sideNotFound(sideId));
-        if (!ruleOf(game).allowsTeamOf(gameAthleteRepository.countBySide_Id(sideId) + 1)) {
+        if (!ruleOf(game).allowsTeamOf(gameAthleteRepository.countBySide_IdAndPlaysTrue(sideId) + 1)) {
             throw new FullException();
         }
         return side;
@@ -291,7 +291,7 @@ class GameSideServiceImpl implements GameSideService {
     @Override
     @Transactional(readOnly = true)
     public Map<Long, List<GameAthlete>> getAthletesBySideId(Set<Long> sideIds) {
-        return gameAthleteRepository.findBySide_IdInOrderByIdAsc(sideIds).stream()
+        return gameAthleteRepository.findBySide_IdInAndPlaysTrueOrderByIdAsc(sideIds).stream()
                 .collect(Collectors.groupingBy(athlete -> athlete.getSide().getId()));
     }
 

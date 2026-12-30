@@ -139,12 +139,7 @@ class GameRepositoryTest extends AbstractDataJpaTest {
             insertSeriesGame(NOW.plus(Duration.ofHours(1)), "SCHEDULED");
             insertLeagueGame(NOW.plus(Duration.ofHours(1)), "IN_PROGRESS");
 
-            assertThat(
-                            gameRepository
-                                    .findByLeagueIdIsNotNullAndGameStatusAndStartDateGreaterThanAndStartDateLessThanEqual(
-                                            GameStatus.SCHEDULED, NOW, WINDOW_END))
-                    .extracting(Game::getId)
-                    .containsExactly(atUpperBound);
+            assertThat(gameRepository.findComingLeagueGameIds(NOW, WINDOW_END)).containsExactly(atUpperBound);
         }
     }
 
@@ -183,9 +178,7 @@ class GameRepositoryTest extends AbstractDataJpaTest {
             insertGame("group_id", groupId, NOW.plus(Duration.ofDays(1)), "IN_PROGRESS");
             insertGame("group_id", insertGroup("game-repo-other"), NOW.plus(Duration.ofDays(1)), "SCHEDULED");
 
-            assertThat(gameRepository.findIdsByGroupIdAndGameStatusAndStartDateAfter(
-                            groupId, GameStatus.SCHEDULED, NOW))
-                    .containsExactly(gameB, gameA);
+            assertThat(gameRepository.findComingIdsByGroupId(groupId, NOW)).containsExactly(gameB, gameA);
         }
     }
 

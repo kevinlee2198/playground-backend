@@ -188,8 +188,7 @@ class GroupServiceImpl implements GroupService {
         invitationRepository.revokePendingForOwner(
                 OwnerType.GROUP, groupId, InvitationStatus.SENT, InvitationStatus.REVOKED, now, principal.id());
         inviteLinkRepository.revokeActiveForOwner(OwnerType.GROUP, groupId, now, principal.id());
-        gameCommands.cancelForOwnerArchive(
-                gameRepository.findIdsByGroupIdAndGameStatusAndStartDateAfter(groupId, GameStatus.SCHEDULED, now), now);
+        gameCommands.cancelForOwnerArchive(gameRepository.findComingIdsByGroupId(groupId, now), now);
 
         eventPublisher.publishEvent(new GroupArchivedEvent(saved.getId()));
         return saved;
