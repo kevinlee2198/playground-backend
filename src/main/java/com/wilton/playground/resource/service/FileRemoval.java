@@ -10,7 +10,8 @@ import java.util.Collection;
 public interface FileRemoval {
 
     /**
-     * Deletes the metadata of the owners' confirmed files now and the files after the surrounding transaction commits.
+     * Deletes the metadata of the owners' confirmed files now and the files after the surrounding transaction commits,
+     * except those that {@link HeldFiles} keeps.
      *
      * <p><b>No Cerbos check is performed here.</b> The caller must already have authorized the delete of the owners.
      * Must run inside the caller's transaction, after the owners' rows were deleted in the database, so that no upload

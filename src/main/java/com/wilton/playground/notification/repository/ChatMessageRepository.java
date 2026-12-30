@@ -46,6 +46,22 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<ChatMessage> findWithLockById(Long id);
 
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    Optional<ChatMessage> findWithShareLockById(Long id);
+
+    @Query(value = """
+            SELECT earlier.*
+            FROM chat_message message
+            JOIN chat_message earlier ON earlier.room_id = message.room_id
+                AND (earlier.created_date, earlier.id) < (message.created_date, message.id)
+            WHERE message.id = :id
+              AND earlier.message_type <> 'SYSTEM'
+              AND earlier.deleted_date IS NULL
+            ORDER BY earlier.created_date DESC, earlier.id DESC
+            LIMIT :count
+            """, nativeQuery = true)
+    List<ChatMessage> findWrittenBefore(@Param("id") Long id, @Param("count") int count);
+
     @Modifying(flushAutomatically = true)
     @Query("update ChatMessage m set m.createdDate = :date, m.lastModifiedDate = :date where m.id = :id")
     void setDates(@Param("id") Long id, @Param("date") Instant date);

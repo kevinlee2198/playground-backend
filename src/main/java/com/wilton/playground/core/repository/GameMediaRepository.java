@@ -21,6 +21,9 @@ public interface GameMediaRepository extends JpaRepository<GameMedia, Long>, Jpa
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<GameMedia> findWithLockById(Long id);
 
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    Optional<GameMedia> findWithShareLockById(Long id);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     List<GameMedia> findWithLockByGame_IdInOrderByIdAsc(Collection<Long> gameIds);
 

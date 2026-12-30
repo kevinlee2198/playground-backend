@@ -46,6 +46,7 @@ class RefusalConventionsTest {
     private static final Set<String> CONVERTED_PACKAGES = Set.of(
             "com.wilton.playground.core.",
             "com.wilton.playground.notification.",
+            "com.wilton.playground.report.",
             "com.wilton.playground.resource.",
             "com.wilton.playground.statistic.",
             "com.wilton.playground.user.");
