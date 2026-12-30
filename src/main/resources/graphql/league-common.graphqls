@@ -76,11 +76,7 @@ type CrossLeaguePlayerError implements Error {
   leagueId: ID!
 }
 
-"""
-The captain user id does not correspond to an active real-user roster
-entry on the target team. Captains must be members of the team's active
-roster.
-"""
+"""The captain must be on the team now, with an account; a member known by a typed name cannot be captain."""
 type CaptainNotRosteredError implements Error {
   message: String!
   teamId: ID!

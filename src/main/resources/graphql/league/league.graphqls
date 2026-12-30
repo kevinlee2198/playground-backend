@@ -27,8 +27,8 @@ enum LeagueStatus {
 }
 
 """
-A competition aggregate, on its own or owned by an `Organization`. Tracks its own membership, player pool, seasons,
-teams, scheduled games, and a dedicated chat room.
+A competition aggregate, on its own or owned by an `Organization`. Tracks its own membership, seasons, teams,
+scheduled games, and a dedicated chat room.
 """
 type League implements Community & Node {
   id: ID!
