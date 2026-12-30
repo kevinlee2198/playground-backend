@@ -12,6 +12,9 @@ import com.wilton.playground.core.domain.GameAthlete;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.repository.GameAthleteRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
+import com.wilton.playground.core.service.GameAction;
+import com.wilton.playground.core.service.GameActions;
+import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameSideService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
@@ -44,6 +47,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
     private final GameSides gameSides;
     private final PlaygroundUserRepository playgroundUserRepository;
     private final GameAnswers gameAnswers;
+    private final GameActions gameActions;
 
     @Autowired
     UserRosterCommandsImpl(
@@ -56,7 +60,8 @@ class UserRosterCommandsImpl implements UserRosterCommands {
             RecordedGameAthletes recordedGameAthletes,
             GameSides gameSides,
             PlaygroundUserRepository playgroundUserRepository,
-            GameAnswers gameAnswers) {
+            GameAnswers gameAnswers,
+            GameActions gameActions) {
         this.gameSideService = gameSideService;
         this.gameWriteGate = gameWriteGate;
         this.gameSideRepository = gameSideRepository;
@@ -67,6 +72,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
         this.gameSides = gameSides;
         this.playgroundUserRepository = playgroundUserRepository;
         this.gameAnswers = gameAnswers;
+        this.gameActions = gameActions;
     }
 
     @Override
@@ -103,7 +109,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
                     .findByGame_IdAndPerson_UserId(gameId, request.userId())
                     .filter(GameAthlete::isPlays)
                     .orElse(null);
-            if (current != null) {
+            if (current != null && !getsASideNow(current, locked.game(), principal)) {
                 if (request.sideId() == null || current.isOn(request.sideId())) {
                     return current.getSide();
                 }
@@ -116,6 +122,15 @@ class UserRosterCommandsImpl implements UserRosterCommands {
             refuseSelfRemoved(locked.game(), Set.of(request.userId()), principal);
         }
         return joining(locked.game(), () -> gameSideService.addAthlete(locked, request, principal), principal);
+    }
+
+    private boolean getsASideNow(GameAthlete athlete, Game game, PlaygroundPrincipal principal) {
+        GameQuestion adding = GameQuestion.ofGame(game.getId(), GameAction.ADD_PARTICIPANTS);
+        return athlete.getSide() == null
+                && gameSides.ruleOf(game).addsASideEach(game.getPlaces())
+                && !gameAnswers.isComing(game)
+                && gameSides.hasRoomForASide(game)
+                && gameActions.can(Set.of(adding), principal).get(adding);
     }
 
     private void requireSideIfNeeded(Long sideId, Game game) {

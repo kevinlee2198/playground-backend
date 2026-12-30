@@ -35,10 +35,14 @@ class GameSides {
     }
 
     GameSide addSinglesSide(Game game) {
-        if (!ParticipationRule.allowsSidesOf(gameSideRepository.countByGame_Id(game.getId()) + 1)) {
+        if (!hasRoomForASide(game)) {
             throw new FullException();
         }
         return gameSideRepository.save(newSide(game));
+    }
+
+    boolean hasRoomForASide(Game game) {
+        return ParticipationRule.allowsSidesOf(gameSideRepository.countByGame_Id(game.getId()) + 1);
     }
 
     GameSide lockSideWithRoom(Long sideId, Game game) {

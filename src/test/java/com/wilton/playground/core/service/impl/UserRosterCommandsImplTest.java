@@ -35,6 +35,7 @@ import com.wilton.playground.core.repository.GameAuthRow;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
+import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameCommunityAccessLookup.CommunityAccess;
 import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameInviteeResolver.GameInvitees;
@@ -113,6 +114,9 @@ class UserRosterCommandsImplTest {
     @Mock
     private GameAnswers gameAnswers;
 
+    @Mock
+    private GameActions gameActions;
+
     private UserRosterCommands commands;
 
     private final PlaygroundPrincipal principal = TestConstants.principal(CALLER_ID);
@@ -136,7 +140,8 @@ class UserRosterCommandsImplTest {
                 recordedGameAthletes,
                 new GameSides(gameSideRepository, gameAthleteRepository, gameMetadataService),
                 playgroundUserRepository,
-                gameAnswers);
+                gameAnswers,
+                gameActions);
 
         game.setId(GAME_ID);
         TennisGameMetadata doubles = new TennisGameMetadata();

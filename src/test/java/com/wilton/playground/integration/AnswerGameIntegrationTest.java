@@ -244,6 +244,27 @@ class AnswerGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
         }
 
         @Test
+        void inSinglesWithoutALimit_onceItHasStarted_theOrganizerGivesTwoOfThemASide() {
+            String gameId = comingGame(owner, TENNIS_SINGLES, "PUBLIC", IN_A_WEEK, null);
+            for (Account person : List.of(ann, ben, cat)) {
+                answers(person, sayIn(gameId));
+            }
+            assertThat(mutationTypename(owner, addToSingles(gameId, ann.id()))).isEqualTo(ATHLETE_ADDED);
+            moveStart(gameId, Instant.now().minusSeconds(60));
+            assertThat(mutationTypename(ann, addToSingles(gameId, ann.id()))).isEqualTo(ATHLETE_ADDED);
+            assertThat(rosters.sidesOf(Long.valueOf(gameId))).isEmpty();
+
+            for (Account person : List.of(ann, ben, cat, ann)) {
+                assertThat(mutationTypename(owner, addToSingles(gameId, person.id())))
+                        .isEqualTo(ATHLETE_ADDED);
+            }
+
+            assertThat(rosters.accountOrNullOnEachSinglesSide(Long.valueOf(gameId)))
+                    .containsExactly(ann.id(), ben.id());
+            assertThat(countOf(owner, gameId)).containsEntry("in", 3);
+        }
+
+        @Test
         void aTeamThatIsRemoved_leavesItsPlayersInAndOnNoTeam() {
             String gameId = comingGame(owner, THREES, "PUBLIC", IN_A_WEEK, null);
             String home = teamIn(gameId, "Home", ann.id());
