@@ -486,7 +486,7 @@ class GameServiceImpl implements GameService {
         callIfNotOmittedRejectNull(request.getStatEntryMode(), game::setStatEntryMode, "statEntryMode");
         callIfNotOmitted(request.getDescription(), game::setDescription);
         callIfNotOmitted(request.getPlaces(), places -> {
-            if (places != null && game.getLeagueId() != null) {
+            if (places != null && game.getSeasonId() != null) {
                 throw new InvalidRequestException();
             }
             game.setPlaces(places);

@@ -34,6 +34,7 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.exception.InputNotAcceptedException;
+import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.exception.NullNotAllowedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.SizeException;
@@ -830,6 +831,27 @@ class GameServiceImplTest {
             assertThat(result.getStatEntryMode()).isEqualTo(StatEntryMode.SELF_REPORT);
             assertThat(result.getPlace()).isEqualTo(named("A park"));
             verify(gameRepository).save(game);
+        }
+
+        @Test
+        void aNumberOfPlaces_isRefusedInASeason_andAcceptedOutside() {
+            Game game = createGame(1L, 1L);
+            game.setSeasonId(5L);
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.READ);
+            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
+            UpdateGameRequest request = createOmittedUpdateRequest(1L);
+            request.setPlaces(ArgumentValue.ofNullable(10));
+
+            assertUpdateThrows(request, InvalidRequestException.class);
+            assertThat(game.getPlaces()).isNull();
+
+            game.setSeasonId(null);
+            assertThat(gameService
+                            .updateGame(request, TestConstants.principal(1L))
+                            .getPlaces())
+                    .isEqualTo(10);
         }
 
         @Test
