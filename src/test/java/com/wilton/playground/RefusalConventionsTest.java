@@ -92,9 +92,6 @@ class RefusalConventionsTest {
                     "PersonServiceImpl.getOwnPersons creates IllegalStateException",
                     "an account gets a person of its own when it is created"),
             entry(
-                    "ResourceServiceImpl.generateDownloadUrl creates IllegalStateException",
-                    "the type of a stored file was checked before it was saved"),
-            entry(
                     "ResourceServiceImpl.getCurrentByOwners creates IllegalArgumentException",
                     "a caller asked for the one current file of a purpose that keeps several"),
             entry(
@@ -106,9 +103,6 @@ class RefusalConventionsTest {
             entry(
                     "UploadTargetGuards.forPurpose creates IllegalStateException",
                     "every purpose has a guard, or the server would not have started"),
-            entry(
-                    "UploadVerifier.clean creates IllegalStateException",
-                    "the type of an upload was checked before it was saved"),
             entry(
                     "UploadVerifier.storeCleanPhoto creates UncheckedIOException",
                     "the server could not write its own temporary file: trying again is right"),
