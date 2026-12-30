@@ -104,6 +104,13 @@ class LeagueScheduleReadFirstIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void refreshSide_strangerOnAPublicGameOfAnUnlistedLeague_isRefusedAsForAMissingSide() {
+        assertThat(refreshSide(stranger, unlistedLeagueSideId))
+                .containsEntry("__typename", "RefusedError")
+                .isEqualTo(refreshSide(stranger, MISSING_GAME_ID));
+    }
+
+    @Test
     void refreshSide_strangerOnAPublicGame_getsInsufficientLeagueRole() {
         assertThat(refreshSide(stranger, publicGameSideId)).containsEntry("__typename", "InsufficientLeagueRoleError");
     }

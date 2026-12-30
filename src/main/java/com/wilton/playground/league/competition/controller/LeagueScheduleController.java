@@ -5,6 +5,7 @@ import com.wilton.playground.common.controller.dto.error.RefusedError;
 import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.exception.GameNotFoundException;
 import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
+import com.wilton.playground.common.exception.RefusedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.logging.FailureLog;
 import com.wilton.playground.common.reference.RequestReference;
@@ -182,7 +183,7 @@ class LeagueScheduleController {
         try {
             GameSide side = scheduleService.refreshSideFromTeam(input.sideId(), principal);
             return new RefreshSideResponseGraphQLDto(GameSideGraphQLDto.of(side));
-        } catch (ResourceNotFoundException e) {
+        } catch (GameNotFoundException | ResourceNotFoundException e) {
             return refused("a side's refresh", e);
         } catch (LeagueArchivedException e) {
             return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
@@ -191,7 +192,7 @@ class LeagueScheduleController {
         }
     }
 
-    private static RefusedError refused(String what, ResourceNotFoundException e) {
+    private static RefusedError refused(String what, RefusedException e) {
         String reference = RequestReference.current();
         log.info("Refused {}: {}, reference {}", what, e.getMessage(), reference);
         return new RefusedError(reference);

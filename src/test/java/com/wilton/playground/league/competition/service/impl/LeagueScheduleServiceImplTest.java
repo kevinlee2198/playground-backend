@@ -30,7 +30,6 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameLifecycleService;
-import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
@@ -128,9 +127,6 @@ class LeagueScheduleServiceImplTest {
     @Mock
     private GameLifecycleService gameLifecycleService;
 
-    @Mock
-    private GameService gameService;
-
     private LeagueScheduleServiceImpl service;
 
     @BeforeEach
@@ -150,8 +146,7 @@ class LeagueScheduleServiceImplTest {
                 gameWriteGate,
                 gameCommands,
                 ownerArchiveGate,
-                gameLifecycleService,
-                gameService);
+                gameLifecycleService);
         when(ownerArchiveGate.lockLeagueOfGame(any())).thenReturn(new GameLeagueLock(LEAGUE_ID, false));
     }
 

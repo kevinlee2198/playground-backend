@@ -11,7 +11,6 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameLifecycleService;
-import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.league.competition.domain.GameResult;
@@ -65,7 +64,6 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
     private final GameCommands gameCommands;
     private final OwnerArchiveGate ownerArchiveGate;
     private final GameLifecycleService gameLifecycleService;
-    private final GameService gameService;
 
     @Autowired
     LeagueScheduleServiceImpl(
@@ -82,8 +80,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
             GameWriteGate gameWriteGate,
             GameCommands gameCommands,
             OwnerArchiveGate ownerArchiveGate,
-            GameLifecycleService gameLifecycleService,
-            GameService gameService) {
+            GameLifecycleService gameLifecycleService) {
         this.scheduledGameCreator = scheduledGameCreator;
         this.leagueRepository = leagueRepository;
         this.teamRepository = teamRepository;
@@ -98,7 +95,6 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
         this.gameCommands = gameCommands;
         this.ownerArchiveGate = ownerArchiveGate;
         this.gameLifecycleService = gameLifecycleService;
-        this.gameService = gameService;
     }
 
     @Override
@@ -187,7 +183,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
                             league.getId(),
                             PlaygroundResourceAction.UPDATE));
         } catch (InsufficientLeagueRoleException e) {
-            gameService.getGameStrict(gameId, principal);
+            leagueGameReadGate.requireReadableLeagueGame(gameId, principal);
             throw e;
         }
         LockedGame locked = gameWriteGate.lockForWrite(gameId).orElseThrow(() -> sideNotFound(sideId));
