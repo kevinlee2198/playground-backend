@@ -71,7 +71,7 @@ class LeagueChatRoomSyncListener {
     private static ChatRoomRole toChatRole(MembershipRole role) {
         return switch (role) {
             case ADMIN -> ChatRoomRole.ADMIN;
-            case MEMBER -> ChatRoomRole.MEMBER;
+            case SCOREKEEPER, MEMBER -> ChatRoomRole.MEMBER;
         };
     }
 }

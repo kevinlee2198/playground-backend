@@ -39,38 +39,14 @@ type InviteLinkRedeemedNotification implements Notification & Node {
   redeemedBy: User!
 }
 
-"""#5 — You were added to a league."""
-type LeagueMemberAddedNotification implements Notification & Node {
+"""#6 — You were removed from a league or a group."""
+type MemberRemovedNotification implements Notification & Node {
   id: ID!
   isRead: Boolean!
   createdDate: DateTime!
-  """The league. Null once you can no longer read it (e.g. you were removed)."""
-  league: League
-  leagueName: String!
-  """Who added you — the inviter or admin. Null for a system-driven change."""
-  addedBy: User
-}
-
-"""#5 — You were added to a group."""
-type GroupMemberAddedNotification implements Notification & Node {
-  id: ID!
-  isRead: Boolean!
-  createdDate: DateTime!
-  """The group. Null once you can no longer read it (e.g. you were removed)."""
-  group: Group
-  groupName: String!
-  """Who added you — the inviter or admin. Null for a system-driven change."""
-  addedBy: User
-}
-
-"""#6 — You were removed from a league."""
-type LeagueMemberRemovedNotification implements Notification & Node {
-  id: ID!
-  isRead: Boolean!
-  createdDate: DateTime!
-  """The league. Null unless you can still read it (a PUBLIC league, or you admin its org)."""
-  league: League
-  leagueName: String!
+  """Null unless you can still read it: a PUBLIC league, one of an Organization you administer, or you are in it again."""
+  community: Community
+  communityName: String!
   """The admin who removed you. Null for a system-driven change."""
   removedBy: User
 }
@@ -87,18 +63,6 @@ type LeagueArchivedNotification implements Notification & Node {
   archivedBy: User
   """How many upcoming games the archive cancelled, league-wide. 0 when there were none."""
   cancelledGameCount: Int!
-}
-
-"""#6 — You were removed from a group."""
-type GroupMemberRemovedNotification implements Notification & Node {
-  id: ID!
-  isRead: Boolean!
-  createdDate: DateTime!
-  """The group. Null unless you rejoined — groups are member-only."""
-  group: Group
-  groupName: String!
-  """The admin who removed you. Null for a system-driven change."""
-  removedBy: User
 }
 
 """#7 — A season in one of your leagues changed status."""

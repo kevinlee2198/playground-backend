@@ -98,24 +98,17 @@ class LeagueNotificationFanoutListener {
 
     @ApplicationModuleListener
     public void on(MembershipChanged event) {
-        if (event.kind() == CommunityKind.ORGANIZATION || !(event.joined() || event.ended())) {
+        if (event.kind() == CommunityKind.ORGANIZATION || !event.ended()) {
             return;
-        }
-        boolean league = event.kind() == CommunityKind.LEAGUE;
-        NotificationTemplate template;
-        if (event.joined()) {
-            template = league ? NotificationTemplate.LEAGUE_MEMBER_ADDED : NotificationTemplate.GROUP_MEMBER_ADDED;
-        } else {
-            template = league ? NotificationTemplate.LEAGUE_MEMBER_REMOVED : NotificationTemplate.GROUP_MEMBER_REMOVED;
         }
         publish(
                 event.kind() + " " + event.communityId(),
                 requests(
                         event.eventId(),
-                        template,
+                        NotificationTemplate.MEMBER_REMOVED,
                         Set.of(event.userId()),
                         event.actorUserId(),
-                        withActor(league ? "leagueId" : "groupId", event.communityId(), event.actorUserId())));
+                        withActor("communityId", event.communityId(), event.actorUserId())));
     }
 
     @ApplicationModuleListener

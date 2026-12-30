@@ -38,4 +38,21 @@ public interface LeagueTeamRosterRepository extends JpaRepository<LeagueTeamRost
               and p.status <> com.wilton.playground.league.shared.domain.PlayerStatus.REMOVED
             """)
     boolean existsActiveRosterByTeamIdAndUserId(@Param("teamId") Long teamId, @Param("userId") Long userId);
+
+    /** The teams these accounts play for in these seasons, the one joined first at the top. */
+    @Query("""
+            select s.leagueId as leagueId, p.userId as userId, t as team
+            from LeagueTeamRoster r, LeaguePlayer p, LeagueTeam t, Season s
+            where p.userId in :userIds
+              and s.id in :seasonIds
+              and r.playerId = p.id
+              and r.teamId = t.id
+              and t.seasonId = s.id
+              and r.removedAt is null
+              and t.archivedAt is null
+              and p.status <> com.wilton.playground.league.shared.domain.PlayerStatus.REMOVED
+            order by r.addedAt, r.id
+            """)
+    List<TeamOfPlayerRow> findTeamsOfPlayers(
+            @Param("userIds") Collection<Long> userIds, @Param("seasonIds") Collection<Long> seasonIds);
 }

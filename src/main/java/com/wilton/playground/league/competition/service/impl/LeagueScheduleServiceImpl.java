@@ -175,8 +175,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
                 .flatMap(leagueRepository::findAuthRowById)
                 .ifPresent(league -> permissionContext.assertOwnerAdmin(
                         principal,
-                        permissionContext.leagueResource(
-                                league.getId(), league.getOrganizationId(), league.getVisibility()),
+                        permissionContext.leagueResource(league.getId(), league.getVisibility()),
                         OwnerType.LEAGUE,
                         league.getId(),
                         PlaygroundResourceAction.UPDATE));

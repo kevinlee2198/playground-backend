@@ -16,15 +16,20 @@ public interface GameCommunityAccessLookup {
     /**
      * @param memberGroupIds groups the person is in, with any role
      * @param adminGroupIds groups the person is an administrator of
-     * @param adminLeagueIds leagues the person is an administrator of, or whose organization they are one of (the
-     *     {@code league_admin} derived role in {@code derived_roles_league.yaml})
+     * @param adminLeagueIds leagues the person is an administrator of, or whose organization they are one of
+     * @param scorekeeperLeagueIds leagues the person is a scorekeeper of and not an administrator
      */
-    record CommunityAccess(Set<Long> memberGroupIds, Set<Long> adminGroupIds, Set<Long> adminLeagueIds) {
+    record CommunityAccess(
+            Set<Long> memberGroupIds,
+            Set<Long> adminGroupIds,
+            Set<Long> adminLeagueIds,
+            Set<Long> scorekeeperLeagueIds) {
 
         public CommunityAccess {
             memberGroupIds = Set.copyOf(memberGroupIds);
             adminGroupIds = Set.copyOf(adminGroupIds);
             adminLeagueIds = Set.copyOf(adminLeagueIds);
+            scorekeeperLeagueIds = Set.copyOf(scorekeeperLeagueIds);
         }
     }
 }

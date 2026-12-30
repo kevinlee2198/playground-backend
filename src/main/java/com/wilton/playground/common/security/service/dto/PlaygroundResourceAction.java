@@ -19,6 +19,7 @@ public enum PlaygroundResourceAction {
     PROMOTE,
     DEMOTE,
     TRANSFER,
+    CHANGE_ROLE,
     LEAVE,
     SEND,
     MANAGE_EDITORS,

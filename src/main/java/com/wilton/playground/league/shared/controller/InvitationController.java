@@ -139,7 +139,7 @@ class InvitationController {
             @Argument InvitationStatus status,
             ScrollSubrange subrange,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return invitations(OwnerType.LEAGUE, league.getId(), league.getOrganizationId(), status, subrange, principal);
+        return invitations(OwnerType.LEAGUE, league.getId(), status, subrange, principal);
     }
 
     @SchemaMapping(typeName = "Group", field = "invitations")
@@ -148,13 +148,12 @@ class InvitationController {
             @Argument InvitationStatus status,
             ScrollSubrange subrange,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return invitations(OwnerType.GROUP, group.getId(), null, status, subrange, principal);
+        return invitations(OwnerType.GROUP, group.getId(), status, subrange, principal);
     }
 
     private Window<InvitationGraphQLDto> invitations(
             OwnerType ownerType,
             Long ownerId,
-            Long organizationId,
             InvitationStatus status,
             ScrollSubrange subrange,
             PlaygroundPrincipal principal) {
@@ -163,7 +162,7 @@ class InvitationController {
                 GraphQLScrollUtil.defaultLimit(subrange),
                 Sort.by("id").descending());
         return invitationService
-                .listForOwner(ownerType, ownerId, organizationId, status, scrollable, principal)
+                .listForOwner(ownerType, ownerId, status, scrollable, principal)
                 .map(this::toDto);
     }
 

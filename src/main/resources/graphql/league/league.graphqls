@@ -1,20 +1,4 @@
 """
-Role within a League membership row.
-
-- `ADMIN`: can manage the League — invite/remove members, schedule games,
-  archive the league, edit settings, create and manage Seasons.
-- `MEMBER`: standard participant — can view, chat, be rostered.
-
-Org Admins implicitly hold League Admin rights on every League under the
-Organization. That implicit grant is enforced by Cerbos derived roles
-and is not stored on the `LeagueMembership` row.
-"""
-enum LeagueRole {
-  ADMIN
-  MEMBER
-}
-
-"""
 Discovery visibility for a League.
 
 - `PUBLIC`: discoverable via the `leagues` query and resolvable by id to
@@ -35,8 +19,7 @@ Lifecycle of a League.
 - `ACTIVE`: normal read/write state.
 - `ARCHIVED`: terminal write-freeze. The chat room remains readable but
   accepts no new messages; schedule mutations are blocked; the league is
-  filtered from `myLeagues`/discovery unless the caller explicitly requests
-  archived rows.
+  filtered from discovery.
 """
 enum LeagueStatus {
   ACTIVE
@@ -47,7 +30,7 @@ enum LeagueStatus {
 A competition aggregate, on its own or owned by an `Organization`. Tracks its own membership, player pool, seasons,
 teams, scheduled games, and a dedicated chat room.
 """
-type League implements Owner & Node {
+type League implements Community & Node {
   id: ID!
   """Null when the League belongs to no Organization. The admins of its Organization are admins of the League too."""
   organization: Organization
@@ -59,6 +42,8 @@ type League implements Owner & Node {
   description: String
   visibility: LeagueVisibility!
   status: LeagueStatus!
+  """When it was archived. Null while it is active."""
+  archivedAt: DateTime
   """IANA timezone id (e.g., `America/New_York`). Used for season end-of-day auto-transitions."""
   timezone: String!
   """
@@ -69,7 +54,7 @@ type League implements Owner & Node {
   createdBy: User!
   """
   Dedicated chat room for league-wide discussion. Created atomically with
-  the League; role sync: League ADMIN → ChatRoom ADMIN, MEMBER → MEMBER.
+  the League; role sync: League ADMIN → ChatRoom ADMIN, everyone else → MEMBER.
   Null when the viewer is not a member of the room (anonymous viewers and
   non-member org admins included).
   """
@@ -91,23 +76,14 @@ type League implements Owner & Node {
   """
   currentSeason: Season
   """
-  League memberships. Filter by `role` and `status` (departed vs active,
-  default active). Cursor pagination. Visible to league members and admins
-  (including admins of the owning Organization); empty for everyone else,
-  anonymous viewers included. `status: DEPARTED` is league-admin only and
-  is empty for other viewers.
+  Who is in this League now: administrators first, then everybody by when they joined. For its members and the
+  administrators of its Organization; empty for everyone else.
   """
-  members(
-    role: LeagueRole
-    status: LeagueMembershipStatus
-    first: Int
-    after: String
-    last: Int
-    before: String
-  ): LeagueMembershipConnection!
+  members(first: Int, after: String, filter: MemberFilterInput): MemberConnection!
   """
   Whether the viewer may do this right now. UPDATE: edit and archive this League, for its admins and the admins of
-  its Organization. False once it is archived. Only UPDATE can be asked about a League.
+  its Organization. False once it is archived. LEAVE: false for who is not a member, and for the only administrator of a
+  League that belongs to no Organization. Only these can be asked about a League.
   """
   can(action: Action!): Boolean!
   """
@@ -118,10 +94,10 @@ type League implements Owner & Node {
   """
   archivePreview: LeagueArchivePreview
   """
-  The viewer's active membership on this League, or null if none. Returns
-  null for anonymous callers.
+  The viewer's own membership. Null when the viewer is not a member or not signed in. An administrator of the
+  Organization is not a member because of that.
   """
-  viewerMembership: LeagueMembership
+  viewerMember: Member
 }
 
 """
@@ -145,42 +121,6 @@ type LeagueArchivePreview {
   activeSeasonCount: Int!
 }
 
-"""
-Membership row on a `League`. Role sync to the League's chat room is
-event-driven (see requirements §3.3).
-"""
-type LeagueMembership implements Node {
-  id: ID!
-  """Null when the viewer can no longer read the league (e.g. after leaving an UNLISTED league)."""
-  league: League
-  user: User!
-  role: LeagueRole!
-  """
-  User who invited this member (the creator themself on the self-seeded
-  League-creator membership). Null unless the viewer is a league admin.
-  """
-  invitedBy: User
-  """When the member accepted. Null until accept fires."""
-  acceptedAt: DateTime
-  """
-  When the member left/was removed. Null for active memberships, and null
-  unless the viewer is a league admin.
-  """
-  departedAt: DateTime
-  """
-  Why the member departed. Null for active memberships, and null unless the
-  viewer is a league admin.
-  """
-  departureReason: DepartureReason
-}
-
-"""Filter on `League.members` by active vs historical state."""
-enum LeagueMembershipStatus {
-  ACTIVE
-  """Departed (left or removed) memberships. League-admin only; empty for other viewers."""
-  DEPARTED
-}
-
 type LeagueEdge implements Edge {
   cursor: String!
   node: League!
@@ -188,16 +128,6 @@ type LeagueEdge implements Edge {
 
 type LeagueConnection implements Connection {
   edges: [LeagueEdge!]!
-  pageInfo: PageInfo!
-}
-
-type LeagueMembershipEdge implements Edge {
-  cursor: String!
-  node: LeagueMembership!
-}
-
-type LeagueMembershipConnection implements Connection {
-  edges: [LeagueMembershipEdge!]!
   pageInfo: PageInfo!
 }
 
@@ -237,18 +167,6 @@ input UpdateLeagueInput {
   timezone: String
 }
 
-"""Target user for a league membership mutation."""
-input LeagueMemberTargetInput {
-  leagueId: ID!
-  userId: ID!
-}
-
-input AddLeagueMemberInput {
-  leagueId: ID!
-  recipient: InvitationRecipientInput!
-  role: LeagueRole = MEMBER
-}
-
 type CreateLeagueResponse {
   league: League!
 }
@@ -264,31 +182,6 @@ type ArchiveLeagueResponse {
   archived.
   """
   cancelledGameCount: Int!
-}
-
-type AddLeagueMemberResponse {
-  """
-  Populated for direct-add (userId recipient) flow — the created or
-  reactivated membership row. Null for email-path adds (those return an
-  `Invitation` via the result union instead).
-  """
-  membership: LeagueMembership
-}
-
-type PromoteToLeagueAdminResponse {
-  membership: LeagueMembership!
-}
-
-type DemoteFromLeagueAdminResponse {
-  membership: LeagueMembership!
-}
-
-type RemoveLeagueMemberResponse {
-  membership: LeagueMembership!
-}
-
-type LeaveLeagueResponse {
-  membership: LeagueMembership!
 }
 
 type LeagueNotFoundError implements Error {
@@ -313,38 +206,6 @@ union UpdateLeagueResult = UpdateLeagueResponse | InputError | RefusedError
 
 union ArchiveLeagueResult = ArchiveLeagueResponse | RefusedError
 
-union AddLeagueMemberResult =
-    AddLeagueMemberResponse
-  | LeagueNotFoundError
-  | LeagueArchivedError
-  | InsufficientLeagueRoleError
-  | SendInvitationsResponse
-
-union PromoteToLeagueAdminResult =
-    PromoteToLeagueAdminResponse
-  | LeagueNotFoundError
-  | LeagueArchivedError
-  | InsufficientLeagueRoleError
-
-union DemoteFromLeagueAdminResult =
-    DemoteFromLeagueAdminResponse
-  | LeagueNotFoundError
-  | LeagueArchivedError
-  | InsufficientLeagueRoleError
-  | LastAdminError
-
-union RemoveLeagueMemberResult =
-    RemoveLeagueMemberResponse
-  | LeagueNotFoundError
-  | LeagueArchivedError
-  | InsufficientLeagueRoleError
-  | LastAdminError
-
-union LeaveLeagueResult =
-    LeaveLeagueResponse
-  | LeagueNotFoundError
-  | LastAdminError
-
 extend type Query {
   """
   Resolve a single League by its id. The argument takes nothing else, whatever its name says. Returns null for
@@ -364,11 +225,11 @@ extend type Query {
     before: String
   ): LeagueConnection!
   """
-  Leagues where the viewer has an active `LeagueMembership`. Optional
-  `role` filter restricts to ADMIN or MEMBER rows. Requires authentication.
+  Leagues the viewer is a member of, archived ones too, newest first; with `role`, only those where they have it.
+  Requires authentication.
   """
   myLeagues(
-    role: LeagueRole
+    role: MemberRole
     first: Int
     after: String
     last: Int
@@ -379,7 +240,7 @@ extend type Query {
 extend type Mutation {
   """
   Create a League. Atomic: League row + its chat room + creator's
-  `LeagueMembership(ADMIN)` + creator's `ChatRoomMember(ADMIN)` all
+  `Member(ADMIN)` + creator's `ChatRoomMember(ADMIN)` all
   committed together, or rolled back together. Emits `MembershipChanged`.
   In an Organization its admins only, and refused once it is archived. Without one anyone signed in.
   An empty name and an unknown timezone must be fixed.
@@ -419,19 +280,8 @@ extend type Mutation {
   them, score and stat edits, roster changes and new game invitations. Adding
   and removing game media, answering a game invitation and managing a game's
   editors stay open.
-  promoteToLeagueAdmin and demoteFromLeagueAdmin are not yet refused.
-  reportGameIssue, leaveLeague and removeLeagueMember stay open; leaving or
-  being removed still clears that person's team captaincies.
+  reportGameIssue, changeMemberRole, removeMember and leaveCommunity stay open;
+  leaving or being removed still clears that person's team captaincies.
   """
   archiveLeague(leagueId: ID!): ArchiveLeagueResult!
-  """
-  Add a member. Direct-add creates the membership row immediately; email
-  path delegates to `sendInvitations` and returns `SendInvitationsResponse`.
-  Returns `LeagueArchivedError` when the League is archived.
-  """
-  addLeagueMember(input: AddLeagueMemberInput!): AddLeagueMemberResult!
-  promoteToLeagueAdmin(input: LeagueMemberTargetInput!): PromoteToLeagueAdminResult!
-  demoteFromLeagueAdmin(input: LeagueMemberTargetInput!): DemoteFromLeagueAdminResult!
-  removeLeagueMember(input: LeagueMemberTargetInput!): RemoveLeagueMemberResult!
-  leaveLeague(leagueId: ID!): LeaveLeagueResult!
 }

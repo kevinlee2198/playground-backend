@@ -4,7 +4,6 @@ import com.wilton.playground.league.competition.domain.League;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
@@ -20,10 +19,6 @@ public interface LeagueRepository extends JpaRepository<League, Long>, JpaSpecif
 
     List<League> findByIdIn(Collection<Long> ids);
 
-    @Query("select l.id from League l where l.organizationId in :organizationIds")
-    Set<Long> findIdsByOrganizationIdIn(@Param("organizationIds") Collection<Long> organizationIds);
-
-    @Query("select l.id as id, l.organizationId as organizationId, l.visibility as visibility from League l"
-            + " where l.id = :id")
+    @Query("select l.id as id, l.visibility as visibility from League l where l.id = :id")
     Optional<LeagueAuthRow> findAuthRowById(@Param("id") Long id);
 }

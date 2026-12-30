@@ -45,7 +45,7 @@ public class Invitation extends AbstractAuditingEntity<Long> {
     @NotNull
     @Column(name = "role")
     @Enumerated(EnumType.STRING)
-    private MembershipRole role;
+    private InvitationRole role;
 
     @NotNull
     @Column(name = "status")
@@ -119,11 +119,11 @@ public class Invitation extends AbstractAuditingEntity<Long> {
         this.invitedById = invitedById;
     }
 
-    public MembershipRole getRole() {
+    public InvitationRole getRole() {
         return role;
     }
 
-    public void setRole(MembershipRole role) {
+    public void setRole(InvitationRole role) {
         this.role = role;
     }
 

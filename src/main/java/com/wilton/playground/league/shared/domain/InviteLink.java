@@ -43,7 +43,7 @@ public class InviteLink extends AbstractAuditingEntity<Long> {
     @NotNull
     @Column(name = "role")
     @Enumerated(EnumType.STRING)
-    private MembershipRole role = MembershipRole.MEMBER;
+    private InvitationRole role = InvitationRole.MEMBER;
 
     @Column(name = "max_uses")
     private Integer maxUses;
@@ -100,11 +100,11 @@ public class InviteLink extends AbstractAuditingEntity<Long> {
         this.token = token;
     }
 
-    public MembershipRole getRole() {
+    public InvitationRole getRole() {
         return role;
     }
 
-    public void setRole(MembershipRole role) {
+    public void setRole(InvitationRole role) {
         this.role = role;
     }
 

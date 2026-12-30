@@ -3,7 +3,6 @@ package com.wilton.playground.league.security;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.service.GameCommunityAccessLookup;
 import com.wilton.playground.core.service.GameParentAdmins;
-import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.repository.CommunityRoleRow;
@@ -21,16 +20,12 @@ public class LeaguePrincipalAttributeContributor
 
     private final MembershipRepository membershipRepository;
     private final LeagueTeamRepository leagueTeamRepository;
-    private final LeagueRepository leagueRepository;
 
     @Autowired
     public LeaguePrincipalAttributeContributor(
-            MembershipRepository membershipRepository,
-            LeagueTeamRepository leagueTeamRepository,
-            LeagueRepository leagueRepository) {
+            MembershipRepository membershipRepository, LeagueTeamRepository leagueTeamRepository) {
         this.membershipRepository = membershipRepository;
         this.leagueTeamRepository = leagueTeamRepository;
-        this.leagueRepository = leagueRepository;
     }
 
     @Override
@@ -44,7 +39,11 @@ public class LeaguePrincipalAttributeContributor
         Set<Long> organizationIds = new HashSet<>();
         for (CommunityRoleRow row : membershipRepository.findRoleRowsByUserId(userId)) {
             switch (row.getKind()) {
-                case LEAGUE -> leagueRoles.put(row.getCommunityId(), row.getRole());
+                case LEAGUE ->
+                    leagueRoles.merge(
+                            row.getCommunityId(),
+                            row.getRole(),
+                            (one, other) -> one == MembershipRole.ADMIN ? one : other);
                 case GROUP -> groupRoles.put(row.getCommunityId(), row.getRole());
                 case ORGANIZATION -> organizationIds.add(row.getCommunityId());
             }
@@ -60,13 +59,11 @@ public class LeaguePrincipalAttributeContributor
     @Override
     public CommunityAccess load(PlaygroundPrincipal principal) {
         CommunityRoles roles = communityRoles(principal);
-        Set<Long> adminLeagueIds = new HashSet<>(roles.leagueIds(MembershipRole.ADMIN));
-        if (!roles.organizationIds().isEmpty()) {
-            adminLeagueIds.addAll(principal.getAttribute(
-                    ATTR_LEAGUES_OF_OWN_ORGANIZATIONS,
-                    () -> Set.copyOf(leagueRepository.findIdsByOrganizationIdIn(roles.organizationIds()))));
-        }
-        return new CommunityAccess(roles.groupRoles().keySet(), roles.groupIds(MembershipRole.ADMIN), adminLeagueIds);
+        return new CommunityAccess(
+                roles.groupRoles().keySet(),
+                roles.groupIds(MembershipRole.ADMIN),
+                roles.leagueIds(MembershipRole.ADMIN),
+                roles.leagueIds(MembershipRole.SCOREKEEPER));
     }
 
     @Override

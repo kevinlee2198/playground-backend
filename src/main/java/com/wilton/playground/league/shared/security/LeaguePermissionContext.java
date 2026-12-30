@@ -11,11 +11,11 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.league.competition.domain.GameResult;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
-import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.exception.InsufficientGroupRoleException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.security.CommunityRoles;
 import com.wilton.playground.league.security.LeaguePrincipalAttributes;
+import com.wilton.playground.league.shared.domain.Membership;
 import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import java.util.HashMap;
@@ -37,31 +37,23 @@ public class LeaguePermissionContext {
 
     private final PermissionService permissionService;
     private final LeaguePrincipalAttributes leagueAttrs;
-    private final LeagueRepository leagueRepository;
 
     @Autowired
-    public LeaguePermissionContext(
-            PermissionService permissionService,
-            LeaguePrincipalAttributes leagueAttrs,
-            LeagueRepository leagueRepository) {
+    public LeaguePermissionContext(PermissionService permissionService, LeaguePrincipalAttributes leagueAttrs) {
         this.permissionService = permissionService;
         this.leagueAttrs = leagueAttrs;
-        this.leagueRepository = leagueRepository;
     }
 
     public PermissionPrincipal buildPrincipal(PlaygroundPrincipal principal) {
         if (principal == null) {
             return SecurityUtil.convertPlaygroundUserToPermissionPrincipal(principal);
         }
-        CommunityRoles roles = roles(principal);
         Set<Long> captainOfLeagueTeamIds = principal.getAttribute(
                 LeaguePrincipalAttributes.ATTR_CAPTAIN_OF_LEAGUE_TEAM_IDS,
                 () -> leagueAttrs.loadCaptainOfLeagueTeamIds(principal.id()));
 
         Map<String, PermissionAttribute> attributes = new HashMap<>();
-        attributes.put("orgAdminIds", idListAttr(roles.organizationIds()));
-        attributes.put("leagueRoles", roleMapAttr(roles.leagueRoles()));
-        attributes.put("groupRoles", roleMapAttr(roles.groupRoles()));
+        attributes.put("communityRoles", roleMapAttr(roles(principal).byCommunityId()));
         attributes.put("captainOfLeagueTeamIds", idListAttr(captainOfLeagueTeamIds));
 
         return PermissionPrincipal.builder()
@@ -129,92 +121,74 @@ public class LeaguePermissionContext {
         return permissionService.hasPermission(buildPrincipal(principal), actionsOnResources);
     }
 
-    public Map<String, PermissionAttribute> ownerAttributes(OwnerType ownerType, Long ownerId) {
-        Long organizationId = ownerType == OwnerType.LEAGUE
-                ? leagueRepository
-                        .findById(ownerId)
-                        .map(League::getOrganizationId)
-                        .orElse(null)
-                : null;
-        return ownerAttributes(ownerType, ownerId, organizationId);
+    public boolean isListAllowed(PlaygroundPrincipal principal, String resourceKind, Long communityId) {
+        return principal != null
+                && isAllowed(principal, resourceIn(communityId, resourceKind, null), PlaygroundResourceAction.LIST);
     }
 
-    public Map<String, PermissionAttribute> ownerAttributes(OwnerType ownerType, Long ownerId, Long organizationId) {
-        Map<String, PermissionAttribute> attrs = new HashMap<>();
-        attrs.put("ownerType", PermissionAttribute.stringValue(ownerType.name()));
-        attrs.put("ownerId", PermissionAttribute.stringValue(ownerId.toString()));
-        if (ownerType == OwnerType.LEAGUE) {
-            attrs.putAll(leagueAttributes(ownerId, organizationId));
-        } else {
-            attrs.put("groupId", PermissionAttribute.stringValue(ownerId.toString()));
-        }
-        return attrs;
-    }
-
-    public boolean isOwnerListAllowed(
-            PlaygroundPrincipal principal,
-            String resourceKind,
-            OwnerType ownerType,
-            Long ownerId,
-            Long organizationId) {
-        if (principal == null) {
-            return false;
-        }
-        PermissionResource resource = PermissionResource.builder()
+    /** Something of a league, group or organization, whose id is all the policies need to know its people's roles. */
+    public static PermissionResource resourceIn(Long communityId, String resourceKind, Long resourceId) {
+        return PermissionResource.builder()
                 .kind(resourceKind)
-                .id(ownerId.toString())
-                .attributes(ownerAttributes(ownerType, ownerId, organizationId))
+                .id(resourceId == null ? null : resourceId.toString())
+                .attributes(communityAttributes(communityId))
                 .build();
-        Map<PlaygroundResourceAction, Boolean> verdict = isAllowedMany(
-                        principal, List.of(new PermissionActionsOnResource(resource, PlaygroundResourceAction.LIST)))
-                .getOrDefault(resource, Map.of());
-        return Boolean.TRUE.equals(verdict.get(PlaygroundResourceAction.LIST));
     }
 
-    /** What the policies ask about a league. One without an organization is told without {@code organizationId}. */
-    public static Map<String, PermissionAttribute> leagueAttributes(Long leagueId, Long organizationId) {
-        Map<String, PermissionAttribute> attrs = new HashMap<>();
-        attrs.put("leagueId", PermissionAttribute.stringValue(leagueId.toString()));
-        if (organizationId != null) {
-            attrs.put("organizationId", PermissionAttribute.stringValue(organizationId.toString()));
+    public static PermissionResource groupResource(Long groupId) {
+        return resourceIn(groupId, ResourceKinds.GROUP, groupId);
+    }
+
+    public static PermissionResource organizationResource(Long organizationId) {
+        return resourceIn(organizationId, ResourceKinds.ORGANIZATION, organizationId);
+    }
+
+    public static PermissionResource membershipResource(Membership membership) {
+        return membershipResource(membership.getCommunityId(), membership.getId(), membership.getUserId());
+    }
+
+    public static PermissionResource membershipResource(Long communityId, Long membershipId, Long userId) {
+        Map<String, PermissionAttribute> attributes = communityAttributes(communityId);
+        if (userId != null) {
+            attributes.put("userId", PermissionAttribute.stringValue(userId.toString()));
         }
-        return attrs;
+        return PermissionResource.builder()
+                .kind(ResourceKinds.MEMBERSHIP)
+                .id(membershipId == null ? null : membershipId.toString())
+                .attributes(attributes)
+                .build();
+    }
+
+    public static Map<String, PermissionAttribute> communityAttributes(Long communityId) {
+        Map<String, PermissionAttribute> attributes = new HashMap<>();
+        attributes.put("communityId", PermissionAttribute.stringValue(communityId.toString()));
+        return attributes;
     }
 
     public static Map<String, PermissionAttribute> leagueAttributes(League league) {
-        return leagueAttributes(league.getId(), league.getOrganizationId(), league.getVisibility());
+        return leagueAttributes(league.getId(), league.getVisibility());
     }
 
-    private static Map<String, PermissionAttribute> leagueAttributes(
-            Long leagueId, Long organizationId, LeagueVisibility visibility) {
-        Map<String, PermissionAttribute> attrs = leagueAttributes(leagueId, organizationId);
+    private static Map<String, PermissionAttribute> leagueAttributes(Long leagueId, LeagueVisibility visibility) {
+        Map<String, PermissionAttribute> attrs = communityAttributes(leagueId);
         attrs.put("leagueVisibility", PermissionAttribute.stringValue(visibility.name()));
         return attrs;
     }
 
     public PermissionResource leagueResource(League league) {
-        return leagueResource(league.getId(), league.getOrganizationId(), league.getVisibility());
+        return leagueResource(league.getId(), league.getVisibility());
     }
 
-    public PermissionResource leagueResource(Long leagueId, Long organizationId, LeagueVisibility visibility) {
+    public PermissionResource leagueResource(Long leagueId, LeagueVisibility visibility) {
         return PermissionResource.builder()
                 .kind(ResourceKinds.LEAGUE)
                 .id(leagueId.toString())
-                .attributes(leagueAttributes(leagueId, organizationId, visibility))
-                .build();
-    }
-
-    public PermissionResource leagueMembershipOwnerResource(Long leagueId, Long organizationId) {
-        return PermissionResource.builder()
-                .kind(ResourceKinds.LEAGUE_MEMBERSHIP)
-                .id(leagueId.toString())
-                .attributes(leagueAttributes(leagueId, organizationId))
+                .attributes(leagueAttributes(leagueId, visibility))
                 .build();
     }
 
     public PermissionResource gameResultResource(Long gameId, League league, List<Long> leagueTeamIds) {
-        return gameResultResource(
-                gameId, league.getId(), league.getOrganizationId(), league.getVisibility(), leagueTeamIds);
+        return gameResultResource(gameId, league.getId(), league.getVisibility(), leagueTeamIds);
     }
 
     public PermissionResource gameResultResource(
@@ -237,8 +211,8 @@ public class LeaguePermissionContext {
     }
 
     public PermissionResource gameResultResource(
-            Long gameId, Long leagueId, Long organizationId, LeagueVisibility visibility, List<Long> leagueTeamIds) {
-        Map<String, PermissionAttribute> attrs = leagueAttributes(leagueId, organizationId, visibility);
+            Long gameId, Long leagueId, LeagueVisibility visibility, List<Long> leagueTeamIds) {
+        Map<String, PermissionAttribute> attrs = leagueAttributes(leagueId, visibility);
         List<PermissionAttribute> teamIdAttrs = leagueTeamIds.stream()
                 .filter(Objects::nonNull)
                 .map(id -> PermissionAttribute.stringValue(id.toString()))

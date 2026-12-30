@@ -1,15 +1,16 @@
 package com.wilton.playground.league.shared.service.impl;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.InvalidRequestException;
+import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
-import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.Season;
-import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.exception.GroupArchivedException;
@@ -25,7 +26,6 @@ import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.domain.Membership;
 import com.wilton.playground.league.shared.domain.MembershipEndReason;
 import com.wilton.playground.league.shared.domain.MembershipRole;
-import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.event.MembershipChanged;
 import com.wilton.playground.league.shared.repository.CommunityRepository;
 import com.wilton.playground.league.shared.repository.MembershipRepository;
@@ -38,7 +38,6 @@ import com.wilton.playground.user.service.PersonService;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -55,11 +54,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.util.StringUtils;
 
 @Service
 class MembershipServiceImpl implements MembershipService {
@@ -68,7 +69,6 @@ class MembershipServiceImpl implements MembershipService {
 
     private final MembershipRepository membershipRepository;
     private final CommunityRepository communityRepository;
-    private final LeagueRepository leagueRepository;
     private final SeasonRepository seasonRepository;
     private final LeagueTeamRepository leagueTeamRepository;
     private final PersonService personService;
@@ -81,7 +81,6 @@ class MembershipServiceImpl implements MembershipService {
     MembershipServiceImpl(
             MembershipRepository membershipRepository,
             CommunityRepository communityRepository,
-            LeagueRepository leagueRepository,
             SeasonRepository seasonRepository,
             LeagueTeamRepository leagueTeamRepository,
             PersonService personService,
@@ -91,7 +90,6 @@ class MembershipServiceImpl implements MembershipService {
             PlatformTransactionManager transactionManager) {
         this.membershipRepository = membershipRepository;
         this.communityRepository = communityRepository;
-        this.leagueRepository = leagueRepository;
         this.seasonRepository = seasonRepository;
         this.leagueTeamRepository = leagueTeamRepository;
         this.personService = personService;
@@ -103,62 +101,71 @@ class MembershipServiceImpl implements MembershipService {
 
     @Override
     @Transactional
-    public Membership join(CommunityKind kind, Long communityId, Long userId, MembershipRole role, Long invitedById) {
-        return join(locked(kind, communityId), userId, role, invitedById);
+    public Membership join(CommunityKind kind, Long communityId, Long userId, MembershipRole role, Long actorUserId) {
+        return join(locked(kind, communityId), userId, role, actorUserId);
     }
 
     @Override
     @Transactional
-    public Membership add(
-            CommunityKind kind, Long communityId, Long userId, MembershipRole role, PlaygroundPrincipal principal) {
-        Community community = lockedReadable(kind, communityId, principal);
+    public Membership addOrganizationAdmin(Long organizationId, Long userId, PlaygroundPrincipal principal) {
+        Community organization = locked(CommunityKind.ORGANIZATION, organizationId);
         permissionContext.assertAllowed(
-                principal, membershipResource(community, null, userId), PlaygroundResourceAction.ADD);
-        Membership membership = join(community, userId, role, principal.id());
+                principal,
+                LeaguePermissionContext.membershipResource(organizationId, null, userId),
+                PlaygroundResourceAction.ADD);
+        Membership membership = join(organization, userId, MembershipRole.ADMIN, principal.id());
         forgetOwnRoles(userId, principal);
         return membership;
     }
 
     @Override
     @Transactional
-    public Membership changeRole(
-            CommunityKind kind, Long communityId, Long userId, MembershipRole role, PlaygroundPrincipal principal) {
-        Community community = lockedReadable(kind, communityId, principal);
-        Membership membership = requireActiveAndAllowed(
-                community,
-                userId,
-                role == MembershipRole.ADMIN ? PlaygroundResourceAction.PROMOTE : PlaygroundResourceAction.DEMOTE,
-                principal);
+    public Membership removeOrganizationAdmin(Long organizationId, Long userId, PlaygroundPrincipal principal) {
+        Community organization = locked(CommunityKind.ORGANIZATION, organizationId);
+        permissionContext.assertAllowed(
+                principal,
+                LeaguePermissionContext.membershipResource(organizationId, null, userId),
+                PlaygroundResourceAction.REMOVE);
+        return remove(organization, activeMembership(organization, userId), principal);
+    }
+
+    @Override
+    @Transactional
+    public Membership changeRole(Long membershipId, MembershipRole role, PlaygroundPrincipal principal) {
+        Community community = lockedCommunityOf(membershipId, principal);
+        Membership membership = activeMembership(membershipId);
+        requireAllowed(membership, PlaygroundResourceAction.CHANGE_ROLE, principal);
         MembershipRole before = membership.getRole();
         if (before == role) {
             return membership;
         }
-        requireRoleOf(kind, role);
+        if (!isRoleOf(community.getKind(), role) || membership.getUserId() == null) {
+            throw new InvalidRequestException();
+        }
         requireNotTheOnlyAdmin(community, membership);
         membership.setRole(role);
         Membership saved = membershipRepository.save(membership);
-        eventPublisher.publishEvent(new MembershipChanged(kind, communityId, userId, before, role, principal.id()));
-        forgetOwnRoles(userId, principal);
+        eventPublisher.publishEvent(new MembershipChanged(
+                community.getKind(), community.getId(), membership.getUserId(), before, role, principal.id()));
+        forgetOwnRoles(membership.getUserId(), principal);
         return saved;
     }
 
     @Override
     @Transactional
-    public Membership remove(CommunityKind kind, Long communityId, Long userId, PlaygroundPrincipal principal) {
-        Community community = lockedReadable(kind, communityId, principal);
-        Membership membership = requireActiveAndAllowed(community, userId, PlaygroundResourceAction.REMOVE, principal);
-        requireNotTheOnlyAdmin(community, membership);
-        Membership ended = end(community, membership, MembershipEndReason.REMOVED, principal.id());
-        forgetOwnRoles(userId, principal);
-        return ended;
+    public Membership remove(Long membershipId, PlaygroundPrincipal principal) {
+        Community community = lockedCommunityOf(membershipId, principal);
+        Membership membership = activeMembership(membershipId);
+        requireAllowed(membership, PlaygroundResourceAction.REMOVE, principal);
+        return remove(community, membership, principal);
     }
 
     @Override
     @Transactional
     public Membership leave(CommunityKind kind, Long communityId, PlaygroundPrincipal principal) {
         Community community = locked(kind, communityId);
-        Membership membership =
-                requireActiveAndAllowed(community, principal.id(), PlaygroundResourceAction.LEAVE, principal);
+        Membership membership = activeMembership(community, principal.id());
+        requireAllowed(membership, PlaygroundResourceAction.LEAVE, principal);
         requireNotTheOnlyAdmin(community, membership);
         Membership ended = end(community, membership, null, principal.id());
         forgetOwnRoles(principal.id(), principal);
@@ -182,45 +189,28 @@ class MembershipServiceImpl implements MembershipService {
     @Override
     @Transactional(readOnly = true)
     public Window<Membership> findMembers(
-            CommunityKind kind,
             Long communityId,
-            MembershipRole role,
-            MembershipState state,
+            MemberFilter filter,
             Scrollable scrollable,
-            PlaygroundPrincipal principal) {
-        if (find(kind, communityId)
-                .filter(community -> mayList(community, state, principal))
-                .isEmpty()) {
+            PlaygroundPrincipal principal,
+            BlockedUserContext viewersBlocks) {
+        if (!permissionContext.isListAllowed(principal, ResourceKinds.MEMBERSHIP, communityId)) {
             return Window.from(List.of(), _ -> ScrollPosition.keyset(), false);
         }
-        if (state == MembershipState.DEPARTED) {
-            return membershipRepository.findByCommunityIdAndEndedAtIsNotNull(
-                    communityId, scrollable.position(), scrollable.limit(), scrollable.sort());
+        Specification<Membership> wanted = MemberSpecifications.activeWithPersonIn(communityId);
+        if (StringUtils.hasText(filter.nameContains())) {
+            wanted = wanted.and(MemberSpecifications.shownAs(
+                    filter.nameContains().strip(),
+                    BlockedUserContext.orEmpty(viewersBlocks).getBlockedUserIds()));
         }
-        if (role != null) {
-            return membershipRepository.findByCommunityIdAndRoleAndEndedAtIsNull(
-                    communityId, role, scrollable.position(), scrollable.limit(), scrollable.sort());
+        if (filter.withoutTeamInSeasonId() != null) {
+            wanted = wanted.and(MemberSpecifications.withoutTeamIn(filter.withoutTeamInSeasonId(), communityId));
         }
-        return membershipRepository.findByCommunityIdAndEndedAtIsNull(
-                communityId, scrollable.position(), scrollable.limit(), scrollable.sort());
-    }
-
-    private boolean mayList(Community community, MembershipState state, PlaygroundPrincipal principal) {
-        return switch (community.getKind()) {
-            case LEAGUE ->
-                state == MembershipState.DEPARTED
-                        ? !departedVisibleLeagueIds(Set.of(community.getId()), principal)
-                                .isEmpty()
-                        : isListAllowed(community, principal);
-            case GROUP -> isListAllowed(community, principal);
-            case ORGANIZATION -> state == MembershipState.ACTIVE;
-        };
-    }
-
-    private boolean isListAllowed(Community community, PlaygroundPrincipal principal) {
-        return principal != null
-                && permissionContext.isAllowed(
-                        principal, membershipResource(community, null, null), PlaygroundResourceAction.LIST);
+        return membershipRepository.findBy(
+                wanted,
+                query -> query.sortBy(scrollable.sort())
+                        .limit(scrollable.limit().max())
+                        .scroll(scrollable.position()));
     }
 
     @Override
@@ -240,11 +230,10 @@ class MembershipServiceImpl implements MembershipService {
         if (!misses.isEmpty()) {
             List<PermissionActionsOnResource> requests = new ArrayList<>();
             Map<PermissionResource, Long> idByResource = new IdentityHashMap<>();
-            for (League league : leagueRepository.findByIdIn(misses)) {
-                PermissionResource resource =
-                        permissionContext.leagueMembershipOwnerResource(league.getId(), league.getOrganizationId());
+            for (Long leagueId : misses) {
+                PermissionResource resource = LeaguePermissionContext.membershipResource(leagueId, null, null);
                 requests.add(new PermissionActionsOnResource(resource, PlaygroundResourceAction.LIST_DEPARTED));
-                idByResource.put(resource, league.getId());
+                idByResource.put(resource, leagueId);
             }
             Set<Long> allowed = new HashSet<>();
             permissionContext.isAllowedMany(principal, requests).forEach((resource, byAction) -> {
@@ -276,9 +265,12 @@ class MembershipServiceImpl implements MembershipService {
                 .collect(Collectors.toMap(Membership::getCommunityId, Function.identity()));
     }
 
-    private Membership join(Community community, Long userId, MembershipRole role, Long invitedById) {
+    private Membership join(Community community, Long userId, MembershipRole role, Long actorUserId) {
         Long communityId = community.getId();
-        requireRoleOf(community.getKind(), role);
+        if (!isRoleOf(community.getKind(), role)) {
+            throw new IllegalArgumentException(
+                    "There is no " + role + " in a community of kind " + community.getKind());
+        }
         if (community.isArchived()) {
             throw switch (community.getKind()) {
                 case LEAGUE -> new LeagueArchivedException(communityId);
@@ -292,12 +284,18 @@ class MembershipServiceImpl implements MembershipService {
             return active.get();
         }
         Person person = personService.getOwnPersons(List.of(userId)).getFirst();
-        Membership saved =
-                membershipRepository.save(new Membership(communityId, person, role, invitedById, Instant.now()));
+        Membership saved = membershipRepository.save(new Membership(communityId, person, role, Instant.now()));
         eventPublisher.publishEvent(
-                new MembershipChanged(community.getKind(), communityId, userId, null, role, invitedById));
+                new MembershipChanged(community.getKind(), communityId, userId, null, role, actorUserId));
         log.debug("User {} joined community {} as {}", userId, communityId, role);
         return saved;
+    }
+
+    private Membership remove(Community community, Membership membership, PlaygroundPrincipal principal) {
+        requireNotTheOnlyAdmin(community, membership);
+        Membership ended = end(community, membership, MembershipEndReason.REMOVED, principal.id());
+        forgetOwnRoles(membership.getUserId(), principal);
+        return ended;
     }
 
     private Membership end(Community community, Membership membership, MembershipEndReason reason, Long actorUserId) {
@@ -334,53 +332,56 @@ class MembershipServiceImpl implements MembershipService {
         leagueTeamRepository.saveAll(captained);
     }
 
-    private Community lockedReadable(CommunityKind kind, Long communityId, PlaygroundPrincipal principal) {
-        Community community = locked(kind, communityId);
-        switch (kind) {
-            case LEAGUE ->
-                permissionContext.requireReadable(
-                        principal,
-                        permissionContext.leagueResource((League) community),
-                        () -> notFound(kind, communityId));
-            case GROUP ->
-                permissionContext.requireReadable(
-                        principal,
-                        PermissionResource.builder()
-                                .kind(ResourceKinds.GROUP)
-                                .id(communityId.toString())
-                                .attributes(permissionContext.ownerAttributes(OwnerType.GROUP, communityId))
-                                .build(),
-                        () -> notFound(kind, communityId));
-            case ORGANIZATION -> {}
-        }
+    private Community lockedCommunityOf(Long membershipId, PlaygroundPrincipal principal) {
+        Community community = membershipRepository
+                .findCommunityIdById(membershipId)
+                .flatMap(communityRepository::findById)
+                .orElseThrow(() -> memberNotFound(membershipId));
+        communities.lock(community);
+        requireReadable(community, principal);
         return community;
     }
 
+    private void requireReadable(Community community, PlaygroundPrincipal principal) {
+        PermissionResource resource =
+                switch (community.getKind()) {
+                    case LEAGUE -> permissionContext.leagueResource((League) community);
+                    case GROUP -> LeaguePermissionContext.groupResource(community.getId());
+                    case ORGANIZATION -> LeaguePermissionContext.organizationResource(community.getId());
+                };
+        permissionContext.requireReadable(principal, resource, () -> notFound(community.getKind(), community.getId()));
+    }
+
     private Community locked(CommunityKind kind, Long communityId) {
-        Community community = find(kind, communityId).orElseThrow(() -> notFound(kind, communityId));
+        Community community = communityRepository
+                .findById(communityId)
+                .filter(found -> found.getKind() == kind)
+                .orElseThrow(() -> notFound(kind, communityId));
         communities.lock(community);
         return community;
     }
 
-    private Optional<Community> find(CommunityKind kind, Long communityId) {
-        return communityRepository.findById(communityId).filter(community -> community.getKind() == kind);
+    private Membership activeMembership(Long membershipId) {
+        return membershipRepository
+                .findByIdAndEndedAtIsNull(membershipId)
+                .orElseThrow(() -> memberNotFound(membershipId));
     }
 
-    private Membership requireActiveAndAllowed(
-            Community community, Long userId, PlaygroundResourceAction action, PlaygroundPrincipal principal) {
-        Membership membership = membershipRepository
+    private Membership activeMembership(Community community, Long userId) {
+        return membershipRepository
                 .findByCommunityIdAndPerson_UserIdAndEndedAtIsNull(community.getId(), userId)
                 .orElseThrow(() -> notFound(community.getKind(), community.getId()));
-        permissionContext.assertAllowed(principal, membershipResource(community, membership.getId(), userId), action);
-        return membership;
+    }
+
+    private void requireAllowed(Membership membership, PlaygroundResourceAction action, PlaygroundPrincipal principal) {
+        permissionContext.assertAllowed(principal, LeaguePermissionContext.membershipResource(membership), action);
     }
 
     private void requireNotTheOnlyAdmin(Community community, Membership membership) {
-        if (membership.getRole() != MembershipRole.ADMIN || isRunByAnOrganization(community)) {
-            return;
-        }
-        if (membershipRepository.countByCommunityIdAndRoleAndEndedAtIsNull(community.getId(), MembershipRole.ADMIN)
-                <= 1) {
+        if (membership.getRole() == MembershipRole.ADMIN
+                && !membershipRepository
+                        .findCommunityIdsWithOneAdmin(Set.of(community.getId()))
+                        .isEmpty()) {
             throw new LastAdminException(
                     switch (community.getKind()) {
                         case LEAGUE -> "League";
@@ -391,14 +392,16 @@ class MembershipServiceImpl implements MembershipService {
         }
     }
 
-    private static boolean isRunByAnOrganization(Community community) {
-        return community instanceof League league && league.getOrganizationId() != null;
+    private static boolean isRoleOf(CommunityKind kind, MembershipRole role) {
+        return switch (role) {
+            case ADMIN -> true;
+            case SCOREKEEPER -> kind == CommunityKind.LEAGUE;
+            case MEMBER -> kind != CommunityKind.ORGANIZATION;
+        };
     }
 
-    private static void requireRoleOf(CommunityKind kind, MembershipRole role) {
-        if (kind == CommunityKind.ORGANIZATION && role != MembershipRole.ADMIN) {
-            throw new IllegalArgumentException("An organization has administrators only");
-        }
+    private static RuntimeException memberNotFound(Long membershipId) {
+        return new ResourceNotFoundException("Member", "id", membershipId);
     }
 
     private static RuntimeException notFound(CommunityKind kind, Long communityId) {
@@ -410,33 +413,8 @@ class MembershipServiceImpl implements MembershipService {
     }
 
     private static void forgetOwnRoles(Long userId, PlaygroundPrincipal principal) {
-        if (userId.equals(principal.id())) {
+        if (principal.id().equals(userId)) {
             principal.attributes().clear();
         }
-    }
-
-    private static PermissionResource membershipResource(Community community, Long membershipId, Long userId) {
-        Long communityId = community.getId();
-        Map<String, PermissionAttribute> attributes = new HashMap<>(
-                switch (community.getKind()) {
-                    case LEAGUE ->
-                        LeaguePermissionContext.leagueAttributes(communityId, ((League) community).getOrganizationId());
-                    case GROUP -> Map.of("groupId", PermissionAttribute.stringValue(communityId.toString()));
-                    case ORGANIZATION ->
-                        Map.of("organizationId", PermissionAttribute.stringValue(communityId.toString()));
-                });
-        if (userId != null) {
-            attributes.put("userId", PermissionAttribute.stringValue(userId.toString()));
-        }
-        return PermissionResource.builder()
-                .kind(
-                        switch (community.getKind()) {
-                            case LEAGUE -> ResourceKinds.LEAGUE_MEMBERSHIP;
-                            case GROUP -> ResourceKinds.GROUP_MEMBERSHIP;
-                            case ORGANIZATION -> ResourceKinds.ORGANIZATION_ADMIN;
-                        })
-                .id(membershipId == null ? null : membershipId.toString())
-                .attributes(attributes)
-                .build();
     }
 }

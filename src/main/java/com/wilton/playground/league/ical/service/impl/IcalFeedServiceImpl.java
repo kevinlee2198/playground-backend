@@ -5,7 +5,6 @@ import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.domain.geo.PlaceDetails;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityConstants;
-import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameStatus;
@@ -33,7 +32,6 @@ import com.wilton.playground.league.ical.service.dto.IcalCalendar;
 import com.wilton.playground.league.ical.service.dto.IcalEvent;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
-import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.user.service.UserIcalTokenService;
 import java.time.Clock;
 import java.time.Duration;
@@ -199,7 +197,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
         }
         Group group = found.get();
         PlaygroundPrincipal reader = reader(token, OwnerType.GROUP, group.getId());
-        if (!canRead(reader, OwnerType.GROUP, groupResource(group))) {
+        if (!canRead(reader, OwnerType.GROUP, LeaguePermissionContext.groupResource(group.getId()))) {
             return IcalCalendar.empty();
         }
         Instant now = clock.instant();
@@ -400,14 +398,5 @@ class IcalFeedServiceImpl implements IcalFeedService {
 
     private static String nonBlank(String value) {
         return StringUtils.hasText(value) ? value : null;
-    }
-
-    private static PermissionResource groupResource(Group group) {
-        return PermissionResource.builder()
-                .kind(ResourceKinds.GROUP)
-                .id(group.getId().toString())
-                .attributes(Map.of(
-                        "groupId", PermissionAttribute.stringValue(group.getId().toString())))
-                .build();
     }
 }

@@ -16,6 +16,7 @@ import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
+import org.hibernate.annotations.Formula;
 
 @Entity
 @Table(name = "membership")
@@ -41,8 +42,8 @@ public class Membership extends AbstractAuditingEntity<Long> {
     @Enumerated(EnumType.STRING)
     private MembershipRole role;
 
-    @Column(name = "invited_by_id", updatable = false)
-    private Long invitedById;
+    @Formula("case when role = 'ADMIN' then 0 else 1 end")
+    private int placeInList;
 
     @NotNull
     @Column(name = "joined_at", updatable = false)
@@ -57,11 +58,10 @@ public class Membership extends AbstractAuditingEntity<Long> {
 
     protected Membership() {}
 
-    public Membership(Long communityId, Person person, MembershipRole role, Long invitedById, Instant joinedAt) {
+    public Membership(Long communityId, Person person, MembershipRole role, Instant joinedAt) {
         this.communityId = communityId;
         this.person = person;
         this.role = role;
-        this.invitedById = invitedById;
         this.joinedAt = joinedAt;
     }
 
@@ -82,6 +82,10 @@ public class Membership extends AbstractAuditingEntity<Long> {
         return communityId;
     }
 
+    public Person getPerson() {
+        return person;
+    }
+
     public Long getUserId() {
         return person.getUserId();
     }
@@ -94,8 +98,8 @@ public class Membership extends AbstractAuditingEntity<Long> {
         this.role = role;
     }
 
-    public Long getInvitedById() {
-        return invitedById;
+    public int getPlaceInList() {
+        return placeInList;
     }
 
     public Instant getJoinedAt() {

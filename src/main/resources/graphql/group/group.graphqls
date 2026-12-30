@@ -1,16 +1,4 @@
 """
-Role within a Group membership row.
-
-- `ADMIN`: can manage the Group — invite/remove members, manage game series,
-  archive the group, edit settings.
-- `MEMBER`: standard participant — can view, chat.
-"""
-enum GroupRole {
-  ADMIN
-  MEMBER
-}
-
-"""
 Lifecycle of a Group.
 
 - `ACTIVE`: normal read/write state.
@@ -22,20 +10,14 @@ enum GroupStatus {
   ARCHIVED
 }
 
-"""Filter on `Group.members` by active vs historical state."""
-enum GroupMembershipStatus {
-  ACTIVE
-  DEPARTED
-}
-
 """
 A casual pickup group. Tracks its own membership, player pool, recurring
 game series, and a dedicated chat room. Member-only: the group read check
 passes only for active members, and every field that returns a Group (or
-an `Owner` that is one) either runs that check, returning null when it
+a `Community` that is one) either runs that check, returning null when it
 fails, or hangs off a parent that already passed it.
 """
-type Group implements Owner & Node {
+type Group implements Community & Node {
   id: ID!
   name: String!
   """Sport played. Optional — casual groups may be multi-sport."""
@@ -44,6 +26,8 @@ type Group implements Owner & Node {
   sportSubtype: String
   description: String
   status: GroupStatus!
+  """When it was archived. Null while it is active."""
+  archivedAt: DateTime
   """IANA timezone id (e.g., `America/New_York`). A series whose place has no coordinates is played in it."""
   timezone: String!
   """
@@ -59,18 +43,8 @@ type Group implements Owner & Node {
   non-member org admins included).
   """
   chatRoom: ChatRoom
-  """
-  Group memberships. Filter by `role` and `status` (departed vs active).
-  Cursor pagination.
-  """
-  members(
-    role: GroupRole
-    status: GroupMembershipStatus
-    first: Int
-    after: String
-    last: Int
-    before: String
-  ): GroupMembershipConnection!
+  """Who is in this Group now: administrators first, then everybody by when they joined. Empty for who is not in it."""
+  members(first: Int, after: String, filter: MemberFilterInput): MemberConnection!
   """GroupPlayer roster (placeholder + real-user). Filter by `status`."""
   players(
     status: PlayerStatus
@@ -80,32 +54,12 @@ type Group implements Owner & Node {
     before: String
   ): GroupPlayerConnection!
   """
-  Whether the viewer may do this right now. UPDATE: edit and archive this Group. False once it is archived. Only
-  UPDATE can be asked about a Group.
+  Whether the viewer may do this right now. UPDATE: edit and archive this Group. False once it is archived. LEAVE: false
+  for the only administrator. Only these can be asked about a Group.
   """
   can(action: Action!): Boolean!
-  """The viewer's active membership on this Group, or null if none."""
-  viewerMembership: GroupMembership
-}
-
-"""
-Membership row on a `Group`. Role sync to the Group's chat room is
-event-driven (see requirements §3.11).
-"""
-type GroupMembership implements Node {
-  id: ID!
-  """Null when the viewer can no longer read the group (e.g. after leaving it)."""
-  group: Group
-  user: User!
-  role: GroupRole!
-  """User who invited this member. Null for Group-creator memberships (self-seeded)."""
-  invitedBy: User
-  """When the member accepted. Null until accept fires."""
-  acceptedAt: DateTime
-  """When the member left/was removed. Null for active memberships."""
-  departedAt: DateTime
-  """Why the member departed. Null for active memberships."""
-  departureReason: DepartureReason
+  """The viewer's own membership. Null when the viewer is not a member."""
+  viewerMember: Member
 }
 
 """
@@ -130,16 +84,6 @@ type GroupEdge implements Edge {
 
 type GroupConnection implements Connection {
   edges: [GroupEdge!]!
-  pageInfo: PageInfo!
-}
-
-type GroupMembershipEdge implements Edge {
-  cursor: String!
-  node: GroupMembership!
-}
-
-type GroupMembershipConnection implements Connection {
-  edges: [GroupMembershipEdge!]!
   pageInfo: PageInfo!
 }
 
@@ -171,18 +115,6 @@ input UpdateGroupInput {
   timezone: String
 }
 
-"""Target user for a group membership mutation."""
-input GroupMemberTargetInput {
-  groupId: ID!
-  userId: ID!
-}
-
-input AddGroupMemberInput {
-  groupId: ID!
-  recipient: InvitationRecipientInput!
-  role: GroupRole = MEMBER
-}
-
 input CreateGroupPlaceholderPlayerInput {
   groupId: ID!
   displayName: String!
@@ -207,31 +139,6 @@ type UpdateGroupResponse {
 
 type ArchiveGroupResponse {
   group: Group!
-}
-
-type AddGroupMemberResponse {
-  """
-  Populated for direct-add (userId recipient) flow — the created or existing
-  membership row. Null for email-path adds (those return an `Invitation` via
-  the result union instead).
-  """
-  membership: GroupMembership
-}
-
-type PromoteToGroupAdminResponse {
-  membership: GroupMembership!
-}
-
-type DemoteFromGroupAdminResponse {
-  membership: GroupMembership!
-}
-
-type RemoveGroupMemberResponse {
-  membership: GroupMembership!
-}
-
-type LeaveGroupResponse {
-  membership: GroupMembership!
 }
 
 type CreateGroupPlaceholderPlayerResponse {
@@ -271,35 +178,6 @@ union UpdateGroupResult = UpdateGroupResponse | InputError | RefusedError
 
 union ArchiveGroupResult = ArchiveGroupResponse | RefusedError
 
-union AddGroupMemberResult =
-    AddGroupMemberResponse
-  | GroupNotFoundError
-  | GroupArchivedError
-  | InsufficientGroupRoleError
-  | SendInvitationsResponse
-
-union PromoteToGroupAdminResult =
-    PromoteToGroupAdminResponse
-  | GroupNotFoundError
-  | InsufficientGroupRoleError
-
-union DemoteFromGroupAdminResult =
-    DemoteFromGroupAdminResponse
-  | GroupNotFoundError
-  | InsufficientGroupRoleError
-  | LastAdminError
-
-union RemoveGroupMemberResult =
-    RemoveGroupMemberResponse
-  | GroupNotFoundError
-  | InsufficientGroupRoleError
-  | LastAdminError
-
-union LeaveGroupResult =
-    LeaveGroupResponse
-  | GroupNotFoundError
-  | LastAdminError
-
 union CreateGroupPlaceholderPlayerResult =
     CreateGroupPlaceholderPlayerResponse
   | GroupNotFoundError
@@ -333,11 +211,11 @@ extend type Query {
   """
   group(id: ID!): Group
   """
-  Groups where the viewer has an active `GroupMembership`. Optional `role`
-  filter restricts to ADMIN or MEMBER rows. Requires authentication.
+  Groups the viewer is a member of, archived ones too, newest first; with `role`, only those where they have it.
+  Requires authentication.
   """
   myGroups(
-    role: GroupRole
+    role: MemberRole
     first: Int
     after: String
     last: Int
@@ -348,7 +226,7 @@ extend type Query {
 extend type Mutation {
   """
   Create a Group. Atomic: Group row + its chat room + creator's
-  `GroupMembership(ADMIN)` + creator's `ChatRoomMember(ADMIN)` all committed
+  `Member(ADMIN)` + creator's `ChatRoomMember(ADMIN)` all committed
   together, or rolled back together. Emits `MembershipChanged`.
   An empty name and an unknown timezone must be fixed.
   """
@@ -377,19 +255,6 @@ extend type Mutation {
   Archiving an archived Group changes nothing.
   """
   archiveGroup(groupId: ID!): ArchiveGroupResult!
-  """
-  Add a member (group admin only). Direct-add creates the membership row
-  immediately; email path delegates to `sendInvitations` and returns
-  `SendInvitationsResponse`. Returns `GroupArchivedError` when the Group is
-  archived.
-  """
-  addGroupMember(input: AddGroupMemberInput!): AddGroupMemberResult!
-  promoteToGroupAdmin(input: GroupMemberTargetInput!): PromoteToGroupAdminResult!
-  """Auth-first: a non-admin caller is denied before the sole-admin check."""
-  demoteFromGroupAdmin(input: GroupMemberTargetInput!): DemoteFromGroupAdminResult!
-  removeGroupMember(input: GroupMemberTargetInput!): RemoveGroupMemberResult!
-  """Self-initiated leave. `LastAdminError` when the caller is the sole remaining admin."""
-  leaveGroup(groupId: ID!): LeaveGroupResult!
   """
   Creates a placeholder `GroupPlayer` in a Group. Group admins only.
   Returns GroupArchivedError once the Group is archived.

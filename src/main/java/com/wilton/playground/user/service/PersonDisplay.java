@@ -9,7 +9,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-/** Decides how a person is shown to a viewer. Everything that gives a player of a game asks here. */
+/** Decides how a person is shown to a viewer. Everything that gives a player of a game or a member asks here. */
 public interface PersonDisplay {
 
     /**
@@ -18,6 +18,12 @@ public interface PersonDisplay {
      */
     <T> Map<T, ShownPerson> inGame(
             Collection<T> players, Function<T, PersonToShow> person, BlockedUserContext viewersBlocks);
+
+    /**
+     * How a member of a league, group or organization is shown to somebody who may read its list of members and whose
+     * blocks these are.
+     */
+    ShownPerson toFellowMember(PersonToShow person, BlockedUserContext viewersBlocks);
 
     /** The id that stands for an account in this game when the viewer is not shown the account. */
     String hiddenUserId(Long accountId, Long gameId, PlaygroundPrincipal viewer);

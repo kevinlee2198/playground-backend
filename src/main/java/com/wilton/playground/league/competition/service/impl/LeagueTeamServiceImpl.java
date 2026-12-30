@@ -13,11 +13,13 @@ import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRosterRepository;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
+import com.wilton.playground.league.competition.repository.TeamOfPlayerRow;
 import com.wilton.playground.league.competition.service.LeagueTeamService;
 import com.wilton.playground.league.competition.service.dto.CopyTeamsRequest;
 import com.wilton.playground.league.competition.service.dto.CopyTeamsResult;
 import com.wilton.playground.league.competition.service.dto.CreateLeagueTeamRequest;
 import com.wilton.playground.league.competition.service.dto.DeleteLeagueTeamResult;
+import com.wilton.playground.league.competition.service.dto.PlayerInSeason;
 import com.wilton.playground.league.competition.service.dto.UpdateLeagueTeamRequest;
 import com.wilton.playground.league.exception.CaptainNotRosteredException;
 import com.wilton.playground.league.exception.CrossLeaguePlayerException;
@@ -34,7 +36,10 @@ import com.wilton.playground.league.shared.service.MembershipService;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -300,6 +305,28 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
     @Transactional(readOnly = true)
     public List<LeagueTeam> findAllByIds(Collection<Long> ids) {
         return ids.isEmpty() ? List.of() : teamRepository.findByIdIn(ids);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<PlayerInSeason, List<LeagueTeam>> findTeamsOf(Collection<PlayerInSeason> players) {
+        Map<PlayerInSeason, List<LeagueTeam>> teams = new HashMap<>();
+        Set<Long> userIds = new HashSet<>();
+        Set<Long> seasonIds = new HashSet<>();
+        for (PlayerInSeason player : players) {
+            teams.put(player, new ArrayList<>());
+            userIds.add(player.userId());
+            seasonIds.add(player.seasonId());
+        }
+        for (TeamOfPlayerRow row : rosterRepository.findTeamsOfPlayers(userIds, seasonIds)) {
+            LeagueTeam team = row.getTeam();
+            List<LeagueTeam> asked =
+                    teams.get(new PlayerInSeason(row.getLeagueId(), team.getSeasonId(), row.getUserId()));
+            if (asked != null) {
+                asked.add(team);
+            }
+        }
+        return teams;
     }
 
     private Season requireSeason(Long seasonId) {

@@ -20,7 +20,6 @@ public interface InviteLinkService {
     Window<InviteLink> listForOwner(
             OwnerType ownerType,
             Long ownerId,
-            Long organizationId,
             boolean includeInactive,
             Scrollable scrollable,
             PlaygroundPrincipal principal);

@@ -6,16 +6,13 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import org.springframework.data.domain.Limit;
-import org.springframework.data.domain.ScrollPosition;
-import org.springframework.data.domain.Sort;
-import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface MembershipRepository extends JpaRepository<Membership, Long> {
+public interface MembershipRepository extends JpaRepository<Membership, Long>, JpaSpecificationExecutor<Membership> {
 
     @EntityGraph(attributePaths = "person")
     Optional<Membership> findByCommunityIdAndPerson_UserIdAndEndedAtIsNull(Long communityId, Long userId);
@@ -26,27 +23,22 @@ public interface MembershipRepository extends JpaRepository<Membership, Long> {
     @EntityGraph(attributePaths = "person")
     List<Membership> findByCommunityIdInAndPerson_UserIdAndEndedAtIsNull(Collection<Long> communityIds, Long userId);
 
+    @EntityGraph(attributePaths = "person")
+    Optional<Membership> findByIdAndEndedAtIsNull(Long id);
+
+    @EntityGraph(attributePaths = "person")
+    List<Membership> findByIdInAndEndedAtIsNull(Collection<Long> ids);
+
     boolean existsByCommunityIdAndPerson_UserIdAndEndedAtIsNull(Long communityId, Long userId);
 
     long countByCommunityIdAndEndedAtIsNull(Long communityId);
-
-    long countByCommunityIdAndRoleAndEndedAtIsNull(Long communityId, MembershipRole role);
 
     @EntityGraph(attributePaths = "person")
     List<Membership> findTop3ByCommunityIdAndRoleAndEndedAtIsNullOrderByJoinedAtAscIdAsc(
             Long communityId, MembershipRole role);
 
-    @EntityGraph(attributePaths = "person")
-    Window<Membership> findByCommunityIdAndEndedAtIsNull(
-            Long communityId, ScrollPosition position, Limit limit, Sort sort);
-
-    @EntityGraph(attributePaths = "person")
-    Window<Membership> findByCommunityIdAndRoleAndEndedAtIsNull(
-            Long communityId, MembershipRole role, ScrollPosition position, Limit limit, Sort sort);
-
-    @EntityGraph(attributePaths = "person")
-    Window<Membership> findByCommunityIdAndEndedAtIsNotNull(
-            Long communityId, ScrollPosition position, Limit limit, Sort sort);
+    @Query("select m.communityId from Membership m where m.id = :id")
+    Optional<Long> findCommunityIdById(@Param("id") Long id);
 
     @Query("select m.communityId from Membership m where m.person.id = :personId and m.endedAt is null")
     List<Long> findCommunityIdsByPersonId(@Param("personId") Long personId);
@@ -65,9 +57,29 @@ public interface MembershipRepository extends JpaRepository<Membership, Long> {
                 or m.communityId = (select l.organizationId from League l where l.id = :communityId))""")
     Set<Long> findUserIdsOfAdmins(@Param("communityId") Long communityId);
 
+    /** Those of these communities that nobody would run without their one administrator. */
+    @Query("""
+            select m.communityId from Membership m
+            where m.communityId in :communityIds and m.endedAt is null
+              and m.role = com.wilton.playground.league.shared.domain.MembershipRole.ADMIN
+              and not exists (
+                select 1 from League l where l.id = m.communityId and l.organizationId is not null)
+            group by m.communityId
+            having count(m) = 1""")
+    Set<Long> findCommunityIdsWithOneAdmin(@Param("communityIds") Collection<Long> communityIds);
+
+    /**
+     * What the account is in each community, and administrator of every league of an organization it administers. Such a
+     * league comes twice when the account is in it too.
+     */
     @Query("""
             select m.communityId as communityId, c.kind as kind, m.role as role
             from Membership m join Community c on c.id = m.communityId
-            where m.person.userId = :userId and m.endedAt is null""")
+            where m.person.userId = :userId and m.endedAt is null
+            union all
+            select l.id as communityId, l.kind as kind, m.role as role
+            from Membership m join League l on l.organizationId = m.communityId
+            where m.person.userId = :userId and m.endedAt is null
+              and m.role = com.wilton.playground.league.shared.domain.MembershipRole.ADMIN""")
     List<CommunityRoleRow> findRoleRowsByUserId(@Param("userId") Long userId);
 }

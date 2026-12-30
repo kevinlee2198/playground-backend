@@ -13,8 +13,8 @@ import com.wilton.playground.league.exception.InviteLinkNotFoundException;
 import com.wilton.playground.league.exception.InviteLinkRevokedException;
 import com.wilton.playground.league.shared.api.LeaguePlayerFacade;
 import com.wilton.playground.league.shared.domain.CommunityKind;
+import com.wilton.playground.league.shared.domain.InvitationRole;
 import com.wilton.playground.league.shared.domain.InviteLink;
-import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.event.InviteLinkRedeemedEvent;
 import com.wilton.playground.league.shared.repository.InviteLinkRedemptionRepository;
@@ -35,7 +35,6 @@ import jakarta.persistence.EntityManager;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Base64;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
@@ -109,7 +108,7 @@ class InviteLinkServiceImpl implements InviteLinkService {
                 () -> new InvitationOwnerNotFoundException(request.ownerType(), request.ownerId()));
         permissionContext.assertOwnerAdmin(
                 principal,
-                ownerResource(request.ownerType(), request.ownerId(), null, Map.of()),
+                ownerResource(request.ownerId(), null, Map.of()),
                 request.ownerType(),
                 request.ownerId(),
                 PlaygroundResourceAction.CREATE);
@@ -131,7 +130,7 @@ class InviteLinkServiceImpl implements InviteLinkService {
         link.setOwnerId(request.ownerId());
         link.setCreatedById(principal.id());
         link.setToken(plaintextToken);
-        link.setRole(MembershipRole.MEMBER);
+        link.setRole(InvitationRole.MEMBER);
         link.setMaxUses(request.maxUses());
         link.setUsesRemaining(request.maxUses());
         link.setExpiresAt(request.expiresAt());
@@ -214,7 +213,7 @@ class InviteLinkServiceImpl implements InviteLinkService {
                 CommunityKind.of(link.getOwnerType()),
                 link.getOwnerId(),
                 principal.id(),
-                link.getRole(),
+                link.getRole().membershipRole(),
                 link.getCreatedById());
         if (link.getOwnerType() == OwnerType.LEAGUE) {
             leaguePlayerFacade.createOrReactivate(
@@ -233,12 +232,10 @@ class InviteLinkServiceImpl implements InviteLinkService {
     public Window<InviteLink> listForOwner(
             OwnerType ownerType,
             Long ownerId,
-            Long organizationId,
             boolean includeInactive,
             Scrollable scrollable,
             PlaygroundPrincipal principal) {
-        if (!permissionContext.isOwnerListAllowed(
-                principal, INVITE_LINK_RESOURCE_KIND, ownerType, ownerId, organizationId)) {
+        if (!permissionContext.isListAllowed(principal, INVITE_LINK_RESOURCE_KIND, ownerId)) {
             return Window.from(List.of(), _ -> ScrollPosition.keyset(), false);
         }
         return inviteLinkRepository.scrollForOwner(
@@ -257,9 +254,9 @@ class InviteLinkServiceImpl implements InviteLinkService {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
-    private PermissionResource ownerResource(
-            OwnerType ownerType, Long ownerId, Long resourceId, Map<String, PermissionAttribute> extra) {
-        Map<String, PermissionAttribute> attrs = new HashMap<>(permissionContext.ownerAttributes(ownerType, ownerId));
+    private static PermissionResource ownerResource(
+            Long ownerId, Long resourceId, Map<String, PermissionAttribute> extra) {
+        Map<String, PermissionAttribute> attrs = LeaguePermissionContext.communityAttributes(ownerId);
         attrs.putAll(extra);
         PermissionResource.Builder builder =
                 PermissionResource.builder().kind(INVITE_LINK_RESOURCE_KIND).attributes(attrs);
@@ -270,6 +267,6 @@ class InviteLinkServiceImpl implements InviteLinkService {
     }
 
     private PermissionResource linkResource(InviteLink link, Map<String, PermissionAttribute> extra) {
-        return ownerResource(link.getOwnerType(), link.getOwnerId(), link.getId(), extra);
+        return ownerResource(link.getOwnerId(), link.getId(), extra);
     }
 }
