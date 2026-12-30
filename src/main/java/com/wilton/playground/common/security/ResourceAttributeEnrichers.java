@@ -93,7 +93,7 @@ public final class ResourceAttributeEnrichers {
      * @param placeUserIds            user IDs of everybody with a place in the game, whatever they answered
      * @param pendingInviteeUserIds   user IDs of users with PENDING invitations
      * @param acceptedInviteeUserIds  user IDs of users with ACCEPTED invitations
-     * @param origin                 the name of the game's origin ("PLANNED" or "LOGGED")
+     * @param origin                  the name of the game's origin ("PLANNED" or "LOGGED")
      * @param linkAccess              true only when the caller presented the game's own share token
      */
     public static ResourceAttributeEnricher gameReadContext(
