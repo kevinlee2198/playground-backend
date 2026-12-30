@@ -24,6 +24,7 @@ import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.competition.service.LeagueService;
+import com.wilton.playground.league.competition.service.OrganizationService;
 import com.wilton.playground.league.shared.domain.Invitation;
 import com.wilton.playground.league.shared.domain.InvitationStatus;
 import com.wilton.playground.league.shared.repository.InvitationRepository;
@@ -96,6 +97,9 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private GroupService groupService;
+
+    @MockitoBean
+    private OrganizationService organizationService;
 
     @MockitoBean
     private SeasonRepository seasonRepository;
@@ -251,8 +255,7 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
                 });
         when(communities.findAllById(anyCollection()))
                 .thenAnswer(a -> a.<Collection<Long>>getArgument(0).stream()
-                        .filter(GROUP_IDS::contains)
-                        .map(LeagueNotificationControllerGraphQlTest::group)
+                        .map(id -> LEAGUE_IDS.contains(id) ? league(id) : group(id))
                         .toList());
         when(personResolver.accounts(anyList(), any(), any(), any()))
                 .thenAnswer(a -> a.<List<Object>>getArgument(0).stream()

@@ -110,9 +110,7 @@ class LeagueNotificationFanoutListenerTest {
         }
 
         @ParameterizedTest
-        @EnumSource(
-                value = CommunityKind.class,
-                names = {"LEAGUE", "GROUP"})
+        @EnumSource(CommunityKind.class)
         void removed_notifiesThemWithTheActor(CommunityKind kind) {
             listener.on(ended(kind, LEAGUE_ID, 42L, 1L));
 
@@ -132,13 +130,6 @@ class LeagueNotificationFanoutListenerTest {
         void roleChangeOnly_publishesNothing() {
             listener.on(new MembershipChanged(
                     CommunityKind.LEAGUE, LEAGUE_ID, 42L, MembershipRole.MEMBER, MembershipRole.ADMIN, 1L));
-
-            verifyNoInteractions(notificationPublisher);
-        }
-
-        @Test
-        void organization_publishesNothing() {
-            listener.on(ended(CommunityKind.ORGANIZATION, 12L, 42L, 1L));
 
             verifyNoInteractions(notificationPublisher);
         }

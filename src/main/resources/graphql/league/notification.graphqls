@@ -25,12 +25,15 @@ type MemberJoinedNotification implements Notification & Node {
   person: Person!
 }
 
-"""#6 — You were removed from a league or a group."""
+"""#6 — You were removed from a League, a Group or an Organization."""
 type MemberRemovedNotification implements Notification & Node {
   id: ID!
   isRead: Boolean!
   createdDate: DateTime!
-  """Null unless you can still read it: a PUBLIC league, one of an Organization you administer, or you are in it again."""
+  """
+  Null unless you can still read it: an Organization, a PUBLIC league, one of an Organization you administer, or you
+  are in it again.
+  """
   community: Community
   communityName: String!
   """The admin who removed you. Null for a system-driven change."""

@@ -8,7 +8,6 @@ import com.wilton.playground.league.competition.event.GameResultVoidedEvent;
 import com.wilton.playground.league.competition.event.GameScheduledEvent;
 import com.wilton.playground.league.competition.event.LeagueArchivedEvent;
 import com.wilton.playground.league.competition.event.SeasonStatusChangedEvent;
-import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.event.GameIssueReportedEvent;
 import com.wilton.playground.league.shared.event.InvitationSentEvent;
 import com.wilton.playground.league.shared.event.MembershipChanged;
@@ -64,7 +63,7 @@ class LeagueNotificationFanoutListener {
     public void on(MembershipChanged event) {
         if (event.joined()) {
             tellWhoLetThemIn(event);
-        } else if (event.ended() && event.kind() != CommunityKind.ORGANIZATION) {
+        } else if (event.ended()) {
             tellWhoWasRemoved(event);
         }
     }

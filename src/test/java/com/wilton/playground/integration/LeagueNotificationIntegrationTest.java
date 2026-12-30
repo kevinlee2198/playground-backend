@@ -107,6 +107,29 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void whoIsRemovedFromAnOrganization_isTold_andWhoLeavesItIsNot() {
+        HttpGraphQlTester admin = provisionedTester("n-org-admin");
+        Long adminId = getCurrentUserId(admin);
+        LeagueTestFixtures leagues = new LeagueTestFixtures(admin);
+        String organization = leagues.createOrganization("Metro");
+        HttpGraphQlTester removed = provisionedTester("n-org-removed");
+        Long removedId = getCurrentUserId(removed);
+        HttpGraphQlTester leaver = provisionedTester("n-org-leaver");
+        leagues.addOrgAdmin(organization, removed, removedId);
+        leagues.addOrgAdmin(organization, leaver, getCurrentUserId(leaver));
+
+        leagues.removeOrgAdmin(organization, removedId);
+        MemberTestFixtures.does(leaver, MemberTestFixtures.leave("organizationId", organization));
+        awaitNoIncompletePublications();
+
+        Map<String, Object> removal = single(notifications(removed), "MemberRemovedNotification");
+        assertThat(removal.get("community")).isEqualTo(Map.of("id", organization));
+        assertThat(removal.get("communityName")).isEqualTo("Metro");
+        assertThat(id(removal, "removedBy")).isEqualTo(String.valueOf(adminId));
+        assertThat(typenames(notifications(leaver))).doesNotContain("MemberRemovedNotification");
+    }
+
+    @Test
     void webSocketQuery_afterRemoval_seesCurrentRoles() {
         HttpGraphQlTester admin = provisionedTester("n-ws-query-admin");
         Long leagueId = createLeague(admin, "WS Query League", "UNLISTED");
