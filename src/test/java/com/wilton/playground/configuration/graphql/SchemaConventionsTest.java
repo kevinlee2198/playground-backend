@@ -111,6 +111,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
         NULL_WHEN_HIDDEN,
         SERVER_VALUE,
         INTERFACE,
+        STAFF_ONLY,
         SHOWN
     }
 
@@ -151,6 +152,12 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             text("Game.timeZone", TextTreatment.SERVER_VALUE),
             text("League.timezone", TextTreatment.SERVER_VALUE),
             text("Group.timezone", TextTreatment.SERVER_VALUE),
+            text("Report.note", TextTreatment.STAFF_ONLY),
+            text("Report.reason", TextTreatment.STAFF_ONLY),
+            text("ReportPerson.username", TextTreatment.STAFF_ONLY),
+            text("ReportPerson.displayName", TextTreatment.STAFF_ONLY),
+            text("ReportPerson.firstName", TextTreatment.STAFF_ONLY),
+            text("ReportPerson.lastName", TextTreatment.STAFF_ONLY),
             shownText("GameIssueReportedNotification.note"),
             shownText("GameResultVoidedNotification.reason"),
             shownText("TextChatMessage.content"),

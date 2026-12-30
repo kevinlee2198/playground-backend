@@ -1,0 +1,47 @@
+---
+name: ReportCaseSuite
+description: >-
+  Only the staff read and decide reports. Every signed-in person is also a user, so a staff member has both roles.
+
+principals:
+  staffMember:
+    id: "1"
+    roles: [user, staff]
+  person:
+    id: "2"
+    roles: [user]
+  visitor:
+    id: anonymous
+    roles: [anonymous]
+
+resources:
+  aCase:
+    kind: report_case
+    id: aCase
+
+tests:
+  - name: reading and deciding are one right
+    input:
+      principals: [staffMember, person, visitor]
+      resources: [aCase]
+      actions: [decide]
+    expected:
+      - principal: staffMember
+        resource: aCase
+        actions: { decide: EFFECT_ALLOW }
+      - principal: person
+        resource: aCase
+        actions: { decide: EFFECT_DENY }
+      - principal: visitor
+        resource: aCase
+        actions: { decide: EFFECT_DENY }
+
+  - name: the role covers this one action
+    input:
+      principals: [staffMember]
+      resources: [aCase]
+      actions: [delete]
+    expected:
+      - principal: staffMember
+        resource: aCase
+        actions: { delete: EFFECT_DENY }

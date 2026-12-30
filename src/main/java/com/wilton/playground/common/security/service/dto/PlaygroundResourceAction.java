@@ -37,6 +37,7 @@ public enum PlaygroundResourceAction {
     SET_STATUS,
     REPORT,
     DISPUTE,
+    DECIDE,
     VOID,
     ADD_SKIP_DATE,
     REMOVE_SKIP_DATE;

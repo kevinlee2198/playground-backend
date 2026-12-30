@@ -6,6 +6,8 @@ import static com.wilton.playground.integration.CalendarFeedUrls.withUserId;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.shared.GameVisibility;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
@@ -364,6 +366,58 @@ class GroupAndFeedGamesVisibilityIntegrationTest extends AbstractGameRecordingIn
                     .filteredOn(statement -> statement.sql().contains("game_member"))
                     .hasSize(1);
         }
+    }
+
+    @Test
+    void aGroupsGames_areFilteredByStatusAndDates_beforeThePageIsCut() {
+        Instant start = Instant.now().plus(3, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
+        String first = groupGameAt(start);
+        String cancelled = groupGameAt(start);
+        String second = groupGameAt(start);
+        String later = groupGameAt(start.plusSeconds(60));
+        change(owner, "cancelGame(input: { gameId: %s })".formatted(cancelled));
+
+        Map<String, Object> page = groupGames("filter: { statuses: [SCHEDULED] }, first: 1");
+        Map<String, Object> next = groupGames("filter: { statuses: [SCHEDULED] }, first: 1, after: \"%s\""
+                .formatted(map(page.get("pageInfo")).get("endCursor")));
+
+        assertThat(idsIn(page)).containsExactly(first);
+        assertThat(idsIn(next)).containsExactly(second);
+        assertThat(map(next.get("pageInfo"))).containsEntry("hasNextPage", true);
+        assertThat(idsIn(groupGames("filter: { statuses: [CANCELLED, IN_PROGRESS] }, first: 10")))
+                .containsExactly(cancelled);
+        assertThat(idsIn(groupGames("filter: { startAfter: \"%s\" }, first: 10".formatted(start.plusSeconds(1)))))
+                .containsExactly(later);
+        assertThat(idsIn(groupGames("filter: { startBefore: \"%s\" }, first: 10".formatted(start))))
+                .containsExactly(first, cancelled, second);
+    }
+
+    @Test
+    void aLeagueTeam_isNoFilterForAGroupsGames() {
+        String asked = "query { group(id: %s) { games(first: 10, filter: { %s }) { edges { node { id } } } } }";
+
+        Map<String, Object> refused = body(owner, asked.formatted(groupId, "leagueTeamId: 1"));
+        assertThat(listOf(refused.get("errors")))
+                .extracting(error -> map(error.get("extensions")).get("classification"))
+                .containsExactly("BAD_REQUEST");
+        assertThat(field(body(owner, asked.formatted(groupId, "leagueTeamId: null")), "group"))
+                .containsKey("games");
+    }
+
+    private Map<String, Object> groupGames(String arguments) {
+        String document =
+                "query { group(id: %s) { games(%s) { edges { node { id } } pageInfo { endCursor hasNextPage } } } }"
+                        .formatted(groupId, arguments);
+        return map(field(body(owner, document), "group").get("games"));
+    }
+
+    private String groupGameAt(Instant start) {
+        String gameId = gameFromSeries(owner, groups.createGameSeries(groupId));
+        change(
+                owner,
+                "updateGame(input: { id: %s, localStart: \"%s\" })"
+                        .formatted(gameId, LeagueTestFixtures.newYorkClockTime(start)));
+        return gameId;
     }
 
     private String groupGame(Account player) {

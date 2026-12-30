@@ -388,9 +388,17 @@ class ResourceServiceImpl implements ResourceService {
                 .findByIdAndResourceStatus(resourceId, ResourceStatus.PERMANENT)
                 .orElseThrow(() -> new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId));
 
-        FileFormat format = resourceMetadata.getFormat();
+        return downloadUrl(resourceMetadata.getKey(), resourceMetadata.getFormat());
+    }
+
+    @Override
+    public String heldFileUrl(String key, FileFormat format) {
+        return downloadUrl(key, format);
+    }
+
+    private String downloadUrl(String key, FileFormat format) {
         return s3StorageClient.generatePresignedDownloadUrl(
-                resourceMetadata.getKey(), format.mimeType(), "inline; filename=\"" + format.filename() + "\"");
+                key, format.mimeType(), "inline; filename=\"" + format.filename() + "\"");
     }
 
     @Override

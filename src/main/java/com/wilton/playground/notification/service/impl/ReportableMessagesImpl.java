@@ -7,11 +7,13 @@ import com.wilton.playground.common.shared.ReportedLine;
 import com.wilton.playground.common.shared.ReportedThing;
 import com.wilton.playground.notification.domain.ChatMessage;
 import com.wilton.playground.notification.domain.ChatRoom;
+import com.wilton.playground.notification.domain.CommunityChatRoom;
 import com.wilton.playground.notification.domain.GroupChatRoom;
 import com.wilton.playground.notification.domain.MediaChatMessage;
 import com.wilton.playground.notification.domain.TextChatMessage;
 import com.wilton.playground.notification.domain.UserChatMessage;
 import com.wilton.playground.notification.repository.ChatMessageRepository;
+import com.wilton.playground.notification.service.CommunityChatNames;
 import com.wilton.playground.notification.service.ReportableMessages;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.ResourceService;
@@ -33,11 +35,16 @@ class ReportableMessagesImpl implements ReportableMessages {
 
     private final ChatMessageRepository chatMessageRepository;
     private final ResourceService resourceService;
+    private final CommunityChatNames communityChatNames;
 
     @Autowired
-    ReportableMessagesImpl(ChatMessageRepository chatMessageRepository, ResourceService resourceService) {
+    ReportableMessagesImpl(
+            ChatMessageRepository chatMessageRepository,
+            ResourceService resourceService,
+            CommunityChatNames communityChatNames) {
         this.chatMessageRepository = chatMessageRepository;
         this.resourceService = resourceService;
+        this.communityChatNames = communityChatNames;
     }
 
     @Override
@@ -75,10 +82,13 @@ class ReportableMessagesImpl implements ReportableMessages {
         };
     }
 
-    private static Stream<ReportedLine> nameOf(ChatRoom room) {
-        return Hibernate.unproxy(room, ChatRoom.class) instanceof GroupChatRoom group
-                ? ReportedLine.of(ReportPart.CHAT_NAME, group.getName())
-                : Stream.empty();
+    private Stream<ReportedLine> nameOf(ChatRoom room) {
+        return switch (Hibernate.unproxy(room, ChatRoom.class)) {
+            case GroupChatRoom group -> ReportedLine.of(ReportPart.CHAT_NAME, group.getName());
+            case CommunityChatRoom community ->
+                ReportedLine.of(ReportPart.CHAT_NAME, communityChatNames.nameOf(community.getCommunityId()));
+            default -> Stream.empty();
+        };
     }
 
     private static ReportedLine line(ReportPart part, UserChatMessage message, String text) {

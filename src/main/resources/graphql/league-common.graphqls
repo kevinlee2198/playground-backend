@@ -96,6 +96,21 @@ type ArchivedLeagueTeamError implements Error {
   teamId: ID!
 }
 
+"""Which games of a Season or a Group. A game is listed when it matches every field that is given."""
+input GamesOfInput {
+  """Only games in one of these statuses. Null or empty: every status."""
+  statuses: [GameStatus!]
+  """
+  Only games planned to start at or after this moment. Like SCHEDULED_AT_ASC, this goes by the planned start, also once
+  a game was started earlier or later.
+  """
+  startAfter: DateTime
+  """Only games planned to start at or before this moment."""
+  startBefore: DateTime
+  """Only games in which this LeagueTeam plays. No games when it is not a team of the Season."""
+  leagueTeamId: ID
+}
+
 """
 Sort options for league/group game connections.
 

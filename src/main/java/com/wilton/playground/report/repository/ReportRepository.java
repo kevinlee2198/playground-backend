@@ -1,9 +1,12 @@
 package com.wilton.playground.report.repository;
 
 import com.wilton.playground.report.domain.Report;
+import com.wilton.playground.report.domain.ReportReason;
 import java.util.Collection;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -43,4 +46,19 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
 
     @Query("select r.fileKey from Report r where r.fileKey in :fileKeys")
     Set<String> findFileKeysIn(@Param("fileKeys") Collection<String> fileKeys);
+
+    @EntityGraph(attributePaths = "lines")
+    List<Report> findByCaseIdInOrderByNumberAsc(Collection<Long> caseIds);
+
+    List<Report> findByCaseIdAndActionIdIsNullAndNumberLessThanEqual(Long caseId, int number);
+
+    @Query("""
+            select r.caseId as caseId, count(r) as reportCount, min(r.createdDate) as since,
+                sum(case when r.reason in :urgent then 1 else 0 end) as urgentCount
+            from Report r
+            where r.caseId in :caseIds and r.actionId is null
+            group by r.caseId
+            """)
+    List<WaitingReportsRow> findWaitingReports(
+            @Param("caseIds") Collection<Long> caseIds, @Param("urgent") Collection<ReportReason> urgent);
 }

@@ -1,6 +1,5 @@
 package com.wilton.playground.core.repository;
 
-import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.ComingGames;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameOrigin;
@@ -181,11 +180,6 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
     List<Long> findComingLeagueGameIds(@Param("now") Instant now, @Param("atOrBefore") Instant atOrBefore);
 
     Window<Game> findByIdIn(Set<Long> ids, ScrollPosition position, Limit limit, Sort sort);
-
-    Window<Game> findByGroupId(Long groupId, ScrollPosition position, Limit limit, Sort sort);
-
-    Window<Game> findByGroupIdAndGameStatus(
-            Long groupId, GameStatus gameStatus, ScrollPosition position, Limit limit, Sort sort);
 
     Optional<Game> findBySourceSeriesIdAndSourceOccurrenceDate(Long sourceSeriesId, LocalDate sourceOccurrenceDate);
 

@@ -5,7 +5,6 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.repository.UniqueIndexes;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityUtil;
-import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
@@ -21,6 +20,7 @@ import com.wilton.playground.league.casual.service.dto.CreateGroupRequest;
 import com.wilton.playground.league.casual.service.dto.UpdateGroupRequest;
 import com.wilton.playground.league.competition.controller.BatchUserResolver;
 import com.wilton.playground.league.competition.controller.dto.GameSort;
+import com.wilton.playground.league.competition.controller.dto.GamesOfInputGraphQLDto;
 import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.service.Communities;
 import com.wilton.playground.notification.controller.dto.ChatRoomGraphQLDto;
@@ -130,7 +130,7 @@ class GroupController {
     @SchemaMapping(typeName = "Group", field = "games")
     public Window<GameGraphQLDto> groupGames(
             GroupGraphQLDto source,
-            @Argument GameStatus status,
+            @Argument GamesOfInputGraphQLDto filter,
             @Argument GameSort sort,
             ScrollSubrange subrange,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
@@ -138,7 +138,8 @@ class GroupController {
                 GraphQLScrollUtil.defaultKeysetPosition(subrange),
                 GraphQLScrollUtil.defaultLimit(subrange),
                 GameSort.toSort(sort));
-        Window<Game> games = groupService.findGamesForGroup(source.getId(), status, scrollable, principal);
+        Window<Game> games = groupService.findGamesForGroup(
+                source.getId(), GamesOfInputGraphQLDto.toFilter(filter), scrollable, principal);
         Map<Long, GameGraphQLDto> dtosById = gameGraphQLDtoFactory.createMap(games.getContent());
         return games.map(game -> dtosById.get(game.getId()));
     }

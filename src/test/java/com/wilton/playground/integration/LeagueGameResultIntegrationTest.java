@@ -516,7 +516,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
 
         admin.document("""
                         query { league(idOrSlug: "%d") { currentSeason {
-                          games(first: 10, status: COMPLETE) { edges { node { id } } }
+                          games(first: 10, filter: { statuses: [COMPLETE] }) { edges { node { id } } }
                         } } }
                         """.formatted(leagueId))
                 .execute()

@@ -69,9 +69,9 @@ extend type Group {
   ): GameSeriesConnection!
   """Series of THIS group. Null if unknown or in another group."""
   series(id: ID!): GameSeries
-  """This group's games. Optional `status` filter."""
+  """This group's games. `leagueTeamId` in the filter is a BAD_REQUEST here: a group has no league teams."""
   games(
-    status: GameStatus
+    filter: GamesOfInput
     first: Int
     after: String
     last: Int
