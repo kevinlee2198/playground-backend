@@ -907,7 +907,7 @@ A video can also be sent in parts (`requestUpload` with `inParts`), so that a lo
 
 ## Reports
 
-Any signed-in user may report what they can see with `report`. What it says and shows is copied at that moment, so changing or deleting it later does not change the report.
+Any signed-in user may report what they can see with `report`. What it says and shows is copied at that moment, so changing or deleting it later does not change the report. The copy holds only what the caller is shown: no biography of a private profile they do not follow, and no [place after a game](#visibility-based-access) they are not in.
 
 | Subject         | Who Can Report It                                                                                  | Never             |
 | --------------- | -------------------------------------------------------------------------------------------------- | ----------------- |

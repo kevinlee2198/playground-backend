@@ -94,7 +94,8 @@ class ReportServiceImpl implements ReportService {
             ReportRequest request, PlaygroundPrincipal reporter, BlockedUserContext reportersBlocks) {
         Long id = request.subjectId();
         return switch (request.kind()) {
-            case PERSON -> reportablePeople.lockForReport(id, reportersBlocks).map(this::withPicture);
+            case PERSON ->
+                reportablePeople.lockForReport(id, reporter, reportersBlocks).map(this::withPicture);
             case GAME -> reportableGames.lockGameForReport(id, request.shareToken(), reporter);
             case CHAT_MESSAGE -> reportableMessages.lockForReport(id, reporter);
             case GAME_MEDIA -> reportableGames.lockMediaForReport(id, request.shareToken(), reporter, reportersBlocks);

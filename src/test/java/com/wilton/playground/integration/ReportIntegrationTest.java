@@ -282,6 +282,32 @@ class ReportIntegrationTest extends AbstractReportIntegrationTest {
         }
 
         @Test
+        void ofAPrivateProfile_holdsItsBiography_onlyIfTheReporterFollowsThePerson() {
+            assertThat(mutationTypename(author, "updateUser(input: { displayName: \"Sam\", biography: \"I play\" })"))
+                    .isEqualTo("UpdateUserResponse");
+            Account follower = account("report-follower");
+            followUser(follower.tester(), author.id());
+            assertThat(mutationTypename(author, "updateUserPreferences(input: { profileVisibility: PRIVATE })"))
+                    .isEqualTo("UpdateUserPreferencesResponse");
+
+            assertReported(reporter, report("userId: " + author.id()));
+            assertReported(follower, report("userId: " + author.id()));
+
+            assertThat(jdbcTemplate.queryForList(
+                            "select part from report_line join report on report.id = report_id where reporter_id = ?"
+                                    + " order by position",
+                            String.class,
+                            reporter.id()))
+                    .containsExactly("DISPLAY_NAME");
+            assertThat(jdbcTemplate.queryForList(
+                            "select part from report_line join report on report.id = report_id where reporter_id = ?"
+                                    + " order by position",
+                            String.class,
+                            follower.id()))
+                    .containsExactly("DISPLAY_NAME", "BIOGRAPHY");
+        }
+
+        @Test
         void ofAPerson_holdsThePictureThatReplacedAnother() {
             setProfilePicture(author);
             Upload second = setProfilePicture(author);
