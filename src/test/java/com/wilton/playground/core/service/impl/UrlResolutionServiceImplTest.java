@@ -32,6 +32,7 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.mock.http.client.MockClientHttpResponse;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.client.ResponseCreator;
 import org.springframework.web.client.RestClient;
@@ -327,6 +328,21 @@ class UrlResolutionServiceImplTest {
             server.expect(method(HttpMethod.GET)).andRespond(withResourceNotFound());
 
             assertThat(service.resolve(url).resolvedUrl()).isEqualTo(url);
+        }
+
+        @Test
+        void redirectToAnInternalAddress_isRefusedWhenTheClientConnects() {
+            RestClient.Builder redirecting = RestClient.builder().requestInterceptor((request, body, execution) -> {
+                if (request.getMethod() != HttpMethod.HEAD) {
+                    return execution.execute(request, body);
+                }
+                var redirect = new MockClientHttpResponse(new byte[0], HttpStatus.FOUND);
+                redirect.getHeaders().setLocation(URI.create("https://127.0.0.1"));
+                return redirect;
+            });
+            service = new UrlResolutionServiceImpl(redirecting, "");
+
+            assertThatThrownBy(() -> service.resolve(PASTED_URL)).isInstanceOf(InputNotAcceptedException.class);
         }
 
         @Test
