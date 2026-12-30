@@ -19,6 +19,7 @@ class GameWithoutAnOwnerIntegrationTest extends AbstractGameRecordingIntegration
     private Account member;
     private Account stranger;
     private String groupId;
+    private List<String> games;
     private String gameId;
 
     @BeforeEach
@@ -29,15 +30,15 @@ class GameWithoutAnOwnerIntegrationTest extends AbstractGameRecordingIntegration
         GroupTestFixtures groups = new GroupTestFixtures(admin.tester());
         groupId = groups.createGroup("No Owner");
         groups.addMember(groupId, member.tester(), member.id());
-        gameId = gameFromSeries(admin, groups.createGameSeries(groupId));
-        jdbcTemplate.update("DELETE FROM game_member WHERE game_id = ?", Long.valueOf(gameId));
+        games = groups.comingGames(groups.createGameSeries(groupId));
+        gameId = games.getFirst();
     }
 
     @Test
     void membersReadIt_alsoInLists_andStrangersDoNot() {
         assertThat(opened(member)).containsEntry("members", Map.of("edges", List.of()));
-        assertThat(gamesListedTo(member)).containsExactly(gameId);
-        assertThat(gamesOfTheGroup(member)).containsExactly(gameId);
+        assertThat(gamesListedTo(member)).containsExactlyInAnyOrderElementsOf(games);
+        assertThat(gamesOfTheGroup(member)).containsExactlyElementsOf(games);
 
         assertThat(body(stranger, RosterQueries.ofGame(gameId, "")).get("errors"))
                 .isNotNull();

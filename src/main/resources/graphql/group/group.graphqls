@@ -2,8 +2,7 @@
 Lifecycle of a Group.
 
 - `ACTIVE`: normal read/write state.
-- `ARCHIVED`: terminal write-freeze. Archiving cascades every ACTIVE
-  `GameSeries` in the group to `ENDED`.
+- `ARCHIVED`: terminal write-freeze. Its game series get no more games.
 """
 enum GroupStatus {
   ACTIVE
@@ -158,7 +157,7 @@ extend type Mutation {
   updateGroup(input: UpdateGroupInput!): UpdateGroupResult!
   """
   Soft-archive a Group. Terminal write-freeze — status becomes `ARCHIVED`
-  and every ACTIVE `GameSeries` in the group is cascaded to `ENDED`.
+  and its game series get no more games.
   Cancels the Group's upcoming games (every SCHEDULED game starting after
   the archive) in the same transaction, without notifying anyone.
   Revokes every pending invitation and active invite link in the same
@@ -168,7 +167,7 @@ extend type Mutation {
   editing, deleting, starting, ending, cancelling, finalizing and reopening
   them, score and stat edits, roster changes and new game invitations. Adding
   and removing game media, answering a game invitation and managing a game's
-  editors stay open. createGameSeries and createGameFromSeriesOccurrence are
+  editors stay open. Creating, changing and ending a game series are
   refused too; leaving the Group and removing a member stay open.
   Archiving an archived Group changes nothing.
   """

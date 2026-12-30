@@ -67,7 +67,6 @@ class GameWritesConventionsTest {
                     "GameResultServiceImpl.voidResult calls GameRepository.findWithLockById"));
 
     private static final Set<String> USE_THE_REPOSITORIES_UNTIL_A_SERVICE_ANSWERS = Set.of(
-            "GameFromSeriesServiceImpl",
             "GameResultSchemaContributor",
             "GameResultServiceImpl",
             "GameSeriesServiceImpl",
@@ -78,7 +77,8 @@ class GameWritesConventionsTest {
             "LeagueScheduleServiceImpl",
             "LeagueTeamServiceImpl",
             "NotificationRecipients",
-            "OwnerArchiveGate");
+            "OwnerArchiveGate",
+            "SeriesGamesImpl");
 
     @Test
     void onlyTheCoreSavesDeletesOrLocksARowOfAGame() {

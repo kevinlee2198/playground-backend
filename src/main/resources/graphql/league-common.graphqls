@@ -32,8 +32,8 @@ extend type League {
 
 extend type Group {
   """
-  Personal calendar subscription (`isPersonal: true`) for this group's games and upcoming
-  series occurrences. Null when the viewer has no active membership, anonymous viewers
+  Personal calendar subscription (`isPersonal: true`) for this group's games and the later
+  dates of its series. Null when the viewer has no active membership, anonymous viewers
   included.
   """
   calendarFeed: CalendarFeed

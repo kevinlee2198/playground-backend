@@ -3,24 +3,26 @@ package com.wilton.playground.league.casual.controller.dto;
 import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
-import com.wilton.playground.league.casual.domain.GameSeriesStatus;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.List;
 
 public class GameSeriesGraphQLDto {
     private Long id;
     private Long groupId;
     private String name;
-    private String rrule;
-    private LocalDateTime dtstart;
+    private Integer everyWeeks;
+    private List<DayOfWeek> days;
+    private LocalDate firstDay;
+    private LocalDate lastDay;
+    private LocalTime startTime;
     private Integer durationMinutes;
+    private Integer places;
     private Place place;
     private SportType sportType;
     private GameMetadataRequest gameDefaults;
     private List<LocalDate> skipDates;
-    private Integer maxParticipants;
-    private GameSeriesStatus status;
 
     public Long getId() {
         return id;
@@ -46,20 +48,44 @@ public class GameSeriesGraphQLDto {
         this.name = name;
     }
 
-    public String getRrule() {
-        return rrule;
+    public Integer getEveryWeeks() {
+        return everyWeeks;
     }
 
-    public void setRrule(String rrule) {
-        this.rrule = rrule;
+    public void setEveryWeeks(Integer everyWeeks) {
+        this.everyWeeks = everyWeeks;
     }
 
-    public LocalDateTime getDtstart() {
-        return dtstart;
+    public List<DayOfWeek> getDays() {
+        return days;
     }
 
-    public void setDtstart(LocalDateTime dtstart) {
-        this.dtstart = dtstart;
+    public void setDays(List<DayOfWeek> days) {
+        this.days = days;
+    }
+
+    public LocalDate getFirstDay() {
+        return firstDay;
+    }
+
+    public void setFirstDay(LocalDate firstDay) {
+        this.firstDay = firstDay;
+    }
+
+    public LocalDate getLastDay() {
+        return lastDay;
+    }
+
+    public void setLastDay(LocalDate lastDay) {
+        this.lastDay = lastDay;
+    }
+
+    public LocalTime getStartTime() {
+        return startTime;
+    }
+
+    public void setStartTime(LocalTime startTime) {
+        this.startTime = startTime;
     }
 
     public Integer getDurationMinutes() {
@@ -68,6 +94,14 @@ public class GameSeriesGraphQLDto {
 
     public void setDurationMinutes(Integer durationMinutes) {
         this.durationMinutes = durationMinutes;
+    }
+
+    public Integer getPlaces() {
+        return places;
+    }
+
+    public void setPlaces(Integer places) {
+        this.places = places;
     }
 
     public Place getPlace() {
@@ -104,21 +138,5 @@ public class GameSeriesGraphQLDto {
 
     public void setSkipDates(List<LocalDate> skipDates) {
         this.skipDates = skipDates;
-    }
-
-    public Integer getMaxParticipants() {
-        return maxParticipants;
-    }
-
-    public void setMaxParticipants(Integer maxParticipants) {
-        this.maxParticipants = maxParticipants;
-    }
-
-    public GameSeriesStatus getStatus() {
-        return status;
-    }
-
-    public void setStatus(GameSeriesStatus status) {
-        this.status = status;
     }
 }

@@ -3,6 +3,7 @@ package com.wilton.playground.configuration;
 import com.wilton.playground.common.job.AfterCommitRetryJob;
 import com.wilton.playground.league.job.PreGameReminderJob;
 import com.wilton.playground.league.job.SeasonAutoTransitionJob;
+import com.wilton.playground.league.job.SeriesGamesJob;
 import com.wilton.playground.resource.job.StaleResourceCleanupJob;
 import com.wilton.playground.user.job.PublicAccountFollowRequestApprovalJob;
 import com.wilton.playground.user.job.SignInRemovalJob;
@@ -44,6 +45,16 @@ class QuartzConfiguration {
     @Bean
     public Trigger seasonAutoTransitionTrigger(JobDetail seasonAutoTransitionJobDetail) {
         return utcCronTrigger(seasonAutoTransitionJobDetail, "seasonAutoTransitionTrigger", "0 5 * * * ?");
+    }
+
+    @Bean
+    public JobDetail seriesGamesJobDetail() {
+        return durableJob(SeriesGamesJob.class, "seriesGamesJob");
+    }
+
+    @Bean
+    public Trigger seriesGamesTrigger(JobDetail seriesGamesJobDetail) {
+        return utcCronTrigger(seriesGamesJobDetail, "seriesGamesTrigger", "0 20 2 * * ?");
     }
 
     @Bean

@@ -189,8 +189,11 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
 
     Optional<Game> findBySourceSeriesIdAndSourceOccurrenceDate(Long sourceSeriesId, LocalDate sourceOccurrenceDate);
 
-    List<Game> findBySourceSeriesIdAndSourceOccurrenceDateIn(
-            Long sourceSeriesId, Collection<LocalDate> sourceOccurrenceDates);
+    List<GameSourceDateRow> findBySourceSeriesIdInAndSourceOccurrenceDateGreaterThanEqual(
+            Collection<Long> sourceSeriesIds, LocalDate from);
+
+    List<Game> findBySourceSeriesIdInAndStartDateAfterOrderByStartDateAscIdAsc(
+            Collection<Long> sourceSeriesIds, Instant after);
 
     List<Game> findByGroupIdAndStartDateBetweenOrderByStartDateAscIdAsc(Long groupId, Instant from, Instant to);
 

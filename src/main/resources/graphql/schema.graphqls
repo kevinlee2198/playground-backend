@@ -14,6 +14,11 @@ A value with an offset or "Z" is refused.
 """
 scalar LocalDateTime
 """
+A clock time without a day or a zone, e.g. 19:00, with seconds only if there are any.
+A value with an offset or "Z" is refused.
+"""
+scalar LocalTime
+"""
 An Int above zero. Zero and negative numbers are refused.
 """
 scalar PositiveInt

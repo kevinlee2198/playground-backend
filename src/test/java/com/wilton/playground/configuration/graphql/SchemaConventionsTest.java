@@ -148,7 +148,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             text("GameMedia.thumbnailUrl", TextTreatment.INTERFACE),
             text("Community.name", TextTreatment.INTERFACE),
             text("Game.shareToken", TextTreatment.SERVER_VALUE),
-            text("GameSeries.rrule", TextTreatment.SERVER_VALUE),
             text("Game.timeZone", TextTreatment.SERVER_VALUE),
             text("League.timezone", TextTreatment.SERVER_VALUE),
             text("Group.timezone", TextTreatment.SERVER_VALUE),
@@ -356,9 +355,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             "LinkMedia", () -> gameMediaOfType(MediaType.LINK));
 
     static final Map<String, String> DENIAL_HANDLED_MUTATIONS = Map.of(
-            "createGameFromSeriesOccurrence",
-                    "not-found: game_series.yaml read == act, SeriesAccess.lockAsMemberOfActiveGroup ->"
-                            + " GameSeriesNotFoundError",
             "reportGameIssue", "not-found: only a game read check, collapsed by GameIssueReportServiceImpl",
             "createScheduledGames",
                     "typed per row: each CreateScheduledGameResult row carries InsufficientLeagueRoleError");
@@ -1359,7 +1355,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
 
         @Test
         void groupGameWriteUnions_carryGroupArchivedError() {
-            List<String> unions = List.of("CreateGameFromSeriesOccurrenceResult", "CreateGameSeriesResult");
+            List<String> unions = List.of("CreateGameSeriesResult", "EndGameSeriesResult");
 
             assertThat(unions)
                     .as("unions without GroupArchivedError")

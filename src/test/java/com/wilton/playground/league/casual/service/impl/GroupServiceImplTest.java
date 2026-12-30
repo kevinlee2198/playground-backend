@@ -24,12 +24,9 @@ import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameCommands;
-import com.wilton.playground.league.casual.domain.GameSeries;
-import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.domain.GroupStatus;
 import com.wilton.playground.league.casual.event.GroupArchivedEvent;
-import com.wilton.playground.league.casual.repository.GameSeriesRepository;
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.casual.service.dto.CreateGroupRequest;
 import com.wilton.playground.league.casual.service.dto.UpdateGroupRequest;
@@ -77,9 +74,6 @@ class GroupServiceImplTest {
     private MembershipService membershipService;
 
     @Mock
-    private GameSeriesRepository gameSeriesRepository;
-
-    @Mock
     private InvitationRepository invitationRepository;
 
     @Mock
@@ -111,7 +105,6 @@ class GroupServiceImplTest {
         service = new GroupServiceImpl(
                 groupRepository,
                 membershipService,
-                gameSeriesRepository,
                 invitationRepository,
                 inviteLinkRepository,
                 permissionContext,
@@ -343,24 +336,13 @@ class GroupServiceImplTest {
     class ArchiveGroup {
 
         @Test
-        void cascadesActiveSeriesToEndedAndPublishesTheGroup() {
+        void archivesAndPublishesTheGroup() {
             Group group = group(GROUP_ID, GroupStatus.ACTIVE);
             when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
-            GameSeries seriesA = new GameSeries();
-            seriesA.setId(11L);
-            seriesA.setStatus(GameSeriesStatus.ACTIVE);
-            GameSeries seriesB = new GameSeries();
-            seriesB.setId(12L);
-            seriesB.setStatus(GameSeriesStatus.ACTIVE);
-            when(gameSeriesRepository.findByGroupIdAndStatusOrderByIdAsc(GROUP_ID, GameSeriesStatus.ACTIVE))
-                    .thenReturn(List.of(seriesA, seriesB));
 
             Group result = service.archiveGroup(GROUP_ID, principal());
 
             assertThat(result.isArchived()).isTrue();
-            assertThat(seriesA.getStatus()).isEqualTo(GameSeriesStatus.ENDED);
-            assertThat(seriesB.getStatus()).isEqualTo(GameSeriesStatus.ENDED);
-            verify(gameSeriesRepository).saveAll(List.of(seriesA, seriesB));
 
             ArgumentCaptor<GroupArchivedEvent> eventCaptor = ArgumentCaptor.forClass(GroupArchivedEvent.class);
             verify(eventPublisher).publishEvent(eventCaptor.capture());
@@ -375,8 +357,6 @@ class GroupServiceImplTest {
             Group result = service.archiveGroup(GROUP_ID, principal());
 
             assertThat(result.isArchived()).isTrue();
-            verify(gameSeriesRepository, never()).findByGroupIdAndStatus(any(), any());
-            verify(gameSeriesRepository, never()).findByGroupIdAndStatusOrderByIdAsc(any(), any());
             verifyNoInteractions(gameRepository, gameCommands);
             verify(eventPublisher, never()).publishEvent(any());
         }
@@ -394,12 +374,7 @@ class GroupServiceImplTest {
             verify(permissionContext, never()).assertAllowed(any(), any(), any());
             verify(groupRepository, never()).saveAndFlush(any());
             verifyNoInteractions(
-                    gameSeriesRepository,
-                    invitationRepository,
-                    inviteLinkRepository,
-                    gameRepository,
-                    gameCommands,
-                    eventPublisher);
+                    invitationRepository, inviteLinkRepository, gameRepository, gameCommands, eventPublisher);
         }
 
         @Test
@@ -419,7 +394,7 @@ class GroupServiceImplTest {
         }
 
         @Test
-        void archive_locksSeriesInIdOrder_thenCancelsUpcomingGames() {
+        void archive_locksTheGroup_thenCancelsUpcomingGames() {
             Group group = group(GROUP_ID, GroupStatus.ACTIVE);
             when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
             List<Long> upcoming = List.of(31L, 32L);
@@ -428,21 +403,14 @@ class GroupServiceImplTest {
             service.archiveGroup(GROUP_ID, principal());
 
             ArgumentCaptor<Instant> now = ArgumentCaptor.forClass(Instant.class);
-            InOrder order = inOrder(
-                    groupRepository,
-                    gameSeriesRepository,
-                    invitationRepository,
-                    inviteLinkRepository,
-                    gameRepository,
-                    gameCommands);
+            InOrder order =
+                    inOrder(groupRepository, invitationRepository, inviteLinkRepository, gameRepository, gameCommands);
             order.verify(groupRepository).saveAndFlush(group);
-            order.verify(gameSeriesRepository).findByGroupIdAndStatusOrderByIdAsc(GROUP_ID, GameSeriesStatus.ACTIVE);
             order.verify(invitationRepository).revokeOpen(eq(GROUP_ID), now.capture(), eq(CREATOR_ID));
             order.verify(inviteLinkRepository).revokeAll(eq(GROUP_ID), now.capture(), eq(CREATOR_ID));
             order.verify(gameRepository).findComingIdsByGroupId(eq(GROUP_ID), now.capture());
             order.verify(gameCommands).cancelForOwnerArchive(eq(upcoming), now.capture());
             assertThat(now.getAllValues()).hasSize(4).containsOnly(now.getValue());
-            verify(gameSeriesRepository, never()).findByGroupIdAndStatus(any(), any());
         }
     }
 
@@ -453,18 +421,14 @@ class GroupServiceImplTest {
         void archive_flushesOwnerBeforeRevokes_withOneInstant() {
             Group group = group(GROUP_ID, GroupStatus.ACTIVE);
             when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
-            when(gameSeriesRepository.findByGroupIdAndStatusOrderByIdAsc(GROUP_ID, GameSeriesStatus.ACTIVE))
-                    .thenReturn(List.of());
             Instant before = Instant.now();
 
             Group result = service.archiveGroup(GROUP_ID, principal());
 
             assertThat(result.isArchived()).isTrue();
             ArgumentCaptor<Instant> now = ArgumentCaptor.forClass(Instant.class);
-            InOrder order = inOrder(
-                    groupRepository, gameSeriesRepository, invitationRepository, inviteLinkRepository, eventPublisher);
+            InOrder order = inOrder(groupRepository, invitationRepository, inviteLinkRepository, eventPublisher);
             order.verify(groupRepository).saveAndFlush(group);
-            order.verify(gameSeriesRepository).saveAll(any());
             order.verify(invitationRepository).revokeOpen(eq(GROUP_ID), now.capture(), eq(CREATOR_ID));
             order.verify(inviteLinkRepository).revokeAll(eq(GROUP_ID), now.capture(), eq(CREATOR_ID));
             order.verify(eventPublisher).publishEvent(any(GroupArchivedEvent.class));

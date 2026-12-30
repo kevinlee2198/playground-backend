@@ -100,7 +100,7 @@ class NamelessAthleteRemovalIntegrationTest extends AbstractGameRecordingIntegra
         groups.addMember(groupId, admin.tester(), admin.id());
         groups.changeRole(groupId, admin.id(), "ADMIN");
         groups.addMember(groupId, member.tester(), member.id());
-        String gameId = gameFromSeries(owner, seriesId);
+        String gameId = groups.firstGameOwnedBy(owner.id(), seriesId);
         String homeId = addTeam(gameId, "Home", member);
         block(member, admin);
 

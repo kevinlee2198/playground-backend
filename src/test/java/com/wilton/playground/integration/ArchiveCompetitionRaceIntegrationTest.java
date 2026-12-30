@@ -1,5 +1,6 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.ArchiveRaceSupport.DONE;
 import static com.wilton.playground.integration.ArchiveRaceSupport.GAMES_IN_ID_ORDER_LOCK;
 import static com.wilton.playground.integration.ArchiveRaceSupport.GROUP_ROW_LOCK;
 import static com.wilton.playground.integration.ArchiveRaceSupport.GROUP_SHARE_LOCK;
@@ -10,6 +11,7 @@ import static com.wilton.playground.integration.ArchiveRaceSupport.WAITER_SECOND
 import static com.wilton.playground.integration.ArchiveRaceSupport.assertGameRowFree;
 import static com.wilton.playground.integration.ArchiveRaceSupport.assertSeriesRowFree;
 import static com.wilton.playground.integration.ArchiveRaceSupport.assertSideRowFree;
+import static com.wilton.playground.integration.ArchiveRaceSupport.outcome;
 import static com.wilton.playground.integration.ArchiveRaceSupport.principal;
 import static com.wilton.playground.integration.ArchiveRaceSupport.typename;
 import static com.wilton.playground.integration.ArchiveRaceSupport.waiterBehind;
@@ -29,10 +31,9 @@ import com.wilton.playground.core.service.dto.AddAthleteRequest;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
 import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
-import com.wilton.playground.league.casual.rrule.WeeklyRecurrence;
-import com.wilton.playground.league.casual.service.GameFromSeriesService;
 import com.wilton.playground.league.casual.service.GameSeriesService;
 import com.wilton.playground.league.casual.service.GroupService;
+import com.wilton.playground.league.casual.service.SeriesGames;
 import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
 import com.wilton.playground.league.casual.service.dto.UpdateGameSeriesRequest;
 import com.wilton.playground.league.competition.service.GameResultService;
@@ -43,11 +44,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
@@ -83,7 +85,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     private GroupService groupService;
 
     @Autowired
-    private GameFromSeriesService gameFromSeriesService;
+    private SeriesGames seriesGames;
 
     @Autowired
     private GameSeriesService gameSeriesService;
@@ -397,28 +399,24 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void materializeInFlight_archiveGroupWaitsOnTheGroup_thenCancelsTheNewGame() throws Exception {
-        Caller member = provisioned("acr-group-member");
-        GroupSeries series = groupSeries(member);
+    void makingGamesInFlight_archiveGroupWaitsOnTheGroup_thenCancelsTheNewGameToo() throws Exception {
+        GroupSeries series = groupSeriesShortOfAGame(provisioned("acr-group-member"));
 
         String answer = waiterBehind(
                 transactionManager,
                 jdbcTemplate,
-                "createGameFromSeriesOccurrence " + series.seriesId(),
-                () -> gameFromSeriesService.createGameFromSeriesOccurrence(
-                        series.seriesId(), series.firstOccurrence(), principal(member)),
+                "makeAhead " + series.seriesId(),
+                () -> seriesGames.makeAhead(series.seriesId()),
                 GROUP_UPDATE,
                 () -> archiveGroup(series.groupId()));
 
         assertThat(answer).isEqualTo("ArchiveGroupResponse");
-        assertThat(occurrenceGameStatuses(series)).containsExactly("CANCELLED");
+        assertThat(gameStatuses(series.groupId())).containsExactly("CANCELLED", "CANCELLED");
     }
 
     @Test
-    void archiveGroupInFlight_materialize_waitsOnTheGroupWithoutHoldingTheSeries_thenGetsGroupArchived()
-            throws Exception {
-        Caller member = provisioned("acr-group-member");
-        GroupSeries series = groupSeries(member);
+    void archiveGroupInFlight_makingGames_waitsOnTheGroup_thenMakesNone() throws Exception {
+        GroupSeries series = groupSeriesShortOfAGame(provisioned("acr-group-member"));
 
         String answer = waiterBehind(
                 transactionManager,
@@ -426,15 +424,14 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 "archiveGroup " + series.groupId(),
                 () -> groupService.archiveGroup(series.groupId(), principal(admin)),
                 GROUP_SHARE_LOCK,
-                () -> typename(member, materialize(series)));
+                () -> outcome(() -> seriesGames.makeAhead(series.seriesId())));
 
-        assertThat(answer).isEqualTo("GroupArchivedError");
-        assertThat(occurrenceGameStatuses(series)).isEmpty();
-        assertThat(seriesStatus(series.seriesId())).isEqualTo("ENDED");
+        assertThat(answer).isEqualTo(DONE);
+        assertThat(gameStatuses(series.groupId())).containsExactly("CANCELLED");
     }
 
     @Test
-    void createGameSeriesInFlight_archiveGroupWaitsOnTheGroup_thenEndsTheNewSeries() throws Exception {
+    void createGameSeriesInFlight_archiveGroupWaitsOnTheGroup_thenCancelsTheGamesOfTheNewSeries() throws Exception {
         Long groupId = Long.parseLong(new GroupTestFixtures(admin.tester()).createGroup("Race Group"));
 
         String answer = waiterBehind(
@@ -446,9 +443,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 () -> archiveGroup(groupId));
 
         assertThat(answer).isEqualTo("ArchiveGroupResponse");
-        assertThat(jdbcTemplate.queryForList(
-                        "select status from game_series where group_id = ?", String.class, groupId))
-                .containsExactly("ENDED");
+        assertThat(gameStatuses(groupId)).containsExactly("CANCELLED", "CANCELLED");
     }
 
     @Test
@@ -461,12 +456,12 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 "archiveGroup " + groupId,
                 () -> groupService.archiveGroup(groupId, principal(admin)),
                 GROUP_SHARE_LOCK,
-                () -> typename(admin, """
-                        createGameSeries(input: {
-                          groupId: %d, name: "Weekly Run", recurrence: {}, dtstart: "2030-01-08T19:00",
-                          durationMinutes: 90,
-                          gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
-                        })""".formatted(groupId)));
+                () -> typename(
+                        admin,
+                        GroupTestFixtures.weeklyFrom(
+                                groupId.toString(),
+                                LocalDateTime.parse("2030-01-08T19:00"),
+                                "gameDefaults: { tennis: { format: SINGLES } }")));
 
         assertThat(answer).isEqualTo("GroupArchivedError");
         assertThat(jdbcTemplate.queryForObject(
@@ -478,7 +473,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     void startGameInFlight_onAGroupGame_archiveGroupWaitsOnTheGroup() throws Exception {
         Caller member = provisioned("acr-group-member");
         GroupSeries series = groupSeries(member);
-        Long gameId = pastGame(materialized(member, series));
+        Long gameId = pastGame(gameOwnedBy(member, series));
 
         String answer = waiterBehind(
                 transactionManager,
@@ -496,7 +491,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     void archiveGroupInFlight_startGame_waitsOnTheGroupWithoutHoldingTheGame() throws Exception {
         Caller member = provisioned("acr-group-member");
         GroupSeries series = groupSeries(member);
-        Long gameId = pastGame(materialized(member, series));
+        Long gameId = pastGame(gameOwnedBy(member, series));
 
         String answer = waiterBehindThenProbe(
                 transactionManager,
@@ -512,23 +507,21 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void groupHeldRaw_archiveQueuesFirst_thenMaterialize_waitsOnTheGroupHoldingNoSeries() throws Exception {
-        Caller member = provisioned("acr-group-member");
-        GroupSeries series = groupSeries(member);
+    void groupHeldRaw_archiveQueuesFirst_thenMakingGames_waitsOnTheGroupHoldingNoSeries() throws Exception {
+        GroupSeries series = groupSeriesShortOfAGame(provisioned("acr-group-member"));
 
-        List<String> answers =
-                archiveThenWriterBehindARawGroupHolder(series, () -> typename(member, materialize(series)));
+        List<String> answers = archiveThenWriterBehindARawGroupHolder(
+                series, () -> outcome(() -> seriesGames.makeAhead(series.seriesId())));
 
-        assertThat(answers).containsExactly("ArchiveGroupResponse", "GroupArchivedError");
-        assertThat(occurrenceGameStatuses(series)).isEmpty();
-        assertThat(seriesStatus(series.seriesId())).isEqualTo("ENDED");
+        assertThat(answers).containsExactly("ArchiveGroupResponse", DONE);
+        assertThat(gameStatuses(series.groupId())).containsExactly("CANCELLED");
     }
 
     @Test
     void groupHeldRaw_archiveQueuesFirst_thenSeriesMove_waitsOnTheGroupHoldingNoSeries() throws Exception {
         Caller member = provisioned("acr-group-member");
         GroupSeries series = groupSeries(member);
-        Long gameId = materialized(member, series);
+        Long gameId = gameOwnedBy(member, series);
 
         List<String> answers =
                 archiveThenWriterBehindARawGroupHolder(series, () -> typename(admin, moveToRecCenter(series)));
@@ -542,7 +535,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     void seriesMoveInFlight_archiveGroupWaitsOnTheGroup_thenCancelsTheMovedGame() throws Exception {
         Caller member = provisioned("acr-group-member");
         GroupSeries series = groupSeries(member);
-        Long gameId = materialized(member, series);
+        Long gameId = gameOwnedBy(member, series);
 
         String answer = waiterBehind(
                 transactionManager,
@@ -561,7 +554,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     void gameMoveInFlight_seriesMoveWaitsOnTheGame_thenLeavesItWhereItWasMoved() throws Exception {
         Caller member = provisioned("acr-group-member");
         GroupSeries series = groupSeries(member);
-        Long gameId = materialized(member, series);
+        Long gameId = gameOwnedBy(member, series);
         UpdateGameRequest byHand = new UpdateGameRequest();
         byHand.setId(gameId);
         byHand.setPlace(ArgumentValue.ofNullable(named("A park")));
@@ -981,35 +974,33 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                         .get();
     }
 
-    private record GroupSeries(Long groupId, Long seriesId, LocalDate firstOccurrence) {}
+    private record GroupSeries(Long groupId, Long seriesId) {}
 
     private GroupSeries groupSeries(Caller member) {
         GroupTestFixtures groups = new GroupTestFixtures(admin.tester());
         String groupId = groups.createGroup("Race Group");
         groups.addMember(groupId, member.tester(), member.id());
-        Long seriesId = Long.parseLong(groups.createSinglesSeries(groupId));
-        LocalDate firstOccurrence = jdbcTemplate.queryForObject(
-                "select dtstart::date from game_series where id = ?", LocalDate.class, seriesId);
-        return new GroupSeries(Long.parseLong(groupId), seriesId, firstOccurrence);
+        return new GroupSeries(Long.parseLong(groupId), Long.parseLong(groups.createSinglesSeries(groupId)));
     }
 
-    private Long materialized(Caller member, GroupSeries series) {
-        assertThat(typename(member, materialize(series))).isEqualTo("CreateGameFromSeriesOccurrenceResponse");
-        return jdbcTemplate.queryForObject(
-                "select id from game where source_series_id = ? and source_occurrence_date = ?",
-                Long.class,
-                series.seriesId(),
-                series.firstOccurrence());
+    /** A weekly run whose second game came within two weeks since its games were last made. */
+    private GroupSeries groupSeriesShortOfAGame(Caller member) {
+        GroupTestFixtures groups = new GroupTestFixtures(admin.tester());
+        String groupId = groups.createGroup("Race Group");
+        groups.addMember(groupId, member.tester(), member.id());
+        Long seriesId = Long.parseLong(groups.createSeriesOfOneGame(groupId));
+        jdbcTemplate.update("update game_series set last_day = null where id = ?", seriesId);
+        return new GroupSeries(Long.parseLong(groupId), seriesId);
+    }
+
+    private Long gameOwnedBy(Caller member, GroupSeries series) {
+        return Long.parseLong(new GroupTestFixtures(admin.tester())
+                .firstGameOwnedBy(member.id(), series.seriesId().toString()));
     }
 
     private Long pastGame(Long gameId) {
         jdbcTemplate.update("update game set start_date = ? where id = ?", Timestamp.from(aDayAgo()), gameId);
         return gameId;
-    }
-
-    private static String materialize(GroupSeries series) {
-        return "createGameFromSeriesOccurrence(input: { seriesId: \"%d\", occurrenceDate: \"%s\" })"
-                .formatted(series.seriesId(), series.firstOccurrence());
     }
 
     private String archiveGroup(Long groupId) {
@@ -1037,12 +1028,10 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 series.seriesId(),
                 null,
                 null,
+                null,
                 ArgumentValue.omitted(),
-                null,
-                null,
                 ArgumentValue.ofNullable(named(place)),
                 ArgumentValue.omitted(),
-                null,
                 null);
     }
 
@@ -1051,15 +1040,20 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     private static CreateGameSeriesRequest seriesRequest(Long groupId) {
+        LocalDate tomorrow = LocalDate.now(ZoneId.of("America/New_York")).plusDays(1);
         return new CreateGameSeriesRequest(
+                UUID.randomUUID(),
                 groupId,
                 "Race Run",
-                new WeeklyRecurrence(1, Set.of(), null, null),
-                LocalDateTime.parse("2030-01-08T19:00"),
+                1,
+                List.of(tomorrow.getDayOfWeek()),
+                tomorrow,
+                null,
+                LocalTime.of(19, 0),
                 90,
                 null,
-                new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4),
-                null);
+                null,
+                new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4));
     }
 
     private List<String> archiveThenWriterBehindARawGroupHolder(GroupSeries series, Callable<String> writer)
@@ -1082,16 +1076,8 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
-    private String seriesStatus(Long seriesId) {
-        return jdbcTemplate.queryForObject("select status from game_series where id = ?", String.class, seriesId);
-    }
-
-    private List<String> occurrenceGameStatuses(GroupSeries series) {
-        return jdbcTemplate.queryForList(
-                "select game_status from game where source_series_id = ? and source_occurrence_date = ?",
-                String.class,
-                series.seriesId(),
-                series.firstOccurrence());
+    private List<String> gameStatuses(Long groupId) {
+        return jdbcTemplate.queryForList("select game_status from game where group_id = ?", String.class, groupId);
     }
 
     private void endSeasonTwoDaysAgo(Competition competition) {

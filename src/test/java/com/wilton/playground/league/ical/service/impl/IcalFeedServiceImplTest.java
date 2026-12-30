@@ -34,7 +34,7 @@ import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.repository.GameSeriesRepository;
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.casual.service.GameSeriesService;
-import com.wilton.playground.league.casual.service.dto.GameSeriesOccurrence;
+import com.wilton.playground.league.casual.service.dto.SeriesDate;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.domain.Season;
@@ -465,21 +465,30 @@ class IcalFeedServiceImplTest {
                             argThat(p -> p.id().equals(USER_ID)),
                             argThat(r -> r.getKind().equals("group")),
                             eq(PlaygroundResourceAction.READ));
-            verify(gameSeriesService, never()).expandAllSeriesInWindow(any(), any(), any());
+            verify(gameSeriesService, never()).findDatesWithoutAGame(any(), any());
             assertSingleInfoLog("ical_feed_read_denied userId=7 kind=GROUP", groupToken);
         }
 
         @Test
-        void allowed_mergesGamesAndVirtualOccurrences_sortedByStart() {
+        void anArchivedGroup_hasNoDatesWithoutAGame() {
             allow(true);
-            Game materialized = game(200L, NOW.plus(Duration.ofDays(4)), GameStatus.SCHEDULED);
-            materialized.setSourceSeriesId(SERIES_ID);
-            materialized.setSourceOccurrenceDate(LocalDate.of(2026, 5, 5));
-            materialized.setEndDate(materialized.getStartDate().plus(Duration.ofMinutes(90)));
+            group.setArchivedAt(NOW);
+
+            assertThat(service.groupFeed(groupToken, GROUP_ID).events()).isEmpty();
+            verify(gameSeriesService, never()).findDatesWithoutAGame(any(), any());
+        }
+
+        @Test
+        void allowed_mergesGamesAndDatesWithoutAGame_sortedByStart() {
+            allow(true);
+            Game gameOfTheSeries = game(200L, NOW.plus(Duration.ofDays(4)), GameStatus.SCHEDULED);
+            gameOfTheSeries.setSourceSeriesId(SERIES_ID);
+            gameOfTheSeries.setSourceOccurrenceDate(LocalDate.of(2026, 5, 5));
+            gameOfTheSeries.setEndDate(gameOfTheSeries.getStartDate().plus(Duration.ofMinutes(90)));
             Game adHoc = game(201L, NOW.minus(Duration.ofDays(1)), GameStatus.SCHEDULED);
             when(gameRepository.findByGroupIdAndStartDateBetweenOrderByStartDateAscIdAsc(
                             GROUP_ID, NOW.minus(Duration.ofDays(90)), NOW.plus(Duration.ofDays(90))))
-                    .thenReturn(List.of(adHoc, materialized));
+                    .thenReturn(List.of(adHoc, gameOfTheSeries));
             when(gamePlaces.placesOf(
                             eq(List.of(201L, 200L)),
                             argThat(reader -> reader.id().equals(USER_ID))))
@@ -488,9 +497,8 @@ class IcalFeedServiceImplTest {
                     .thenReturn(Map.of(series.getPlace(), new PlaceDetails(null, "Rec Center", null, null, "Court 1")));
             when(gameSeriesRepository.findAllById(anyCollection())).thenReturn(List.of(series));
             Instant skippedStart = NOW.plus(Duration.ofDays(2));
-            when(gameSeriesService.expandAllSeriesInWindow(GROUP_ID, NOW, NOW.plus(Duration.ofDays(90))))
-                    .thenReturn(List.of(
-                            new GameSeriesOccurrence(series, LocalDate.of(2026, 5, 3), skippedStart, true, null)));
+            when(gameSeriesService.findDatesWithoutAGame(GROUP_ID, NOW.plus(Duration.ofDays(90))))
+                    .thenReturn(List.of(new SeriesDate(series, LocalDate.of(2026, 5, 3), skippedStart, true)));
 
             IcalCalendar calendar = service.groupFeed(groupToken, GROUP_ID);
 
@@ -507,11 +515,11 @@ class IcalFeedServiceImplTest {
                             "Tuesday Hoops — Basketball",
                             "Cancelled: Tuesday Run — Basketball",
                             "Tuesday Run — Basketball");
-            IcalEvent virtual = calendar.events().get(1);
-            assertThat(virtual.cancelled()).isTrue();
-            assertThat(virtual.end()).isEqualTo(skippedStart.plus(Duration.ofMinutes(90)));
-            assertThat(virtual.url()).isEqualTo(BASE + "/group/20");
-            assertThat(virtual.location()).isEqualTo("Rec Center, Court 1");
+            IcalEvent skipped = calendar.events().get(1);
+            assertThat(skipped.cancelled()).isTrue();
+            assertThat(skipped.end()).isEqualTo(skippedStart.plus(Duration.ofMinutes(90)));
+            assertThat(skipped.url()).isEqualTo(BASE + "/group/20");
+            assertThat(skipped.location()).isEqualTo("Rec Center, Court 1");
             IcalEvent fromSeries = calendar.events().get(2);
             assertThat(fromSeries.url()).isEqualTo(BASE + "/game/200");
             assertThat(fromSeries.location()).isNull();

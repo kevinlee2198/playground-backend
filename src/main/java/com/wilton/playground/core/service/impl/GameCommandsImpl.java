@@ -17,6 +17,7 @@ import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameStatsPresence;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
+import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.FileRemoval;
 import java.time.Clock;
@@ -39,6 +40,7 @@ class GameCommandsImpl implements GameCommands {
 
     private static final Logger log = LoggerFactory.getLogger(GameCommandsImpl.class);
 
+    private final GameCreation gameCreation;
     private final GameRepository gameRepository;
     private final GameSideRepository gameSideRepository;
     private final GameInvitationRepository gameInvitationRepository;
@@ -55,6 +57,7 @@ class GameCommandsImpl implements GameCommands {
 
     @Autowired
     GameCommandsImpl(
+            GameCreation gameCreation,
             GameRepository gameRepository,
             GameSideRepository gameSideRepository,
             GameInvitationRepository gameInvitationRepository,
@@ -68,6 +71,7 @@ class GameCommandsImpl implements GameCommands {
             GameAnswers gameAnswers,
             FileRemoval fileRemoval) {
         this(
+                gameCreation,
                 gameRepository,
                 gameSideRepository,
                 gameInvitationRepository,
@@ -84,6 +88,7 @@ class GameCommandsImpl implements GameCommands {
     }
 
     GameCommandsImpl(
+            GameCreation gameCreation,
             GameRepository gameRepository,
             GameSideRepository gameSideRepository,
             GameInvitationRepository gameInvitationRepository,
@@ -97,6 +102,7 @@ class GameCommandsImpl implements GameCommands {
             GameAnswers gameAnswers,
             FileRemoval fileRemoval,
             Clock clock) {
+        this.gameCreation = gameCreation;
         this.gameRepository = gameRepository;
         this.gameSideRepository = gameSideRepository;
         this.gameInvitationRepository = gameInvitationRepository;
@@ -110,6 +116,12 @@ class GameCommandsImpl implements GameCommands {
         this.gameAnswers = gameAnswers;
         this.fileRemoval = fileRemoval;
         this.clock = clock;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Game createWithoutAnOwner(CreateGameRequest request) {
+        return gameCreation.create(request, null);
     }
 
     @Override

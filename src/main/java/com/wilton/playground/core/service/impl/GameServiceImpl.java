@@ -28,18 +28,14 @@ import com.wilton.playground.common.security.queryplan.SqlQueryPlanResult;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.common.shared.GameRole;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
-import com.wilton.playground.common.util.TimeZones;
 import com.wilton.playground.core.controller.dto.GameSortFieldInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameSortInputGraphQLDto;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameKind;
-import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.domain.GameOrigin;
 import com.wilton.playground.core.domain.StatEntryMode;
-import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.security.GameVisibilityAttributeMaps;
@@ -56,12 +52,10 @@ import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
-import com.wilton.playground.core.service.PlaceTimeZones;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.GameSearchResult;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
-import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.UserPreferencesService;
 import dev.cerbos.sdk.PlanResourcesResult;
 import jakarta.persistence.EntityManager;
@@ -97,11 +91,9 @@ class GameServiceImpl implements GameService {
     private final EntityManager entityManager;
     private final GameRepository gameRepository;
     private final PermissionService permissionService;
-    private final PlaceTimeZones placeTimeZones;
+    private final GameCreation gameCreation;
     private final GameMetadataService gameMetadataService;
     private final GameOwnershipResolver gameOwnershipResolver;
-    private final GameMemberRepository gameMemberRepository;
-    private final PlaygroundUserRepository playgroundUserRepository;
     private final GameAthleteUserIdResolver gameAthleteUserIdResolver;
     private final GameInviteeResolver gameInviteeResolver;
     private final GamePermissionPrincipals gamePermissionPrincipals;
@@ -119,11 +111,9 @@ class GameServiceImpl implements GameService {
             EntityManager entityManager,
             GameRepository gameRepository,
             PermissionService permissionService,
-            PlaceTimeZones placeTimeZones,
+            GameCreation gameCreation,
             GameMetadataService gameMetadataService,
             GameOwnershipResolver gameOwnershipResolver,
-            GameMemberRepository gameMemberRepository,
-            PlaygroundUserRepository playgroundUserRepository,
             GameAthleteUserIdResolver gameAthleteUserIdResolver,
             GameInviteeResolver gameInviteeResolver,
             GamePermissionPrincipals gamePermissionPrincipals,
@@ -138,11 +128,9 @@ class GameServiceImpl implements GameService {
         this.entityManager = entityManager;
         this.gameRepository = gameRepository;
         this.permissionService = permissionService;
-        this.placeTimeZones = placeTimeZones;
+        this.gameCreation = gameCreation;
         this.gameMetadataService = gameMetadataService;
         this.gameOwnershipResolver = gameOwnershipResolver;
-        this.gameMemberRepository = gameMemberRepository;
-        this.playgroundUserRepository = playgroundUserRepository;
         this.gameAthleteUserIdResolver = gameAthleteUserIdResolver;
         this.gameInviteeResolver = gameInviteeResolver;
         this.gamePermissionPrincipals = gamePermissionPrincipals;
@@ -411,42 +399,7 @@ class GameServiceImpl implements GameService {
             }
         }
 
-        Place place = request.getPlace();
-        String timeZone = placeTimeZones.zoneOf(place, request.getTimeZone());
-        Instant startDate = TimeZones.momentOf(request.getLocalStart(), timeZone);
-
-        Game gameToSave = new Game();
-        gameToSave.setPlace(place);
-        gameToSave.setTimeZone(timeZone);
-        gameToSave.setStartDate(startDate);
-        gameToSave.setEndDate(request.getDuration() == null ? null : startDate.plus(request.getDuration()));
-        gameToSave.setSportType(request.getMetadata().sportType());
-        gameToSave.setDescription(request.getDescription());
-        gameToSave.setVisibility(request.getVisibility());
-        gameToSave.setStatEntryMode(request.getStatEntryMode());
-        gameToSave.setSeasonId(request.getSeasonId());
-        gameToSave.setKind(request.getKind());
-        gameToSave.setGroupId(request.getGroupId());
-        gameToSave.setSourceSeriesId(request.getSourceSeriesId());
-        gameToSave.setSourceOccurrenceDate(request.getSourceOccurrenceDate());
-        gameToSave.setCreateRequestId(request.getRequestId());
-        gameToSave.setPlaces(request.getPlaces());
-        GameVisibilityChoices.requireAllowed(gameToSave, request.getVisibility());
-
-        Game savedGame = gameRepository.save(gameToSave);
-
-        GameMember ownerMember = new GameMember();
-        ownerMember.setGame(savedGame);
-        ownerMember.setUser(playgroundUserRepository.getReferenceById(principal.id()));
-        ownerMember.setRole(GameRole.OWNER);
-        gameMemberRepository.save(ownerMember);
-
-        gameMetadataService.createGameMetadata(savedGame, request.getMetadata());
-
-        gameRepository.flush();
-        entityManager.refresh(savedGame);
-        log.info("Game {} created", savedGame.getId());
-        return savedGame;
+        return gameCreation.create(request, principal.id());
     }
 
     @Override

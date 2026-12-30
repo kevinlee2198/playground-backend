@@ -4,10 +4,12 @@ import static com.wilton.playground.common.util.ArgumentValueUtil.convertIfPrese
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.api.geo.dto.PlaceGraphQLDto;
+import com.wilton.playground.common.controller.dto.error.InputError;
 import com.wilton.playground.common.controller.dto.error.RefusedError;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.domain.geo.PlaceDetails;
+import com.wilton.playground.common.exception.InputNotAcceptedException;
 import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.WrongStateException;
@@ -24,46 +26,34 @@ import com.wilton.playground.league.casual.controller.dto.CreateGameSeriesInputG
 import com.wilton.playground.league.casual.controller.dto.CreateGameSeriesResponseGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.EndGameSeriesResponseGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.GameSeriesGraphQLDto;
-import com.wilton.playground.league.casual.controller.dto.GameSeriesOccurrenceGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.GameSeriesSkipDateInputGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.GroupGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.RemoveGameSeriesSkipDateResponseGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.UpdateGameSeriesInputGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.UpdateGameSeriesResponseGraphQLDto;
-import com.wilton.playground.league.casual.controller.dto.WeeklyRecurrenceGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.error.GameSeriesEndedError;
 import com.wilton.playground.league.casual.controller.dto.error.GameSeriesNotFoundError;
 import com.wilton.playground.league.casual.controller.dto.error.GroupArchivedError;
 import com.wilton.playground.league.casual.controller.dto.error.GroupNotFoundError;
 import com.wilton.playground.league.casual.controller.dto.error.InsufficientGroupRoleError;
 import com.wilton.playground.league.casual.controller.dto.error.OccurrenceAlreadyMaterializedError;
-import com.wilton.playground.league.casual.controller.dto.error.RecurrenceInvalidError;
 import com.wilton.playground.league.casual.domain.GameSeries;
-import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import com.wilton.playground.league.casual.domain.Group;
-import com.wilton.playground.league.casual.rrule.RecurrenceField;
-import com.wilton.playground.league.casual.rrule.RruleValidator;
-import com.wilton.playground.league.casual.rrule.WeeklyRecurrence;
 import com.wilton.playground.league.casual.service.GameSeriesService;
 import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
-import com.wilton.playground.league.casual.service.dto.GameSeriesOccurrence;
 import com.wilton.playground.league.casual.service.dto.UpdateGameSeriesRequest;
-import com.wilton.playground.league.competition.controller.dto.error.StaleWriteError;
 import com.wilton.playground.league.exception.GameSeriesEndedException;
 import com.wilton.playground.league.exception.GameSeriesNotFoundException;
 import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.InsufficientGroupRoleException;
 import com.wilton.playground.league.exception.OccurrenceAlreadyMaterializedException;
-import com.wilton.playground.league.exception.RecurrenceInvalidException;
-import com.wilton.playground.league.exception.StaleWriteException;
 import jakarta.validation.Valid;
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -95,7 +85,6 @@ class GameSeriesController {
     private final ConversionService conversionService;
     private final GameMetadataResponseFactory gameMetadataResponseFactory;
     private final GameGraphQLDtoFactory gameGraphQLDtoFactory;
-    private final RruleValidator rruleValidator;
 
     @Autowired
     GameSeriesController(
@@ -105,8 +94,7 @@ class GameSeriesController {
             MapPlaces mapPlaces,
             ConversionService conversionService,
             GameMetadataResponseFactory gameMetadataResponseFactory,
-            GameGraphQLDtoFactory gameGraphQLDtoFactory,
-            RruleValidator rruleValidator) {
+            GameGraphQLDtoFactory gameGraphQLDtoFactory) {
         this.gameSeriesService = gameSeriesService;
         this.groupService = groupService;
         this.venues = venues;
@@ -114,7 +102,6 @@ class GameSeriesController {
         this.conversionService = conversionService;
         this.gameMetadataResponseFactory = gameMetadataResponseFactory;
         this.gameGraphQLDtoFactory = gameGraphQLDtoFactory;
-        this.rruleValidator = rruleValidator;
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -134,10 +121,10 @@ class GameSeriesController {
             return new InsufficientGroupRoleError(e.getMessage(), e.getGroupId());
         } catch (GroupArchivedException e) {
             return new GroupArchivedError(e.getMessage(), e.getGroupId());
-        } catch (RecurrenceInvalidException e) {
-            return recurrenceInvalidError(e);
+        } catch (InputNotAcceptedException e) {
+            return new InputError(logged("createGameSeries", e));
         } catch (ResourceNotFoundException e) {
-            return refusedError("createGameSeries", e);
+            return new RefusedError(logged("createGameSeries", e));
         }
     }
 
@@ -161,24 +148,30 @@ class GameSeriesController {
             return new GroupArchivedError(e.getMessage(), e.getGroupId());
         } catch (GameSeriesEndedException e) {
             return new GameSeriesEndedError(e.getMessage(), e.getSeriesId());
-        } catch (RecurrenceInvalidException e) {
-            return recurrenceInvalidError(e);
         } catch (InvalidRequestException | WrongStateException | ResourceNotFoundException e) {
-            return refusedError("updateGameSeries", e);
-        } catch (StaleWriteException e) {
-            return new StaleWriteError(e.getMessage(), "GameSeries", input.seriesId());
+            return new RefusedError(logged("updateGameSeries", e));
         }
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public Object endGameSeries(@Argument Long seriesId, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+    public Object endGameSeries(
+            @Argument Long seriesId,
+            @Argument LocalDate lastDay,
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
-            return new EndGameSeriesResponseGraphQLDto(toDto(gameSeriesService.endGameSeries(seriesId, principal)));
+            return new EndGameSeriesResponseGraphQLDto(
+                    toDto(gameSeriesService.endGameSeries(seriesId, lastDay, principal)));
         } catch (GameSeriesNotFoundException e) {
             return new GameSeriesNotFoundError(e.getMessage(), e.getSeriesId());
         } catch (InsufficientGroupRoleException e) {
             return new InsufficientGroupRoleError(e.getMessage(), e.getGroupId());
+        } catch (GroupArchivedException e) {
+            return new GroupArchivedError(e.getMessage(), e.getGroupId());
+        } catch (GameSeriesEndedException e) {
+            return new GameSeriesEndedError(e.getMessage(), e.getSeriesId());
+        } catch (InputNotAcceptedException e) {
+            return new InputError(logged("endGameSeries", e));
         }
     }
 
@@ -209,7 +202,6 @@ class GameSeriesController {
     @SchemaMapping(typeName = "Group", field = "gameSeries")
     public Window<GameSeriesGraphQLDto> groupGameSeries(
             GroupGraphQLDto source,
-            @Argument GameSeriesStatus status,
             ScrollSubrange subrange,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
         Scrollable scrollable = new Scrollable(
@@ -217,7 +209,7 @@ class GameSeriesController {
                 GraphQLScrollUtil.defaultLimit(subrange),
                 Sort.by("id").descending());
         return gameSeriesService
-                .findForGroup(source.getId(), status, scrollable, principal)
+                .findForGroup(source.getId(), scrollable, principal)
                 .map(this::toDto);
     }
 
@@ -260,72 +252,31 @@ class GameSeriesController {
         return result;
     }
 
-    @SchemaMapping(typeName = "GameSeries", field = "recurrence")
-    public WeeklyRecurrenceGraphQLDto recurrence(GameSeriesGraphQLDto source) {
-        WeeklyRecurrence recurrence = rruleValidator.parse(source.getRrule());
-        return new WeeklyRecurrenceGraphQLDto(
-                recurrence.intervalWeeks(),
-                recurrence.effectiveDays(source.getDtstart().toLocalDate()).stream()
-                        .sorted()
-                        .toList(),
-                recurrence.untilDate(),
-                recurrence.count());
-    }
-
-    @SchemaMapping(typeName = "GameSeries", field = "upcomingOccurrences")
-    public List<GameSeriesOccurrenceGraphQLDto> upcomingOccurrences(
-            GameSeriesGraphQLDto source,
-            @Argument LocalDate from,
-            @Argument LocalDate to,
-            @ContextValue(required = false) PlaygroundPrincipal principal) {
-        List<GameSeriesOccurrence> occurrences =
-                gameSeriesService.upcomingOccurrences(source.getId(), from, to, principal);
-        Map<Long, GameGraphQLDto> gamesById = gameGraphQLDtoFactory.createMap(occurrences.stream()
-                .map(GameSeriesOccurrence::materializedGame)
-                .filter(Objects::nonNull)
-                .toList());
-        return occurrences.stream()
-                .map(occurrence -> {
-                    Game game = occurrence.materializedGame();
-                    return new GameSeriesOccurrenceGraphQLDto(
-                            source,
-                            occurrence.localOccurrenceDate(),
-                            occurrence.startInstant(),
-                            occurrence.skipped(),
-                            game == null ? null : gamesById.get(game.getId()));
-                })
-                .toList();
+    @BatchMapping(typeName = "GameSeries", field = "comingGames")
+    public Map<GameSeriesGraphQLDto, List<GameGraphQLDto>> comingGames(List<GameSeriesGraphQLDto> sources) {
+        Map<Long, List<Game>> gamesBySeriesId = gameSeriesService.findComingGames(
+                sources.stream().map(GameSeriesGraphQLDto::getId).collect(Collectors.toSet()));
+        Map<Long, GameGraphQLDto> dtosById = gameGraphQLDtoFactory.createMap(
+                gamesBySeriesId.values().stream().flatMap(List::stream).toList());
+        Map<GameSeriesGraphQLDto, List<GameGraphQLDto>> result = new HashMap<>();
+        for (GameSeriesGraphQLDto series : sources) {
+            result.put(
+                    series,
+                    gamesBySeriesId.getOrDefault(series.getId(), List.of()).stream()
+                            .map(game -> dtosById.get(game.getId()))
+                            .toList());
+        }
+        return result;
     }
 
     private GameSeriesGraphQLDto toDto(GameSeries series) {
         return conversionService.convert(series, GameSeriesGraphQLDto.class);
     }
 
-    private static RefusedError refusedError(String mutation, RuntimeException e) {
+    private static String logged(String mutation, RuntimeException e) {
         String reference = RequestReference.current();
         log.info("Refused Mutation.{}: {}, reference {}", mutation, e.getMessage(), reference);
-        return new RefusedError(reference);
-    }
-
-    private static RecurrenceInvalidError recurrenceInvalidError(RecurrenceInvalidException e) {
-        String message =
-                switch (e.getCode()) {
-                    case RecurrenceInvalidException.REQUIRED -> "A recurrence is required.";
-                    case RecurrenceInvalidException.OUT_OF_RANGE ->
-                        e.getField() == RecurrenceField.COUNT
-                                ? "Occurrence count must be between 1 and 260."
-                                : "Repeat every 1 or 2 weeks.";
-                    case RecurrenceInvalidException.TOO_FAR ->
-                        e.getField() == RecurrenceField.DTSTART
-                                ? "This start date puts the end date more than 5 years out."
-                                : "The end date must be within 5 years of the first game.";
-                    case RecurrenceInvalidException.BEFORE_DTSTART ->
-                        e.getField() == RecurrenceField.DTSTART
-                                ? "This start date is after the series end date."
-                                : "The end date must not be before the first game.";
-                    default -> "This recurrence is invalid.";
-                };
-        return new RecurrenceInvalidError(message, e.getField(), e.getCode());
+        return reference;
     }
 
     private static Object mapSkipDateError(RuntimeException e) {

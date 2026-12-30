@@ -172,34 +172,13 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
         MemberTestFixtures.join(maya, "groupId", groupId, bob, bobId);
 
         LocalDate next = LocalDate.now(NEW_YORK).plusDays(1);
-        LocalDate following = next.plusWeeks(1);
-        String seriesId = maya.document("""
-                        mutation {
-                          createGameSeries(input: {
-                            groupId: %s, name: "Weekly Singles", recurrence: {}, dtstart: "%s",
-                            durationMinutes: 90,
-                            gameDefaults: { tennis: { format: SINGLES, bestOf: 3 } }
-                          }) {
-                            ... on CreateGameSeriesResponse { series { id } }
-                          }
-                        }
-                        """.formatted(groupId, next.atTime(18, 0)))
-                .execute()
-                .path("createGameSeries.series.id")
-                .entity(String.class)
-                .get();
-
-        String gameId = maya.document("""
-                        mutation {
-                          createGameFromSeriesOccurrence(input: { seriesId: %s, occurrenceDate: "%s" }) {
-                            ... on CreateGameFromSeriesOccurrenceResponse { game { id } }
-                          }
-                        }
-                        """.formatted(seriesId, next))
-                .execute()
-                .path("createGameFromSeriesOccurrence.game.id")
-                .entity(String.class)
-                .get();
+        LocalDate following = next.plusWeeks(2);
+        GroupTestFixtures groups = new GroupTestFixtures(maya);
+        String seriesId = groups.createSeries(GroupTestFixtures.weeklyFrom(
+                groupId,
+                next.atTime(18, 0),
+                "name: \"Weekly Singles\", gameDefaults: { tennis: { format: SINGLES, bestOf: 3 } }"));
+        String gameId = groups.firstGame(seriesId);
         maya.document("""
                         mutation { addGameSeriesSkipDate(input: { seriesId: %s, date: "%s" }) { __typename } }
                         """.formatted(seriesId, following))
@@ -223,7 +202,7 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
                 .contains("\r\nSTATUS:CONFIRMED\r\n")
                 .contains("\r\nURL:http://localhost:3000/group/" + groupId + "\r\n");
 
-        new GroupTestFixtures(maya).removeMember(groupId, bobId);
+        groups.removeMember(groupId, bobId);
         assertSameAsUnknownFeed(http("GET", withUnknownOwner(bobFeedPath)), http("GET", bobFeedPath));
         assertThat(http("GET", groupFeedPath(maya, groupId)).body()).containsOnlyOnce("\r\nUID:" + nextUid + "\r\n");
     }

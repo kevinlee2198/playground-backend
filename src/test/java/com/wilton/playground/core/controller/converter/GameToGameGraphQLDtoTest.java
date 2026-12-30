@@ -67,13 +67,11 @@ class GameToGameGraphQLDtoTest {
     void convert_mapsSourceSeriesFields() {
         Game game = createGame();
         game.setSourceSeriesId(77L);
-        game.setSourceOccurrenceDate(LocalDate.of(2026, 5, 5));
 
         GameGraphQLDto result = converter.convert(game);
 
         assertNotNull(result);
         assertEquals(77L, result.getSourceSeriesId());
-        assertEquals(LocalDate.of(2026, 5, 5), result.getSourceOccurrenceDate());
     }
 
     @Test

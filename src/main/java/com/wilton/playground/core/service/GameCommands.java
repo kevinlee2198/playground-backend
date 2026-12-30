@@ -1,7 +1,9 @@
 package com.wilton.playground.core.service;
 
 import com.wilton.playground.common.domain.geo.Place;
+import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameSide;
+import com.wilton.playground.core.service.dto.CreateGameRequest;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -12,6 +14,9 @@ import java.util.Set;
  * inside the caller's transaction.
  */
 public interface GameCommands {
+
+    /** Creates a planned game that nobody owns. */
+    Game createWithoutAnOwner(CreateGameRequest request);
 
     /**
      * Cancels, for an owner's archive, each game in {@code gameIds} that is SCHEDULED and starts after {@code

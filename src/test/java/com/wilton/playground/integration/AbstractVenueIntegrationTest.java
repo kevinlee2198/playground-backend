@@ -4,8 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.shared.GameVisibility;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.Map;
 import java.util.UUID;
@@ -71,14 +69,16 @@ abstract class AbstractVenueIntegrationTest extends AbstractGameRecordingIntegra
     }
 
     String group() {
-        return new GroupTestFixtures(owner.tester()).createGroup("Evening Singles");
+        return groups().createGroup("Evening Singles");
+    }
+
+    GroupTestFixtures groups() {
+        return new GroupTestFixtures(owner.tester());
     }
 
     private static String seriesCall(String groupId) {
-        return "createGameSeries(input: { groupId: " + groupId
-                + ", recurrence: { byDay: [MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY] }, dtstart: \""
-                + LocalDateTime.of(tomorrow(), LocalTime.of(19, 0))
-                + "\", durationMinutes: 90, gameDefaults: " + TENNIS_SINGLES + ", %s })";
+        return GroupTestFixtures.everyDayFrom(
+                groupId, tomorrow().atTime(19, 0), "gameDefaults: " + TENNIS_SINGLES + ", %s");
     }
 
     String series(String groupId, String place) {

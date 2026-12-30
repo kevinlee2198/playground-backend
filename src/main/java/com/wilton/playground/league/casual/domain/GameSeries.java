@@ -14,12 +14,14 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
-import jakarta.persistence.Version;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import java.sql.Types;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.Arrays;
+import java.util.UUID;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -41,16 +43,32 @@ public class GameSeries extends AbstractAuditingEntity<Long> {
     private String name;
 
     @NotNull
-    @Column(name = "rrule")
-    private String rrule;
+    @Column(name = "every_weeks")
+    private Integer everyWeeks;
+
+    @NotEmpty
+    @JdbcTypeCode(Types.ARRAY)
+    @Enumerated(EnumType.STRING)
+    @Column(name = "days", columnDefinition = "TEXT[]")
+    private DayOfWeek[] days;
 
     @NotNull
-    @Column(name = "dtstart")
-    private LocalDateTime dtstart;
+    @Column(name = "first_day")
+    private LocalDate firstDay;
+
+    @Column(name = "last_day")
+    private LocalDate lastDay;
+
+    @NotNull
+    @Column(name = "start_time")
+    private LocalTime startTime;
 
     @NotNull
     @Column(name = "duration_minutes")
     private Integer durationMinutes;
+
+    @Column(name = "places")
+    private Integer places;
 
     @Column(name = "time_zone")
     private String timeZone;
@@ -73,17 +91,9 @@ public class GameSeries extends AbstractAuditingEntity<Long> {
     @Column(name = "skip_dates", columnDefinition = "DATE[]")
     private LocalDate[] skipDates = new LocalDate[0];
 
-    @Column(name = "max_participants")
-    private Integer maxParticipants;
-
     @NotNull
-    @Column(name = "status")
-    @Enumerated(EnumType.STRING)
-    private GameSeriesStatus status = GameSeriesStatus.ACTIVE;
-
-    @Version
-    @Column(name = "version")
-    private Long version;
+    @Column(name = "request_id")
+    private UUID requestId;
 
     public Long getId() {
         return id;
@@ -109,20 +119,44 @@ public class GameSeries extends AbstractAuditingEntity<Long> {
         this.name = name;
     }
 
-    public String getRrule() {
-        return rrule;
+    public Integer getEveryWeeks() {
+        return everyWeeks;
     }
 
-    public void setRrule(String rrule) {
-        this.rrule = rrule;
+    public void setEveryWeeks(Integer everyWeeks) {
+        this.everyWeeks = everyWeeks;
     }
 
-    public LocalDateTime getDtstart() {
-        return dtstart;
+    public DayOfWeek[] getDays() {
+        return days;
     }
 
-    public void setDtstart(LocalDateTime dtstart) {
-        this.dtstart = dtstart;
+    public void setDays(DayOfWeek[] days) {
+        this.days = days;
+    }
+
+    public LocalDate getFirstDay() {
+        return firstDay;
+    }
+
+    public void setFirstDay(LocalDate firstDay) {
+        this.firstDay = firstDay;
+    }
+
+    public LocalDate getLastDay() {
+        return lastDay;
+    }
+
+    public void setLastDay(LocalDate lastDay) {
+        this.lastDay = lastDay;
+    }
+
+    public LocalTime getStartTime() {
+        return startTime;
+    }
+
+    public void setStartTime(LocalTime startTime) {
+        this.startTime = startTime;
     }
 
     public Integer getDurationMinutes() {
@@ -131,6 +165,14 @@ public class GameSeries extends AbstractAuditingEntity<Long> {
 
     public void setDurationMinutes(Integer durationMinutes) {
         this.durationMinutes = durationMinutes;
+    }
+
+    public Integer getPlaces() {
+        return places;
+    }
+
+    public void setPlaces(Integer places) {
+        this.places = places;
     }
 
     public String getTimeZone() {
@@ -177,27 +219,11 @@ public class GameSeries extends AbstractAuditingEntity<Long> {
         return Arrays.asList(skipDates).contains(date);
     }
 
-    public Integer getMaxParticipants() {
-        return maxParticipants;
+    public UUID getRequestId() {
+        return requestId;
     }
 
-    public void setMaxParticipants(Integer maxParticipants) {
-        this.maxParticipants = maxParticipants;
-    }
-
-    public GameSeriesStatus getStatus() {
-        return status;
-    }
-
-    public void setStatus(GameSeriesStatus status) {
-        this.status = status;
-    }
-
-    public Long getVersion() {
-        return version;
-    }
-
-    public void setVersion(Long version) {
-        this.version = version;
+    public void setRequestId(UUID requestId) {
+        this.requestId = requestId;
     }
 }

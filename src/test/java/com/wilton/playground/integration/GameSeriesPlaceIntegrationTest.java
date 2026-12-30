@@ -2,6 +2,7 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -27,7 +28,7 @@ class GameSeriesPlaceIntegrationTest extends AbstractGameRecordingIntegrationTes
     private static final String REC_CENTER = placeInput("Rec Center", 40.71, -74.0);
     private static final String BEACH_HALL = placeInput("Beach Hall", 34.05, -118.24);
 
-    private static final String END = "endGameSeries(seriesId: %s)";
+    private static final String SINGLES = "gameDefaults: " + TENNIS_SINGLES;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -62,16 +63,15 @@ class GameSeriesPlaceIntegrationTest extends AbstractGameRecordingIntegrationTes
                 LocalDateTime.now(ZoneId.of(NEW_YORK)).minusHours(1).truncatedTo(ChronoUnit.MINUTES);
         LocalDate date = anHourAgoInNewYork.toLocalDate();
         Instant start = anHourAgoInNewYork.atZone(ZoneId.of(LOS_ANGELES)).toInstant();
-        String seriesId = series("{}", anHourAgoInNewYork, "place: " + BEACH_HALL);
+        Instant threeWeeksLater =
+                anHourAgoInNewYork.plusWeeks(3).atZone(ZoneId.of(LOS_ANGELES)).toInstant();
+        String seriesId = new GroupTestFixtures(admin.tester())
+                .createSeries(
+                        GroupTestFixtures.weeklyFrom(groupId, anHourAgoInNewYork, SINGLES + ", place: " + BEACH_HALL));
 
-        assertThat(startsOf(seriesId, date)).containsExactly(start.toString());
-        assertThat(http("GET", CalendarFeedUrls.groupFeedPath(member.tester(), groupId))
-                        .body())
-                .contains("\r\nDTSTART:"
-                        + DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'")
-                                .withZone(ZoneOffset.UTC)
-                                .format(start)
-                        + "\r\n")
+        assertThat(calendar())
+                .contains(startLine(start))
+                .contains(startLine(threeWeeksLater))
                 .contains("LOCATION:Beach Hall");
         assertThat(startOf(gameOn(seriesId, date))).isEqualTo(start.toString());
     }
@@ -79,7 +79,7 @@ class GameSeriesPlaceIntegrationTest extends AbstractGameRecordingIntegrationTes
     @Test
     void theSeriesMoves_itsUntouchedGameFollows_andItsPlayerHears_butOtherGamesStay() {
         String seriesId = everyEvening("place: %s, court: \"Court 1\"".formatted(REC_CENTER));
-        String past = gameOn(seriesId, today.minusDays(1));
+        String past = playedYesterday(gameOn(seriesId, today.plusDays(6)));
         String untouched = gameOn(seriesId, today.plusDays(2));
         String movedByHand = gameOn(seriesId, today.plusDays(3));
         String started = gameOn(seriesId, today.plusDays(4));
@@ -112,34 +112,15 @@ class GameSeriesPlaceIntegrationTest extends AbstractGameRecordingIntegrationTes
                 seriesId,
                 () -> mutationTypename(
                         admin, "updateGameSeries(input: { seriesId: %s, place: %s })".formatted(seriesId, BEACH_HALL)),
-                () -> mutationTypename(admin, END.formatted(seriesId)));
+                () -> mutationTypename(
+                        admin, "endGameSeries(seriesId: %s, lastDay: \"%s\")".formatted(seriesId, today)));
 
         assertThat(answers).containsExactly("UpdateGameSeriesResponse", "EndGameSeriesResponse");
-        assertThat(statusOf("game_series", "status", seriesId)).isEqualTo("ENDED");
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT last_day FROM game_series WHERE id = ?", LocalDate.class, Long.valueOf(seriesId)))
+                .isEqualTo(today);
         assertThat(placeOfSeries(seriesId)).containsEntry("place", Map.of("name", "Beach Hall"));
         assertThat(game(gameId)).isEqualTo(evening(today.plusDays(2), "Beach Hall", null, LOS_ANGELES));
-        assertThat(statusOf("game", "game_status", gameId)).isEqualTo("SCHEDULED");
-    }
-
-    @Test
-    void noGameIsMadeForASeriesThatEndsFirst_andAGameThatWasMadeFirstStays() throws Exception {
-        String seriesId = everyEvening("place: " + REC_CENTER);
-        String made = "createGameFromSeriesOccurrence(input: { seriesId: %s, occurrenceDate: \"%s\" })";
-        String other = everyEvening("place: " + REC_CENTER);
-
-        assertThat(whileTheSeriesIsBusy(
-                        seriesId,
-                        () -> mutationTypename(member, made.formatted(seriesId, today.plusDays(2))),
-                        () -> mutationTypename(admin, END.formatted(seriesId))))
-                .containsExactly("CreateGameFromSeriesOccurrenceResponse", "EndGameSeriesResponse");
-        assertThat(whileTheSeriesIsBusy(
-                        other,
-                        () -> mutationTypename(admin, END.formatted(other)),
-                        () -> mutationTypename(member, made.formatted(other, today.plusDays(2)))))
-                .containsExactly("EndGameSeriesResponse", "GameSeriesEndedError");
-
-        assertThat(jdbcTemplate.queryForList("SELECT source_series_id, game_status FROM game"))
-                .containsExactly(Map.of("source_series_id", Long.valueOf(seriesId), "game_status", "SCHEDULED"));
     }
 
     @Test
@@ -164,18 +145,19 @@ class GameSeriesPlaceIntegrationTest extends AbstractGameRecordingIntegrationTes
     void aSeriesWhosePointIsTakenAway_goesBackToTheZoneOfItsGroup_andFollowsItFromThen() {
         String seriesId = everyEvening("place: " + BEACH_HALL);
         String gameId = gameOn(seriesId, today.plusDays(2));
-        assertThat(startsOf(seriesId, today.plusDays(3))).containsExactly(eveningStart(today.plusDays(3), LOS_ANGELES));
+        LocalDate withoutAGame = today.plusDays(20);
+        assertThat(calendar()).contains(startLine(eveningStart(withoutAGame, LOS_ANGELES)));
 
         update(seriesId, "place: { own: { name: \"Somewhere else\" } }");
 
         assertThat(game(gameId)).isEqualTo(evening(today.plusDays(2), "Somewhere else", null, NEW_YORK));
-        assertThat(startsOf(seriesId, today.plusDays(3))).containsExactly(eveningStart(today.plusDays(3), NEW_YORK));
+        assertThat(calendar()).contains(startLine(eveningStart(withoutAGame, NEW_YORK)));
 
         assertThat(mutationTypename(
                         admin, "updateGroup(input: { groupId: %s, timezone: \"%s\" })".formatted(groupId, CHICAGO)))
                 .isEqualTo("UpdateGroupResponse");
 
-        assertThat(startsOf(seriesId, today.plusDays(3))).containsExactly(eveningStart(today.plusDays(3), CHICAGO));
+        assertThat(calendar()).contains(startLine(eveningStart(withoutAGame, CHICAGO)));
         assertThat(game(gameId)).isEqualTo(evening(today.plusDays(2), "Somewhere else", null, NEW_YORK));
     }
 
@@ -205,9 +187,25 @@ class GameSeriesPlaceIntegrationTest extends AbstractGameRecordingIntegrationTes
         }
     }
 
-    private String statusOf(String table, String column, String id) {
-        return jdbcTemplate.queryForObject(
-                "SELECT %s FROM %s WHERE id = ?".formatted(column, table), String.class, Long.valueOf(id));
+    private String playedYesterday(String gameId) {
+        jdbcTemplate.update(
+                "UPDATE game SET start_date = ? WHERE id = ?",
+                Timestamp.from(eveningStart(today.minusDays(1), NEW_YORK)),
+                Long.valueOf(gameId));
+        return gameId;
+    }
+
+    private String calendar() {
+        return http("GET", CalendarFeedUrls.groupFeedPath(member.tester(), groupId))
+                .body();
+    }
+
+    private static String startLine(Instant start) {
+        return "\r\nDTSTART:"
+                + DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'")
+                        .withZone(ZoneOffset.UTC)
+                        .format(start)
+                + "\r\n";
     }
 
     private static String placeInput(String name, double latitude, double longitude) {
@@ -220,19 +218,9 @@ class GameSeriesPlaceIntegrationTest extends AbstractGameRecordingIntegrationTes
     }
 
     private String everyEvening(String place) {
-        return series(
-                "{ byDay: [MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY] }",
-                today.minusDays(2).atTime(19, 0),
-                place);
-    }
-
-    private String series(String recurrence, LocalDateTime dtstart, String place) {
-        Map<String, Object> created = mutation(
-                admin,
-                "createGameSeries(input: { groupId: %s, recurrence: %s, dtstart: \"%s\", durationMinutes: 90, gameDefaults: { tennis: { format: SINGLES } }, %s })"
-                        .formatted(groupId, recurrence, dtstart, place),
-                "... on CreateGameSeriesResponse { series { id } }");
-        return (String) map(created.get("series")).get("id");
+        return new GroupTestFixtures(admin.tester())
+                .createSeries(GroupTestFixtures.everyDayFrom(
+                        groupId, today.minusDays(2).atTime(19, 0), SINGLES + ", " + place));
     }
 
     private void update(String seriesId, String change) {
@@ -241,29 +229,23 @@ class GameSeriesPlaceIntegrationTest extends AbstractGameRecordingIntegrationTes
     }
 
     private String gameOn(String seriesId, LocalDate date) {
-        Map<String, Object> created = mutation(
-                member,
-                "createGameFromSeriesOccurrence(input: { seriesId: %s, occurrenceDate: \"%s\" })"
-                        .formatted(seriesId, date),
-                "... on CreateGameFromSeriesOccurrenceResponse { game { id } }");
-        return (String) map(created.get("game")).get("id");
+        return member
+                .tester()
+                .document("query { group(id: %s) { series(id: %s) { comingGames { id localStart } } } }"
+                        .formatted(groupId, seriesId))
+                .execute()
+                .path("group.series.comingGames")
+                .entityList(MAP)
+                .get()
+                .stream()
+                .filter(game -> ((String) game.get("localStart")).startsWith(date.toString()))
+                .map(game -> (String) game.get("id"))
+                .findFirst()
+                .orElseThrow();
     }
 
     private void assertDone(String call) {
-        assertThat(mutationTypename(member, call)).endsWith("Response");
-    }
-
-    private List<String> startsOf(String seriesId, LocalDate date) {
-        return member.tester()
-                .document("""
-                        query { group(id: "%s") { series(id: %s) {
-                          upcomingOccurrences(from: "%s", to: "%s") { startInstant }
-                        } } }
-                        """.formatted(groupId, seriesId, date, date))
-                .execute()
-                .path("group.series.upcomingOccurrences[*].startInstant")
-                .entityList(String.class)
-                .get();
+        assertThat(mutationTypename(admin, call)).endsWith("Response");
     }
 
     private Map<String, Object> placeOfSeries(String seriesId) {
@@ -301,14 +283,16 @@ class GameSeriesPlaceIntegrationTest extends AbstractGameRecordingIntegrationTes
     }
 
     private static PlannedGame evening(LocalDate date, String place, String court, String timeZone) {
-        return new PlannedGame(place, court, timeZone, date + "T19:00", eveningStart(date, timeZone));
+        return new PlannedGame(
+                place,
+                court,
+                timeZone,
+                date + "T19:00",
+                eveningStart(date, timeZone).toString());
     }
 
-    private static String eveningStart(LocalDate date, String timeZone) {
-        return date.atTime(LocalTime.of(19, 0))
-                .atZone(ZoneId.of(timeZone))
-                .toInstant()
-                .toString();
+    private static Instant eveningStart(LocalDate date, String timeZone) {
+        return date.atTime(LocalTime.of(19, 0)).atZone(ZoneId.of(timeZone)).toInstant();
     }
 
     private record PlannedGame(String place, String court, String timeZone, String localStart, String startDate) {}

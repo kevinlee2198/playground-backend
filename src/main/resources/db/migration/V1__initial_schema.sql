@@ -1560,9 +1560,13 @@ CREATE TABLE game_series (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('game_series_seq'),
     group_id           BIGINT NOT NULL REFERENCES casual_group(id) ON DELETE CASCADE,
     name               TEXT,
-    rrule              TEXT NOT NULL,
-    dtstart            TIMESTAMP NOT NULL,
+    every_weeks        INT NOT NULL CHECK (every_weeks IN (1, 2)),
+    days               TEXT[] NOT NULL,
+    first_day          DATE NOT NULL,
+    last_day           DATE,
+    start_time         TIME NOT NULL,
     duration_minutes   INT NOT NULL CHECK (duration_minutes > 0),
+    places             INT CHECK (places > 0),
     time_zone          TEXT,
     venue_id           BIGINT REFERENCES venue (id) ON DELETE RESTRICT,
     place_name         TEXT,
@@ -1576,14 +1580,15 @@ CREATE TABLE game_series (
     sport_type         TEXT NOT NULL,
     game_defaults      JSONB NOT NULL,
     skip_dates         DATE[] NOT NULL DEFAULT ARRAY[]::DATE[],
-    max_participants   INT CHECK (max_participants > 0),
-    status             TEXT NOT NULL DEFAULT 'ACTIVE',
+    request_id         UUID NOT NULL,
     created_date       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     created_by         BIGINT,
     last_modified_by   BIGINT,
-    version            BIGINT NOT NULL DEFAULT 0,
 
+    CONSTRAINT game_series_days CHECK (cardinality(days) > 0 AND days <@ ARRAY[
+        'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY']),
+    CONSTRAINT game_series_request_key UNIQUE (group_id, request_id),
     CONSTRAINT game_series_place_address_whole CHECK ((place_city IS NULL) = (place_country IS NULL)),
     CONSTRAINT game_series_place_details_need_city CHECK (place_city IS NOT NULL
         OR num_nonnulls(place_street, place_state, place_postal_code, place_geo) = 0),
@@ -1595,8 +1600,6 @@ CREATE TABLE game_series (
     CONSTRAINT game_series_court_length CHECK (char_length(court) BETWEEN 1 AND 50),
     CONSTRAINT game_series_id_group_key UNIQUE (id, group_id)
 );
-CREATE INDEX game_series_group_idx ON game_series(group_id);
-CREATE INDEX game_series_status_idx ON game_series(status) WHERE status = 'ACTIVE';
 CREATE INDEX game_series_venue_idx ON game_series(venue_id) WHERE venue_id IS NOT NULL;
 
 CREATE TABLE invitation (
