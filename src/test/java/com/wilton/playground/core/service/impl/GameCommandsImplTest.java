@@ -14,13 +14,14 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameAnswer;
+import com.wilton.playground.core.domain.GameAthlete;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.repository.GameAthleteRepository;
 import com.wilton.playground.core.repository.GameInvitationRepository;
 import com.wilton.playground.core.repository.GameMediaRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
-import com.wilton.playground.core.repository.SideRosterRow;
 import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameParentLocks;
@@ -30,6 +31,7 @@ import com.wilton.playground.core.service.PlaceTimeZones;
 import com.wilton.playground.core.service.dto.event.GameMovedEvent;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.FileRemoval;
+import com.wilton.playground.user.domain.Person;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -78,6 +80,9 @@ class GameCommandsImplTest {
     private GameAthleteAdder gameAthleteAdder;
 
     @Mock
+    private GameAnswers gameAnswers;
+
+    @Mock
     private GameEventPublisher gameEventPublisher;
 
     @Mock
@@ -104,6 +109,7 @@ class GameCommandsImplTest {
                 gameEventPublisher,
                 gameWriteGate,
                 new GameMover(placeTimeZones, applicationEventPublisher),
+                gameAnswers,
                 fileRemoval,
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
@@ -136,20 +142,37 @@ class GameCommandsImplTest {
         private static final Long OTHER_SIDE_ID = 11L;
 
         private final GameSide side = new GameSide();
+        private final GameAthlete withoutASide = new GameAthlete(new Game(), Person.ofAccount(40L), null);
         private LockedGame locked;
 
         @BeforeEach
         void setUpSide() {
             locked = lockedGame(GAME_ID);
+            side.setId(SIDE_ID);
             side.setName("Home");
             side.setColor("blue");
+            GameSide otherSide = new GameSide();
+            otherSide.setId(OTHER_SIDE_ID);
             when(gameSideRepository.findWithLockById(SIDE_ID)).thenReturn(Optional.of(side));
-            when(gameSideRepository.findRosterRowsByGameId(GAME_ID))
+            when(gameAthleteRepository.findByGame_IdOrderByIdAsc(GAME_ID))
                     .thenReturn(List.of(
-                            new RosterRow(SIDE_ID, 1L, 20L),
-                            new RosterRow(SIDE_ID, 2L, 21L),
-                            new RosterRow(SIDE_ID, 3L, null),
-                            new RosterRow(OTHER_SIDE_ID, 4L, 30L)));
+                            new GameAthlete(side, Person.ofAccount(20L)),
+                            new GameAthlete(side, Person.ofAccount(21L)),
+                            new GameAthlete(side, Person.guest("Dave", 20L)),
+                            new GameAthlete(otherSide, Person.ofAccount(30L)),
+                            withoutASide));
+        }
+
+        @Test
+        void whoSaidSomethingBeforeTheTeamWasNamed_getsOnTheSide_withTheirAnswer() {
+            withoutASide.sayOut();
+
+            gameCommands.refreshSide(locked, SIDE_ID, "Home", "blue", Set.of(20L, 21L, 40L));
+
+            assertThat(withoutASide.getSide()).isSameAs(side);
+            assertThat(withoutASide.getAnswer()).isEqualTo(GameAnswer.OUT);
+            verify(gameAthleteAdder).addAccounts(side, Set.of());
+            verify(gameEventPublisher).pushGameChanged(GAME_ID);
         }
 
         @Test
@@ -167,7 +190,7 @@ class GameCommandsImplTest {
             gameCommands.refreshSide(locked, SIDE_ID, "Home", "blue", Set.of(20L, 21L, 30L));
 
             verify(gameAthleteAdder).addAccounts(side, Set.of());
-            verifyNoInteractions(gameAthleteRepository, gameEventPublisher);
+            assertNobodyIsTakenOff();
         }
 
         @ParameterizedTest
@@ -192,10 +215,13 @@ class GameCommandsImplTest {
         void nothingNew_isNotSaid() {
             gameCommands.refreshSide(locked, SIDE_ID, "Home", "blue", Set.of(20L, 21L));
 
-            verifyNoInteractions(gameAthleteRepository, gameEventPublisher);
+            assertNobodyIsTakenOff();
         }
 
-        private record RosterRow(Long getSideId, Long getAthleteId, Long getUserId) implements SideRosterRow {}
+        private void assertNobodyIsTakenOff() {
+            verify(gameAthleteRepository, never()).deleteBySideIdAndUserIdIn(any(), any());
+            verifyNoInteractions(gameEventPublisher);
+        }
     }
 
     @Nested

@@ -16,6 +16,7 @@ public class UpdateGameRequest {
     private ArgumentValue<GameMetadataUpdate> metadata = ArgumentValue.omitted();
     private ArgumentValue<GameVisibility> visibility = ArgumentValue.omitted();
     private ArgumentValue<StatEntryMode> statEntryMode = ArgumentValue.omitted();
+    private ArgumentValue<Integer> places = ArgumentValue.omitted();
 
     public Long getId() {
         return id;
@@ -79,5 +80,13 @@ public class UpdateGameRequest {
 
     public void setStatEntryMode(ArgumentValue<StatEntryMode> statEntryMode) {
         this.statEntryMode = statEntryMode;
+    }
+
+    public ArgumentValue<Integer> getPlaces() {
+        return places;
+    }
+
+    public void setPlaces(ArgumentValue<Integer> places) {
+        this.places = places;
     }
 }

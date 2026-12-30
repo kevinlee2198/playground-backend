@@ -52,6 +52,10 @@ public interface MembershipRepository extends JpaRepository<Membership, Long>, J
             + " where m.communityId = :communityId and m.person.userId is not null and m.endedAt is null")
     Set<Long> findUserIds(@Param("communityId") Long communityId);
 
+    @Query("select m.communityId as communityId, m.person.userId as userId from Membership m"
+            + " where m.communityId in :communityIds and m.person.userId is not null and m.endedAt is null")
+    List<CommunityAccountRow> findAccountRowsByCommunityIdIn(@Param("communityIds") Collection<Long> communityIds);
+
     @Query("select m.person.userId from Membership m"
             + " where m.communityId = :communityId and m.role = :role and m.person.userId is not null"
             + " and m.endedAt is null")

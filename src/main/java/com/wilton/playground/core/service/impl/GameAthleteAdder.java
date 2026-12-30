@@ -12,7 +12,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-import java.util.UUID;
 import java.util.function.Function;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -34,26 +33,17 @@ class GameAthleteAdder {
     }
 
     void add(GameSide side, Collection<Person> persons) {
-        addAll(
-                side,
-                persons.stream().map(person -> new GameAthlete(side, person)).toList());
-    }
-
-    void add(GameSide side, Person person, UUID requestId) {
-        addAll(side, List.of(new GameAthlete(side, person, requestId)));
-    }
-
-    private void addAll(GameSide side, List<GameAthlete> athletes) {
-        if (athletes.isEmpty()) {
+        if (persons.isEmpty()) {
             return;
         }
-        List<Person> persons = new ArrayList<>(
+        List<Person> everybody = new ArrayList<>(
                 gameAthleteRepository.findPersonsByGameId(side.getGame().getId()));
-        athletes.forEach(athlete -> persons.add(athlete.getPerson()));
-        if (isAnyTwice(persons, Person::getId) || isAnyTwice(persons, Person::getUserId)) {
+        everybody.addAll(persons);
+        if (isAnyTwice(everybody, Person::getId) || isAnyTwice(everybody, Person::getUserId)) {
             throw new DuplicateException();
         }
-        gameAthleteRepository.saveAll(athletes);
+        gameAthleteRepository.saveAll(
+                persons.stream().map(person -> new GameAthlete(side, person)).toList());
     }
 
     private static boolean isAnyTwice(List<Person> persons, Function<Person, Long> id) {

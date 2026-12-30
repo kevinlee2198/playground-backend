@@ -33,8 +33,8 @@ public final class GameVisibilityAttributeMaps {
      *   <li>{@code game_visibility} — path to the {@code visibility} column on the game.</li>
      *   <li>{@code game_owner_id} — subquery on {@code game_member} where role = OWNER.</li>
      *   <li>{@code game_editor_ids} — subquery on {@code game_member} where role = EDITOR.</li>
-     *   <li>{@code game_participant_ids} — subquery on {@code game_athlete}, of those who play, by the
-     *       account of the person.</li>
+     *   <li>{@code game_place_user_ids} — subquery on {@code game_athlete}, of everybody with a place whatever they
+     *       answered, by the account of the person.</li>
      *   <li>{@code game_pending_invitee_ids} — subquery on {@code game_invitation} with PENDING status.</li>
      *   <li>{@code game_accepted_invitee_ids} — subquery on {@code game_invitation} with ACCEPTED status.</li>
      *   <li>{@code game_group_id} — {@code groupId IN (...)} on the game; matches nothing when the list is empty.</li>
@@ -77,7 +77,7 @@ public final class GameVisibilityAttributeMaps {
         map.put("request.resource.attr.game_editor_ids", gameMemberByRole(gamePathFromRoot, GameRole.EDITOR));
 
         map.put(
-                "request.resource.attr.game_participant_ids",
+                "request.resource.attr.game_place_user_ids",
                 new AttributeMapping.PredicateMapping<>((cb, root, op, val) -> {
                     Path<?> gamePath = gamePathFromRoot.apply(root);
                     Subquery<Long> sq = cb.createQuery().subquery(Long.class);
@@ -85,7 +85,6 @@ public final class GameVisibilityAttributeMaps {
                     sq.select(cb.literal(1L));
                     sq.where(
                             cb.equal(athlete.get("game").get("id"), gamePath.get("id")),
-                            cb.isTrue(athlete.get("plays")),
                             cb.equal(athlete.get("person").get("userId"), val));
                     return cb.exists(sq);
                 }));

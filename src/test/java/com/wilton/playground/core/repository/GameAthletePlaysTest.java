@@ -7,6 +7,7 @@ import com.wilton.playground.common.repository.AbstractDataJpaTest;
 import com.wilton.playground.common.repository.CommunityRows;
 import com.wilton.playground.common.security.queryplan.AttributeMapping.PredicateMapping;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameAnswer;
 import com.wilton.playground.core.domain.GameAthlete;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.security.GameVisibilityAttributeMaps;
@@ -67,11 +68,6 @@ class GameAthletePlaysTest extends AbstractDataJpaTest {
     @Tag("conventions")
     class WhatARowMeans {
 
-        @BeforeEach
-        void allowAPlaceWithoutASide() {
-            jdbc.execute("ALTER TABLE game_athlete ALTER COLUMN side_id DROP NOT NULL");
-        }
-
         @ParameterizedTest(name = "answer {0}, on a side {1}: plays {2}")
         @CsvSource({
             "IN,      false, true",
@@ -122,8 +118,7 @@ class GameAthletePlaysTest extends AbstractDataJpaTest {
                 entityManager.find(GameSide.class, sideId), entityManager.find(Person.class, alicePersonId)));
         assertThat(athlete.isPlays()).isTrue();
 
-        sayOut(alicePersonId);
-        athlete.moveTo(entityManager.find(GameSide.class, insertSide(2)));
+        athlete.sayOut();
         gameAthleteRepository.flush();
 
         assertThat(athlete.isPlays()).isFalse();
@@ -145,8 +140,10 @@ class GameAthletePlaysTest extends AbstractDataJpaTest {
         @Test
         void isNotAmongTheAccountsOfTheGame() {
             assertThat(gameAthleteRepository.findUserIdsByGameId(gameId)).containsExactly(bobId);
-            assertThat(gameAthleteRepository.findUserIdsInGame(gameId, Set.of(aliceId, bobId)))
+            assertThat(gameAthleteRepository.findUserIdsOnASide(gameId, Set.of(aliceId, bobId)))
                     .containsExactly(bobId);
+            assertThat(gameAthleteRepository.findPlaceUserIdsByGameId(gameId))
+                    .containsExactlyInAnyOrder(aliceId, bobId);
         }
 
         @Test
@@ -155,21 +152,17 @@ class GameAthletePlaysTest extends AbstractDataJpaTest {
                     .extracting(GameAthlete::getId)
                     .containsExactly(bobAthleteId);
             assertThat(gameAthleteRepository.countBySide_IdAndPlaysTrue(sideId)).isEqualTo(1);
-            assertThat(gameSideRepository.findSideOfUser(gameId, aliceId)).isEmpty();
-            assertThat(gameSideRepository.findSideOfUser(gameId, bobId)).isPresent();
         }
 
         @Test
-        void isNotInTheStateOfTheGame_butTheirSideIs() {
-            sayOut(bobPersonId);
+        void isInTheStateOfTheGame_asSomebodyWhoDoesNotPlay() {
+            insertAthleteWithoutASide(ownGuest());
 
-            assertThat(gameSideRepository.findPlayingRosterRowsByGameId(gameId))
-                    .singleElement()
-                    .satisfies(row -> {
-                        assertThat(row.getSideId()).isEqualTo(sideId);
-                        assertThat(row.getAthleteId()).isNull();
-                        assertThat(row.getUserId()).isNull();
-                    });
+            assertThat(gameAthleteRepository.findPlaceRowsByGameIdIn(List.of(gameId)))
+                    .containsExactlyInAnyOrder(
+                            new AthletePlaceRow(gameId, sideId, aliceId, GameAnswer.OUT, false),
+                            new AthletePlaceRow(gameId, sideId, bobId, null, true),
+                            new AthletePlaceRow(gameId, null, null, GameAnswer.IN, true));
         }
 
         @Test
@@ -206,28 +199,27 @@ class GameAthletePlaysTest extends AbstractDataJpaTest {
         }
 
         @Test
-        void isNotAParticipantForThePolicies() {
-            assertThat(gamesWithParticipant(aliceId)).isEmpty();
-            assertThat(gamesWithParticipant(bobId)).containsExactly(gameId);
+        void stillHasAPlaceForThePolicies() {
+            assertThat(gamesWithAPlaceOf(aliceId)).containsExactly(gameId);
+            assertThat(gamesWithAPlaceOf(bobId)).containsExactly(gameId);
+            assertThat(gamesWithAPlaceOf(99L)).isEmpty();
         }
 
         @Test
         void keepsTheirPlace_forWhoeverChangesTheTeam() {
-            assertThat(gameSideRepository.findRosterRowsByGameId(gameId))
-                    .extracting(SideRosterRow::getAthleteId)
-                    .containsExactlyInAnyOrder(aliceAthleteId, bobAthleteId);
+            assertThat(gameAthleteRepository.findByGame_IdOrderByIdAsc(gameId))
+                    .extracting(GameAthlete::getId)
+                    .containsExactly(aliceAthleteId, bobAthleteId);
             assertThat(gameAthleteRepository.findRosterRowsInGame(gameId, List.of(aliceAthleteId)))
                     .hasSize(1);
             assertThat(gameAthleteRepository.findPersonsByGameId(gameId)).hasSize(2);
         }
 
-        private List<Long> gamesWithParticipant(Long userId) {
-            PredicateMapping<Game> participants =
+        private List<Long> gamesWithAPlaceOf(Long userId) {
+            PredicateMapping<Game> places =
                     (PredicateMapping<Game>) GameVisibilityAttributeMaps.<Game>forJpa(root -> root, Set.of())
-                            .get("request.resource.attr.game_participant_ids");
-            return gameRepository
-                    .findAll((root, _, cb) -> participants.factory().create(cb, root, "in", userId))
-                    .stream()
+                            .get("request.resource.attr.game_place_user_ids");
+            return gameRepository.findAll((root, _, cb) -> places.factory().create(cb, root, "in", userId)).stream()
                     .map(Game::getId)
                     .toList();
         }
@@ -235,10 +227,7 @@ class GameAthletePlaysTest extends AbstractDataJpaTest {
 
     @Test
     void aGuestOfTheOrganizer_countsOnlyTheGamesTheyPlay() {
-        Long guestId = jdbc.queryForObject(
-                "INSERT INTO person (name, added_by_user_id, source) VALUES ('Cy', ?, 'ORGANIZER') RETURNING id",
-                Long.class,
-                aliceId);
+        Long guestId = ownGuest();
         insertAthlete(guestId);
         sayOut(guestId);
         assertThat(ownedGuestRepository.findOwnedGuests(aliceId, "", 10)).isEmpty();
@@ -294,6 +283,17 @@ class GameAthletePlaysTest extends AbstractDataJpaTest {
                 gameId,
                 sideId,
                 personId);
+    }
+
+    private void insertAthleteWithoutASide(Long personId) {
+        jdbc.update("INSERT INTO game_athlete (game_id, person_id, answer) VALUES (?, ?, 'IN')", gameId, personId);
+    }
+
+    private Long ownGuest() {
+        return jdbc.queryForObject(
+                "INSERT INTO person (name, added_by_user_id, source) VALUES ('Cy', ?, 'ORGANIZER') RETURNING id",
+                Long.class,
+                aliceId);
     }
 
     private Long insertLeagueTeam() {

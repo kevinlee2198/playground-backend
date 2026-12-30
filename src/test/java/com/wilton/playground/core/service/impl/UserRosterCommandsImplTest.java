@@ -26,6 +26,7 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameAthlete;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.domain.sport.TennisFormat;
 import com.wilton.playground.core.domain.sport.TennisGameMetadata;
@@ -34,6 +35,7 @@ import com.wilton.playground.core.repository.GameAuthRow;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
+import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameCommunityAccessLookup.CommunityAccess;
 import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameInviteeResolver.GameInvitees;
@@ -45,6 +47,7 @@ import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.UserRosterCommands;
 import com.wilton.playground.core.service.dto.AddAthleteRequest;
 import com.wilton.playground.core.service.dto.AddSideRequest;
+import com.wilton.playground.user.domain.Person;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
 import java.time.Instant;
@@ -108,6 +111,12 @@ class UserRosterCommandsImplTest {
     @Mock
     private PlaygroundUserRepository playgroundUserRepository;
 
+    @Mock
+    private GameAnswers gameAnswers;
+
+    @Mock
+    private GameActions gameActions;
+
     private UserRosterCommands commands;
 
     private final PlaygroundPrincipal principal = TestConstants.principal(CALLER_ID);
@@ -129,8 +138,10 @@ class UserRosterCommandsImplTest {
                         permissionService),
                 followService,
                 recordedGameAthletes,
-                gameMetadataService,
-                playgroundUserRepository);
+                new GameSides(gameSideRepository, gameAthleteRepository, gameMetadataService),
+                playgroundUserRepository,
+                gameAnswers,
+                gameActions);
 
         game.setId(GAME_ID);
         TennisGameMetadata doubles = new TennisGameMetadata();
@@ -213,7 +224,7 @@ class UserRosterCommandsImplTest {
 
         @Test
         void aNewSide_takesNobodyFromAnotherSide_andNoMoreThanATeam() {
-            when(gameAthleteRepository.findUserIdsInGame(GAME_ID, Set.of(OTHER_ID)))
+            when(gameAthleteRepository.findUserIdsOnASide(GAME_ID, Set.of(OTHER_ID)))
                     .thenReturn(Set.of(OTHER_ID));
 
             assertRefused(() -> commands.addSide(side(OTHER_ID), principal), DuplicateException.class);
@@ -225,8 +236,8 @@ class UserRosterCommandsImplTest {
             GameSide first = new GameSide();
             when(gameSideRepository.findByGame_IdAndRequestId(GAME_ID, REQUEST_ID))
                     .thenReturn(Optional.of(first));
-            when(gameSideRepository.findSideOfAthleteAddedWith(GAME_ID, REQUEST_ID))
-                    .thenReturn(Optional.of(first));
+            when(gameAthleteRepository.findByGame_IdAndRequestId(GAME_ID, REQUEST_ID))
+                    .thenReturn(Optional.of(new GameAthlete(first, Person.ofAccount(OTHER_ID))));
 
             assertThat(commands.addSide(side(OTHER_ID), principal)).isSameAs(first);
             assertThat(commands.addAthlete(athlete(OTHER_ID), principal)).isSameAs(first);
