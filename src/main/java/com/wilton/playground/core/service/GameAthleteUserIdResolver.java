@@ -22,7 +22,6 @@ public class GameAthleteUserIdResolver {
         return gameAthleteRepository.findUserIdsByGameId(gameId);
     }
 
-    /** The accounts that have a place in the game, also those that wait for one to come free or can't come. */
     @Transactional(readOnly = true)
     public Set<Long> resolvePlaceUserIds(Long gameId) {
         return gameAthleteRepository.findPlaceUserIdsByGameId(gameId);

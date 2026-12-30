@@ -23,11 +23,9 @@ public interface GameAthleteRepository extends JpaRepository<GameAthlete, Long> 
             + " where p.game.id = :gameId and p.plays and p.person.userId is not null")
     Set<Long> findUserIdsByGameId(@Param("gameId") Long gameId);
 
-    /** The accounts of everybody with a place in the game, whatever they answered. */
     @Query("select p.person.userId from GameAthlete p where p.game.id = :gameId and p.person.userId is not null")
     Set<Long> findPlaceUserIdsByGameId(@Param("gameId") Long gameId);
 
-    /** Those of these accounts who play on a side. Somebody who comes and has no side yet is not among them. */
     @Query("select p.person.userId from GameAthlete p"
             + " where p.game.id = :gameId and p.plays and p.side is not null and p.person.userId in :userIds")
     Set<Long> findUserIdsOnASide(@Param("gameId") Long gameId, @Param("userIds") Set<Long> userIds);

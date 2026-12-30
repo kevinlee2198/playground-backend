@@ -18,7 +18,6 @@ public sealed interface GameQuestion {
         return new OfSide(gameId, sideId, action);
     }
 
-    /** Whether the person may say that they can't come, which no block between people prevents. */
     static GameQuestion declining(Long gameId) {
         return new Declining(gameId);
     }

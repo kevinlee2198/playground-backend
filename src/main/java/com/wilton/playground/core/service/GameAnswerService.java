@@ -17,12 +17,9 @@ public interface GameAnswerService {
     /** One entry for each game that exists. The caller has checked that the viewer may read them. */
     Map<Long, AnswersOfGame> answersByGameId(Set<Long> gameIds, PlaygroundPrincipal viewer);
 
-    /** Each with its person. */
     Map<Long, GameAthlete> ownPlacesByGameId(Set<Long> gameIds, PlaygroundPrincipal viewer);
 
-    /** Those of these answers that the viewer may know. */
     Set<GivenAnswer> findKnownAnswers(Collection<GivenAnswer> answers, PlaygroundPrincipal viewer);
 
-    /** By the id of the athlete, from 1. Only for the answers that the viewer may know. */
     Map<Long, Integer> waitingPositions(Collection<GivenAnswer> answers, PlaygroundPrincipal viewer);
 }
