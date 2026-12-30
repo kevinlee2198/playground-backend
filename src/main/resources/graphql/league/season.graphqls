@@ -58,8 +58,8 @@ type Season implements Node {
   standings: [StandingRow!]!
   """
   Whether the viewer may do this right now. DELETE: delete this Season with its Games, for the admins of its League and
-  of that League's Organization. False once one of its Games was started, forfeited or got a result, and once the League
-  is archived. Only this can be asked about a Season.
+  of that League's Organization. False once one of its Games was started, forfeited or got a score or a result, and once
+  the League is archived. Only this can be asked about a Season.
   """
   can(action: Action!): Boolean!
 }
@@ -165,7 +165,7 @@ extend type Mutation {
   setSeasonStatus(input: SetSeasonStatusInput!): SetSeasonStatusResult!
   """
   Deletes a Season with its LeagueTeams and its Games for good. League admins only.
-  Refused once one of its Games was started, forfeited or got a result, and once the League is archived.
+  Refused once one of its Games was started, forfeited or got a score or a result, and once the League is archived.
   """
   deleteSeason(seasonId: ID!): DeleteSeasonResult!
 }

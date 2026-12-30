@@ -43,7 +43,9 @@ class DeleteSeasonIntegrationTest extends AbstractFollowIntegrationTest {
         STARTED,
         ENDED,
         FORFEITED,
+        PLANNED_WITH_A_SCORE,
         PLANNED_WITH_A_RESULT,
+        PLANNED_WITH_A_DISPUTED_RESULT,
         CANCELLED_WITH_A_RESULT
     }
 
@@ -66,13 +68,15 @@ class DeleteSeasonIntegrationTest extends AbstractFollowIntegrationTest {
 
     @ParameterizedTest
     @CsvSource({
-        "PLANNED,                 true",
-        "CANCELLED,               true",
-        "STARTED,                 false",
-        "ENDED,                   false",
-        "FORFEITED,               false",
-        "PLANNED_WITH_A_RESULT,   false",
-        "CANCELLED_WITH_A_RESULT, false"
+        "PLANNED,                        true",
+        "CANCELLED,                      true",
+        "STARTED,                        false",
+        "ENDED,                          false",
+        "FORFEITED,                      false",
+        "PLANNED_WITH_A_SCORE,           false",
+        "PLANNED_WITH_A_RESULT,          false",
+        "PLANNED_WITH_A_DISPUTED_RESULT, false",
+        "CANCELLED_WITH_A_RESULT,        false"
     })
     void aSeasonIsDeletedWithItsGames_onlyWhileNoneWasPlayed_andThePageIsToldTheSame(GameIs state, boolean deletable) {
         List<String> games = List.of(scheduledGame(), gameThatIs(state));
@@ -82,6 +86,25 @@ class DeleteSeasonIntegrationTest extends AbstractFollowIntegrationTest {
 
         assertThat(seasonRows()).isEqualTo(deletable ? 0 : 1);
         assertThat(games).allSatisfy(game -> assertThat(gameRows(game)).isEqualTo(deletable ? 0 : 1));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "'volleyball: { format: INDOOR, bestOf: 3 }', '{ sets: [{ points: 25 }] }',      '{ sets: [{ points: 20 }] }'",
+        "'tennis: { format: DOUBLES, bestOf: 3 }',    '{ tennisSets: [{ games: 6 }] }',  '{ tennisSets: [{ games: 4 }] }'"
+    })
+    void aScoreInSets_keepsTheSeasonToo(String sport, String home, String away) {
+        leagueId = leagues.createLeague(organizationId(), "Sets", "PUBLIC", sport);
+        seasonId = leagues.createSeason(leagueId);
+        homeTeamId = leagues.createTeam(seasonId, "Home");
+        awayTeamId = leagues.createTeam(seasonId, "Away");
+        String game = scheduledGame();
+        assertThat(canDelete(admin.tester())).isTrue();
+        assertThat(mutation(admin, score(game, home, away), "")).containsEntry("__typename", "SaveGameScoreResponse");
+
+        assertThat(canDelete(admin.tester())).isFalse();
+        assertThat(deleteSeason(admin)).isEqualTo(REFUSED);
+        assertThat(gameRows(game)).isOne();
     }
 
     @ParameterizedTest
@@ -224,7 +247,10 @@ class DeleteSeasonIntegrationTest extends AbstractFollowIntegrationTest {
             case FORFEITED ->
                 calls.add("forfeitGame(input: { gameId: %s, winnerSideId: %s })"
                         .formatted(game, leagues.sideId(game, "Home")));
+            case PLANNED_WITH_A_SCORE -> calls.add(score(game, "{ points: 21 }", "{ points: 15 }"));
             case PLANNED_WITH_A_RESULT -> calls.add(report(game));
+            case PLANNED_WITH_A_DISPUTED_RESULT ->
+                calls.addAll(List.of(report(game), "disputeGameResult(input: { gameId: %s })".formatted(game)));
             case CANCELLED_WITH_A_RESULT ->
                 calls.addAll(List.of(report(game), "cancelGame(input: { gameId: %s })".formatted(game)));
         }
@@ -238,6 +264,11 @@ class DeleteSeasonIntegrationTest extends AbstractFollowIntegrationTest {
 
     private String report(String game) {
         return LeagueTestFixtures.report(game, leagues.sideId(game, "Home"), 21, leagues.sideId(game, "Away"), 15);
+    }
+
+    private String score(String game, String home, String away) {
+        return "saveGameScore(input: { gameId: %s, sides: [{ sideId: %s, score: %s }, { sideId: %s, score: %s }] })"
+                .formatted(game, leagues.sideId(game, "Home"), home, leagues.sideId(game, "Away"), away);
     }
 
     private String scheduledGame() {

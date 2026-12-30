@@ -49,7 +49,12 @@ public interface GameResultRepository extends JpaRepository<GameResult, Long> {
     @Query(
             value = "select distinct g.season_id from game g left join game_result r on r.id = g.id "
                     + "where g.season_id in (:seasonIds) "
-                    + "  and (g.game_status not in ('SCHEDULED', 'CANCELLED') or r.id is not null)",
+                    + "  and (g.game_status not in ('SCHEDULED', 'CANCELLED') or r.id is not null "
+                    + "    or exists (select 1 from game_side s "
+                    + "      left join points_score p on p.side_id = s.id "
+                    + "      left join sets_score ss on ss.side_id = s.id "
+                    + "      left join tennis_score t on t.side_id = s.id "
+                    + "      where s.game_id = g.id and coalesce(p.id, ss.id, t.id) is not null))",
             nativeQuery = true)
     Set<Long> findSeasonIdsWithAPlayedGame(@Param("seasonIds") Collection<Long> seasonIds);
 
