@@ -8,6 +8,7 @@ import com.wilton.playground.common.repository.CommunityRows;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameKind;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
@@ -69,6 +70,7 @@ class GameLeagueColumnsRoundTripTest extends AbstractDataJpaTest {
             Long seasonId = new CommunityRows(jdbc).season(leagueId, "Season");
             Game game = newGame();
             game.setSeasonId(seasonId);
+            game.setKind(GameKind.PLAYOFF);
             Game saved = gameRepository.save(game);
 
             entityManager.flush();
@@ -76,6 +78,7 @@ class GameLeagueColumnsRoundTripTest extends AbstractDataJpaTest {
 
             assertThat(saved.getSeasonId()).isEqualTo(seasonId);
             assertThat(saved.getLeagueId()).isEqualTo(leagueId);
+            assertThat(saved.getKind()).isEqualTo(GameKind.PLAYOFF);
             assertThat(saved.getGroupId()).isNull();
         }
 

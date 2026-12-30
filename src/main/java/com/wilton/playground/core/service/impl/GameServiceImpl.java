@@ -8,6 +8,7 @@ import static com.wilton.playground.core.security.GameVisibilityAttributeMaps.GA
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.domain.geo.Place;
+import com.wilton.playground.common.exception.InputNotAcceptedException;
 import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.SizeException;
@@ -34,6 +35,7 @@ import com.wilton.playground.common.util.TimeZones;
 import com.wilton.playground.core.controller.dto.GameSortFieldInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameSortInputGraphQLDto;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameKind;
 import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.domain.GameOrigin;
 import com.wilton.playground.core.domain.StatEntryMode;
@@ -423,6 +425,7 @@ class GameServiceImpl implements GameService {
         gameToSave.setVisibility(request.getVisibility());
         gameToSave.setStatEntryMode(request.getStatEntryMode());
         gameToSave.setSeasonId(request.getSeasonId());
+        gameToSave.setKind(request.getKind());
         gameToSave.setGroupId(request.getGroupId());
         gameToSave.setSourceSeriesId(request.getSourceSeriesId());
         gameToSave.setSourceOccurrenceDate(request.getSourceOccurrenceDate());
@@ -488,6 +491,7 @@ class GameServiceImpl implements GameService {
             }
             game.setPlaces(places);
         });
+        callIfNotOmitted(request.getKind(), kind -> changeKind(game, kind));
 
         Game saved = gameRepository.save(game);
         if (metadataChanged.get() || !GameDetails.of(game).equals(before)) {
@@ -497,6 +501,13 @@ class GameServiceImpl implements GameService {
         return saved;
     }
 
+    private static void changeKind(Game game, GameKind kind) {
+        if (kind == null || game.getSeasonId() == null) {
+            throw new InputNotAcceptedException();
+        }
+        game.setKind(kind);
+    }
+
     private record GameDetails(
             Instant startDate,
             String timeZone,
@@ -504,7 +515,8 @@ class GameServiceImpl implements GameService {
             GameVisibility visibility,
             StatEntryMode statEntryMode,
             String description,
-            Integer places) {
+            Integer places,
+            GameKind kind) {
 
         static GameDetails of(Game game) {
             return new GameDetails(
@@ -514,7 +526,8 @@ class GameServiceImpl implements GameService {
                     game.getVisibility(),
                     game.getStatEntryMode(),
                     game.getDescription(),
-                    game.getPlaces());
+                    game.getPlaces(),
+                    game.getKind());
         }
     }
 

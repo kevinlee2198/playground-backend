@@ -57,6 +57,8 @@ input CreateScheduledGameInput {
   court: String
   """PUBLIC or PRIVATE, and PUBLIC when left out. PROTECTED returns an InvalidScheduleInputError."""
   visibility: GameVisibility
+  """REGULAR when left out."""
+  kind: GameKind
 }
 
 """

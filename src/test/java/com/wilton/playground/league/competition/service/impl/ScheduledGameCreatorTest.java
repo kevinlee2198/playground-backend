@@ -182,7 +182,7 @@ class ScheduledGameCreatorTest {
 
         private CreateScheduledGameRequest request(Long homeTeamId, Long awayTeamId) {
             return new CreateScheduledGameRequest(
-                    SEASON_ID, homeTeamId, awayTeamId, LOCAL_START, null, null, GameVisibility.PUBLIC);
+                    SEASON_ID, homeTeamId, awayTeamId, LOCAL_START, null, null, GameVisibility.PUBLIC, null);
         }
 
         private void stubLeague() {

@@ -217,6 +217,7 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
     void recordedPlannedLeagueGame_violates_game_recorded_standalone() {
         Map<String, Object> row = recordedPlannedRow();
         row.put("season_id", seedSeason());
+        row.put("kind", "REGULAR");
 
         assertViolates(row, "game_recorded_standalone");
     }

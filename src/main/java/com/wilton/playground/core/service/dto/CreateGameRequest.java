@@ -2,6 +2,7 @@ package com.wilton.playground.core.service.dto;
 
 import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.shared.GameVisibility;
+import com.wilton.playground.core.domain.GameKind;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import java.time.Duration;
@@ -21,6 +22,7 @@ public class CreateGameRequest {
     private StatEntryMode statEntryMode = StatEntryMode.OPEN;
     private Integer places;
     private Long seasonId;
+    private GameKind kind;
     private Long groupId;
     private Long sourceSeriesId;
     private LocalDate sourceOccurrenceDate;
@@ -111,6 +113,14 @@ public class CreateGameRequest {
 
     public void setSeasonId(Long seasonId) {
         this.seasonId = seasonId;
+    }
+
+    public GameKind getKind() {
+        return kind;
+    }
+
+    public void setKind(GameKind kind) {
+        this.kind = kind;
     }
 
     public Long getGroupId() {

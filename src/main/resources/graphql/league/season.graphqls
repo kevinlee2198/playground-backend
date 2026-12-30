@@ -3,7 +3,7 @@ Lifecycle status for a `Season`.
 
 Status is a label: it drives `League.currentSeason` and status filters but
 does not lock the Season — games keep being scheduled, played and confirmed
-in a `COMPLETED` Season, and late-confirmed results still count in standings.
+in a `COMPLETED` Season, and late-confirmed results of REGULAR games still count in standings.
 
 - `ACTIVE`: the Season is in progress.
 - `COMPLETED`: set by an admin call to `setSeasonStatus`, or automatically
@@ -50,6 +50,7 @@ type Season implements Node {
     sort: GameSort = SCHEDULED_AT_ASC
   ): GameConnection!
   """
+  Only REGULAR games count; a play-off or a friendly has its result but no place in the table.
   Every non-archived team (0-0 included) plus archived teams with ≥1 counting game.
   Order: winPct DESC (nulls last), wins DESC, losses ASC, then team.name ASC (case-insensitive), team.id ASC (display only; not a rank key).
   Wins and ties are read from current team scores (forfeits use the stored forfeit winner), so manager corrections to a FINALIZED game show up immediately (N1). No head-to-head or point differential in v1.

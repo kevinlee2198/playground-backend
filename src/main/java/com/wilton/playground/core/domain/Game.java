@@ -95,6 +95,10 @@ public class Game extends AbstractAuditingEntity<Long> {
     @Column(name = "season_id")
     private Long seasonId;
 
+    @Column(name = "kind")
+    @Enumerated(value = EnumType.STRING)
+    private GameKind kind;
+
     @Column(name = "source_series_id")
     private Long sourceSeriesId;
 
@@ -286,6 +290,14 @@ public class Game extends AbstractAuditingEntity<Long> {
 
     public void setSeasonId(Long seasonId) {
         this.seasonId = seasonId;
+    }
+
+    public GameKind getKind() {
+        return kind;
+    }
+
+    public void setKind(GameKind kind) {
+        this.kind = kind;
     }
 
     public Long getSourceSeriesId() {

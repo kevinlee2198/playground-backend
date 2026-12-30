@@ -470,8 +470,8 @@ class GameRepositoryTest extends AbstractDataJpaTest {
     private Long insertGame(Long id, String ownerColumn, Long ownerId, Instant startDate, String status) {
         return id(entityManager
                 .createNativeQuery("INSERT INTO game (id, sport_type, game_status, start_date, time_zone, "
-                        + ownerColumn + ") VALUES (:id, 'BASKETBALL', :status, :startDate, 'UTC', :ownerId)"
-                        + " RETURNING id")
+                        + ownerColumn + ", kind) VALUES (:id, 'BASKETBALL', :status, :startDate, 'UTC', :ownerId, "
+                        + (ownerColumn.equals("season_id") ? "'REGULAR'" : "NULL") + ") RETURNING id")
                 .setParameter("id", id)
                 .setParameter("status", status)
                 .setParameter("startDate", Timestamp.from(startDate))

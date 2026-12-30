@@ -157,6 +157,7 @@ class LeagueScheduleBatchRollbackIntegrationTest extends AbstractIntegrationTest
                 LocalDateTime.now().plusDays(daysAhead),
                 null,
                 null,
+                null,
                 null);
     }
 

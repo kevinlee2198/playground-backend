@@ -78,6 +78,13 @@ enum StatEntryMode {
   MANAGER_ONLY
 }
 
+"""What a League's game is played for. Only a REGULAR game counts in the Season's table; every kind has its result."""
+enum GameKind {
+  REGULAR
+  PLAYOFF
+  FRIENDLY
+}
+
 """How a game began."""
 enum GameOrigin {
   """Created with createGame: planned, then possibly started and ended."""
@@ -432,6 +439,8 @@ type Game implements Node {
   In a league's game the league fills the sides, whatever the visibility.
   """
   visibility: GameVisibility!
+  """Set exactly when the game is in a Season."""
+  kind: GameKind
   """
   Who can enter statistics for this game.
   """
@@ -965,6 +974,11 @@ input UpdateGameInput {
   In a singles game with 2 places everybody who is in has a side of their own, with any other number nobody has.
   """
   places: PositiveInt
+  """
+  Omit to leave unchanged. Also accepted once the game was played: the Season's table then follows. Null, and any kind
+  for a game that is in no Season, return an InputError.
+  """
+  kind: GameKind
 }
 
 """

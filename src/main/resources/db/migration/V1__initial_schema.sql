@@ -1671,6 +1671,7 @@ CREATE TABLE game_reminder_sent (
 
 ALTER TABLE game ADD COLUMN group_id               BIGINT REFERENCES casual_group(id) ON DELETE RESTRICT;
 ALTER TABLE game ADD COLUMN season_id              BIGINT REFERENCES season(id)       ON DELETE RESTRICT;
+ALTER TABLE game ADD COLUMN kind                   TEXT CHECK (kind IN ('REGULAR', 'PLAYOFF', 'FRIENDLY'));
 ALTER TABLE game ADD COLUMN source_series_id       BIGINT;
 ALTER TABLE game ADD COLUMN source_occurrence_date DATE;
 ALTER TABLE game ADD COLUMN create_request_id      UUID;
@@ -1681,6 +1682,7 @@ ALTER TABLE game ADD CONSTRAINT game_series_of_group FOREIGN KEY (source_series_
     REFERENCES game_series (id, group_id) ON DELETE RESTRICT;
 ALTER TABLE game ADD CONSTRAINT game_series_in_group CHECK (source_series_id IS NULL OR group_id IS NOT NULL);
 ALTER TABLE game ADD CONSTRAINT game_season_or_group CHECK (season_id IS NULL OR group_id IS NULL);
+ALTER TABLE game ADD CONSTRAINT game_kind_in_season CHECK ((season_id IS NULL) = (kind IS NULL));
 ALTER TABLE game ADD CONSTRAINT game_season_visibility
     CHECK (season_id IS NULL OR visibility IN ('PUBLIC', 'PRIVATE'));
 ALTER TABLE game ADD CONSTRAINT game_group_visibility

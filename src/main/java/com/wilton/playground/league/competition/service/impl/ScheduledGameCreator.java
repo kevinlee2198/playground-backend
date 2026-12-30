@@ -107,6 +107,7 @@ class ScheduledGameCreator {
         gameRequest.setPlace(request.place());
         gameRequest.setVisibility(request.visibility());
         gameRequest.setSeasonId(seasonId);
+        gameRequest.setKind(request.kind());
         gameRequest.setMetadata(defaults);
         Game game = gameService.createGame(gameRequest, principal);
 

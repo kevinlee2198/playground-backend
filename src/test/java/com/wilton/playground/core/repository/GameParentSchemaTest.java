@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
 import com.wilton.playground.common.repository.CommunityRows;
+import com.wilton.playground.core.domain.GameKind;
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -43,7 +45,11 @@ class GameParentSchemaTest extends AbstractDataJpaTest {
                         insert into game_series (group_id, rrule, dtstart, duration_minutes, sport_type, game_defaults)
                         values (?, 'FREQ=WEEKLY', '2026-04-20T18:00', 90, 'BASKETBALL', '{}'::jsonb) returning id
                         """, Long.class, groupId);
-        inTheSeason = Map.of("season_id", communities.season(communities.league(null, creatorId, "Hoops"), "Spring"));
+        inTheSeason = Map.of(
+                "season_id",
+                communities.season(communities.league(null, creatorId, "Hoops"), "Spring"),
+                "kind",
+                "REGULAR");
         inTheGroup = Map.of("group_id", groupId);
         inAnotherGroup = Map.of("group_id", communities.group(creatorId, "Friday"));
         ofTheGroupsSeries =
@@ -96,6 +102,29 @@ class GameParentSchemaTest extends AbstractDataJpaTest {
         insert("PROTECTED");
 
         assertRefused("game_group_visibility", () -> insert("PROTECTED", inTheGroup));
+    }
+
+    @ParameterizedTest
+    @EnumSource(GameKind.class)
+    void aGameInASeason_isOfAnyKind(GameKind kind) {
+        insert("PUBLIC", inTheSeason, Map.of("kind", kind.name()));
+    }
+
+    @Test
+    void aGameInASeason_ofAnUnknownKind_isRefused() {
+        assertRefused("game_kind_check", () -> insert("PUBLIC", inTheSeason, Map.of("kind", "PRACTICE")));
+    }
+
+    @Test
+    void aGameInASeasonWithoutAKind_isRefused() {
+        Map<String, Object> onlyTheSeason = Map.of("season_id", inTheSeason.get("season_id"));
+
+        assertRefused("game_kind_in_season", () -> insert("PUBLIC", onlyTheSeason));
+    }
+
+    @Test
+    void aGameInNoSeasonWithAKind_isRefused() {
+        assertRefused("game_kind_in_season", () -> insert("PUBLIC", inTheGroup, Map.of("kind", "FRIENDLY")));
     }
 
     @Test

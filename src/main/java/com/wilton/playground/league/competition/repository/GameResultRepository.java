@@ -35,6 +35,7 @@ public interface GameResultRepository extends JpaRepository<GameResult, Long> {
                     + "join game_side gs on gs.game_id = g.id "
                     + "left join game_result gr on gr.id = g.id "
                     + "where g.season_id = :seasonId "
+                    + "  and g.kind = 'REGULAR' "
                     + "  and ("
                     + "    g.game_status = 'FORFEITED' "
                     + "    or (gr.id is not null and gr.confirmed_at is not null)"
