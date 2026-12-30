@@ -259,7 +259,6 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
         }
         String bigSeasonId = fixtures.createSeason(lastLeagueId);
         String gameId = fixtures.scheduleGame(
-                lastLeagueId,
                 bigSeasonId,
                 fixtures.createTeam(bigSeasonId, "Reds"),
                 fixtures.createTeam(bigSeasonId, "Blues"),
@@ -278,7 +277,7 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String scheduleGame(String visibility) {
-        return fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, visibility);
+        return fixtures.scheduleGame(seasonId, redsId, bluesId, visibility);
     }
 
     private String saveScore(HttpGraphQlTester tester, String gameId) {

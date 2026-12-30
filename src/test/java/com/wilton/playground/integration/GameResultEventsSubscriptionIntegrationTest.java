@@ -46,7 +46,7 @@ class GameResultEventsSubscriptionIntegrationTest extends AbstractIntegrationTes
         fixtures.addMember(leagueId, awayCaptain, awayCaptainId);
         fixtures.rosterAndCaptain(redsId, fixtures.memberId(leagueId, homeCaptainId), homeCaptainId);
         fixtures.rosterAndCaptain(bluesId, fixtures.memberId(leagueId, awayCaptainId), awayCaptainId);
-        gameId = fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC");
+        gameId = fixtures.scheduleGame(seasonId, redsId, bluesId, "PUBLIC");
         homeSideId = fixtures.sideId(gameId, "Reds");
         awaySideId = fixtures.sideId(gameId, "Blues");
     }

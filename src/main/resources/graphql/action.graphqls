@@ -22,7 +22,10 @@ enum Action {
   ADD_MEDIA
   """Delete media that someone else added."""
   MODERATE_MEDIA
-  """Game: a singles game. GameSide: this team. False when it is full."""
+  """
+  Game: a singles game. GameSide: this team, with addAthlete, or with moveAthlete for a viewer who is on another team of
+  the game. False when it is full.
+  """
   JOIN
   LEAVE
   SEND_MESSAGE

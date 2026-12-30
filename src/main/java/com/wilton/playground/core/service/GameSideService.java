@@ -17,6 +17,8 @@ public interface GameSideService {
 
     GameSide addAthlete(LockedGame locked, AddAthleteRequest request, PlaygroundPrincipal principal);
 
+    GameSide moveAthlete(Long athleteId, Long sideId, PlaygroundPrincipal principal);
+
     void removeAthletes(Long gameId, Set<Long> athleteIds, PlaygroundPrincipal principal);
 
     Long removeSide(Long id, PlaygroundPrincipal principal);

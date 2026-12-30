@@ -34,8 +34,8 @@ class PrivateGameSourcesIntegrationTest extends AbstractGameRecordingIntegration
         leagues.addMember(leagueId, player.tester(), player.id());
         leagues.addMember(leagueId, member.tester(), member.id());
         leagues.addPlayerToTeam(homeId, leagues.memberId(leagueId, player.id()));
-        publicGame = leagues.scheduleGame(leagueId, seasonId, homeId, awayId, "PUBLIC");
-        privateGame = leagues.scheduleGame(leagueId, seasonId, homeId, awayId, "PRIVATE");
+        publicGame = leagues.scheduleGame(seasonId, homeId, awayId, "PUBLIC");
+        privateGame = leagues.scheduleGame(seasonId, homeId, awayId, "PRIVATE");
     }
 
     @Test

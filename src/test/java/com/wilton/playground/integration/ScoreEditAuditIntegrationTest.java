@@ -49,7 +49,7 @@ class ScoreEditAuditIntegrationTest extends AbstractIntegrationTest {
         fixtures.addMember(leagueId, awayCaptain, awayId);
         fixtures.rosterAndCaptain(redsId, fixtures.memberId(leagueId, homeId), homeId);
         fixtures.rosterAndCaptain(bluesId, fixtures.memberId(leagueId, awayId), awayId);
-        gameId = fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC");
+        gameId = fixtures.scheduleGame(seasonId, redsId, bluesId, "PUBLIC");
         homeSideId = fixtures.sideId(gameId, "Reds");
         awaySideId = fixtures.sideId(gameId, "Blues");
     }

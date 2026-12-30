@@ -81,7 +81,7 @@ class TypedMembersIntegrationTest extends AbstractFollowIntegrationTest {
         void isInNoGameScheduledAfterwards() {
             leave(member);
 
-            assertThat(athletesIn(leagues.scheduleGame(league, season, reds, blues, "PUBLIC")))
+            assertThat(athletesIn(leagues.scheduleGame(season, reds, blues, "PUBLIC")))
                     .isZero();
         }
 
@@ -98,7 +98,7 @@ class TypedMembersIntegrationTest extends AbstractFollowIntegrationTest {
         @Test
         void isInNoGame_thatIsScheduledAtTheSameTime() throws Exception {
             inQueueOrder(() -> leave(member), () -> {
-                leagues.scheduleGame(league, season, reds, blues, "PUBLIC");
+                leagues.scheduleGame(season, reds, blues, "PUBLIC");
                 return "";
             });
 
@@ -204,7 +204,7 @@ class TypedMembersIntegrationTest extends AbstractFollowIntegrationTest {
                             member.id()))
                     .isZero();
 
-            assertThat(athletesIn(leagues.scheduleGame(league, season, reds, blues, "PUBLIC")))
+            assertThat(athletesIn(leagues.scheduleGame(season, reds, blues, "PUBLIC")))
                     .isZero();
             MemberTestFixtures.does(founder.tester(), "archiveLeague(leagueId: %s)".formatted(league));
 
@@ -246,7 +246,7 @@ class TypedMembersIntegrationTest extends AbstractFollowIntegrationTest {
             String sam = leagues.addTypedName(league, "Sam");
             leagues.addTypedName(league, "Kim");
             for (int number = 0; number < 2; number++) {
-                putInGame(sam, leagues.scheduleGame(league, season, reds, blues, "PUBLIC"));
+                putInGame(sam, leagues.scheduleGame(season, reds, blues, "PUBLIC"));
             }
             putInGame(sam, gameOfGroup(null));
 
@@ -261,7 +261,7 @@ class TypedMembersIntegrationTest extends AbstractFollowIntegrationTest {
             String group = groups.createGroup("Pickup");
             String sam = groups.addTypedName(group, "Sam");
             putInGame(sam, gameOfGroup(Long.valueOf(group)));
-            putInGame(sam, leagues.scheduleGame(league, season, reds, blues, "PUBLIC"));
+            putInGame(sam, leagues.scheduleGame(season, reds, blues, "PUBLIC"));
 
             assertThat(gameCounts(MemberTestFixtures.GROUP.formatted(group))).containsEntry("Sam", 1);
         }

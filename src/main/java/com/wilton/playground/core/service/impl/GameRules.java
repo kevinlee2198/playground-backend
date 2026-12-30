@@ -60,14 +60,20 @@ final class GameRules {
                     MEDIA,
                     during(IN_PROGRESS, COMPLETE, FINALIZED)),
             rule(Action.MODERATE_MEDIA, media(PlaygroundResourceAction.DELETE), MEDIA, always()),
-            rule(Action.JOIN, GameRules::join, ROSTER, openToTheViewer().and(when(GameState::hasRoomForSingles))),
+            rule(
+                    Action.JOIN,
+                    GameRules::join,
+                    ROSTER,
+                    openForJoining().and(when(state -> !state.viewerPlays() && state.hasRoomForSingles()))),
             rule(Action.LEAVE, GameRules::leave, ROSTER, when(GameState::viewerPlays)));
 
     static final Map<Action, GameRule> SIDE_RULES = Map.ofEntries(rule(
             Action.JOIN,
             GameRules::join,
             ROSTER,
-            openToTheViewer().and((question, state) -> state.hasRoomOn(question.sideId()))));
+            openForJoining()
+                    .and((question, state) ->
+                            !state.viewerPlaysOn(question.sideId()) && state.hasRoomOn(question.sideId()))));
 
     private GameRules() {}
 
@@ -84,7 +90,7 @@ final class GameRules {
 
     static List<PermissionActionsOnResource> policiesFor(GameQuestion question, PolicyFacts facts, GameState state) {
         PermissionActionsOnResource policy = ruleFor(question).policy().of(question, facts, state);
-        return question.action() == Action.JOIN && !state.placeOpen()
+        return question.action() == Action.JOIN && !state.placeOpen() && !state.viewerPlays()
                 ? List.of(policy, readWholePlace(question, facts, state))
                 : List.of(policy);
     }
@@ -115,8 +121,8 @@ final class GameRules {
         return when(state -> !state.recorded());
     }
 
-    private static BiPredicate<GameQuestion, GameState> openToTheViewer() {
-        return during(SCHEDULED, IN_PROGRESS, COMPLETE).and(notLogged()).and(when(state -> !state.viewerPlays()));
+    private static BiPredicate<GameQuestion, GameState> openForJoining() {
+        return during(SCHEDULED, IN_PROGRESS, COMPLETE).and(notLogged());
     }
 
     private static PolicyOf game(PlaygroundResourceAction action) {

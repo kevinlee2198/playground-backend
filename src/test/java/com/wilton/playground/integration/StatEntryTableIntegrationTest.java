@@ -88,7 +88,7 @@ class StatEntryTableIntegrationTest extends AbstractIntegrationTest {
         fixtures.addMember(leagueId, otherParticipant, otherParticipantId);
         fixtures.addPlayerToTeam(redsId, fixtures.memberId(leagueId, participantId));
         fixtures.addPlayerToTeam(bluesId, fixtures.memberId(leagueId, otherParticipantId));
-        gameId = fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC");
+        gameId = fixtures.scheduleGame(seasonId, redsId, bluesId, "PUBLIC");
         mutate(
                 "addGameEditor(input: { gameId: %s, userId: %d })".formatted(gameId, getCurrentUserId(editor)),
                 "AddGameEditorResponse");

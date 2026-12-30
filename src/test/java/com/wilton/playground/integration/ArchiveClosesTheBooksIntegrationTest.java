@@ -388,7 +388,7 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
             "gamesToCancelCount", 2,
             "unconfirmedResultCount", 1,
             "unreportedPastGameCount", 1,
-            "activeSeasonCount", 1);
+            "activeSeasonCount", 2);
 
     private record Books(
             Long leagueId,
@@ -415,15 +415,15 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
         Instant upcomingStart = Instant.now().plus(3, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
         Instant pastStart = Instant.now().minus(1, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
 
-        Long upcoming = scheduleGame(leagueId, seasonId, homeTeamId, awayTeamId, upcomingStart);
-        Long upcomingReported = scheduleGame(leagueId, seasonId, homeTeamId, awayTeamId, upcomingStart);
+        Long upcoming = scheduleGame(seasonId, homeTeamId, awayTeamId, upcomingStart);
+        Long upcomingReported = scheduleGame(seasonId, homeTeamId, awayTeamId, upcomingStart);
         report(upcomingReported, 3, 1);
-        Long upcomingConfirmed = scheduleGame(leagueId, seasonId, homeTeamId, awayTeamId, upcomingStart);
+        Long upcomingConfirmed = scheduleGame(seasonId, homeTeamId, awayTeamId, upcomingStart);
         reportAndConfirm(upcomingConfirmed, 3, 1);
-        Long pastUnreported = scheduleGame(leagueId, seasonId, homeTeamId, awayTeamId, pastStart);
-        Long pastReported = scheduleGame(leagueId, seasonId, homeTeamId, awayTeamId, pastStart);
+        Long pastUnreported = scheduleGame(seasonId, homeTeamId, awayTeamId, pastStart);
+        Long pastReported = scheduleGame(seasonId, homeTeamId, awayTeamId, pastStart);
         report(pastReported, 3, 1);
-        Long cancelledBefore = scheduleGame(leagueId, seasonId, homeTeamId, awayTeamId, upcomingStart);
+        Long cancelledBefore = scheduleGame(seasonId, homeTeamId, awayTeamId, upcomingStart);
         admin.document("mutation { cancelGame(input: { gameId: \"%d\" }) { __typename } }".formatted(cancelledBefore))
                 .execute()
                 .path("cancelGame.__typename")
@@ -444,15 +444,14 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
 
     private Long scheduleGame(Books books, Instant start) {
         return scheduleGame(
-                books.leagueId().toString(),
                 books.seasonId().toString(),
                 books.homeTeamId().toString(),
                 books.awayTeamId().toString(),
                 start);
     }
 
-    private Long scheduleGame(String leagueId, String seasonId, String homeTeamId, String awayTeamId, Instant start) {
-        return Long.parseLong(leagues.scheduleGame(leagueId, seasonId, homeTeamId, awayTeamId, "PUBLIC", start));
+    private Long scheduleGame(String seasonId, String homeTeamId, String awayTeamId, Instant start) {
+        return Long.parseLong(leagues.scheduleGame(seasonId, homeTeamId, awayTeamId, "PUBLIC", start));
     }
 
     private void report(Long gameId, int home, int away) {

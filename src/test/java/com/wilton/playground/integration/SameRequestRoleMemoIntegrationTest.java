@@ -83,7 +83,8 @@ class SameRequestRoleMemoIntegrationTest extends AbstractIntegrationTest {
                         null,
                         LeagueVisibility.UNLISTED,
                         "America/New_York",
-                        new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4)),
+                        new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4),
+                        "Season 1"),
                 p);
 
         assertThat(leaguePermissionContext.roles(p).leagueRoles()).containsEntry(created.getId(), MembershipRole.ADMIN);

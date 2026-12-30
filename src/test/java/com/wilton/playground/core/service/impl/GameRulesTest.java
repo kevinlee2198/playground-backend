@@ -217,12 +217,12 @@ class GameRulesTest {
         }
 
         @Test
-        void joiningATeam_isForPeopleOnNoTeamOfTheGame() {
+        void joiningATeam_isForPeopleWhoAreNotOnThatTeam() {
             Map<Long, Set<Long>> onThisTeam = Map.of(TEAM_ID, Set.of(VIEWER_ID), OTHER_TEAM_ID, Set.of());
             Map<Long, Set<Long>> onTheOtherTeam = Map.of(TEAM_ID, Set.of(), OTHER_TEAM_ID, Set.of(VIEWER_ID));
 
             assertThat(teamCanBeJoined(scheduledTeamGame(null, onThisTeam))).isFalse();
-            assertThat(teamCanBeJoined(scheduledTeamGame(null, onTheOtherTeam))).isFalse();
+            assertThat(teamCanBeJoined(scheduledTeamGame(null, onTheOtherTeam))).isTrue();
         }
 
         @Test
@@ -399,6 +399,18 @@ class GameRulesTest {
             } else {
                 assertThat(requests).hasSize(1);
             }
+        }
+
+        @Test
+        void onceThePlaceIsClosed_changingTeams_doesNotAskWhetherTheViewerIsInvolved() {
+            GameState onTheOtherTeam = teamGame(
+                    GameStatus.COMPLETE, false, null, Map.of(TEAM_ID, Set.of(), OTHER_TEAM_ID, Set.of(VIEWER_ID)));
+
+            assertThat(GameRules.policiesFor(
+                            GameQuestion.ofSide(GAME_ID, TEAM_ID, Action.JOIN),
+                            factsOf(onTheOtherTeam),
+                            withClosedPlace(onTheOtherTeam)))
+                    .hasSize(1);
         }
 
         private static PermissionActionsOnResource assertAsks(

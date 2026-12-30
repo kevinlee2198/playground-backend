@@ -258,7 +258,7 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
             leagues.addMember(leagueId, player.tester(), player.id());
             leagues.addPlayerToTeam(homeTeamId, leagues.memberId(leagueId, player.id()));
         }
-        String gameId = leagues.scheduleGame(leagueId, seasonId, homeTeamId, awayTeamId, "PUBLIC");
+        String gameId = leagues.scheduleGame(seasonId, homeTeamId, awayTeamId, "PUBLIC");
         String homeId = leagues.sideId(gameId, "Home");
         block(member, owner);
 

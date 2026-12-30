@@ -216,7 +216,7 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                         createLeague(input: {
                           requestId: "%s", organizationId: "%d", name: "Late League",
                           gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } },
-                          visibility: UNLISTED, timezone: "America/New_York"
+                          visibility: UNLISTED, timezone: "America/New_York", firstSeasonName: "Season 1"
                         })""".formatted(UUID.randomUUID(), orgId)));
 
         assertThat(answer).isEqualTo("RefusedError");
@@ -347,7 +347,8 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                 null,
                 LeagueVisibility.UNLISTED,
                 "America/New_York",
-                new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4));
+                new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4),
+                "Season 1");
 
         String answer = waiterBehind(
                 transactionManager,

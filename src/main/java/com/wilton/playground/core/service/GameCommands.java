@@ -54,4 +54,7 @@ public interface GameCommands {
      * @param userIds the accounts that belong on the side; empty for none
      */
     GameSide refreshSide(LockedGame locked, Long sideId, String name, String color, Set<Long> userIds);
+
+    /** Deletes the games with everything that belongs to them. Their files go after commit. Tells nobody. */
+    void deleteGames(List<LockedGame> locked);
 }

@@ -62,7 +62,7 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
         String blues2 = idByName(copied, "Blues");
 
         Instant firstStart = Instant.now().plus(2, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
-        String gameId = scheduleGame(rick, leagueId, season2, reds2, blues2, firstStart);
+        String gameId = scheduleGame(rick, season2, reds2, blues2, firstStart);
         String gameUid = gameUid(gameId);
         String playerFeed = leagueFeedPath(player, leagueId);
         assertThat(vevent(http("GET", playerFeed).body(), gameUid))
@@ -126,7 +126,7 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
                 .entityList(Integer.class)
                 .containsExactly(1);
 
-        String cancelledId = scheduleGame(rick, leagueId, season2, reds2, blues2, firstStart.plus(2, ChronoUnit.DAYS));
+        String cancelledId = scheduleGame(rick, season2, reds2, blues2, firstStart.plus(2, ChronoUnit.DAYS));
         rick.document("""
                         mutation { cancelGame(input: { gameId: "%s" }) { __typename } }
                         """.formatted(cancelledId))
@@ -272,20 +272,15 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String scheduleGame(
-            HttpGraphQlTester tester,
-            String leagueId,
-            String seasonId,
-            String homeTeamId,
-            String awayTeamId,
-            Instant startDate) {
-        return tester.document("""
+            HttpGraphQlTester tester, String seasonId, String homeTeamId, String awayTeamId, Instant startDate) {
+        return tester.document(
+                        """
                         mutation { createScheduledGame(input: {
-                          leagueId: "%s", seasonId: "%s", homeTeamId: "%s", awayTeamId: "%s", localStart: "%s"
+                          seasonId: "%s", homeTeamId: "%s", awayTeamId: "%s", localStart: "%s"
                         }) {
                           ... on CreateScheduledGameResponse { game { id } }
                         } }
-                        """.formatted(
-                        leagueId, seasonId, homeTeamId, awayTeamId, LeagueTestFixtures.newYorkClockTime(startDate)))
+                        """.formatted(seasonId, homeTeamId, awayTeamId, LeagueTestFixtures.newYorkClockTime(startDate)))
                 .execute()
                 .path("createScheduledGame.game.id")
                 .entity(String.class)

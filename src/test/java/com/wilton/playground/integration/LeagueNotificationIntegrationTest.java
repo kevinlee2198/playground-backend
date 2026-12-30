@@ -220,7 +220,7 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
         Long mortyId = getCurrentUserId(morty);
         new LeagueTestFixtures(admin).changeRole(leagueId.toString(), rickId, "ADMIN");
 
-        Long gameId = createScheduledGame(admin, leagueId, seasonId, rickTeamId, mortyTeamId);
+        Long gameId = createScheduledGame(admin, seasonId, rickTeamId, mortyTeamId);
         awaitNoIncompletePublications();
         assertThat(id(single(notifications(rick), "GameScheduledNotification"), "game"))
                 .isEqualTo(String.valueOf(gameId));
@@ -373,7 +373,7 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
     @Test
     void blockMidSubscription_disputeNoteWithheldOnTheNextEvent() throws InterruptedException {
         DisputeScenario s = disputeScenario("n-mid");
-        Long secondGameId = createScheduledGame(s.admin(), s.leagueId(), s.seasonId(), s.rickTeamId(), s.mortyTeamId());
+        Long secondGameId = createScheduledGame(s.admin(), s.seasonId(), s.rickTeamId(), s.mortyTeamId());
         reportWithScore(s.rick(), s.gameId());
         reportWithScore(s.rick(), secondGameId);
         awaitNoIncompletePublications();
@@ -401,7 +401,7 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
         Long rickTeamId = provisionLeagueMemberAsCaptain(admin, rick, leagueId, seasonId, "Reds");
         HttpGraphQlTester morty = authenticatedTester("n-ar-morty");
         Long mortyTeamId = provisionLeagueMemberAsCaptain(admin, morty, leagueId, seasonId, "Blues");
-        Long gameId = createScheduledGame(admin, leagueId, seasonId, rickTeamId, mortyTeamId);
+        Long gameId = createScheduledGame(admin, seasonId, rickTeamId, mortyTeamId);
 
         reportWithScore(admin, gameId);
         awaitNoIncompletePublications();
@@ -420,7 +420,7 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
         Long seasonId = createSeason(admin, leagueId);
         Long redsTeamId = createLeagueTeam(admin, seasonId, "Reds");
         Long bluesTeamId = createLeagueTeam(admin, seasonId, "Blues");
-        Long gameId = createScheduledGame(admin, leagueId, seasonId, redsTeamId, bluesTeamId);
+        Long gameId = createScheduledGame(admin, seasonId, redsTeamId, bluesTeamId);
 
         HttpGraphQlTester coAdmin = provisionedTester("n-issue-coadmin");
         Long coAdminId = getCurrentUserId(coAdmin);
@@ -503,7 +503,7 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
         Long seasonId = createSeason(admin, leagueId);
         Long rickTeamId = provisionLeagueMemberAsCaptain(admin, rick, leagueId, seasonId, "Reds");
         Long mortyTeamId = provisionLeagueMemberAsCaptain(admin, morty, leagueId, seasonId, "Blues");
-        Long gameId = createScheduledGame(admin, leagueId, seasonId, rickTeamId, mortyTeamId);
+        Long gameId = createScheduledGame(admin, seasonId, rickTeamId, mortyTeamId);
         return new DisputeScenario(
                 admin,
                 getCurrentUserId(admin),
@@ -675,17 +675,16 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
                 .get());
     }
 
-    private Long createScheduledGame(
-            HttpGraphQlTester admin, Long leagueId, Long seasonId, Long homeTeamId, Long awayTeamId) {
+    private Long createScheduledGame(HttpGraphQlTester admin, Long seasonId, Long homeTeamId, Long awayTeamId) {
         return Long.parseLong(admin.document("""
                         mutation { createScheduledGame(input: {
-                          leagueId: "%d", seasonId: "%d",
+                          seasonId: "%d",
                           homeTeamId: "%d", awayTeamId: "%d",
                           localStart: "2026-06-01T14:00"
                         }) {
                           ... on CreateScheduledGameResponse { game { id } }
                         } }
-                        """.formatted(leagueId, seasonId, homeTeamId, awayTeamId))
+                        """.formatted(seasonId, homeTeamId, awayTeamId))
                 .execute()
                 .path("createScheduledGame.game.id")
                 .entity(String.class)

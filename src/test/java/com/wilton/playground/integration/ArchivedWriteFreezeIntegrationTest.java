@@ -92,13 +92,14 @@ class ArchivedWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     void createScheduledGame_stranger_sameAnswerForArchivedAndActiveUnlistedLeague() {
         String orgId = leagues.createOrganization("Metro");
         String archivedLeagueId = leagues.createLeague(orgId, "Old", "UNLISTED");
-        String activeLeagueId = leagues.createLeague(orgId, "Hoops", "UNLISTED");
+        String archivedSeasonId = leagues.createSeason(archivedLeagueId);
+        String activeSeasonId = leagues.createSeason(leagues.createLeague(orgId, "Hoops", "UNLISTED"));
         done(admin, "archiveLeague(leagueId: %s)".formatted(archivedLeagueId));
 
-        String archivedAnswer = createScheduledGame(stranger, archivedLeagueId);
-        String activeAnswer = createScheduledGame(stranger, activeLeagueId);
+        String archivedAnswer = createScheduledGame(stranger, archivedSeasonId);
+        String activeAnswer = createScheduledGame(stranger, activeSeasonId);
 
-        assertThat(activeAnswer).isEqualTo("LeagueNotFoundError");
+        assertThat(activeAnswer).isEqualTo("SeasonNotFoundError");
         assertThat(archivedAnswer).isEqualTo(activeAnswer);
     }
 
@@ -106,13 +107,14 @@ class ArchivedWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     void createScheduledGames_stranger_sameAnswerForArchivedAndActiveUnlistedLeague() {
         String orgId = leagues.createOrganization("Metro");
         String archivedLeagueId = leagues.createLeague(orgId, "Old", "UNLISTED");
-        String activeLeagueId = leagues.createLeague(orgId, "Hoops", "UNLISTED");
+        String archivedSeasonId = leagues.createSeason(archivedLeagueId);
+        String activeSeasonId = leagues.createSeason(leagues.createLeague(orgId, "Hoops", "UNLISTED"));
         done(admin, "archiveLeague(leagueId: %s)".formatted(archivedLeagueId));
 
-        Object archivedAnswer = createScheduledGames(stranger, archivedLeagueId);
-        Object activeAnswer = createScheduledGames(stranger, activeLeagueId);
+        Object archivedAnswer = createScheduledGames(stranger, archivedSeasonId);
+        Object activeAnswer = createScheduledGames(stranger, activeSeasonId);
 
-        assertThat(activeAnswer.toString()).contains("LeagueNotFoundError");
+        assertThat(activeAnswer.toString()).contains("SeasonNotFoundError");
         assertThat(archivedAnswer).isEqualTo(activeAnswer);
     }
 
@@ -120,28 +122,29 @@ class ArchivedWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         return """
                 createLeague(input: {
                   requestId: "%s", organizationId: %s, name: "Fresh", timezone: "America/New_York",
+                  firstSeasonName: "Season 1",
                   gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
                 })""".formatted(UUID.randomUUID(), orgId);
     }
 
-    private static String createScheduledGame(HttpGraphQlTester caller, String leagueId) {
+    private static String createScheduledGame(HttpGraphQlTester caller, String seasonId) {
         return typename(caller, """
                 createScheduledGame(input: {
-                  leagueId: "%s", seasonId: "1", homeTeamId: "1", awayTeamId: "2",
+                  seasonId: "%s", homeTeamId: "1", awayTeamId: "2",
                   localStart: "2030-01-01T00:00", visibility: PUBLIC
-                })""".formatted(leagueId));
+                })""".formatted(seasonId));
     }
 
-    private static Object createScheduledGames(HttpGraphQlTester caller, String leagueId) {
+    private static Object createScheduledGames(HttpGraphQlTester caller, String seasonId) {
         return caller.document("""
                         mutation { createScheduledGames(input: { games: [{
-                          leagueId: "%s", seasonId: "1", homeTeamId: "1", awayTeamId: "2",
+                          seasonId: "%s", homeTeamId: "1", awayTeamId: "2",
                           localStart: "2030-01-01T00:00", visibility: PUBLIC
                         }] }) {
                           __typename
                           ... on CreateScheduledGamesBatchResponse { results { rowIndex result { __typename } } }
                         } }
-                        """.formatted(leagueId))
+                        """.formatted(seasonId))
                 .execute()
                 .path("createScheduledGames")
                 .entity(Object.class)

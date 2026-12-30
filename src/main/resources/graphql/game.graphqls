@@ -603,6 +603,18 @@ type AddAthleteResponse {
   side: GameSide!
 }
 
+input MoveAthleteInput {
+  """GameAthlete.id."""
+  athleteId: ID!
+  """The team they move to."""
+  sideId: ID!
+}
+
+type MoveAthleteResponse {
+  """The team the athlete is on now."""
+  side: GameSide!
+}
+
 input RemoveAthletesInput {
   gameId: ID!
   """GameAthlete.id. At most 100 ids; more is rejected with a BAD_REQUEST error. An id given twice counts once."""
@@ -951,6 +963,7 @@ union UnfinalizeGameResultsResult = UnfinalizeGameResultsResponse | RefusedError
 union CancelGameResult = CancelGameResponse | RefusedError
 union AddSideResult = AddSideResponse | RefusedError | InputError
 union AddAthleteResult = AddAthleteResponse | RefusedError | InputError
+union MoveAthleteResult = MoveAthleteResponse | RefusedError
 union RemoveAthletesResult = RemoveAthletesResponse | RefusedError
 union RemoveSideResult = RemoveSideResponse | RefusedError
 

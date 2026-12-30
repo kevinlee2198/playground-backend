@@ -366,8 +366,7 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
         leagues.addPlayerToTeam(homeId, leagues.memberId(leagueId, member.id()));
         leagues.addMember(leagueId, otherAdmin.tester(), otherAdmin.id());
         leagues.changeRole(leagueId, otherAdmin.id(), "ADMIN");
-        String gameId =
-                leagues.scheduleGame(leagueId, seasonId, homeId, leagues.createTeam(seasonId, "Away"), "PRIVATE");
+        String gameId = leagues.scheduleGame(seasonId, homeId, leagues.createTeam(seasonId, "Away"), "PRIVATE");
         answered(owner, "startGame(input: { id: %s })".formatted(gameId));
         return switch (roleOfTheViewer) {
             case LEFT_THE_ORGANIZATION, REMOVED_FROM_THE_ORGANIZATION -> {

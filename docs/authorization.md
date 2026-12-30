@@ -153,14 +153,14 @@ A DM that exists still opens when `SEND_MESSAGE` is `false`.
 | `UNFINALIZE_RESULTS` | Owner, editor or admin; the game is `FINALIZED` | `unfinalizeGameResults` |
 | `MANAGE_EDITORS` | Owner; any status | `addGameEditor`, `removeGameEditor`, `transferGameOwnership` |
 | `INVITE` | Owner or editor; the game is `SCHEDULED` or `IN_PROGRESS` | `sendGameInvitations` |
-| `ADD_PARTICIPANTS` | Owner, editor or admin; the game is not cancelled or forfeited. Stays `true` when the game is full | `addAthlete`, for other people and guests; `removeAthletes`, for other people and guests; `removeSide` |
+| `ADD_PARTICIPANTS` | Owner, editor or admin; the game is not cancelled or forfeited. Stays `true` when the game is full | `addAthlete`, `moveAthlete` and `removeAthletes`, for other people and guests; `removeSide` |
 | `ADD_TEAM` | As `ADD_PARTICIPANTS`, and the game has room for another team. `false` on a singles game | `addSide` |
 | `ENTER_STATS` | Whoever may save statistics for anyone in the game, see [Sport-Specific Statistics](#sport-specific-statistics) | The `save…Stats` mutations |
 | `ENTER_OWN_STATS` | The viewer plays and may save their own statistics, see the same section | The `save…Stats` mutations, own row |
 | `ADD_MEDIA` | Owner, editor or participant; the game is `IN_PROGRESS`, `COMPLETE` or `FINALIZED` | `resolveUrl`, `addGameMediaLink`, `requestUpload`, `confirmGameMediaUpload` |
 | `MODERATE_MEDIA` | Owner or editor, for media that other people added | `deleteGameMedia`, which checks each item |
 | `JOIN` on `Game` | A singles game: whoever may add themselves, see [Game Participants](#game-participants); a side is free and the viewer does not play yet. `false` on a team game | `addAthlete`, for oneself |
-| `JOIN` on `GameSide` | Whoever may add themselves to this team, by the same section; the team has room and the viewer is on no team of the game. `false` on a singles game | `addAthlete` with the `sideId`, for oneself |
+| `JOIN` on `GameSide` | Whoever may add themselves to this team, by the same section; the team has room and the viewer is not on it. `false` on a singles game | `addAthlete` with the `sideId`, for oneself; `moveAthlete` when the viewer is on another team of the game |
 | `LEAVE` | The viewer plays; the game is not finalized, unless the viewer is owner, editor or admin. Allowed on a cancelled game | `removeAthletes`, for oneself |
 
 Every rule is also refused when the game's league or group is archived, except `MANAGE_EDITORS`, `ADD_MEDIA` and `MODERATE_MEDIA`, and except `DELETE` of a cancelled game. A team's room counts everybody on it, guests included. How many sides a game has room for is decided in `ParticipationRule`. The rules are in `GameRules`. `cancelGame` and the league result mutations have no action and keep their own checks.
@@ -255,23 +255,27 @@ A game has sides, `Game.sides`, and each side has athletes, `GameSide.athletes`.
 | Add       | Game owner, editor or admin | A team game, not cancelled or forfeited, with room for another team    | `addSide`    |
 | Remove    | Game owner, editor or admin | Game is not forfeited                                                  | `removeSide` |
 
-Nobody can add or remove a side or an athlete when the game's league or group is archived. Who may save the score is described under [Scores](#scores).
+Nobody can add or remove a side, or add, move or remove an athlete, when the game's league or group is archived. Who may save the score is described under [Scores](#scores).
 
 ### Athletes
 
-`addAthlete` and `removeAthletes` change who plays. In a team game `addAthlete` takes the `sideId` of the team; in a singles game it takes none, and the athlete gets a side of their own.
+`addAthlete` and `removeAthletes` change who plays, and `moveAthlete` changes the team somebody plays on. In a team game `addAthlete` takes the `sideId` of the team; in a singles game it takes none, and the athlete gets a side of their own.
 
 | Operation                       | Who Can Do It               | Condition                                                              | GraphQL          |
 | ------------------------------- | --------------------------- | ---------------------------------------------------------------------- | ---------------- |
 | Add somebody else, or a guest   | Game owner, editor or admin | Game is not cancelled or forfeited; there is room                      | `addAthlete`     |
 | Add oneself                     | Any authenticated user      | Game visibility is `PUBLIC`; not a league game; there is room          | `addAthlete`     |
 | Add oneself                     | Accepted invitee            | Game visibility is `PROTECTED` or `PRIVATE`; not a league game; there is room | `addAthlete` |
+| Move anybody, guests included   | Game owner, editor or admin | A team game, not cancelled or forfeited; also into a full team         | `moveAthlete`    |
+| Move oneself                    | The athlete themselves      | A team game, and they may add themselves to the other team             | `moveAthlete`    |
 | Remove anybody, guests included | Game owner, editor or admin | Any status                                                             | `removeAthletes` |
 | Remove oneself                  | The athlete themselves      | Game is not finalized                                                  | `removeAthletes` |
 
 `removeAthletes` removes everybody it is given or nobody. A place that is not in the game already counts as removed for somebody who may remove others, and the answer does not say whether it is gone or in another game.
 
-**Joining a game yourself** follows the rule of `Action.JOIN`: besides the visibility, the game is not finalized, cancelled or forfeited and was not logged after it was played, the team or the singles game has room, you play on no other team of the game, and no block stands between you and one of its organizers. From the moment a place of the game's own closes to everyone else ([The place after a game](#visibility-based-access)), and at the same moment for a game at a venue, only the people involved can still add themselves; the organizers can add anybody else. Being on that team already counts as success. A refusal never says which of these it was. The owner, editors and admins of the game's league or group add themselves as they add anyone else, whatever blocks there are. A league game's sides are filled by the league: nobody but these people can put themselves on one, whatever the game's visibility, and an accepted invitation does not change that.
+`moveAthlete` keeps the athlete's place and what is saved for it. An organizer may move somebody into a full team, so that two partners can change places in two steps. Nobody counts as having left or been added: a move in a game that was logged after it was played leaves no note, sends no notice and does not touch the link to a profile. An athlete who is on the team already counts as moved. A place or a team of another game is refused like one that does not exist.
+
+**Joining a game yourself** follows the rule of `Action.JOIN`: besides the visibility, the game is not finalized, cancelled or forfeited and was not logged after it was played, the team or the singles game has room, and no block stands between you and one of its organizers. From the moment a place of the game's own closes to everyone else ([The place after a game](#visibility-based-access)), and at the same moment for a game at a venue, only the people involved can still add themselves; the organizers can add anybody else. Being on that team already counts as success. Whoever is on another team of the game changes teams with `moveAthlete`; `addAthlete` refuses them. A refusal never says which of these it was. The owner, editors and admins of the game's league or group add themselves as they add anyone else, whatever blocks there are. A league game's sides are filled by the league: nobody but these people can put themselves on one, whatever the game's visibility, and an accepted invitation does not change that.
 
 ---
 

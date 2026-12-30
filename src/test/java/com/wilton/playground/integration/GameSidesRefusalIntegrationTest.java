@@ -75,6 +75,7 @@ class GameSidesRefusalIntegrationTest extends AbstractGameRecordingIntegrationTe
                 "removeSide(input: { id: $team })",
                 "removeSide(input: { id: $singlesSide })",
                 "addAthlete(input: { requestId: \"$request\", gameId: $game, sideId: $team, athlete: { guestName: \"Dave\" } })",
+                "moveAthlete(input: { athleteId: $athlete, sideId: $team })",
                 "removeAthletes(input: { gameId: $game, athleteIds: [$athlete] })",
                 "removeAthletes(input: { gameId: $game, athleteIds: [] })");
     }

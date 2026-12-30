@@ -144,18 +144,13 @@ class LeagueScheduleBatchRollbackIntegrationTest extends AbstractIntegrationTest
 
     private static String row(ScheduleSetup setup, String homeTeamId, String awayTeamId, int daysAhead) {
         return """
-                { leagueId: "%s", seasonId: "%s", homeTeamId: "%s", awayTeamId: "%s", localStart: "%s" }""".formatted(
-                        setup.leagueId(),
-                        setup.seasonId(),
-                        homeTeamId,
-                        awayTeamId,
-                        LocalDateTime.now().plusDays(daysAhead));
+                { seasonId: "%s", homeTeamId: "%s", awayTeamId: "%s", localStart: "%s" }""".formatted(
+                setup.seasonId(), homeTeamId, awayTeamId, LocalDateTime.now().plusDays(daysAhead));
     }
 
     private static CreateScheduledGameRequest request(
             ScheduleSetup setup, String homeTeamId, String awayTeamId, int daysAhead) {
         return new CreateScheduledGameRequest(
-                Long.valueOf(setup.leagueId()),
                 Long.valueOf(setup.seasonId()),
                 Long.valueOf(homeTeamId),
                 Long.valueOf(awayTeamId),

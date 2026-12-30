@@ -140,6 +140,7 @@ class LeagueServiceImpl implements LeagueService {
         }
 
         CommunityNames.requireText(request.name());
+        CommunityNames.requireText(request.firstSeasonName());
         validateTimezone(request.timezone());
         if (organizationId != null && ownerArchiveGate.lockArchived(organizationId)) {
             throw new OrganizationArchivedException(organizationId);
@@ -157,6 +158,12 @@ class LeagueServiceImpl implements LeagueService {
         league.setCreatedByUserId(principal.id());
         league.setRequestId(request.requestId());
         League saved = leagueRepository.saveAndFlush(league);
+
+        Season firstSeason = new Season();
+        firstSeason.setLeagueId(saved.getId());
+        firstSeason.setName(request.firstSeasonName());
+        firstSeason.setStatus(SeasonStatus.ACTIVE);
+        seasonRepository.save(firstSeason);
 
         chatRoomService.createCommunityChatRoom(saved.getId(), "League " + saved.getId(), principal.id());
 

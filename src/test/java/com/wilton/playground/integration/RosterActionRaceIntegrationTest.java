@@ -36,7 +36,7 @@ class RosterActionRaceIntegrationTest extends AbstractIntegrationTest {
         memberId = getCurrentUserId(member);
         leagues.addMember(leagueId, member, memberId);
         leagues.addPlayerToTeam(homeTeamId, leagues.memberId(leagueId, memberId));
-        gameId = leagues.scheduleGame(leagueId, seasonId, homeTeamId, leagues.createTeam(seasonId, "Away"), "PUBLIC");
+        gameId = leagues.scheduleGame(seasonId, homeTeamId, leagues.createTeam(seasonId, "Away"), "PUBLIC");
         sideId = Long.valueOf(leagues.sideId(gameId, "Home"));
     }
 

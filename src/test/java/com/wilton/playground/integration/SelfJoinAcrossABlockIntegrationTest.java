@@ -389,7 +389,6 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
         String homeTeamId = leagues.createTeam(seasonId, "Home");
         String awayTeamId = leagues.createTeam(seasonId, "Away");
         String gameId = leagues.scheduleGame(
-                leagueId,
                 seasonId,
                 homeTeamId,
                 awayTeamId,

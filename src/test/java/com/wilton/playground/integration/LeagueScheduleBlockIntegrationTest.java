@@ -26,7 +26,7 @@ class LeagueScheduleBlockIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo("BlockUserResponse");
 
-        String gameId = fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC");
+        String gameId = fixtures.scheduleGame(seasonId, redsId, bluesId, "PUBLIC");
 
         String redsAthletes = "game.sides[?(@.name == 'Reds')].athletes[*]";
         player.document(RosterQueries.ofGame(gameId, RosterQueries.ATHLETES))

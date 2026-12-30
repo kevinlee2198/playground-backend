@@ -39,10 +39,10 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * before its cascade deletes the child rows, and changes of the owner or the editors, which write no {@code game}
      * row but decide on the members the lock protects. Sending game invitations takes it too, so that two
      * senders never insert invitations to one game at the same time. Roster writers (adds through
-     * {@code UserRosterCommands}, removals of athletes, deletes of a side, the refresh of a side from its league team)
-     * and score writers take this lock before loading any side. The mutations of a game's sides, a league's result
-     * report and that refresh authorize on scalar rows before taking it, so that a caller without rights does
-     * not wait for a game, and again after it, with the caller's roles read again
+     * {@code UserRosterCommands}, moves and removals of athletes, deletes of a side, the refresh of a side from its
+     * league team) and score writers take this lock before loading any side. The mutations of a game's sides, a
+     * league's result report and that refresh authorize on scalar rows before taking it, so that a caller without
+     * rights does not wait for a game, and again after it, with the caller's roles read again
      * ({@code PlaygroundPrincipal.getAttribute} keeps none in a transaction that can write). The other league writes of
      * a game (confirming, disputing and voiding a result, forfeiting) and the changes of the game itself,
      * its score included, authorize only after it. Writers of one game in the core, and the league's refresh of a side,
@@ -50,10 +50,11 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * {@code GameLifecycleService} for a confirmed result, a voided one and a forfeit, whose caller holds the league.
      * The methods of {@code GameSideService} that add a side or an athlete and {@code GameCommands.refreshSide}
      * take the {@code LockedGame} it returns. An add to a team locks the side after the game, before it counts the
-     * athletes there. {@code deleteSeason} locks league →
-     * season → the season's games and the games whose sides name one of its teams (one read, id order), and then the
-     * season's {@code league_team} rows and their rosters, which its delete cascades to, and the {@code game_side} rows
-     * whose link to such a team it empties. Writing a side of a league game takes {@code FOR KEY SHARE} on its
+     * athletes there. {@code deleteSeason} locks league (share) →
+     * season ({@code FOR UPDATE}) → the season's games (id order), deletes these like {@code deleteGame}, and then
+     * takes the season's {@code league_team} rows and their rosters, which its delete cascades to. Scheduling a league
+     * game takes league (share) → season ({@code FOR KEY SHARE}) before it inserts the game, so it waits for a
+     * {@code deleteSeason} of that season. Writing a side of a league game takes {@code FOR KEY SHARE} on its
      * {@code league_team} row, also after the game. A league archive locks league → games (id order) → seasons, the
      * inverse of {@code deleteSeason}'s season → games; that is safe because {@code deleteSeason} takes the league
      * share lock first. A group archive locks group → active series (id order) → games (id order); leaving a group
@@ -72,15 +73,15 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * sets) → stats rows → game_tag / game_self_removal / game_add_notice → game_invitation → game_media →
      * membership of the league or group → chat_room (that of a league or group at commit) →
      * chat_room_member → game_revision (last, at commit, ascending id, {@link #raiseRevisions}).
-     * A score save locks the game's sides (ascending id) before loading them.
+     * A score save and a move of an athlete lock the game's sides (ascending id) before loading them.
      * {@code logGame} locks the guests before it inserts its game, which nobody else can lock before it commits.
      * A delete of a side locks its {@code game_side} row; its {@code game_athlete} rows go after it.
-     * {@code deleteGame} locks these rows right after the game, before its cascade loads them: game_side →
-     * game_invitation → game_media, each in ascending id order. The rows of {@code game_athlete} and of
-     * {@code game_member} go after them, with the cascade, and the {@code resource_metadata} rows of its confirmed
-     * uploads last. Accepting, declining and cancelling a game
-     * invitation lock only its {@code game_invitation} row before {@code game_revision}. Deleting a media item locks
-     * its {@code game_media} row before {@code game_revision}; the delete of an upload takes its
+     * {@code GameCommands.deleteGames}, for {@code deleteGame} and {@code deleteSeason}, locks these rows of all its
+     * games before it deletes the games: game_side → game_invitation → game_media, each in ascending id order. The rows
+     * of {@code game_athlete}, of {@code game_member} and of the other tables go after them, with the database's
+     * cascade, and the {@code resource_metadata} rows of the confirmed uploads last. Accepting, declining and cancelling
+     * a game invitation lock only its {@code game_invitation} row before {@code game_revision}. Deleting a media item
+     * locks its {@code game_media} row before {@code game_revision}; the delete of an upload takes its
      * {@code resource_metadata} row in between.
      *
      * <p>Statistic saves: parent (share) → game ({@code FOR SHARE}, ascending id,
@@ -101,23 +102,6 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     List<Game> findWithLockByIdInOrderByIdAsc(Collection<Long> ids);
-
-    /**
-     * Locks the season's games and the games in which a side names one of these league teams, like
-     * {@link #findWithLockByIdInOrderByIdAsc}: a league game can name its teams and have no season. A game can still
-     * be put into the season after the read unless the caller holds a lock on the season row that stops it.
-     */
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("""
-            select g from Game g
-            where g.id in (
-                select inSeason.id from Game inSeason where inSeason.seasonId = :seasonId
-                union
-                select s.game.id from GameSide s where s.leagueTeamId in :leagueTeamIds)
-            order by g.id
-            """)
-    List<Game> findWithLockBySeasonOrLeagueTeams(
-            @Param("seasonId") Long seasonId, @Param("leagueTeamIds") Collection<Long> leagueTeamIds);
 
     @Lock(LockModeType.PESSIMISTIC_READ)
     List<Game> findWithShareLockByIdInOrderByIdAsc(Collection<Long> ids);

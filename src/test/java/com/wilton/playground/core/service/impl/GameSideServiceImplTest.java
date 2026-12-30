@@ -28,6 +28,7 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameAthlete;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.domain.sport.TennisFormat;
 import com.wilton.playground.core.domain.sport.TennisGameMetadata;
@@ -49,6 +50,7 @@ import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.dto.AddAthleteRequest;
 import com.wilton.playground.core.service.dto.AddSideRequest;
+import com.wilton.playground.user.domain.Person;
 import com.wilton.playground.user.service.PersonService;
 import java.lang.reflect.Method;
 import java.time.Instant;
@@ -238,6 +240,63 @@ class GameSideServiceImplTest {
     }
 
     @Nested
+    class Moving {
+
+        private final GameSide otherSide = new GameSide();
+
+        @BeforeEach
+        void theAthleteIsOnTheOtherSide() {
+            otherSide.setId(11L);
+            otherSide.setGame(game);
+            when(gameSideRepository.findWithLockByGame_IdOrderByIdAsc(GAME_ID)).thenReturn(List.of(side, otherSide));
+            when(gameAthleteRepository.findRosterRowsInGame(GAME_ID, List.of(ATHLETE_ID)))
+                    .thenReturn(List.of(place(ATHLETE_ID, ATHLETE_USER_ID)));
+        }
+
+        @Test
+        void aCallerWithoutTheRight_waitsForNoLock() {
+            permit(false);
+
+            assertDenied(() -> service.moveAthlete(ATHLETE_ID, SIDE_ID, OWNER));
+            assertDenied(() -> service.moveAthlete(ATHLETE_ID, SIDE_ID, ATHLETE));
+            assertDenied(() -> service.moveAthlete(91L, SIDE_ID, OWNER));
+
+            verifyNoInteractions(gameWriteGate);
+        }
+
+        @Test
+        void oneself_isJoiningOrAdding_andAnybodyElseIsAdding_askedBehindTheLock() {
+            GameAthlete athlete = athleteOnTheOtherSide(Person.ofAccount(ATHLETE_USER_ID));
+            doThrow(new AccessDeniedException("no")).when(gameActions).require(anySet(), any(), any());
+
+            assertDenied(() -> service.moveAthlete(ATHLETE_ID, SIDE_ID, ATHLETE));
+            assertDenied(() -> service.moveAthlete(ATHLETE_ID, SIDE_ID, OWNER));
+            GameAthlete guest = athleteOnTheOtherSide(Person.guest("Dave", OWNER_ID));
+            assertDenied(() -> service.moveAthlete(ATHLETE_ID, SIDE_ID, OWNER));
+
+            InOrder order = inOrder(gameWriteGate, gameActions);
+            order.verify(gameWriteGate).lockForWrite(GAME_ID);
+            order.verify(gameActions)
+                    .require(
+                            eq(Set.of(GameQuestion.ofSide(GAME_ID, SIDE_ID, Action.JOIN), ADDING)),
+                            lockOf(game),
+                            eq(ATHLETE));
+            order.verify(gameWriteGate).lockForWrite(GAME_ID);
+            order.verify(gameActions).require(eq(Set.of(ADDING)), lockOf(game), eq(OWNER));
+            order.verify(gameWriteGate).lockForWrite(GAME_ID);
+            order.verify(gameActions).require(eq(Set.of(ADDING)), lockOf(game), eq(OWNER));
+            assertThat(List.of(athlete, guest)).extracting(GameAthlete::getSide).containsOnly(otherSide);
+            verifyNoInteractions(gameEventPublisher);
+        }
+
+        private GameAthlete athleteOnTheOtherSide(Person person) {
+            GameAthlete athlete = new GameAthlete(otherSide, person);
+            when(gameAthleteRepository.findByIdAndGame_Id(ATHLETE_ID, GAME_ID)).thenReturn(Optional.of(athlete));
+            return athlete;
+        }
+    }
+
+    @Nested
     class Removing {
 
         @Test
@@ -368,7 +427,13 @@ class GameSideServiceImplTest {
     }
 
     private static Map<PlaygroundResourceAction, Boolean> answer(boolean allowed) {
-        return Map.of(PlaygroundResourceAction.REMOVE_USER, allowed, PlaygroundResourceAction.DELETE, allowed);
+        return Map.of(
+                PlaygroundResourceAction.ADD_USER,
+                allowed,
+                PlaygroundResourceAction.REMOVE_USER,
+                allowed,
+                PlaygroundResourceAction.DELETE,
+                allowed);
     }
 
     private static void assertDenied(ThrowingCallable call) {

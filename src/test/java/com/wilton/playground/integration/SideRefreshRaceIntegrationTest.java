@@ -101,8 +101,7 @@ class SideRefreshRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     private Side scheduledHomeSide() {
-        String gameId =
-                leagues.scheduleGame(leagueId, seasonId, homeTeamId, leagues.createTeam(seasonId, "Away"), "PUBLIC");
+        String gameId = leagues.scheduleGame(seasonId, homeTeamId, leagues.createTeam(seasonId, "Away"), "PUBLIC");
         return new Side(gameId, Long.valueOf(leagues.sideId(gameId, "Home")));
     }
 

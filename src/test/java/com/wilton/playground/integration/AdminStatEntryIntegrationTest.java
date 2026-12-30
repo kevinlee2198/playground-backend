@@ -95,7 +95,7 @@ class AdminStatEntryIntegrationTest extends AbstractIntegrationTest {
     private record GroupGame(HttpGraphQlTester owner, Long ownerId, HttpGraphQlTester groupAdmin, String gameId) {}
 
     private String startedLeagueGame() {
-        String gameId = fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC");
+        String gameId = fixtures.scheduleGame(seasonId, redsId, bluesId, "PUBLIC");
         startGame(owner, gameId);
         return gameId;
     }

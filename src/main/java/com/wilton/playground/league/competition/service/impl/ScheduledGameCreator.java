@@ -13,7 +13,6 @@ import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
-import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.event.GameScheduledEvent;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
@@ -22,15 +21,12 @@ import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGameRequest;
 import com.wilton.playground.league.exception.ArchivedLeagueTeamException;
 import com.wilton.playground.league.exception.InvalidScheduleInputException;
-import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.LeagueTeamNotFoundException;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
-import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Map;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
@@ -82,26 +78,16 @@ class ScheduledGameCreator {
             throw new InvalidScheduleInputException("Home and away teams must differ");
         }
 
-        League league = leagueRepository
-                .findById(request.leagueId())
-                .orElseThrow(() -> new LeagueNotFoundException(request.leagueId()));
+        Long seasonId = request.seasonId();
+        League league = seasonRepository
+                .findLeagueIdById(seasonId)
+                .flatMap(leagueRepository::findById)
+                .orElseThrow(() -> new SeasonNotFoundException(seasonId));
         permissionContext.requireReadable(
-                principal,
-                permissionContext.leagueResource(league),
-                () -> new LeagueNotFoundException(request.leagueId()));
+                principal, permissionContext.leagueResource(league), () -> new SeasonNotFoundException(seasonId));
         permissionContext.assertLeagueAdmin(principal, league, PlaygroundResourceAction.UPDATE);
         ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
-
-        Season season = null;
-        if (request.seasonId() != null) {
-            season = seasonRepository
-                    .findById(request.seasonId())
-                    .orElseThrow(() -> new SeasonNotFoundException(request.seasonId()));
-            if (!season.getLeagueId().equals(league.getId())) {
-                throw new InvalidScheduleInputException(
-                        "Season " + season.getId() + " does not belong to league " + league.getId());
-            }
-        }
+        seasonRepository.lockForNewGame(seasonId).orElseThrow(() -> new SeasonNotFoundException(seasonId));
 
         GameMetadataRequest defaults = league.getGameDefaults();
         if (defaults == null) {
@@ -111,11 +97,9 @@ class ScheduledGameCreator {
             throw new InvalidScheduleInputException("Scheduled league games need a team format");
         }
 
-        Map<Long, Season> seasonCache = new HashMap<>();
-        LeagueTeam homeTeam = requireTeam(request.homeTeamId(), season, league.getId(), seasonCache);
-        LeagueTeam awayTeam = requireTeam(request.awayTeamId(), season, league.getId(), seasonCache);
+        LeagueTeam homeTeam = requireTeam(request.homeTeamId(), seasonId);
+        LeagueTeam awayTeam = requireTeam(request.awayTeamId(), seasonId);
 
-        Long seasonId = season == null ? null : season.getId();
         CreateGameRequest gameRequest = new CreateGameRequest();
         gameRequest.setLocalStart(request.localStart());
         gameRequest.setTimeZone(league.getTimezone());
@@ -138,22 +122,13 @@ class ScheduledGameCreator {
         return game;
     }
 
-    private LeagueTeam requireTeam(Long teamId, Season requestSeason, Long leagueId, Map<Long, Season> seasonCache) {
+    private LeagueTeam requireTeam(Long teamId, Long seasonId) {
         LeagueTeam team = teamRepository.findById(teamId).orElseThrow(() -> new LeagueTeamNotFoundException(teamId));
         if (team.getArchivedAt() != null) {
             throw new ArchivedLeagueTeamException(teamId);
         }
-        if (requestSeason != null && !team.getSeasonId().equals(requestSeason.getId())) {
-            throw new InvalidScheduleInputException(
-                    "Team " + teamId + " does not belong to season " + requestSeason.getId());
-        }
-        Season teamSeason = requestSeason != null
-                ? requestSeason
-                : seasonCache.computeIfAbsent(
-                        team.getSeasonId(),
-                        id -> seasonRepository.findById(id).orElseThrow(() -> new SeasonNotFoundException(id)));
-        if (!teamSeason.getLeagueId().equals(leagueId)) {
-            throw new InvalidScheduleInputException("Team " + teamId + " does not belong to league " + leagueId);
+        if (!team.getSeasonId().equals(seasonId)) {
+            throw new InvalidScheduleInputException("Team " + teamId + " does not belong to season " + seasonId);
         }
         return team;
     }

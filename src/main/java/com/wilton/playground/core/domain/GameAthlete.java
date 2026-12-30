@@ -55,6 +55,10 @@ public class GameAthlete extends AbstractAuditingEntity<Long> {
         this.requestId = requestId;
     }
 
+    public void moveTo(GameSide otherSide) {
+        this.side = otherSide;
+    }
+
     public Long getId() {
         return id;
     }

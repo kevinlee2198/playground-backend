@@ -12,4 +12,5 @@ public record CreateLeagueRequest(
         String description,
         LeagueVisibility visibility,
         String timezone,
-        GameMetadataRequest gameDefaults) {}
+        GameMetadataRequest gameDefaults,
+        String firstSeasonName) {}

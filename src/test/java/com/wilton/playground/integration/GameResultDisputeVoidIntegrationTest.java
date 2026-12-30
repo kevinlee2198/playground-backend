@@ -581,7 +581,7 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
         fixtures.addMember(forLeagueId, awayCaptain, awayId);
         fixtures.rosterAndCaptain(redsId, fixtures.memberId(forLeagueId, homeId), homeId);
         fixtures.rosterAndCaptain(bluesId, fixtures.memberId(forLeagueId, awayId), awayId);
-        String seeded = fixtures.scheduleGame(forLeagueId, seasonId, redsId, bluesId, "PUBLIC");
+        String seeded = fixtures.scheduleGame(seasonId, redsId, bluesId, "PUBLIC");
         homeSideId = fixtures.sideId(seeded, "Reds");
         awaySideId = fixtures.sideId(seeded, "Blues");
         return seeded;

@@ -65,12 +65,8 @@ abstract class AbstractVenueIntegrationTest extends AbstractGameRecordingIntegra
         LeagueTestFixtures leagues = new LeagueTestFixtures(owner.tester());
         String leagueId = leagues.createLeague(leagues.createOrganization("Venue Org"), "Venue League", "PUBLIC");
         String seasonId = leagues.createSeason(leagueId);
-        return "{ leagueId: %s, seasonId: %s, homeTeamId: %s, awayTeamId: %s, localStart: \"2030-01-08T19:00\", "
-                        .formatted(
-                                leagueId,
-                                seasonId,
-                                leagues.createTeam(seasonId, "Home"),
-                                leagues.createTeam(seasonId, "Away"))
+        return "{ seasonId: %s, homeTeamId: %s, awayTeamId: %s, localStart: \"2030-01-08T19:00\", "
+                        .formatted(seasonId, leagues.createTeam(seasonId, "Home"), leagues.createTeam(seasonId, "Away"))
                 + "%s }";
     }
 

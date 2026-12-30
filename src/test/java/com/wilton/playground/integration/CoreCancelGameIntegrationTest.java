@@ -124,7 +124,7 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
         fixtures.addOrgAdmin(orgId, getCurrentUserId(orgAdmin));
         fixtures.addMember(leagueId, rosterMember, rosterMemberId);
         fixtures.rosterAndCaptain(redsId, fixtures.memberId(leagueId, rosterMemberId), null);
-        String gameId = fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC");
+        String gameId = fixtures.scheduleGame(seasonId, redsId, bluesId, "PUBLIC");
 
         cancel(orgAdmin, gameId)
                 .path("cancelGame.__typename")

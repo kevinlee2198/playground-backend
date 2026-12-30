@@ -90,11 +90,10 @@ class LeagueReadAccessIntegrationTest extends AbstractIntegrationTest {
         String gameId = leagueAdmin
                 .document("""
                         mutation { createScheduledGame(input: {
-                          leagueId: "%s", seasonId: "%s", homeTeamId: "%s", awayTeamId: "%s",
+                          seasonId: "%s", homeTeamId: "%s", awayTeamId: "%s",
                           localStart: "%s", visibility: PUBLIC
                         }) { ... on CreateScheduledGameResponse { game { id } } } }
                         """.formatted(
-                                hiddenLeagueId,
                                 seasonId,
                                 createTeam(seasonId, "Reds"),
                                 createTeam(seasonId, "Blues"),
@@ -134,8 +133,8 @@ class LeagueReadAccessIntegrationTest extends AbstractIntegrationTest {
                         "addMember(in: { leagueId: %s }, name: \"Bob\", requestId: \"5f0c0e0a-0000-4000-8000-000000000001\")",
                         hiddenLeagueId),
                 entry(
-                        "createScheduledGame(input: { leagueId: %s, homeTeamId: 1, awayTeamId: 2, localStart: \"2036-04-01T18:00\" })",
-                        hiddenLeagueId),
+                        "createScheduledGame(input: { seasonId: %s, homeTeamId: 1, awayTeamId: 2, localStart: \"2036-04-01T18:00\" })",
+                        seasonId),
                 entry("renameMember(memberId: %s, name: \"Bob\")", memberId),
                 entry("removeMember(memberId: %s)", memberId),
                 entry("addLeaguePlayerToTeam(input: { teamId: %s, memberId: 1 })", teamId),

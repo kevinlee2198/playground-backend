@@ -10,6 +10,8 @@ import com.wilton.playground.core.controller.dto.AddSideResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameAthleteGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameSideGraphQLDto;
+import com.wilton.playground.core.controller.dto.MoveAthleteInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.MoveAthleteResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.RemoveAthletesInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.RemoveAthletesResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.RemoveSideInputGraphQLDto;
@@ -146,6 +148,14 @@ class GameSideController {
                 input.athlete().guestName());
         return new AddAthleteResponseGraphQLDto(
                 GameSideGraphQLDto.of(userRosterCommands.addAthlete(request, principal)));
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public Object moveAthlete(
+            @Argument MoveAthleteInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        return new MoveAthleteResponseGraphQLDto(
+                GameSideGraphQLDto.of(gameSideService.moveAthlete(input.athleteId(), input.sideId(), principal)));
     }
 
     @PreAuthorize("isAuthenticated()")

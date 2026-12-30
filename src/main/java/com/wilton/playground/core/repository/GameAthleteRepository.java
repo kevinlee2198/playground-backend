@@ -4,6 +4,7 @@ import com.wilton.playground.core.domain.GameAthlete;
 import com.wilton.playground.user.domain.Person;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -28,6 +29,8 @@ public interface GameAthleteRepository extends JpaRepository<GameAthlete, Long> 
     @Query("select p.side.id as sideId, p.id as athleteId, p.person.userId as userId"
             + " from GameAthlete p where p.game.id = :gameId and p.id in :ids")
     List<SideRosterRow> findRosterRowsInGame(@Param("gameId") Long gameId, @Param("ids") Collection<Long> ids);
+
+    Optional<GameAthlete> findByIdAndGame_Id(Long id, Long gameId);
 
     long countBySide_Id(Long sideId);
 

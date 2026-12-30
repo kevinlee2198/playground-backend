@@ -62,7 +62,7 @@ class LeagueGameTimeZoneIntegrationTest extends AbstractIntegrationTest {
         String leagueId = leagues.createLeague(orgId, "Zoned League", "PUBLIC");
 
         assertThat(typename("createLeague", """
-                requestId: "%s", organizationId: %s, name: "Offset League", timezone: "GMT+5",
+                requestId: "%s", organizationId: %s, name: "Offset League", timezone: "GMT+5", firstSeasonName: "Season 1",
                 gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }""".formatted(UUID.randomUUID(), orgId)))
                 .isEqualTo("InputError");
         assertThat(typename("updateLeague", "leagueId: %s, timezone: \"GMT+5\"".formatted(leagueId)))
@@ -96,9 +96,8 @@ class LeagueGameTimeZoneIntegrationTest extends AbstractIntegrationTest {
         String leagueId = leagues.createLeague(orgId, "New York League", "PUBLIC");
         String seasonId = leagues.createSeason(leagueId);
         return game("createScheduledGame", "CreateScheduledGameResponse", """
-                leagueId: "%s", seasonId: "%s", homeTeamId: "%s", awayTeamId: "%s", localStart: "%s", place: %s
+                seasonId: "%s", homeTeamId: "%s", awayTeamId: "%s", localStart: "%s", place: %s
                 """.formatted(
-                        leagueId,
                         seasonId,
                         leagues.createTeam(seasonId, "Home"),
                         leagues.createTeam(seasonId, "Away"),

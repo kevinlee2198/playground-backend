@@ -11,7 +11,9 @@ import com.wilton.playground.league.competition.service.dto.UpdateSeasonRequest;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.data.domain.Window;
 
 public interface SeasonService {
@@ -29,6 +31,8 @@ public interface SeasonService {
     boolean autoCompleteSeason(Long seasonId, Instant now);
 
     void deleteSeason(Long seasonId, PlaygroundPrincipal principal);
+
+    Map<SeasonQuestion, Boolean> can(Set<SeasonQuestion> questions, PlaygroundPrincipal principal);
 
     Season requireById(Long seasonId);
 
