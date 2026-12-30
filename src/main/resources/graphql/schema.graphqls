@@ -499,6 +499,8 @@ type Mutation {
   day before the start: then it goes to whoever says IN first. Before the start this is also how to join a team or to
   change it (GameSideAction.ANSWER).
   An open invitation of yours to the game is answered with it.
+  OUT is kept only for who has a place in the game, for a member of its Group and in a League's game. From anybody else
+  it is a success that leaves no place, and gives no right to read the game.
   Refused when the Game is gone or has started, the caller may not answer it (GameAction.ANSWER), the team is gone or
   full, or the Game's League or Group is archived.
   The same answer again changes nothing.

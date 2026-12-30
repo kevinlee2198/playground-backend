@@ -92,13 +92,16 @@ class GameAnswerServiceImpl implements GameAnswerService {
             return locked.game();
         }
         gameActions.require(questionsFor(gameId, answer, sideId), locked, principal);
+        boolean placeChanged = true;
         if (answer == GameAnswer.IN) {
             gameAnswers.sayIn(locked, principal.id(), sideId);
         } else {
-            gameAnswers.sayCannot(locked, principal.id());
+            placeChanged = gameAnswers.sayCannot(locked, principal.id());
         }
-        answerInvitation(gameId, answer, principal);
-        gameEventPublisher.pushGameChanged(gameId);
+        boolean invitationAnswered = answerInvitation(gameId, answer, principal);
+        if (placeChanged || invitationAnswered) {
+            gameEventPublisher.pushGameChanged(gameId);
+        }
         return locked.game();
     }
 
@@ -118,12 +121,12 @@ class GameAnswerServiceImpl implements GameAnswerService {
         return sideId == null ? Set.of(game) : Set.of(game, GameQuestion.ofSide(gameId, sideId, GameSideAction.ANSWER));
     }
 
-    private void answerInvitation(Long gameId, GameAnswer answer, PlaygroundPrincipal principal) {
+    private boolean answerInvitation(Long gameId, GameAnswer answer, PlaygroundPrincipal principal) {
         GameInvitation invitation = gameInvitationRepository
                 .findWithLockByGame_IdAndInvitee_IdAndStatusIn(gameId, principal.id(), STANDING)
                 .orElse(null);
         if (invitation == null) {
-            return;
+            return false;
         }
         if (answer == GameAnswer.OUT) {
             gameInvitationRepository.delete(invitation);
@@ -131,6 +134,7 @@ class GameAnswerServiceImpl implements GameAnswerService {
             invitation.setStatus(GameInvitationStatus.ACCEPTED);
             invitation.setAcceptedDate(Instant.now());
         }
+        return true;
     }
 
     @Override

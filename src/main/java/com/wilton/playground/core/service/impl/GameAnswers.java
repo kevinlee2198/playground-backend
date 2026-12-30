@@ -111,19 +111,22 @@ class GameAnswers {
         settle(game, now);
     }
 
-    void sayCannot(LockedGame locked, Long userId) {
+    boolean sayCannot(LockedGame locked, Long userId) {
         Game game = locked.game();
         requireComing(game, clock.instant());
         GameAthlete athlete = gameAthleteRepository
                 .findByGame_IdAndPerson_UserId(game.getId(), userId)
                 .orElse(null);
         if (athlete != null) {
-            takeOff(locked, List.of(athlete), userId);
-            return;
+            return takeOff(locked, List.of(athlete), userId);
+        }
+        if (!accountsExpectedIn(game).test(userId)) {
+            return false;
         }
         GameAthlete absent = new GameAthlete(game, ownPerson(userId), null);
         absent.sayOut();
         gameAthleteRepository.save(absent);
+        return true;
     }
 
     void putIn(LockedGame locked, GameSide side, Collection<Person> persons, UUID requestId, Long actorId) {

@@ -276,7 +276,7 @@ class AnswerGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
             String home = teamIn(gameId, "Home");
             answers(ann, sayIn(gameId));
             answers(ben, sayIn(gameId));
-            answers(cat, sayCannot(gameId));
+            saysInAndThenCannot(cat, gameId);
 
             assertRefused(owner, moveAthlete(placeOf(ben, gameId), home));
             assertRefused(owner, moveAthlete(placeOf(cat, gameId), home));
@@ -312,7 +312,7 @@ class AnswerGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
         void anOrganizer_cannotTurnItIntoIn_beforeTheStart_andCanAfterIt() {
             String gameId = comingGame(owner, THREES, "PUBLIC", IN_A_WEEK, null);
             String home = teamIn(gameId, "Home");
-            answers(ann, sayCannot(gameId));
+            saysInAndThenCannot(ann, gameId);
 
             assertRefused(owner, addToTeam(gameId, home, ann.id()));
             assertRefused(owner, addSide(gameId, "Away", ann.id()));
@@ -323,6 +323,46 @@ class AnswerGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
                     .isEqualTo(ATHLETE_ADDED);
             assertThat(rosterOf(home)).containsExactly(ann.id());
             assertThat(answerOf(ann, gameId)).isEqualTo("IN");
+        }
+
+        @Test
+        void saidByAStranger_keepsNoPlaceForThem_andNoRightToReadTheGame() {
+            String gameId = comingGame(owner, THREES, "PUBLIC", IN_A_WEEK, null);
+            block(owner, ben);
+            long before = gameRevision(owner.tester(), gameId);
+
+            for (Account stranger : List.of(ann, ben)) {
+                Map<String, Object> answered = mutation(
+                        stranger,
+                        sayCannot(gameId),
+                        "... on AnswerGameResponse { game { id viewerAthlete { answer } } }");
+                assertThat(answered.get("__typename")).isEqualTo(ANSWERED);
+                assertThat(map(answered.get("game")))
+                        .containsEntry("id", gameId)
+                        .containsEntry("viewerAthlete", null);
+            }
+
+            assertThat(countOf(owner, gameId)).containsEntry("cannot", 0);
+            assertThat(gameRevision(owner.tester(), gameId)).isEqualTo(before);
+            assertThat(gamesListedTo(ben)).isEmpty();
+            setVisibility(gameId, "PRIVATE");
+            for (Account stranger : List.of(ann, ben)) {
+                assertThat(reads(stranger, gameId)).isFalse();
+                assertThat(gamesListedTo(stranger)).isEmpty();
+                assertRefused(stranger, sayCannot(gameId));
+            }
+        }
+
+        @Test
+        void inAGroupsGame_isRecordedForAMember_andNotForSomebodyElse() {
+            String gameId = publicGroupGameWithAnn();
+
+            answers(ann, sayCannot(gameId));
+            answers(ben, sayCannot(gameId));
+
+            assertThat(answerOf(ann, gameId)).isEqualTo("OUT");
+            assertThat(viewerAthlete(ben, gameId)).isNull();
+            assertThat(countOf(owner, gameId)).containsEntry("cannot", 1).containsEntry("notAnswered", 1);
         }
 
         @Test
@@ -344,7 +384,7 @@ class AnswerGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
         @Test
         void anInvitation_isNotSentToThem_andTellsThemNothing() {
             String gameId = comingGame(owner, THREES, "PUBLIC", IN_A_WEEK, null);
-            answers(ann, sayCannot(gameId));
+            saysInAndThenCannot(ann, gameId);
 
             Map<String, Object> sent = mutation(
                     owner,
@@ -490,7 +530,7 @@ class AnswerGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
             String gameId = comingGame(owner, THREES, "PUBLIC", IN_A_WEEK, 1);
             answers(ann, sayIn(gameId));
             answers(ben, sayIn(gameId));
-            answers(cat, sayCannot(gameId));
+            saysInAndThenCannot(cat, gameId);
 
             Map<String, Object> forTheOwner = answersOf(owner, gameId);
             assertThat(userIdsIn(forTheOwner.get("waiting")))
@@ -540,7 +580,7 @@ class AnswerGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
         void somebodyHiddenByABlock_isCounted_andHasNoName() {
             String gameId = comingGame(owner, THREES, "PUBLIC", IN_A_WEEK, null);
             answers(ann, sayIn(gameId));
-            answers(cat, sayCannot(gameId));
+            saysInAndThenCannot(cat, gameId);
             block(ben, ann);
             answers(ben, sayIn(gameId));
 
@@ -582,6 +622,7 @@ class AnswerGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
             String gameId = comingGame(owner, THREES, "PUBLIC", IN_A_WEEK, 1);
             answers(ann, sayIn(gameId));
             answers(ben, sayIn(gameId));
+            answers(cat, sayIn(gameId));
             Account stranger = account("answer-stranger");
 
             try (GameEventFeed ofTheOwner = placesFeed("answer-owner", gameId);
@@ -693,7 +734,8 @@ class AnswerGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
                         "SELECT invitee_id, status FROM game_invitation WHERE game_id = ?", Long.valueOf(gameId)))
                 .extracting(row -> row.get("invitee_id"), row -> row.get("status"))
                 .containsExactly(tuple(ann.id(), "ACCEPTED"));
-        assertThat(reads(ben, gameId)).isTrue();
+        assertThat(reads(ann, gameId)).isTrue();
+        assertThat(reads(ben, gameId)).isFalse();
     }
 
     @Test
@@ -759,6 +801,11 @@ class AnswerGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static void answers(Account person, String call) {
         assertThat(mutationTypename(person, call)).isEqualTo(ANSWERED);
+    }
+
+    private static void saysInAndThenCannot(Account person, String gameId) {
+        answers(person, sayIn(gameId));
+        answers(person, sayCannot(gameId));
     }
 
     private void takesOff(String gameId, Account person) {

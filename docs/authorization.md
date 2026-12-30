@@ -286,7 +286,7 @@ Nobody can add or remove a side, or add, move or remove an athlete, when the gam
 
 ### Answers
 
-Until a game starts, a person answers it with `answerGame`: `IN` or `OUT`. A place in a game (`GameAthlete`) keeps the answer, and may be on no side yet. Whoever has not said `OUT` and does not wait plays.
+Until a game starts, a person answers it with `answerGame`: `IN` or `OUT`. A place in a game (`GameAthlete`) keeps the answer, and may be on no side yet. Whoever has not said `OUT` and does not wait plays. `OUT` from somebody who has no place and whom the game does not expect (no member of its group, and no league game) succeeds and leaves no place, so it gives no right to read the game.
 
 | Operation | Who Can Do It | GraphQL |
 | --- | --- | --- |
@@ -911,7 +911,7 @@ Game organizers and editors can invite users to join their games. Invitations gr
 
 There is no `DECLINED` status — declining deletes the invitation row entirely (to avoid social awkwardness in a friends app). There is no expiry mechanism.
 
-**An answer to the game answers the invitation.** `answerGame` with `IN` accepts the open invitation, with `OUT` it deletes the invitation; the place keeps a PRIVATE game readable.
+**An answer to the game answers the invitation.** `answerGame` with `IN` accepts the open invitation, with `OUT` it deletes the invitation. After `OUT` a PRIVATE game stays readable only for who keeps a place in it or has a role, see [Answers](#answers).
 
 **Accept does not auto-join.** Accepting grants permission to join (and view access for PRIVATE games). The invitee then uses the normal self-join flow. In a league game accepting gives no way onto a side: the owner, an editor or an admin puts the invitee on one.
 
