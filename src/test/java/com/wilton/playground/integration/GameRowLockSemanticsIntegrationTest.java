@@ -331,12 +331,7 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
 
             assertThat(save.get(WAITER_SECONDS, TimeUnit.SECONDS)).isEqualTo(REFUSED);
         }
-        assertThat(jdbc.queryForObject(
-                        "select count(*) from basketball_stats where user_id = ? and game_id = ?",
-                        Long.class,
-                        logger.id(),
-                        loggedId))
-                .isZero();
+        assertThat(rosters.statsIn("basketball_stats", loggedId)).isEmpty();
     }
 
     @Test
@@ -368,7 +363,7 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
         try (ExecutorService pool = Executors.newSingleThreadExecutor();
                 GameRowLockGate gate = GameRowLockGate.holding(transactionManager, jdbc, "save", () -> {
                     jdbc.queryForObject("SELECT id FROM game WHERE id = ? FOR SHARE", Long.class, loggedId);
-                    jdbc.update("INSERT INTO basketball_stats (game_id, user_id) VALUES (?, ?)", loggedId, logger.id());
+                    rosters.enterAssists(rosters.placeOn(teamA, logger.id()), 2);
                 })) {
             gate.hold();
             Future<String> removal = pool.submit(() -> typename(logger.tester(), rosters.takeOff(teamA, logger.id())));
@@ -377,11 +372,7 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
 
             assertThat(removal.get(WAITER_SECONDS, TimeUnit.SECONDS)).isEqualTo(RosterMutations.ATHLETES_REMOVED);
         }
-        assertThat(jdbc.queryForObject(
-                        "select count(*) from basketball_stats where user_id = ? and game_id = ?",
-                        Long.class,
-                        logger.id(),
-                        loggedId))
+        assertThat(jdbc.queryForObject("select count(*) from basketball_stats", Long.class))
                 .isZero();
     }
 

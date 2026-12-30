@@ -371,9 +371,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                                 StatsTestClient.row(homeCaptain.id(), "assists: 5"))));
 
         assertThat(answer).isEqualTo(StatsTestClient.REFUSED);
-        assertThat(jdbcTemplate.queryForObject(
-                        "select count(*) from basketball_stats where game_id = ?", Integer.class, competition.gameId()))
-                .isZero();
+        assertThat(rosters.statsIn("basketball_stats", competition.gameId())).isEmpty();
         assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
     }
 

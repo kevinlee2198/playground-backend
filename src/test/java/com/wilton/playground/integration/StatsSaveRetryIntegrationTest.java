@@ -313,7 +313,10 @@ class StatsSaveRetryIntegrationTest extends AbstractGameRecordingIntegrationTest
     }
 
     private List<Map<String, Object>> storedRows() {
-        return jdbcTemplate.queryForList("select user_id, assists, version from basketball_stats order by user_id");
+        return rosters.statsIn("basketball_stats", gameId).stream()
+                .map(row -> Map.of(
+                        "user_id", row.get("user_id"), "assists", row.get("assists"), "version", row.get("version")))
+                .toList();
     }
 
     private Long records() {

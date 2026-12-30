@@ -169,13 +169,6 @@ class GameSideServiceImplTest {
     }
 
     @Test
-    void saysForEachUser_whetherTheyAreOnASide() {
-        when(gameAthleteRepository.findUserIdsInGame(GAME_ID, Set.of(10L, 11L))).thenReturn(Set.of(10L));
-
-        assertThat(service.areUsersInGame(Set.of(10L, 11L), GAME_ID, OWNER)).isEqualTo(Map.of(10L, true, 11L, false));
-    }
-
-    @Test
     void aLockedGame_isTakenOnlyInsideTheCallersTransaction() {
         List<Method> takingALock = Arrays.stream(GameSideServiceImpl.class.getMethods())
                 .filter(method -> List.of(method.getParameterTypes()).contains(LockedGame.class))

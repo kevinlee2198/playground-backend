@@ -19,20 +19,28 @@ class StatsTableKeysTest extends AbstractDataJpaTest {
 
     @ParameterizedTest
     @EnumSource
-    void everyTable_isDeletedWithItsPlayerAndGame_hasOneRowForBoth_andAnIndexForEach(StatCategory category) {
+    void everyRow_belongsToOnePlaceInAGame_andGoesWithIt(StatCategory category) {
         String table = StatSheets.tableOf(category);
 
         assertThat(jdbc.queryForList(
-                        "select pg_get_constraintdef(oid) from pg_constraint where conrelid = ?::regclass",
+                        "select pg_get_constraintdef(oid) from pg_constraint"
+                                + " where conrelid = ?::regclass and contype in ('f', 'u')",
                         String.class,
                         table))
-                .as("Give %s the keys that every statistics table has", table)
-                .contains(
-                        "FOREIGN KEY (user_id) REFERENCES playground_user(id) ON DELETE CASCADE",
-                        "FOREIGN KEY (game_id) REFERENCES game(id) ON DELETE CASCADE",
-                        "UNIQUE (user_id, game_id)");
-        assertThat(jdbc.queryForList("select indexdef from pg_indexes where tablename = ?", String.class, table))
-                .as("Give %s an index on game_id", table)
-                .anyMatch(index -> index.endsWith("(game_id)"));
+                .as("Give %s the key that every statistics table has, and no other", table)
+                .containsExactlyInAnyOrder(
+                        "FOREIGN KEY (athlete_id) REFERENCES game_athlete(id) ON DELETE CASCADE",
+                        "UNIQUE (athlete_id)");
+        assertThat(jdbc.queryForObject(
+                        "select attnotnull from pg_attribute where attrelid = ?::regclass and attname = 'athlete_id'",
+                        Boolean.class,
+                        table))
+                .isTrue();
+        assertThat(jdbc.queryForList(
+                        "select column_name::text from information_schema.columns where table_name = ?",
+                        String.class,
+                        table))
+                .as("The place in %s already says who and which game", table)
+                .doesNotContain("user_id", "game_id");
     }
 }

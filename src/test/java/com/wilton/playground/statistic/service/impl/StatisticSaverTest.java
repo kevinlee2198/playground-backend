@@ -27,6 +27,8 @@ import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameAthlete;
+import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.exception.GameParentLockMismatchException;
 import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
@@ -43,16 +45,14 @@ import com.wilton.playground.statistic.service.GameStatsService;
 import com.wilton.playground.statistic.service.dto.StatIncrement;
 import com.wilton.playground.statistic.service.dto.StatsChange;
 import com.wilton.playground.statistic.service.dto.StatsSaveRequest;
-import com.wilton.playground.user.domain.PlaygroundUser;
-import com.wilton.playground.user.repository.PlaygroundUserRepository;
+import com.wilton.playground.user.domain.Person;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 import java.util.stream.LongStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -65,6 +65,7 @@ import org.mockito.InOrder;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.SimpleTransactionStatus;
@@ -80,7 +81,6 @@ class StatisticSaverTest {
     private final BasketballStatsRepository repository = mock(BasketballStatsRepository.class);
     private final GameService gameService = mock(GameService.class);
     private final GameSideService gameSideService = mock(GameSideService.class);
-    private final PlaygroundUserRepository users = mock(PlaygroundUserRepository.class);
     private final GameActions gameActions = mock(GameActions.class);
     private final GameWriteGate gameWriteGate = mock(GameWriteGate.class);
     private final AdvisoryLock advisoryLock = mock(AdvisoryLock.class);
@@ -96,7 +96,6 @@ class StatisticSaverTest {
     private final StatisticSaver saver = new StatisticSaver(
             gameService,
             gameSideService,
-            users,
             gameActions,
             gameWriteGate,
             advisoryLock,
@@ -111,10 +110,10 @@ class StatisticSaverTest {
         when(gameWriteGate.lockParentsOf(Set.of(GAME_ID))).thenReturn(parentLock);
         when(gameService.getGames(eq(Set.of(GAME_ID)), any(Scrollable.class), any(PlaygroundPrincipal.class)))
                 .thenReturn(Window.from(List.of(game), _ -> ScrollPosition.offset(), false));
-        when(gameSideService.areUsersInGame(any(), eq(GAME_ID), any(PlaygroundPrincipal.class)))
-                .thenAnswer(call -> call.<Set<Long>>getArgument(0).stream()
-                        .collect(Collectors.toMap(Function.identity(), _ -> true)));
-        when(users.getReferenceById(any())).thenAnswer(call -> user(call.getArgument(0)));
+        when(gameSideService.getAthletesOfGame(GAME_ID))
+                .thenReturn(LongStream.rangeClosed(1, 200)
+                        .mapToObj(userId -> athlete(athleteIdOf(userId), Person.ofAccount(userId)))
+                        .toList());
         when(repository.saveAll(any())).thenAnswer(call -> call.getArgument(0));
     }
 
@@ -122,14 +121,18 @@ class StatisticSaverTest {
     void locksInOneOrder_andReadsTheRowsBehindTheLocks() {
         save(assists(11L, 1), assists(10L, 1));
 
-        InOrder order = inOrder(gameWriteGate, advisoryLock, gameService, repository, gameActions, appliedStatsSaves);
+        InOrder order = inOrder(
+                gameWriteGate, gameSideService, advisoryLock, gameService, repository, gameActions, appliedStatsSaves);
         order.verify(gameWriteGate).lockParentsOf(Set.of(GAME_ID));
         order.verify(gameWriteGate).shareLockGames(Set.of(GAME_ID));
-        order.verify(advisoryLock).lock(List.of("stats:BASKETBALL:1:10", "stats:BASKETBALL:1:11"));
+        order.verify(gameSideService).getAthletesOfGame(GAME_ID);
+        ArgumentCaptor<Collection<String>> names = ArgumentCaptor.captor();
+        order.verify(advisoryLock).lock(names.capture());
+        assertThat(names.getValue()).containsExactlyInAnyOrder("stats:BASKETBALL:990", "stats:BASKETBALL:989");
         order.verify(gameService).getGames(eq(Set.of(GAME_ID)), any(), any());
         order.verify(appliedStatsSaves).find(REQUEST_ID);
         order.verify(gameActions).require(Set.of(ANY_ROW), game, parentLock, SAVER);
-        order.verify(repository).findByGame_IdAndUser_IdInOrderByUser_IdAsc(GAME_ID, List.of(10L, 11L));
+        order.verify(repository).findByAthlete_IdInOrderByAthlete_IdAsc(Set.of(990L, 989L));
         order.verify(repository).saveAll(any());
         order.verify(appliedStatsSaves)
                 .flushAndWaitToAdd(REQUEST_ID, new AppliedStatsSave(GAME_ID, 1L, StatCategory.BASKETBALL));
@@ -233,7 +236,7 @@ class StatisticSaverTest {
     @MethodSource("changesThatEnterNoValue")
     void playerWithoutARow_forWhomNoValueIsEntered_getsNoRow(String shape, StatsChange change) {
         assertThat(save(change, assists(11L, 1)))
-                .extracting(row -> row.getUser().getId())
+                .extracting(BasketballStats::getUserId)
                 .containsExactly(11L);
         verify(gameStatsService).pushChanged(GAME_ID, StatCategory.BASKETBALL);
     }
@@ -267,8 +270,8 @@ class StatisticSaverTest {
     @Test
     void savesInTheSameOrder_whateverTheRequestOrder() {
         assertThat(save(assists(12L, 1), assists(10L, 1), assists(11L, 1)))
-                .extracting(row -> row.getUser().getId())
-                .containsExactly(10L, 11L, 12L);
+                .extracting(row -> row.getAthlete().getId())
+                .containsExactly(988L, 989L, 990L);
     }
 
     @Test
@@ -303,8 +306,8 @@ class StatisticSaverTest {
 
     @Test
     void aPlayerOutsideTheGame_isNotAccepted_andNoOtherRowIsSaved() {
-        when(gameSideService.areUsersInGame(any(), eq(GAME_ID), any(PlaygroundPrincipal.class)))
-                .thenReturn(Map.of(12L, true, 11L, false));
+        when(gameSideService.getAthletesOfGame(GAME_ID))
+                .thenReturn(List.of(athlete(988L, Person.ofAccount(12L)), athlete(989L, Person.guest("Guest", 1L))));
 
         assertNotAccepted(assists(12L, 1), assists(11L, 1));
         verify(repository, never()).saveAll(any());
@@ -323,8 +326,7 @@ class StatisticSaverTest {
     @Test
     void playerOutsideAnArchivedGame_isReadOnlyFirst() {
         refusesAsReadOnly();
-        when(gameSideService.areUsersInGame(any(), eq(GAME_ID), any(PlaygroundPrincipal.class)))
-                .thenReturn(Map.of(10L, false));
+        when(gameSideService.getAthletesOfGame(GAME_ID)).thenReturn(List.of());
 
         assertThatThrownBy(() -> save(assists(10L, 1))).isInstanceOf(GameReadOnlyException.class);
     }
@@ -367,11 +369,9 @@ class StatisticSaverTest {
     private BasketballStats storedRow(int assists) {
         BasketballStats row = new BasketballStats();
         row.setId(100L);
-        row.setGame(game);
-        row.setUser(user(10L));
+        row.setAthlete(athlete(990L, Person.ofAccount(10L)));
         row.setAssists(assists);
-        when(repository.findByGame_IdAndUser_IdInOrderByUser_IdAsc(GAME_ID, List.of(10L)))
-                .thenReturn(List.of(row));
+        when(repository.findByAthlete_IdInOrderByAthlete_IdAsc(Set.of(990L))).thenReturn(List.of(row));
         return row;
     }
 
@@ -398,9 +398,15 @@ class StatisticSaverTest {
         return game;
     }
 
-    private static PlaygroundUser user(Long id) {
-        PlaygroundUser user = new PlaygroundUser();
-        user.setId(id);
-        return user;
+    private static long athleteIdOf(long userId) {
+        return 1000 - userId;
+    }
+
+    private static GameAthlete athlete(long id, Person person) {
+        GameSide side = new GameSide();
+        side.setGame(game());
+        GameAthlete athlete = new GameAthlete(side, person);
+        ReflectionTestUtils.setField(athlete, "id", id);
+        return athlete;
     }
 }

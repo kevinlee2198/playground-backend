@@ -148,8 +148,8 @@ class StatEntryTableIntegrationTest extends AbstractIntegrationTest {
             assertMayEnterForAnyone(softly, "participant", participant, false);
             softly.assertThat(can(participant, GameAction.ENTER_OWN_STATS)).isFalse();
         });
-        assertThat(jdbcTemplate.queryForList(
-                        "select assists from basketball_stats where game_id = ?", Integer.class, Long.valueOf(gameId)))
+        assertThat(rosters.statsIn("basketball_stats", gameId))
+                .extracting(row -> row.get("assists"))
                 .containsExactly(4);
     }
 

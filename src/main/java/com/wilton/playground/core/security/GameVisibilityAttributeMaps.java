@@ -46,7 +46,7 @@ public final class GameVisibilityAttributeMaps {
      *
      * @param gamePathFromRoot function that, given the entity root, returns the JPA path
      *                         to the game entity (e.g., {@code root -> root} for Game queries,
-     *                         {@code root -> root.get("game")} for statistic queries)
+     *                         {@code root -> root.get("athlete").get("game")} for statistic queries)
      * @param linkGrantedGameIds ids of the games this read may open through their link; empty for none
      * @param <T> the root entity type
      * @return immutable attribute map suitable for {@link JpaQueryPlanAdapter#toSpecification}

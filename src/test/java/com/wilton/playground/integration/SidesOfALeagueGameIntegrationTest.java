@@ -54,8 +54,13 @@ class SidesOfALeagueGameIntegrationTest extends AbstractGameRecordingIntegration
             Map<String, Object> stayingBefore = rosters.memberRow(home, staying.id());
             List<Map<String, Object>> guestsBefore = rosters.guestRows(home);
             assertThat(guestsBefore).hasSize(1);
+            Long placeOfStaying = rosters.placeOn(home, staying.id());
+            rosters.enterAssists(placeOfStaying, 2);
 
             refresh(home);
+
+            assertThat(jdbcTemplate.queryForList("SELECT athlete_id FROM basketball_stats", Long.class))
+                    .containsExactly(placeOfStaying);
 
             assertThat(rosters.membersOfTeam(home)).containsExactlyInAnyOrder(staying.id(), joining.id());
             assertThat(rosters.memberRow(home, staying.id())).isEqualTo(stayingBefore);

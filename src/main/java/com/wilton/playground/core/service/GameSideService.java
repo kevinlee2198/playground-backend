@@ -11,7 +11,8 @@ import java.util.Map;
 import java.util.Set;
 
 public interface GameSideService {
-    Map<Long, Boolean> areUsersInGame(Set<Long> userIds, Long gameId, PlaygroundPrincipal principal);
+    /** Each with its person. */
+    List<GameAthlete> getAthletesOfGame(Long gameId);
 
     GameSide addSide(LockedGame locked, AddSideRequest request, PlaygroundPrincipal principal);
 

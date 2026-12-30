@@ -736,8 +736,7 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     private int statsRows(Long gameId) {
-        return jdbcTemplate.queryForObject(
-                "select count(*) from basketball_stats where game_id = ?", Integer.class, gameId);
+        return rosters.statsIn("basketball_stats", gameId).size();
     }
 
     private List<String> invitationStatuses(Long gameId) {

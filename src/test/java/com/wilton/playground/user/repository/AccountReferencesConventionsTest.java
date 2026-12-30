@@ -19,10 +19,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class AccountReferencesConventionsTest extends AbstractDataJpaTest {
 
     private static final Map<String, WhenTheAccountIsDeleted> STATED_RULES = Map.ofEntries(
-            entry("baseball_batting_stats.user_id", GOES_WITH_THE_ACCOUNT),
-            entry("baseball_fielding_stats.user_id", GOES_WITH_THE_ACCOUNT),
-            entry("baseball_pitching_stats.user_id", GOES_WITH_THE_ACCOUNT),
-            entry("basketball_stats.user_id", GOES_WITH_THE_ACCOUNT),
             entry("community.created_by_id", STAYS_AND_KEEPS_THE_ACCOUNT),
             entry("chat_message.sender_id", STAYS_AND_KEEPS_THE_ACCOUNT),
             entry("chat_room_member.user_id", GOES_WITH_THE_ACCOUNT),
@@ -30,9 +26,6 @@ class AccountReferencesConventionsTest extends AbstractDataJpaTest {
             entry("follow.following_id", GOES_WITH_THE_ACCOUNT),
             entry("follow_request.requester_id", GOES_WITH_THE_ACCOUNT),
             entry("follow_request.target_id", GOES_WITH_THE_ACCOUNT),
-            entry("football_defensive_stats.user_id", GOES_WITH_THE_ACCOUNT),
-            entry("football_offensive_stats.user_id", GOES_WITH_THE_ACCOUNT),
-            entry("football_special_teams_stats.user_id", GOES_WITH_THE_ACCOUNT),
             entry("game.result_recorded_by_id", STAYS_WITHOUT_THE_ACCOUNT),
             entry("game_add_notice.user_id", GOES_WITH_THE_ACCOUNT),
             entry("game_invitation.invitee_id", GOES_WITH_THE_ACCOUNT),
@@ -55,16 +48,12 @@ class AccountReferencesConventionsTest extends AbstractDataJpaTest {
             entry("notification.user_id", GOES_WITH_THE_ACCOUNT),
             entry("person.added_by_user_id", STAYS_AND_KEEPS_THE_ACCOUNT),
             entry("person.user_id", STAYS_AND_KEEPS_THE_ACCOUNT),
-            entry("pickleball_stats.user_id", GOES_WITH_THE_ACCOUNT),
             entry("resource_metadata.user_id", STAYS_AND_KEEPS_THE_ACCOUNT),
-            entry("soccer_stats.user_id", GOES_WITH_THE_ACCOUNT),
             entry("stats_save_request.saver_id", GOES_WITH_THE_ACCOUNT),
-            entry("tennis_stats.user_id", GOES_WITH_THE_ACCOUNT),
             entry("user_block.blocked_id", GOES_WITH_THE_ACCOUNT),
             entry("user_block.blocker_id", GOES_WITH_THE_ACCOUNT),
             entry("user_ical_token.user_id", GOES_WITH_THE_ACCOUNT),
-            entry("user_preferences.user_id", GOES_WITH_THE_ACCOUNT),
-            entry("volleyball_stats.user_id", GOES_WITH_THE_ACCOUNT));
+            entry("user_preferences.user_id", GOES_WITH_THE_ACCOUNT));
 
     @Autowired
     private JdbcTemplate jdbc;

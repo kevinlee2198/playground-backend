@@ -4,10 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.statistic.controller.dto.BaseballBattingStatsGraphQLDto;
 import com.wilton.playground.statistic.domain.baseball.BaseballBattingStats;
-import com.wilton.playground.user.domain.PlaygroundUser;
 import org.junit.jupiter.api.Test;
 
 class BaseballBattingStatsToBaseballBattingStatsGraphQLDtoTest {
@@ -20,13 +18,7 @@ class BaseballBattingStatsToBaseballBattingStatsGraphQLDtoTest {
         BaseballBattingStats entity = new BaseballBattingStats();
         entity.setId(42L);
 
-        PlaygroundUser user = new PlaygroundUser();
-        user.setId(10L);
-        entity.setUser(user);
-
-        Game game = new Game();
-        game.setId(5L);
-        entity.setGame(game);
+        entity.setAthlete(TestAthletes.athlete(10L, 5L));
 
         entity.setAtBats(4);
         entity.setRuns(1);
@@ -70,13 +62,7 @@ class BaseballBattingStatsToBaseballBattingStatsGraphQLDtoTest {
         BaseballBattingStats entity = new BaseballBattingStats();
         entity.setId(1L);
 
-        PlaygroundUser user = new PlaygroundUser();
-        user.setId(1L);
-        entity.setUser(user);
-
-        Game game = new Game();
-        game.setId(1L);
-        entity.setGame(game);
+        entity.setAthlete(TestAthletes.athlete(1L, 1L));
 
         BaseballBattingStatsGraphQLDto result = converter.convert(entity);
 

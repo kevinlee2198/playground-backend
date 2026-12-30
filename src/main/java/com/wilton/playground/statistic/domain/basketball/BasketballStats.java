@@ -13,14 +13,13 @@ import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
 @Entity
-@Table(name = "basketball_stats", uniqueConstraints = @UniqueConstraint(columnNames = {"user_id", "game_id"}))
+@Table(name = "basketball_stats")
 @SequenceGenerator(name = "statistic_seq_gen", sequenceName = "basketball_stats_seq", allocationSize = 50)
 public class BasketballStats extends AbstractStatistic {
 

@@ -38,7 +38,7 @@ class StatsCheckConstraintsTest extends AbstractDataJpaTest {
     @Autowired
     private JdbcTemplate jdbc;
 
-    private Long gameId;
+    private Long athleteId;
 
     private record StatsTable(String name, StatSheet<?> sheet) {
 
@@ -69,10 +69,14 @@ class StatsCheckConstraintsTest extends AbstractDataJpaTest {
     void setUpGameAndPlayer() {
         jdbc.update("insert into playground_user (id, keycloak_sub, username, first_name, last_name, locale)"
                 + " values (1, 'check-sub', 'check-user', 'First', 'Last', 'en')");
-        gameId = jdbc.queryForObject(
-                "insert into game (sport_type, game_status, start_date, time_zone)"
-                        + " values ('BASKETBALL', 'SCHEDULED', now(), 'UTC') returning id",
-                Long.class);
+        athleteId = jdbc.queryForObject("""
+                with g as (insert into game (sport_type, game_status, start_date, time_zone)
+                           values ('BASKETBALL', 'SCHEDULED', now(), 'UTC') returning id),
+                     s as (insert into game_side (game_id, side_number) select id, 1 from g returning id, game_id),
+                     p as (insert into person (user_id) values (1) returning id)
+                insert into game_athlete (game_id, side_id, person_id)
+                select s.game_id, s.id, p.id from s, p returning id
+                """, Long.class);
     }
 
     @ParameterizedTest
@@ -205,8 +209,7 @@ class StatsCheckConstraintsTest extends AbstractDataJpaTest {
         return jdbc.execute((ConnectionCallback<Optional<String>>) connection -> {
             Savepoint before = connection.setSavepoint();
             try (Statement statement = connection.createStatement()) {
-                statement.executeUpdate(
-                        "insert into %s (game_id, user_id) values (%d, 1)".formatted(table.name(), gameId));
+                statement.executeUpdate("insert into %s (athlete_id) values (%d)".formatted(table.name(), athleteId));
                 statement.executeUpdate("update %s set %s".formatted(table.name(), String.join(", ", values)));
                 return Optional.empty();
             } catch (SQLException e) {

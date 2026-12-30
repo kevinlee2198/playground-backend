@@ -75,7 +75,7 @@ abstract class AbstractStatisticController<D extends AbstractStatisticGraphQLDto
         Scrollable scrollable = new Scrollable(
                 GraphQLScrollUtil.defaultKeysetPosition(subrange),
                 GraphQLScrollUtil.defaultLimit(subrange),
-                GraphQLScrollUtil.buildSort(sort).and(Sort.by("game.id", "user.id")));
+                GraphQLScrollUtil.buildSort(sort).and(Sort.by("athlete.id")));
         Set<Long> linkGrantedGameIds = linkGrants(shareTokens);
 
         Window<? extends AbstractStatistic> stats = statisticService.getStats(

@@ -16,6 +16,8 @@ import com.wilton.playground.statistic.repository.StatisticRepository;
 import com.wilton.playground.statistic.service.StatisticService;
 import com.wilton.playground.statistic.service.dto.StatsSaveRequest;
 import dev.cerbos.sdk.PlanResourcesResult;
+import jakarta.persistence.criteria.Path;
+import jakarta.persistence.criteria.Root;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -107,12 +109,12 @@ class StatisticServiceImpl implements StatisticService {
         PlanResourcesResult gamePlan =
                 permissionService.planResources(permPrincipal, GameVisibilityAttributeMaps.GAME_RESOURCE_NAME, "read");
         Map<String, AttributeMapping<T>> gameAttrMap =
-                GameVisibilityAttributeMaps.forJpa(root -> root.get("game"), linkGrantedGameIds);
+                GameVisibilityAttributeMaps.forJpa(StatisticServiceImpl::gameOf, linkGrantedGameIds);
         QueryPlanResult<T> gameResult = JpaQueryPlanAdapter.toSpecification(gamePlan, gameAttrMap);
 
-        Specification<T> spec = requested;
+        Specification<T> spec = requested.and(withAthletes());
         if (!blockedUserIds.isEmpty()) {
-            spec = spec.and((root, _, cb) -> cb.not(root.get("user").get("id").in(blockedUserIds)));
+            spec = spec.and((root, _, cb) -> cb.not(accountOf(root).in(blockedUserIds)));
         }
 
         switch (gameResult) {
@@ -136,14 +138,28 @@ class StatisticServiceImpl implements StatisticService {
         boolean hasUserIds = !CollectionUtils.isEmpty(userIds);
 
         if (hasGameIds && hasUserIds) {
-            return (root, _, cb) -> cb.and(
-                    root.get("game").get("id").in(gameIds),
-                    root.get("user").get("id").in(userIds));
+            return (root, _, cb) ->
+                    cb.and(gameOf(root).get("id").in(gameIds), accountOf(root).in(userIds));
         } else if (hasUserIds) {
-            return (root, _, _) -> root.get("user").get("id").in(userIds);
+            return (root, _, _) -> accountOf(root).in(userIds);
         } else {
-            return (root, _, _) -> root.get("game").get("id").in(gameIds);
+            return (root, _, _) -> gameOf(root).get("id").in(gameIds);
         }
+    }
+
+    private static <T extends AbstractStatistic> Specification<T> withAthletes() {
+        return (root, _, _) -> {
+            root.fetch("athlete").fetch("person");
+            return null;
+        };
+    }
+
+    private static Path<?> gameOf(Root<? extends AbstractStatistic> root) {
+        return root.get("athlete").get("game");
+    }
+
+    private static Path<?> accountOf(Root<? extends AbstractStatistic> root) {
+        return root.get("athlete").get("person").get("userId");
     }
 
     @Override

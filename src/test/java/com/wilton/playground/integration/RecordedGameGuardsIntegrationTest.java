@@ -167,7 +167,7 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
                 .isEqualTo(StatsTestClient.REFUSED);
         assertThat(individualRowCount(gameId)).isEqualTo(2);
         assertThat(countFor("game_media", gameId)).isZero();
-        assertThat(countFor("tennis_stats", gameId)).isZero();
+        assertThat(rosters.statsIn("tennis_stats", gameId)).isEmpty();
     }
 
     @Test

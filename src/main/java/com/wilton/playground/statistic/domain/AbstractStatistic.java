@@ -2,16 +2,15 @@ package com.wilton.playground.statistic.domain;
 
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
 import com.wilton.playground.common.shared.PlayerStats;
-import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.core.domain.GameAthlete;
 import jakarta.persistence.Column;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
 import jakarta.persistence.MappedSuperclass;
+import jakarta.persistence.OneToOne;
 import jakarta.persistence.Version;
 import jakarta.validation.constraints.NotNull;
 
@@ -22,15 +21,10 @@ public abstract class AbstractStatistic extends AbstractAuditingEntity<Long> imp
     @Column(name = "id")
     private Long id;
 
-    @ManyToOne(fetch = FetchType.LAZY)
+    @OneToOne(fetch = FetchType.LAZY)
     @NotNull
-    @JoinColumn(name = "user_id")
-    private PlaygroundUser user;
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @NotNull
-    @JoinColumn(name = "game_id")
-    private Game game;
+    @JoinColumn(name = "athlete_id", updatable = false)
+    private GameAthlete athlete;
 
     @Version
     @Column(name = "version")
@@ -46,25 +40,17 @@ public abstract class AbstractStatistic extends AbstractAuditingEntity<Long> imp
         this.id = id;
     }
 
-    public PlaygroundUser getUser() {
-        return user;
+    public GameAthlete getAthlete() {
+        return athlete;
     }
 
-    public void setUser(PlaygroundUser user) {
-        this.user = user;
+    public void setAthlete(GameAthlete athlete) {
+        this.athlete = athlete;
     }
 
     @Override
     public Long getUserId() {
-        return user.getId();
-    }
-
-    public Game getGame() {
-        return game;
-    }
-
-    public void setGame(Game game) {
-        this.game = game;
+        return athlete.getPerson().getUserId();
     }
 
     public Long getVersion() {

@@ -9,7 +9,6 @@ import com.wilton.playground.core.repository.GameAddNoticeRepository;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameSelfRemovalRepository;
 import com.wilton.playground.core.repository.GameTagRepository;
-import com.wilton.playground.core.service.GameAthleteRemovalHook;
 import com.wilton.playground.core.service.dto.event.AddedToGameNotificationEvent;
 import java.util.Collection;
 import java.util.Comparator;
@@ -31,7 +30,6 @@ class RecordedGameAthletes {
     private final GameAddNoticeRepository gameAddNoticeRepository;
     private final ApplicationEventPublisher applicationEventPublisher;
     private final GameMemberRepository gameMemberRepository;
-    private final List<GameAthleteRemovalHook> removalHooks;
 
     @Autowired
     RecordedGameAthletes(
@@ -39,22 +37,17 @@ class RecordedGameAthletes {
             GameSelfRemovalRepository gameSelfRemovalRepository,
             GameAddNoticeRepository gameAddNoticeRepository,
             ApplicationEventPublisher applicationEventPublisher,
-            GameMemberRepository gameMemberRepository,
-            List<GameAthleteRemovalHook> removalHooks) {
+            GameMemberRepository gameMemberRepository) {
         this.gameTagRepository = gameTagRepository;
         this.gameSelfRemovalRepository = gameSelfRemovalRepository;
         this.gameAddNoticeRepository = gameAddNoticeRepository;
         this.applicationEventPublisher = applicationEventPublisher;
         this.gameMemberRepository = gameMemberRepository;
-        this.removalHooks = removalHooks;
     }
 
     void left(Game game, Set<Long> userIds, Long actorId) {
         if (userIds.isEmpty()) {
             return;
-        }
-        for (GameAthleteRemovalHook hook : removalHooks) {
-            hook.onAccountsRemoved(game.getId(), game.getSportType(), userIds);
         }
         gameTagRepository.deleteForGameAndUsers(game.getId(), userIds);
         if (userIds.contains(actorId) && !gameSelfRemovalRepository.existsById(new GameUserId(game.getId(), actorId))) {

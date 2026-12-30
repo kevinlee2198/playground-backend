@@ -117,9 +117,10 @@ class StatEntryResultRaceIntegrationTest extends AbstractIntegrationTest {
         assertThat(savedAssists()).isEmpty();
     }
 
-    private List<Integer> savedAssists() {
-        return jdbcTemplate.queryForList(
-                "select assists from basketball_stats where game_id = ?", Integer.class, gameId);
+    private List<Object> savedAssists() {
+        return rosters.statsIn("basketball_stats", gameId).stream()
+                .map(row -> row.get("assists"))
+                .toList();
     }
 
     private Long resultRows() {

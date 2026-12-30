@@ -75,7 +75,8 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * chat_room_member → game_revision (last, at commit, ascending id, {@link #raiseRevisions}).
      * A score save and a move of an athlete lock the game's sides (ascending id) before loading them.
      * {@code logGame} locks the guests before it inserts its game, which nobody else can lock before it commits.
-     * A delete of a side locks its {@code game_side} row; its {@code game_athlete} rows go after it.
+     * A delete of a side locks its {@code game_side} row; its {@code game_athlete} rows go after it. The stats rows of
+     * a {@code game_athlete} row go with it, with the database's cascade.
      * {@code GameCommands.deleteGames}, for {@code deleteGame} and {@code deleteSeason}, locks these rows of all its
      * games before it deletes the games: game_side → game_invitation → game_media, each in ascending id order. The rows
      * of {@code game_athlete}, of {@code game_member} and of the other tables go after them, with the database's
@@ -85,11 +86,12 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * {@code resource_metadata} row in between.
      *
      * <p>Statistic saves: parent (share) → game ({@code FOR SHARE}, ascending id,
-     * {@link #findWithShareLockByIdInOrderByIdAsc}) → stats rows (advisory row locks before the rows) →
+     * {@link #findWithShareLockByIdInOrderByIdAsc}) → stats rows (advisory locks, one for each category and
+     * {@code game_athlete} row, before the rows; the foreign key check of a new row takes {@code FOR KEY SHARE} on its
+     * {@code game_athlete} row, which cannot go or move while the game is locked) →
      * stats_save_request (its own row, then the old rows it deletes with {@code SKIP LOCKED}) → game_revision (last,
      * as above; a save that only changes statistics does not raise it). The request row's foreign key check takes
-     * {@code FOR KEY SHARE} on the saver's {@code playground_user} row, after the stats rows. Nothing deletes accounts
-     * yet; an account delete must lock the person's stats rows before the {@code playground_user} row.
+     * {@code FOR KEY SHARE} on the saver's {@code playground_user} row, after the stats rows.
      * {@code game_revision} is last except for one lock: a game's first raise inserts its row, and the foreign key
      * check then takes {@code FOR KEY SHARE} on the {@code game} row, which only a delete of the game blocks.
      */

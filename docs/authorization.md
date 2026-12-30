@@ -275,7 +275,7 @@ Nobody can add or remove a side, or add, move or remove an athlete, when the gam
 | Remove anybody, guests included | Game owner, editor or admin | Any status                                                             | `removeAthletes` |
 | Remove oneself                  | The athlete themselves      | Game is not finalized                                                  | `removeAthletes` |
 
-`removeAthletes` removes everybody it is given or nobody. A place that is not in the game already counts as removed for somebody who may remove others, and the answer does not say whether it is gone or in another game.
+`removeAthletes` removes everybody it is given or nobody. A place that is not in the game already counts as removed for somebody who may remove others, and the answer does not say whether it is gone or in another game. The statistics of a place go with it, however it goes, in every game. Somebody who is added again starts without any.
 
 `moveAthlete` keeps the athlete's place and what is saved for it. An organizer may move somebody into a full team, so that two partners can change places in two steps. Nobody counts as having left or been added: a move in a game that was logged after it was played leaves no note, sends no notice and does not touch the link to a profile. An athlete who is on the team already counts as moved. A place or a team of another game is refused like one that does not exist.
 
@@ -782,7 +782,7 @@ Blocking distinguishes between three layers of content:
 | **Statistics** | A player's statistics in a game (box scores)                                       | **Hidden** — rows left out; a save for a blocked person is refused  |
 | **Social**     | User profiles, game media, search results                                          | **Hidden** — filtered from results entirely                         |
 
-Structural data preserves game integrity — a side keeps all its athletes even if some have blocked each other. Statistics belong to a game but describe one person, so the whole row is left out, numbers included. Social data is personal content that blocked users should not see at all.
+Structural data preserves game integrity — a side keeps all its athletes even if some have blocked each other. Statistics belong to one person's place in a game, so the whole row is left out, numbers included. Social data is personal content that blocked users should not see at all.
 
 ### Field-Level Anonymization
 

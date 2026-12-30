@@ -140,7 +140,7 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
     }
 
     @Test
-    void playerRemovedFromARecordedGame_sendsTheShorterList_thenTheGame() {
+    void playerRemovedFromARecordedGame_sendsOnlyTheGame_andTheNextStatsLeaveThemOut() {
         makeMutualFollows(owner.tester(), owner.id(), viewer.tester(), viewer.id());
         String gameId = logBasketball(owner, named("Home", me(), player(viewer)), named("Away", guest("Di")), true);
         saveAssists(gameId, 2, owner, viewer);
@@ -148,13 +148,14 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
         try (GameEventFeed feed = listen(VIEWER_SUB, gameId, BASKETBALL_ROWS)) {
             removeFromHome(gameId, owner);
 
-            assertThat(playersIn(feed.next())).containsExactly(viewer.id());
             assertThat(feed.next()).containsEntry("__typename", GAME_CHANGED);
+            saveOwnStats(viewer, StatsMutation.BASKETBALL, gameId, "assists: 3");
+            assertThat(playersIn(feed.next())).containsExactly(viewer.id());
         }
     }
 
     @Test
-    void playerRemovedFromAPlannedGame_keepsRows_andSendsNoStats() {
+    void playerRemovedFromAPlannedGame_sendsOnlyTheGame_andTheNextStatsLeaveThemOut() {
         String gameId = startedGame(owner, "basketball", FIVE_ON_FIVE, viewer, member);
         saveAssists(gameId, 1, viewer, member);
 
@@ -167,7 +168,7 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
                     .singleElement()
                     .satisfies(event -> assertThat(basketballIn(event))
                             .extracting(GameStatsChangedEventIntegrationTest::playerOf, row -> row.get("assists"))
-                            .containsExactlyInAnyOrder(tuple(viewer.id(), 2), tuple(member.id(), 1)));
+                            .containsExactly(tuple(viewer.id(), 2)));
         }
     }
 

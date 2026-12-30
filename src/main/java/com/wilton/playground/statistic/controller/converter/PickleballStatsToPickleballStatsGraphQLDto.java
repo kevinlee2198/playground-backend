@@ -9,10 +9,7 @@ public class PickleballStatsToPickleballStatsGraphQLDto
     @Override
     public PickleballStatsGraphQLDto convert(PickleballStats source) {
         PickleballStatsGraphQLDto destination = new PickleballStatsGraphQLDto();
-        destination.setId(source.getId());
-        destination.setUserId(source.getUser().getId());
-        destination.setGameId(source.getGame().getId());
-        destination.setVersion(source.getVersion());
+        CommonStatFields.copy(source, destination);
         destination.setAces(source.getAces());
         destination.setFaults(source.getFaults());
         destination.setDoubleFaults(source.getDoubleFaults());

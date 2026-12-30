@@ -9,10 +9,7 @@ public class VolleyballStatsToVolleyballStatsGraphQLDto
     @Override
     public VolleyballStatsGraphQLDto convert(VolleyballStats source) {
         VolleyballStatsGraphQLDto destination = new VolleyballStatsGraphQLDto();
-        destination.setId(source.getId());
-        destination.setUserId(source.getUser().getId());
-        destination.setGameId(source.getGame().getId());
-        destination.setVersion(source.getVersion());
+        CommonStatFields.copy(source, destination);
         destination.setKills(source.getKills());
         destination.setAttackErrors(source.getAttackErrors());
         destination.setAttackAttempts(source.getAttackAttempts());

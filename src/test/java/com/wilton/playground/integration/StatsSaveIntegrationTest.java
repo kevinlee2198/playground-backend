@@ -320,11 +320,7 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
                     row(owner.id(), "assists: 1"),
                     row(friend.id(), "assists: -1")));
 
-            assertThat(jdbcTemplate.queryForObject(
-                            "select count(*) from basketball_stats where game_id = ?",
-                            Long.class,
-                            Long.valueOf(gameId)))
-                    .isZero();
+            assertThat(rosters.statsIn("basketball_stats", gameId)).isEmpty();
         }
 
         @Test

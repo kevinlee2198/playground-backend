@@ -3,10 +3,8 @@ package com.wilton.playground.statistic.controller.converter;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.statistic.controller.dto.FootballSpecialTeamsStatsGraphQLDto;
 import com.wilton.playground.statistic.domain.football.FootballSpecialTeamsStats;
-import com.wilton.playground.user.domain.PlaygroundUser;
 import org.junit.jupiter.api.Test;
 
 class FootballSpecialTeamsStatsToFootballSpecialTeamsStatsGraphQLDtoTest {
@@ -19,13 +17,7 @@ class FootballSpecialTeamsStatsToFootballSpecialTeamsStatsGraphQLDtoTest {
         FootballSpecialTeamsStats entity = new FootballSpecialTeamsStats();
         entity.setId(77L);
 
-        PlaygroundUser user = new PlaygroundUser();
-        user.setId(30L);
-        entity.setUser(user);
-
-        Game game = new Game();
-        game.setId(9L);
-        entity.setGame(game);
+        entity.setAthlete(TestAthletes.athlete(30L, 9L));
 
         entity.setFieldGoalsMade(3);
         entity.setFieldGoalsAttempted(4);
@@ -69,13 +61,7 @@ class FootballSpecialTeamsStatsToFootballSpecialTeamsStatsGraphQLDtoTest {
         FootballSpecialTeamsStats entity = new FootballSpecialTeamsStats();
         entity.setId(1L);
 
-        PlaygroundUser user = new PlaygroundUser();
-        user.setId(1L);
-        entity.setUser(user);
-
-        Game game = new Game();
-        game.setId(1L);
-        entity.setGame(game);
+        entity.setAthlete(TestAthletes.athlete(1L, 1L));
 
         FootballSpecialTeamsStatsGraphQLDto result = converter.convert(entity);
 

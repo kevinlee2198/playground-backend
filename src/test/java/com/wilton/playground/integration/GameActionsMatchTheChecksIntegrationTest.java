@@ -68,6 +68,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.assertj.core.api.SoftAssertions;
@@ -587,13 +588,14 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                         "SELECT * FROM game WHERE id = ?",
                         "SELECT * FROM game_member WHERE game_id = ? ORDER BY id",
                         "SELECT * FROM game_invitation WHERE game_id = ? ORDER BY id",
-                        "SELECT * FROM basketball_stats WHERE game_id = ? ORDER BY id",
-                        "SELECT * FROM football_defensive_stats WHERE game_id = ? ORDER BY id",
                         "SELECT * FROM stats_save_request WHERE game_id = ? ORDER BY id",
                         "SELECT * FROM game_media WHERE game_id = ? ORDER BY id",
                         "SELECT * FROM resource_metadata WHERE purpose = 'GAME_MEDIA' AND owner_entity_id = ? ORDER BY id")
                 .flatMap(query -> jdbcTemplate.queryForList(query, Long.parseLong(gameId)).stream());
-        return Stream.concat(ofTheGame, rosters.savedSidesAthletesAndScores().stream())
+        Stream<Map<String, Object>> stats = Stream.of("basketball_stats", "football_defensive_stats")
+                .flatMap(table -> rosters.statsIn(table, gameId).stream());
+        return Stream.of(ofTheGame, stats, rosters.savedSidesAthletesAndScores().stream())
+                .flatMap(Function.identity())
                 .toList();
     }
 
