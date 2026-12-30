@@ -303,7 +303,7 @@ A league game has begun when its start time has passed, or when it was started, 
 
 ### Guests
 
-A guest whom a player brought (`game_athlete.brought_by_athlete_id`) takes a place like everybody else and never waits: without a free place the guest is refused. When the player's place ends or they can no longer come, for whatever reason, their guests' places are deleted with it, before and after the start. A guest whom an organizer added was brought by nobody: they belong to the game, there is no limit to them, they stay when that organizer drops out, and any organizer can take them off. An organizer who plays adds guests in this second way.
+A guest whom a player brought (`game_athlete.brought_by_athlete_id`) takes a place like everybody else and never waits: without a free place the guest is refused. Until the game starts, the guest goes with that player: when the player's place ends or they can no longer come, for whatever reason, the places of their guests are deleted too. A cancelled game never started. Once the game has started, the guests stay when the player leaves or is taken off: they keep their place, side, score and statistics, and from then on nobody brought them, so only an organizer can take them off. A guest whom an organizer added was brought by nobody: they belong to the game, there is no limit to them, they stay when that organizer drops out, and any organizer can take them off. An organizer who plays adds guests in this second way.
 
 `GameAthlete.broughtByViewer` tells a player which guests are theirs. Nobody is told who brought somebody else's guest.
 

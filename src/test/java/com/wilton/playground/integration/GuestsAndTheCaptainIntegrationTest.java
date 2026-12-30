@@ -15,6 +15,7 @@ import static com.wilton.playground.integration.RosterMutations.removeAthletes;
 import static com.wilton.playground.integration.RosterMutations.sayCannot;
 import static com.wilton.playground.integration.RosterMutations.sayIn;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.wilton.playground.integration.StatementCounter.Statements;
 import java.sql.Timestamp;
@@ -26,6 +27,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class GuestsAndTheCaptainIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
@@ -128,53 +131,174 @@ class GuestsAndTheCaptainIntegrationTest extends AbstractGameRecordingIntegratio
             assertThat(answerIn(gameId, cat)).isEqualTo("IN");
         }
 
-        @Test
-        void theOrganizerTakesTheHostOff_soTheGuestIsGone_beforeAndAfterTheStart() {
-            for (Duration untilTheStart : List.of(IN_A_WEEK, Duration.ofMinutes(-1))) {
-                String gameId = pickupGame(null);
-                answers(ann, sayIn(gameId));
-                answers(ben, sayIn(gameId));
-                assertAdded(ann, addGuestToSingles(gameId, "Dave"));
-                assertAdded(ben, addGuestToSingles(gameId, "Eve"));
-                moveStart(gameId, Instant.now().plus(untilTheStart));
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void beforeTheStart_theHostLeavesOrIsTakenOff_soOnlyTheirGuestIsGone(boolean byTheOrganizer) {
+            String gameId = pickupGame(null);
+            answers(ann, sayIn(gameId));
+            answers(ben, sayIn(gameId));
+            assertAdded(ann, addGuestToSingles(gameId, "Dave"));
+            assertAdded(ben, addGuestToSingles(gameId, "Eve"));
 
+            takesOff(byTheOrganizer ? owner : ann, gameId, rosters.placeOf(gameId, ann.id()));
+
+            assertThat(guestNamesIn(gameId)).containsExactly("Eve");
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void inSinglesBeforeTheStart_noSideStays_whenTheHostOrTheirSideGoes(boolean bySide) {
+            String gameId = singlesOfAnnAndHerGuest();
+
+            if (bySide) {
+                removesSide(rosters.sideOrNull(ann.id(), Long.valueOf(gameId)));
+            } else {
                 takesOff(owner, gameId, rosters.placeOf(gameId, ann.id()));
-
-                assertThat(guestNamesIn(gameId)).as("%s", untilTheStart).containsExactly("Eve");
             }
+
+            assertThat(guestNamesIn(gameId)).isEmpty();
+            assertThat(rosters.sidesOf(Long.valueOf(gameId))).isEmpty();
         }
 
         @Test
-        void inSinglesForTwo_theGuestIsTheOpponent_andNoSideStaysWhenTheHostGoes() {
-            for (Duration untilTheStart : List.of(IN_A_WEEK, Duration.ofMinutes(-1))) {
-                String gameId = comingGame(owner, TENNIS_SINGLES, "PUBLIC", IN_A_WEEK, 2);
-                answers(ann, sayIn(gameId));
-                assertAdded(ann, addGuestToSingles(gameId, "Dave"));
-                assertThat(rosters.sidesOf(Long.valueOf(gameId))).hasSize(2);
-                moveStart(gameId, Instant.now().plus(untilTheStart));
-
-                takesOff(owner, gameId, rosters.placeOf(gameId, ann.id()));
-
-                assertThat(guestNamesIn(gameId)).as("%s", untilTheStart).isEmpty();
-                assertThat(rosters.sidesOf(Long.valueOf(gameId)))
-                        .as("%s", untilTheStart)
-                        .isEmpty();
+        void aCancelledGame_neverStarted_soTheGuestGoesWithTheHost() {
+            String gameId = comingGame(owner, "{ tennis: { format: DOUBLES } }", "PUBLIC", IN_A_WEEK, null);
+            String homeTeam = teamIn(gameId, "Home");
+            String awayTeam = teamIn(gameId, "Away");
+            for (Account host : List.of(ann, ben)) {
+                answers(host, sayIn(gameId, homeTeam));
             }
+            assertAdded(ann, addGuestToTeam(gameId, awayTeam, "Dave"));
+            assertAdded(ben, addGuestToTeam(gameId, awayTeam, "Eve"));
+            assertAdded(owner, addGuestToSingles(gameId, "Finn"));
+            cancel(gameId);
+
+            takesOff(ann, gameId, rosters.placeOf(gameId, ann.id()));
+            assertThat(guestNamesIn(gameId)).containsExactly("Eve", "Finn");
+
+            removesSide(Long.valueOf(homeTeam));
+            assertThat(guestNamesIn(gameId)).containsExactly("Finn");
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void inCancelledSingles_noSideStays_whenTheHostOrTheirSideGoes(boolean bySide) {
+            String gameId = singlesOfAnnAndHerGuest();
+            cancel(gameId);
+
+            if (bySide) {
+                removesSide(rosters.sideOrNull(ann.id(), Long.valueOf(gameId)));
+            } else {
+                takesOff(ann, gameId, rosters.placeOf(gameId, ann.id()));
+            }
+
+            assertThat(guestNamesIn(gameId)).isEmpty();
+            assertThat(rosters.sidesOf(Long.valueOf(gameId))).isEmpty();
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void onceTheGameIsPlayed_theHostLeavesOrIsTakenOff_andTheGuestStaysWithTheirNumbers(boolean byTheOrganizer) {
+            String gameId = pickupGame(null);
+            String homeTeam = teamIn(gameId, "Home");
+            answers(ann, sayIn(gameId, homeTeam));
+            assertAdded(ann, addGuestToTeam(gameId, homeTeam, "Dave"));
+            play(gameId);
+            Long dave = placeOfGuest(gameId, "Dave");
+            Long annsPlace = rosters.placeOf(gameId, ann.id());
+            rosters.enterAssists(annsPlace, 1);
+            rosters.enterAssists(dave, 4);
+
+            takesOff(byTheOrganizer ? owner : ann, gameId, annsPlace);
+
+            assertThat(rosters.placesOn(Long.valueOf(homeTeam))).containsExactly(dave);
+            assertThat(rosters.statsIn("basketball_stats", gameId))
+                    .extracting(row -> row.get("athlete_id"), row -> row.get("assists"))
+                    .containsExactly(tuple(dave, 4));
+            assertRefused(ann, removeAthletes(gameId, dave));
+            takesOff(owner, gameId, dave);
+            assertThat(guestNamesIn(gameId)).isEmpty();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"LEAVES", "TAKEN_OFF", "SIDE_REMOVED"})
+        void inSinglesOnceItIsPlayed_theGuestsSideAndItsScoreStay(String how) {
+            String gameId = singlesOfAnnAndHerGuest();
+            Long annsSide = rosters.sideOrNull(ann.id(), Long.valueOf(gameId));
+            Long davesSide = rosters.singlesSideOfTheGuest(Long.valueOf(gameId));
+            play(gameId);
+            assertThat(mutationTypename(
+                            owner,
+                            saveGameScore(
+                                    new Sides(gameId, annsSide, davesSide),
+                                    "{ tennisSets: [{ games: 6 }] }",
+                                    "{ tennisSets: [{ games: 3 }] }")))
+                    .isEqualTo("SaveGameScoreResponse");
+
+            if (how.equals("SIDE_REMOVED")) {
+                removesSide(annsSide);
+            } else {
+                takesOff(how.equals("LEAVES") ? ann : owner, gameId, rosters.placeOf(gameId, ann.id()));
+            }
+
+            assertThat(guestNamesIn(gameId)).containsExactly("Dave");
+            assertThat(rosters.sidesOf(Long.valueOf(gameId))).containsExactly(davesSide);
+            assertThat(rosters.tennisSetsOfSinglesSide(davesSide))
+                    .extracting(set -> set.get("games"))
+                    .containsExactly(3);
         }
 
         @Test
-        void inSinglesOnceStarted_theOrganizerRemovesTheHostsSide_soTheGuestsSideGoesToo() {
+        void onceTheGameIsPlayed_aRemovedTeamTakesOnlyTheGuestsOnIt() {
+            String gameId = pickupGame(null);
+            String homeTeam = teamIn(gameId, "Home");
+            String awayTeam = teamIn(gameId, "Away");
+            answers(ann, sayIn(gameId, homeTeam));
+            assertAdded(ann, addGuestToTeam(gameId, homeTeam, "Dave"));
+            assertAdded(ann, addGuestToTeam(gameId, awayTeam, "Eve"));
+            moveStart(gameId, Instant.now().minusSeconds(60));
+
+            removesSide(Long.valueOf(homeTeam));
+
+            assertThat(guestNamesIn(gameId)).containsExactly("Eve");
+        }
+
+        @Test
+        void aDeletedGame_takesTheHostAndTheGuest() {
+            String gameId = singlesOfAnnAndHerGuest();
+            play(gameId);
+
+            assertThat(mutationTypename(owner, "deleteGame(input: { id: %s })".formatted(gameId)))
+                    .isEqualTo("DeleteGameResponse");
+
+            assertThat(guestNamesIn(gameId)).isEmpty();
+            assertThat(rosters.placeOf(gameId, ann.id())).isEqualTo(RosterTestFixtures.NO_PLACE);
+        }
+
+        private String singlesOfAnnAndHerGuest() {
             String gameId = comingGame(owner, TENNIS_SINGLES, "PUBLIC", IN_A_WEEK, 2);
             answers(ann, sayIn(gameId));
             assertAdded(ann, addGuestToSingles(gameId, "Dave"));
-            moveStart(gameId, Instant.now().minus(Duration.ofMinutes(1)));
+            assertThat(rosters.sidesOf(Long.valueOf(gameId))).hasSize(2);
+            return gameId;
+        }
 
-            assertThat(mutationTypename(
-                            owner, RosterMutations.removeSide(rosters.sideOrNull(ann.id(), Long.valueOf(gameId)))))
+        private void play(String gameId) {
+            moveStart(gameId, Instant.now().minusSeconds(60));
+            assertThat(mutationTypename(owner, "startGame(input: { id: %s })".formatted(gameId)))
+                    .isEqualTo("StartGameResponse");
+            assertThat(mutationTypename(owner, "endGame(input: { id: %s })".formatted(gameId)))
+                    .isEqualTo("EndGameResponse");
+        }
+
+        private void cancel(String gameId) {
+            assertThat(mutationTypename(owner, "cancelGame(input: { gameId: %s })".formatted(gameId)))
+                    .isEqualTo("CancelGameResponse");
+        }
+
+        private void removesSide(Long sideId) {
+            assertThat(mutationTypename(owner, RosterMutations.removeSide(sideId)))
                     .isEqualTo(RosterMutations.SIDE_REMOVED);
-
-            assertThat(rosters.sidesOf(Long.valueOf(gameId))).isEmpty();
-            assertThat(guestNamesIn(gameId)).isEmpty();
         }
 
         @Test

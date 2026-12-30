@@ -258,6 +258,9 @@ class GameSideServiceImpl implements GameSideService {
             }
         } else {
             Set<Long> before = accountsBefore(game);
+            if (!gameAnswers.hasBegun(game)) {
+                removeGuests(gameAthleteRepository.findIdsOfGuestsOf(athleteIds), game, principal);
+            }
             remove(places, game, principal);
             recordLeaves(game, before, principal);
         }
@@ -297,14 +300,16 @@ class GameSideServiceImpl implements GameSideService {
                 principal);
     }
 
+    private void removeGuests(Set<Long> guestIds, Game game, PlaygroundPrincipal principal) {
+        if (!guestIds.isEmpty()) {
+            remove(gameAthleteRepository.findRosterRowsInGame(game.getId(), guestIds), game, principal);
+        }
+    }
+
     private void remove(List<SideRosterRow> places, Game game, PlaygroundPrincipal principal) {
         boolean singles = gameSides.ruleOf(game).isSingles();
         Set<Long> sideIds = new HashSet<>();
         Set<Long> athleteIds = new HashSet<>();
-        if (singles) {
-            sideIds.addAll(gameAthleteRepository.findSideIdsOfGuestsOf(
-                    places.stream().map(SideRosterRow::getAthleteId).toList()));
-        }
         for (SideRosterRow place : places) {
             boolean leavesRecordedGame = game.isRecorded() && principal.id().equals(place.getUserId());
             if (singles && !leavesRecordedGame && place.getSideId() != null) {
@@ -337,8 +342,8 @@ class GameSideServiceImpl implements GameSideService {
             gameAnswers.takeSideAway(locked, side, principal.id());
         } else {
             Set<Long> before = accountsBefore(game);
-            if (gameSides.ruleOf(game).isSingles()) {
-                gameSideRepository.deleteAllByIdInBatch(gameAthleteRepository.findSideIdsOfGuestsOfSide(id));
+            if (!gameAnswers.hasBegun(game)) {
+                removeGuests(gameAthleteRepository.findIdsOfGuestsOfSide(id), game, principal);
             }
             gameSideRepository.delete(side);
             recordLeaves(game, before, principal);

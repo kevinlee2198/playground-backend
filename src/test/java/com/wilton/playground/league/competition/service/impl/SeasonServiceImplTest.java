@@ -22,6 +22,7 @@ import com.wilton.playground.core.service.GameParentLocks;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
+import com.wilton.playground.core.service.dto.GamesOfFilter;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.domain.Season;
@@ -568,7 +569,8 @@ class SeasonServiceImplTest {
             when(permissionContext.isAllowed(any(), any(), eq(PlaygroundResourceAction.READ)))
                     .thenReturn(false);
 
-            Window<Game> result = service.findGamesForSeason(SEASON_ID, LEAGUE_ID, null, scrollable(), principal());
+            Window<Game> result =
+                    service.findGamesForSeason(SEASON_ID, LEAGUE_ID, GamesOfFilter.NONE, scrollable(), principal());
 
             assertThat(result.isEmpty()).isTrue();
             verifyNoInteractions(gameService);
@@ -578,7 +580,8 @@ class SeasonServiceImplTest {
         void leagueNotFound_throws() {
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.empty());
 
-            assertThatThrownBy(() -> service.findGamesForSeason(SEASON_ID, LEAGUE_ID, null, scrollable(), principal()))
+            assertThatThrownBy(() -> service.findGamesForSeason(
+                            SEASON_ID, LEAGUE_ID, GamesOfFilter.NONE, scrollable(), principal()))
                     .isInstanceOf(LeagueNotFoundException.class);
             verifyNoInteractions(gameService);
         }

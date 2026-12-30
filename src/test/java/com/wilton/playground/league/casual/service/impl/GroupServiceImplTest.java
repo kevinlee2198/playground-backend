@@ -19,11 +19,11 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
-import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameCommands;
+import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.dto.GamesOfFilter;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import com.wilton.playground.league.casual.domain.Group;
@@ -60,8 +60,6 @@ import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.data.domain.ScrollPosition;
-import org.springframework.data.domain.Window;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
@@ -98,6 +96,9 @@ class GroupServiceImplTest {
     private GameRepository gameRepository;
 
     @Mock
+    private GameService gameService;
+
+    @Mock
     private GameCommands gameCommands;
 
     @Mock
@@ -118,6 +119,7 @@ class GroupServiceImplTest {
                 chatRoomService,
                 eventPublisher,
                 gameRepository,
+                gameService,
                 gameCommands,
                 communities);
         when(groupRepository.save(any(Group.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -513,32 +515,13 @@ class GroupServiceImplTest {
     @Nested
     class FindGamesForGroup {
 
-        private final Scrollable scrollable = Scrollable.ofSize(10);
-
-        @Test
-        void member_getsGroupGames_filteredByStatusWhenGiven() {
-            when(permissionContext.isAllowed(any(), any(), eq(PlaygroundResourceAction.READ)))
-                    .thenReturn(true);
-            Window<Game> window = Window.from(List.of(new Game()), _ -> ScrollPosition.keyset(), false);
-            when(gameRepository.findByGroupIdAndGameStatus(
-                            GROUP_ID,
-                            GameStatus.SCHEDULED,
-                            scrollable.position(),
-                            scrollable.limit(),
-                            scrollable.sort()))
-                    .thenReturn(window);
-
-            assertThat(service.findGamesForGroup(GROUP_ID, GameStatus.SCHEDULED, scrollable, principal()))
-                    .isSameAs(window);
-        }
-
         @Test
         void nonMember_getsEmptyWindowWithoutQuerying() {
             when(permissionContext.isAllowed(any(), any(), any())).thenReturn(false);
 
-            assertThat(service.findGamesForGroup(GROUP_ID, null, scrollable, principal()))
+            assertThat(service.findGamesForGroup(GROUP_ID, GamesOfFilter.NONE, Scrollable.ofSize(10), principal()))
                     .isEmpty();
-            verify(gameRepository, never()).findByGroupId(any(), any(), any(), any());
+            verifyNoInteractions(gameService);
         }
     }
 

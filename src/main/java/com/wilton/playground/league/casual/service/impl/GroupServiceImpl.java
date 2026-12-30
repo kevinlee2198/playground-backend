@@ -1,14 +1,16 @@
 package com.wilton.playground.league.casual.service.impl;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.util.TimeZones;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameCommands;
+import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.dto.GamesOfFilter;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import com.wilton.playground.league.casual.domain.Group;
@@ -65,6 +67,7 @@ class GroupServiceImpl implements GroupService {
     private final ChatRoomService chatRoomService;
     private final ApplicationEventPublisher eventPublisher;
     private final GameRepository gameRepository;
+    private final GameService gameService;
     private final GameCommands gameCommands;
     private final Communities communities;
 
@@ -79,6 +82,7 @@ class GroupServiceImpl implements GroupService {
             ChatRoomService chatRoomService,
             ApplicationEventPublisher eventPublisher,
             GameRepository gameRepository,
+            GameService gameService,
             GameCommands gameCommands,
             Communities communities) {
         this.groupRepository = groupRepository;
@@ -90,6 +94,7 @@ class GroupServiceImpl implements GroupService {
         this.chatRoomService = chatRoomService;
         this.eventPublisher = eventPublisher;
         this.gameRepository = gameRepository;
+        this.gameService = gameService;
         this.gameCommands = gameCommands;
         this.communities = communities;
     }
@@ -241,15 +246,15 @@ class GroupServiceImpl implements GroupService {
     @Override
     @Transactional(readOnly = true)
     public Window<Game> findGamesForGroup(
-            Long groupId, GameStatus status, Scrollable scrollable, PlaygroundPrincipal principal) {
+            Long groupId, GamesOfFilter filter, Scrollable scrollable, PlaygroundPrincipal principal) {
         if (!permissionContext.isAllowed(
                 principal, LeaguePermissionContext.groupResource(groupId), PlaygroundResourceAction.READ)) {
             return Window.from(List.of(), _ -> ScrollPosition.keyset(), false);
         }
-        return status == null
-                ? gameRepository.findByGroupId(groupId, scrollable.position(), scrollable.limit(), scrollable.sort())
-                : gameRepository.findByGroupIdAndGameStatus(
-                        groupId, status, scrollable.position(), scrollable.limit(), scrollable.sort());
+        if (filter.leagueTeamId() != null) {
+            throw new InvalidRequestException();
+        }
+        return gameService.getGamesOfGroup(groupId, filter, scrollable);
     }
 
     private Group lockedReadableGroup(Long groupId, PlaygroundPrincipal principal) {

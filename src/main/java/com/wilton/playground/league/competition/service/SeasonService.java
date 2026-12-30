@@ -2,8 +2,8 @@ package com.wilton.playground.league.competition.service;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.service.dto.GamesOfFilter;
 import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.domain.SeasonStatus;
 import com.wilton.playground.league.competition.service.dto.CreateSeasonRequest;
@@ -43,5 +43,5 @@ public interface SeasonService {
     List<Season> findByLeaguesAndStatus(Collection<Long> leagueIds, SeasonStatus status);
 
     Window<Game> findGamesForSeason(
-            Long seasonId, Long leagueId, GameStatus status, Scrollable scrollable, PlaygroundPrincipal principal);
+            Long seasonId, Long leagueId, GamesOfFilter filter, Scrollable scrollable, PlaygroundPrincipal principal);
 }

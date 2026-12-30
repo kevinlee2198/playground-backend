@@ -2,8 +2,8 @@ package com.wilton.playground.league.casual.service;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.service.dto.GamesOfFilter;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.service.dto.CreateGroupRequest;
 import com.wilton.playground.league.casual.service.dto.UpdateGroupRequest;
@@ -35,5 +35,5 @@ public interface GroupService {
     Map<Long, Group> findReadableByIds(Collection<Long> ids, PlaygroundPrincipal principal);
 
     Window<Game> findGamesForGroup(
-            Long groupId, GameStatus status, Scrollable scrollable, PlaygroundPrincipal principal);
+            Long groupId, GamesOfFilter filter, Scrollable scrollable, PlaygroundPrincipal principal);
 }

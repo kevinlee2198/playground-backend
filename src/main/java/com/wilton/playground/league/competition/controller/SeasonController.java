@@ -4,7 +4,6 @@ import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.repository.UniqueIndexes;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
@@ -12,6 +11,7 @@ import com.wilton.playground.league.competition.controller.dto.CreateSeasonInput
 import com.wilton.playground.league.competition.controller.dto.CreateSeasonResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.DeleteSeasonResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.GameSort;
+import com.wilton.playground.league.competition.controller.dto.GamesOfInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.LeagueGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.LeagueTeamGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.SeasonGraphQLDto;
@@ -193,15 +193,15 @@ class SeasonController {
     @SchemaMapping(typeName = "Season", field = "games")
     public Window<GameGraphQLDto> seasonGames(
             SeasonGraphQLDto source,
-            @Argument GameStatus status,
+            @Argument GamesOfInputGraphQLDto filter,
             @Argument GameSort sort,
             ScrollSubrange subrange,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
         ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
         Scrollable scrollable = new Scrollable(position, limit, GameSort.toSort(sort));
-        Window<Game> games =
-                seasonService.findGamesForSeason(source.getId(), source.getLeagueId(), status, scrollable, principal);
+        Window<Game> games = seasonService.findGamesForSeason(
+                source.getId(), source.getLeagueId(), GamesOfInputGraphQLDto.toFilter(filter), scrollable, principal);
         Map<Long, GameGraphQLDto> dtosById = gameGraphQLDtoFactory.createMap(games.getContent());
         return games.map(game -> dtosById.get(game.getId()));
     }

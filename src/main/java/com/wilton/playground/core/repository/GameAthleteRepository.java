@@ -68,11 +68,11 @@ public interface GameAthleteRepository extends JpaRepository<GameAthlete, Long> 
 
     List<GameAthlete> findByBroughtBy_IdIn(Collection<Long> hostAthleteIds);
 
-    @Query("select p.side.id from GameAthlete p where p.broughtBy.id in :hostAthleteIds and p.side is not null")
-    Set<Long> findSideIdsOfGuestsOf(@Param("hostAthleteIds") Collection<Long> hostAthleteIds);
+    @Query("select p.id from GameAthlete p where p.broughtBy.id in :hostAthleteIds")
+    Set<Long> findIdsOfGuestsOf(@Param("hostAthleteIds") Collection<Long> hostAthleteIds);
 
-    @Query("select p.side.id from GameAthlete p where p.broughtBy.side.id = :hostSideId and p.side is not null")
-    Set<Long> findSideIdsOfGuestsOfSide(@Param("hostSideId") Long hostSideId);
+    @Query("select p.id from GameAthlete p where p.broughtBy.side.id = :hostSideId")
+    Set<Long> findIdsOfGuestsOfSide(@Param("hostSideId") Long hostSideId);
 
     @Query("select p.id from GameAthlete p where p.id in :ids and p.person.userId = :userId")
     Set<Long> findIdsOfUserAmong(@Param("ids") Collection<Long> ids, @Param("userId") Long userId);
