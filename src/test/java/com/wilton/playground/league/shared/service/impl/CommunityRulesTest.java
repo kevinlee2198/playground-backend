@@ -9,9 +9,9 @@ import com.wilton.playground.league.shared.service.GroupAction;
 import com.wilton.playground.league.shared.service.LeagueAction;
 import com.wilton.playground.league.shared.service.MemberAction;
 import com.wilton.playground.league.shared.service.OrganizationAction;
+import com.wilton.playground.league.shared.service.impl.CommunityRules.CommunityRule;
 import com.wilton.playground.league.shared.service.impl.CommunityRules.CommunityState;
 import com.wilton.playground.league.shared.service.impl.CommunityRules.MemberState;
-import com.wilton.playground.league.shared.service.impl.CommunityRules.Rule;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -28,7 +28,7 @@ class CommunityRulesTest {
         @ParameterizedTest
         @EnumSource
         void everyActionOnAMember_hasARule(MemberAction action) {
-            assertThat(CommunityRules.OF_A_MEMBER).containsKey(action);
+            assertThat(CommunityRules.MEMBER_RULES).containsKey(action);
         }
     }
 
@@ -38,60 +38,60 @@ class CommunityRulesTest {
         @Test
         void theSameWord_hasTheSameRule_whateverItIsAskedAbout() {
             assertThat(rulesFor(LeagueAction.UPDATE, GroupAction.UPDATE, OrganizationAction.UPDATE))
-                    .containsOnly(CommunityRules.UPDATE);
+                    .containsOnly(CommunityRule.UPDATE);
             assertThat(rulesFor(LeagueAction.ADD_MEMBER, GroupAction.ADD_MEMBER))
-                    .containsOnly(CommunityRules.ADD_MEMBER);
+                    .containsOnly(CommunityRule.ADD_MEMBER);
             assertThat(rulesFor(LeagueAction.LEAVE, GroupAction.LEAVE, OrganizationAction.LEAVE))
-                    .containsOnly(CommunityRules.LEAVE);
+                    .containsOnly(CommunityRule.LEAVE);
         }
 
         @Test
         void updating_isAskedOfThePolicy_asEditingAndClosing() {
-            assertThat(CommunityRules.UPDATE.policyActions())
+            assertThat(CommunityRule.UPDATE.policyActions())
                     .containsExactlyInAnyOrder(PlaygroundResourceAction.UPDATE, PlaygroundResourceAction.ARCHIVE);
         }
 
         @Test
         void updating_needsOneThatIsNotArchived() {
-            assertThat(possible(CommunityRules.UPDATE, new CommunityState(false, true, true)))
+            assertThat(possible(CommunityRule.UPDATE, new CommunityState(false, true, true)))
                     .isTrue();
-            assertThat(possible(CommunityRules.UPDATE, new CommunityState(false, false, false)))
+            assertThat(possible(CommunityRule.UPDATE, new CommunityState(false, false, false)))
                     .isTrue();
-            assertThat(possible(CommunityRules.UPDATE, new CommunityState(true, true, true)))
+            assertThat(possible(CommunityRule.UPDATE, new CommunityState(true, true, true)))
                     .isFalse();
         }
 
         @Test
         void addingAMember_isForOneThatIsNotArchived() {
-            assertThat(CommunityRules.ADD_MEMBER.policyActions()).containsExactly(PlaygroundResourceAction.ADD);
-            assertThat(possible(CommunityRules.ADD_MEMBER, new CommunityState(false, false, false)))
+            assertThat(CommunityRule.ADD_MEMBER.policyActions()).containsExactly(PlaygroundResourceAction.ADD);
+            assertThat(possible(CommunityRule.ADD_MEMBER, new CommunityState(false, false, false)))
                     .isTrue();
-            assertThat(possible(CommunityRules.ADD_MEMBER, new CommunityState(true, true, false)))
+            assertThat(possible(CommunityRule.ADD_MEMBER, new CommunityState(true, true, false)))
                     .isFalse();
         }
 
         @Test
         void leaving_isAskedOfThePolicy_asLeaving() {
-            assertThat(CommunityRules.LEAVE.policyActions()).containsExactly(PlaygroundResourceAction.LEAVE);
+            assertThat(CommunityRule.LEAVE.policyActions()).containsExactly(PlaygroundResourceAction.LEAVE);
         }
 
         @Test
         void leaving_isForWhoIsIn_andNotTheOnlyAdministrator_alsoWhenArchived() {
-            assertThat(possible(CommunityRules.LEAVE, new CommunityState(false, true, false)))
+            assertThat(possible(CommunityRule.LEAVE, new CommunityState(false, true, false)))
                     .isTrue();
-            assertThat(possible(CommunityRules.LEAVE, new CommunityState(true, true, false)))
+            assertThat(possible(CommunityRule.LEAVE, new CommunityState(true, true, false)))
                     .isTrue();
-            assertThat(possible(CommunityRules.LEAVE, new CommunityState(false, false, false)))
+            assertThat(possible(CommunityRule.LEAVE, new CommunityState(false, false, false)))
                     .isFalse();
-            assertThat(possible(CommunityRules.LEAVE, new CommunityState(false, true, true)))
+            assertThat(possible(CommunityRule.LEAVE, new CommunityState(false, true, true)))
                     .isFalse();
         }
 
-        private static Stream<Rule<CommunityState>> rulesFor(CommunityAction... actions) {
+        private static Stream<CommunityRule> rulesFor(CommunityAction... actions) {
             return Stream.of(actions).map(CommunityRules::ruleFor);
         }
 
-        private static boolean possible(Rule<CommunityState> rule, CommunityState state) {
+        private static boolean possible(CommunityRule rule, CommunityState state) {
             return rule.possibleNow().test(state);
         }
     }
@@ -101,11 +101,11 @@ class CommunityRulesTest {
 
         @Test
         void eachAction_isAskedOfThePolicy_asItself() {
-            assertThat(CommunityRules.OF_A_MEMBER.get(MemberAction.UPDATE).policyActions())
+            assertThat(CommunityRules.MEMBER_RULES.get(MemberAction.UPDATE).policyActions())
                     .containsExactly(PlaygroundResourceAction.UPDATE);
-            assertThat(CommunityRules.OF_A_MEMBER.get(MemberAction.REMOVE).policyActions())
+            assertThat(CommunityRules.MEMBER_RULES.get(MemberAction.REMOVE).policyActions())
                     .containsExactly(PlaygroundResourceAction.REMOVE);
-            assertThat(CommunityRules.OF_A_MEMBER.get(MemberAction.CHANGE_ROLE).policyActions())
+            assertThat(CommunityRules.MEMBER_RULES.get(MemberAction.CHANGE_ROLE).policyActions())
                     .containsExactly(PlaygroundResourceAction.CHANGE_ROLE);
         }
 
@@ -151,7 +151,7 @@ class CommunityRulesTest {
         }
 
         private static boolean possible(MemberAction action, MemberState state) {
-            return CommunityRules.OF_A_MEMBER.get(action).possibleNow().test(state);
+            return CommunityRules.MEMBER_RULES.get(action).possibleNow().test(state);
         }
     }
 }

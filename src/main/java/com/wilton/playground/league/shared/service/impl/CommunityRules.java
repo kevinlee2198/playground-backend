@@ -13,23 +13,14 @@ import java.util.function.Predicate;
 
 final class CommunityRules {
 
-    static final Rule<CommunityState> UPDATE = new Rule<>(
-            Set.of(PlaygroundResourceAction.UPDATE, PlaygroundResourceAction.ARCHIVE),
-            community -> !community.archived());
-    static final Rule<CommunityState> ADD_MEMBER =
-            new Rule<>(Set.of(PlaygroundResourceAction.ADD), community -> !community.archived());
-    static final Rule<CommunityState> LEAVE = new Rule<>(
-            Set.of(PlaygroundResourceAction.LEAVE),
-            community -> community.viewerIsIn() && !community.viewerIsTheOnlyAdmin());
-
-    static final Map<MemberAction, Rule<MemberState>> OF_A_MEMBER = Map.of(
+    static final Map<MemberAction, MemberRule> MEMBER_RULES = Map.of(
             MemberAction.UPDATE,
-            new Rule<>(
+            new MemberRule(
                     Set.of(PlaygroundResourceAction.UPDATE), member -> !member.hasAccount() && !member.inAnArchived()),
             MemberAction.REMOVE,
-            new Rule<>(Set.of(PlaygroundResourceAction.REMOVE), member -> !member.theOnlyAdmin()),
+            new MemberRule(Set.of(PlaygroundResourceAction.REMOVE), member -> !member.theOnlyAdmin()),
             MemberAction.CHANGE_ROLE,
-            new Rule<>(
+            new MemberRule(
                     Set.of(PlaygroundResourceAction.CHANGE_ROLE),
                     member -> member.kind() != CommunityKind.ORGANIZATION
                             && member.hasAccount()
@@ -37,17 +28,43 @@ final class CommunityRules {
 
     private CommunityRules() {}
 
+    enum CommunityRule {
+        UPDATE(
+                Set.of(PlaygroundResourceAction.UPDATE, PlaygroundResourceAction.ARCHIVE),
+                community -> !community.archived()),
+        ADD_MEMBER(Set.of(PlaygroundResourceAction.ADD), community -> !community.archived()),
+        LEAVE(
+                Set.of(PlaygroundResourceAction.LEAVE),
+                community -> community.viewerIsIn() && !community.viewerIsTheOnlyAdmin());
+
+        private final Set<PlaygroundResourceAction> policyActions;
+        private final Predicate<CommunityState> possibleNow;
+
+        CommunityRule(Set<PlaygroundResourceAction> policyActions, Predicate<CommunityState> possibleNow) {
+            this.policyActions = policyActions;
+            this.possibleNow = possibleNow;
+        }
+
+        Set<PlaygroundResourceAction> policyActions() {
+            return policyActions;
+        }
+
+        Predicate<CommunityState> possibleNow() {
+            return possibleNow;
+        }
+    }
+
+    record MemberRule(Set<PlaygroundResourceAction> policyActions, Predicate<MemberState> possibleNow) {}
+
     record CommunityState(boolean archived, boolean viewerIsIn, boolean viewerIsTheOnlyAdmin) {}
 
     record MemberState(CommunityKind kind, boolean inAnArchived, boolean hasAccount, boolean theOnlyAdmin) {}
 
-    record Rule<S>(Set<PlaygroundResourceAction> policyActions, Predicate<S> possibleNow) {}
-
-    static Rule<CommunityState> ruleFor(CommunityAction action) {
+    static CommunityRule ruleFor(CommunityAction action) {
         return switch (action) {
-            case LeagueAction.UPDATE, GroupAction.UPDATE, OrganizationAction.UPDATE -> UPDATE;
-            case LeagueAction.ADD_MEMBER, GroupAction.ADD_MEMBER -> ADD_MEMBER;
-            case LeagueAction.LEAVE, GroupAction.LEAVE, OrganizationAction.LEAVE -> LEAVE;
+            case LeagueAction.UPDATE, GroupAction.UPDATE, OrganizationAction.UPDATE -> CommunityRule.UPDATE;
+            case LeagueAction.ADD_MEMBER, GroupAction.ADD_MEMBER -> CommunityRule.ADD_MEMBER;
+            case LeagueAction.LEAVE, GroupAction.LEAVE, OrganizationAction.LEAVE -> CommunityRule.LEAVE;
         };
     }
 }
