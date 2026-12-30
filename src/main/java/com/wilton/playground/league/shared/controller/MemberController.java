@@ -135,7 +135,7 @@ class MemberController {
                     new PersonToShow(
                             member.typedName(), member.userId(), account == null ? null : account.getDisplayName()),
                     blockedUserContext);
-            result.put(member, new PersonGraphQLDto(shown.name(), shown.accountId() == null ? null : account));
+            result.put(member, PersonGraphQLDto.of(shown, account));
         }
         return result;
     }

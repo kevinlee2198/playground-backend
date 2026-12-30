@@ -166,7 +166,7 @@ class LeaguePlayerController {
             ShownPerson shown = readable.contains(leagueId)
                     ? personDisplay.toFellowMember(person, blockedUserContext)
                     : personDisplay.toOutsider(person, publicLeagues.contains(leagueId), blockedUserContext);
-            result.put(place, new PersonGraphQLDto(shown.name(), shown.accountId() == null ? null : account));
+            result.put(place, PersonGraphQLDto.of(shown, account));
         }
         return result;
     }
@@ -194,12 +194,10 @@ class LeaguePlayerController {
     }
 
     private Set<Long> publicOnes(Set<Long> leagueIds) {
-        return leagueIds.isEmpty()
-                ? Set.of()
-                : leagueService.findAllByIds(leagueIds).stream()
-                        .filter(league -> league.getVisibility() == LeagueVisibility.PUBLIC)
-                        .map(League::getId)
-                        .collect(Collectors.toSet());
+        return leagueService.findAllByIds(leagueIds).stream()
+                .filter(league -> league.getVisibility() == LeagueVisibility.PUBLIC)
+                .map(League::getId)
+                .collect(Collectors.toSet());
     }
 
     private Map<Long, Long> leagueByTeam(List<LeagueTeamRosterGraphQLDto> places) {
