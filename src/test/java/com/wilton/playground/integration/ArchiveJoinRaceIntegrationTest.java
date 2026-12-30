@@ -19,8 +19,6 @@ import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.competition.service.OrganizationService;
 import com.wilton.playground.league.competition.service.dto.CreateLeagueRequest;
-import com.wilton.playground.league.shared.domain.CommunityKind;
-import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.service.InvitationService;
 import com.wilton.playground.league.shared.service.InviteLinkService;
@@ -127,25 +125,6 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                         link.get("id")))
                 .isZero();
         assertThat(membershipRows.all(groupId, joiner.id())).isZero();
-    }
-
-    @Test
-    void archiveInFlight_addLeagueMember_waitsThenGetsLeagueArchived() throws Exception {
-        Long leagueId = newLeague("Add Race");
-
-        String answer = waiterBehind(
-                transactionManager,
-                jdbcTemplate,
-                "archiveLeague " + leagueId,
-                () -> leagueService.archiveLeague(leagueId, principal(admin)),
-                LEAGUE_UPDATE,
-                () -> typename(
-                        admin,
-                        "addLeagueMember(input: { leagueId: \"%d\", recipient: { userId: \"%d\" } })"
-                                .formatted(leagueId, joiner.id())));
-
-        assertThat(answer).isEqualTo("LeagueArchivedError");
-        assertThat(membershipRows.all(leagueId, joiner.id())).isZero();
     }
 
     @Test
@@ -322,24 +301,6 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void addMemberInFlight_archiveWaits_memberStaysActive() throws Exception {
-        Long leagueId = newLeague("Add First");
-
-        String answer = waiterBehind(
-                transactionManager,
-                jdbcTemplate,
-                "addMember " + leagueId,
-                () -> membershipService.add(
-                        CommunityKind.LEAGUE, leagueId, joiner.id(), MembershipRole.MEMBER, principal(admin)),
-                LEAGUE_UPDATE,
-                () -> typename(admin, archiveLeague(leagueId)));
-
-        assertThat(answer).isEqualTo("ArchiveLeagueResponse");
-        assertThat(isArchived(leagueId)).isTrue();
-        assertThat(membershipRows.active(leagueId, joiner.id())).isOne();
-    }
-
-    @Test
     void createInviteLinkInFlight_archiveWaits_thenRevokesTheNewLink() throws Exception {
         Long groupId = newGroup("Link First");
 
@@ -367,8 +328,7 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                 transactionManager,
                 jdbcTemplate,
                 "addOrganizationAdmin " + orgId,
-                () -> membershipService.add(
-                        CommunityKind.ORGANIZATION, orgId, joiner.id(), MembershipRole.ADMIN, principal(admin)),
+                () -> membershipService.addOrganizationAdmin(orgId, joiner.id(), principal(admin)),
                 ORGANIZATION_UPDATE,
                 () -> typename(admin, "archiveOrganization(organizationId: \"%d\")".formatted(orgId)));
 

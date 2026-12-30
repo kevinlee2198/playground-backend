@@ -38,7 +38,7 @@ class GamePermissionPrincipalsTest {
     void build_addsWhatThePersonRunsAndBelongsToAsStringLists() {
         PlaygroundPrincipal principal = TestConstants.principal(7L);
         when(communityAccessLookup.load(principal))
-                .thenReturn(new CommunityAccess(Set.of(10L, 11L), Set.of(11L), Set.of(12L, 13L)));
+                .thenReturn(new CommunityAccess(Set.of(10L, 11L), Set.of(11L), Set.of(12L, 13L), Set.of(14L)));
 
         PermissionPrincipal result = principals.build(principal);
 
@@ -52,6 +52,8 @@ class GamePermissionPrincipalsTest {
                 .containsExactly("11");
         assertThat(stringList(result.getAttributes().get(GamePermissionPrincipals.LEAGUE_ADMIN_IDS)))
                 .containsExactlyInAnyOrder("12", "13");
+        assertThat(stringList(result.getAttributes().get(GamePermissionPrincipals.LEAGUE_SCOREKEEPER_IDS)))
+                .containsExactly("14");
     }
 
     @Test
@@ -63,7 +65,8 @@ class GamePermissionPrincipalsTest {
                 .doesNotContainKeys(
                         GamePermissionPrincipals.GROUP_MEMBER_IDS,
                         GamePermissionPrincipals.GROUP_ADMIN_IDS,
-                        GamePermissionPrincipals.LEAGUE_ADMIN_IDS);
+                        GamePermissionPrincipals.LEAGUE_ADMIN_IDS,
+                        GamePermissionPrincipals.LEAGUE_SCOREKEEPER_IDS);
     }
 
     private static List<String> stringList(PermissionAttribute attribute) {

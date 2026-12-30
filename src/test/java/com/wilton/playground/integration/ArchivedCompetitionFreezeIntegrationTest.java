@@ -506,8 +506,8 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
     void createGroupPlaceholderPlayer_member_sameAnswerForArchivedAndActiveGroup() {
         String archivedGroupId = groups.createGroup("Pickup");
         String activeGroupId = groups.createGroup("Runs");
-        groups.addGroupMember(archivedGroupId, memberId);
-        groups.addGroupMember(activeGroupId, memberId);
+        groups.addMember(archivedGroupId, member, memberId);
+        groups.addMember(activeGroupId, member, memberId);
         archiveGroup(archivedGroupId);
 
         Map<String, Object> archivedAnswer =
@@ -525,9 +525,9 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         Competition competition = competition("UNLISTED");
         archive(competition.leagueId());
 
-        assertThat(answer(
-                        homeCaptain, "leaveLeague(leagueId: \"%d\")".formatted(competition.leagueId()), "leaveLeague"))
-                .containsEntry("__typename", "LeaveLeagueResponse");
+        MemberTestFixtures.does(
+                homeCaptain,
+                MemberTestFixtures.leave("leagueId", competition.leagueId().toString()));
         assertThat(captainUserId(competition.homeTeamId())).isNull();
         assertThat(membershipRows.howItEnded(competition.leagueId(), homeCaptainId))
                 .isEqualTo("LEFT");
@@ -539,12 +539,7 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         Competition competition = competition("UNLISTED");
         archive(competition.leagueId());
 
-        assertThat(answer(
-                        admin,
-                        "removeLeagueMember(input: { leagueId: \"%d\", userId: \"%d\" })"
-                                .formatted(competition.leagueId(), awayCaptainId),
-                        "removeLeagueMember"))
-                .containsEntry("__typename", "RemoveLeagueMemberResponse");
+        new LeagueTestFixtures(admin).removeMember(competition.leagueId().toString(), awayCaptainId);
         assertThat(membershipRows.howItEnded(competition.leagueId(), awayCaptainId))
                 .isEqualTo("REMOVED");
         assertThat(captainUserId(competition.awayTeamId())).isNull();

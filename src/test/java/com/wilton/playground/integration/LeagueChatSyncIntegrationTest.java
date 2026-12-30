@@ -30,23 +30,25 @@ class LeagueChatSyncIntegrationTest extends AbstractIntegrationTest {
         provisionUser(member);
         Long memberId = getCurrentUserId(member);
 
-        inviteAndAccept(admin, member, leagueId, memberId);
+        LeagueTestFixtures leagues = new LeagueTestFixtures(admin);
+        String league = leagueId.toString();
+        leagues.addMember(league, member, memberId);
         awaitChatRole(chatRoomId, memberId, "MEMBER");
 
-        expectTypename(admin, "promoteToLeagueAdmin", leagueId, memberId, "PromoteToLeagueAdminResponse");
+        leagues.changeRole(league, memberId, "ADMIN");
         awaitChatRole(chatRoomId, memberId, "ADMIN");
 
-        expectTypename(admin, "demoteFromLeagueAdmin", leagueId, memberId, "DemoteFromLeagueAdminResponse");
+        leagues.changeRole(league, memberId, "MEMBER");
         awaitChatRole(chatRoomId, memberId, "MEMBER");
 
-        expectTypename(admin, "removeLeagueMember", leagueId, memberId, "RemoveLeagueMemberResponse");
+        leagues.removeMember(league, memberId);
         awaitChatRole(chatRoomId, memberId, null);
 
         awaitNoIncompletePublications();
     }
 
     @Test
-    void leaveLeague_removesChatRoomMember() {
+    void leavingALeague_removesChatRoomMember() {
         HttpGraphQlTester admin = authenticatedTester("leave-admin");
         provisionUser(admin);
         Long leagueId = createLeague(admin, "Leave League");
@@ -55,16 +57,10 @@ class LeagueChatSyncIntegrationTest extends AbstractIntegrationTest {
         HttpGraphQlTester member = authenticatedTester("leave-member");
         provisionUser(member);
         Long memberId = getCurrentUserId(member);
-        inviteAndAccept(admin, member, leagueId, memberId);
+        new LeagueTestFixtures(admin).addMember(leagueId.toString(), member, memberId);
         awaitChatRole(chatRoomId, memberId, "MEMBER");
 
-        member.document("""
-                        mutation { leaveLeague(leagueId: "%d") { __typename } }
-                        """.formatted(leagueId))
-                .execute()
-                .path("leaveLeague.__typename")
-                .entity(String.class)
-                .isEqualTo("LeaveLeagueResponse");
+        MemberTestFixtures.does(member, MemberTestFixtures.leave("leagueId", leagueId.toString()));
         awaitChatRole(chatRoomId, memberId, null);
 
         awaitNoIncompletePublications();
@@ -80,7 +76,7 @@ class LeagueChatSyncIntegrationTest extends AbstractIntegrationTest {
         HttpGraphQlTester member = authenticatedTester("managed-member");
         provisionUser(member);
         Long memberId = getCurrentUserId(member);
-        inviteAndAccept(admin, member, leagueId, memberId);
+        new LeagueTestFixtures(admin).addMember(leagueId.toString(), member, memberId);
         awaitChatRole(chatRoomId, memberId, "MEMBER");
 
         member.document("""
@@ -105,7 +101,7 @@ class LeagueChatSyncIntegrationTest extends AbstractIntegrationTest {
         HttpGraphQlTester member = authenticatedTester("list-member");
         provisionUser(member);
         Long memberId = getCurrentUserId(member);
-        inviteAndAccept(admin, member, leagueId, memberId);
+        new LeagueTestFixtures(admin).addMember(leagueId.toString(), member, memberId);
         awaitChatRole(chatRoomId, memberId, "MEMBER");
 
         member.document("""
@@ -125,33 +121,18 @@ class LeagueChatSyncIntegrationTest extends AbstractIntegrationTest {
     void groupMembership_addAndRemove_mirroredOntoChatRoom() {
         HttpGraphQlTester admin = authenticatedTester("group-sync-admin");
         provisionUser(admin);
-        Long groupId = Long.parseLong(new GroupTestFixtures(admin).createGroup("Sync Group"));
-        Long chatRoomId = groupChatRoomId(groupId);
+        GroupTestFixtures groups = new GroupTestFixtures(admin);
+        String groupId = groups.createGroup("Sync Group");
+        Long chatRoomId = groupChatRoomId(Long.valueOf(groupId));
 
         HttpGraphQlTester member = authenticatedTester("group-sync-member");
         provisionUser(member);
         Long memberId = getCurrentUserId(member);
 
-        admin.document("""
-                        mutation {
-                          addGroupMember(input: { groupId: %d, recipient: { userId: %d } }) { __typename }
-                        }
-                        """.formatted(groupId, memberId))
-                .execute()
-                .path("addGroupMember.__typename")
-                .entity(String.class)
-                .isEqualTo("AddGroupMemberResponse");
+        groups.addMember(groupId, member, memberId);
         awaitChatRole(chatRoomId, memberId, "MEMBER");
 
-        admin.document("""
-                        mutation {
-                          removeGroupMember(input: { groupId: %d, userId: %d }) { __typename }
-                        }
-                        """.formatted(groupId, memberId))
-                .execute()
-                .path("removeGroupMember.__typename")
-                .entity(String.class)
-                .isEqualTo("RemoveGroupMemberResponse");
+        groups.removeMember(groupId, memberId);
         awaitChatRole(chatRoomId, memberId, null);
 
         awaitNoIncompletePublications();
@@ -200,37 +181,6 @@ class LeagueChatSyncIntegrationTest extends AbstractIntegrationTest {
 
         awaitReadOnly(chatRoomId);
         awaitNoIncompletePublications();
-    }
-
-    private void inviteAndAccept(HttpGraphQlTester admin, HttpGraphQlTester member, Long leagueId, Long memberId) {
-        String invitationId = admin.document("""
-                        mutation { sendInvitations(input: {
-                          owner: { leagueId: %d },
-                          recipients: [{ userId: %d }]
-                        }) { ... on SendInvitationsResponse { invitations { id } } } }
-                        """.formatted(leagueId, memberId))
-                .execute()
-                .path("sendInvitations.invitations[0].id")
-                .entity(String.class)
-                .get();
-        member.document("""
-                        mutation { acceptInvitation(input: { invitationId: %s }) { __typename } }
-                        """.formatted(invitationId))
-                .execute()
-                .path("acceptInvitation.__typename")
-                .entity(String.class)
-                .isEqualTo("AcceptInvitationResponse");
-    }
-
-    private void expectTypename(
-            HttpGraphQlTester tester, String mutation, Long leagueId, Long userId, String expectedTypename) {
-        tester.document("""
-                        mutation { %s(input: { leagueId: "%d", userId: "%d" }) { __typename } }
-                        """.formatted(mutation, leagueId, userId))
-                .execute()
-                .path(mutation + ".__typename")
-                .entity(String.class)
-                .isEqualTo(expectedTypename);
     }
 
     private void awaitChatRole(Long chatRoomId, Long userId, String expectedRole) {

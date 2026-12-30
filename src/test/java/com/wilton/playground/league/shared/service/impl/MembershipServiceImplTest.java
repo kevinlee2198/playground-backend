@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
@@ -13,8 +14,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.InvalidRequestException;
+import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.league.casual.domain.Group;
@@ -22,7 +24,6 @@ import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.Organization;
 import com.wilton.playground.league.competition.domain.Season;
-import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.exception.GroupArchivedException;
@@ -41,24 +42,30 @@ import com.wilton.playground.league.shared.event.MembershipChanged;
 import com.wilton.playground.league.shared.repository.CommunityRepository;
 import com.wilton.playground.league.shared.repository.MembershipRepository;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.Communities;
-import com.wilton.playground.league.shared.service.MembershipService.MembershipState;
+import com.wilton.playground.league.shared.service.MembershipService.MemberFilter;
 import com.wilton.playground.user.domain.Person;
 import com.wilton.playground.user.service.PersonService;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.ArgumentMatchers;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.transaction.PlatformTransactionManager;
 
@@ -66,8 +73,8 @@ class MembershipServiceImplTest {
 
     private static final Long CALLER_ID = 7L;
     private static final Long TARGET_USER_ID = 500L;
-    private static final Long ORGANIZATION_ID = 42L;
     private static final Long COMMUNITY_ID = 100L;
+    private static final Long MEMBERSHIP_ID = 321L;
     private static final Long SEASON_ID = 200L;
     private static final String MEMO_KEY = "memo";
 
@@ -76,9 +83,6 @@ class MembershipServiceImplTest {
 
     @Mock
     private CommunityRepository communityRepository;
-
-    @Mock
-    private LeagueRepository leagueRepository;
 
     @Mock
     private SeasonRepository seasonRepository;
@@ -110,7 +114,6 @@ class MembershipServiceImplTest {
         service = new MembershipServiceImpl(
                 membershipRepository,
                 communityRepository,
-                leagueRepository,
                 seasonRepository,
                 leagueTeamRepository,
                 personService,
@@ -140,16 +143,18 @@ class MembershipServiceImplTest {
     }
 
     private Membership stubActive(Long userId, MembershipRole role) {
-        Membership membership = new Membership(COMMUNITY_ID, Person.ofAccount(userId), role, CALLER_ID, Instant.EPOCH);
-        membership.setId(321L);
+        Membership membership = new Membership(COMMUNITY_ID, Person.ofAccount(userId), role, Instant.EPOCH);
+        membership.setId(MEMBERSHIP_ID);
+        when(membershipRepository.findCommunityIdById(MEMBERSHIP_ID)).thenReturn(Optional.of(COMMUNITY_ID));
+        when(membershipRepository.findByIdAndEndedAtIsNull(MEMBERSHIP_ID)).thenReturn(Optional.of(membership));
         when(membershipRepository.findByCommunityIdAndPerson_UserIdAndEndedAtIsNull(COMMUNITY_ID, userId))
                 .thenReturn(Optional.of(membership));
         return membership;
     }
 
-    private void stubAdminCount(long count) {
-        when(membershipRepository.countByCommunityIdAndRoleAndEndedAtIsNull(COMMUNITY_ID, MembershipRole.ADMIN))
-                .thenReturn(count);
+    private void stubOneAdministrator() {
+        when(membershipRepository.findCommunityIdsWithOneAdmin(Set.of(COMMUNITY_ID)))
+                .thenReturn(Set.of(COMMUNITY_ID));
     }
 
     private void deny(PlaygroundResourceAction action) {
@@ -180,7 +185,6 @@ class MembershipServiceImplTest {
 
             assertThat(joined.getCommunityId()).isEqualTo(COMMUNITY_ID);
             assertThat(joined.getUserId()).isEqualTo(TARGET_USER_ID);
-            assertThat(joined.getInvitedById()).isEqualTo(CALLER_ID);
             assertThat(joined.getJoinedAt()).isNotNull();
             assertThat(joined.getEndedAt()).isNull();
             InOrder order = inOrder(communities, membershipRepository);
@@ -218,51 +222,13 @@ class MembershipServiceImplTest {
             verifyNothingWritten();
         }
 
-        @Test
-        void anOrganization_takesAdministratorsOnly() {
-            stubCommunity(CommunityKind.ORGANIZATION);
-
-            assertThatThrownBy(() -> service.join(
-                            CommunityKind.ORGANIZATION, COMMUNITY_ID, TARGET_USER_ID, MembershipRole.MEMBER, CALLER_ID))
-                    .isInstanceOf(IllegalArgumentException.class);
-            verifyNothingWritten();
-        }
-    }
-
-    @Nested
-    class Add {
-
         @ParameterizedTest
         @EnumSource(CommunityKind.class)
-        void allowed_addsWithTheCallerAsInviter(CommunityKind kind) {
-            stubCommunity(kind);
-
-            Membership added = service.add(kind, COMMUNITY_ID, TARGET_USER_ID, MembershipRole.ADMIN, principal);
-
-            assertThat(added.getInvitedById()).isEqualTo(CALLER_ID);
-            verify(permissionContext).assertAllowed(eq(principal), any(), eq(PlaygroundResourceAction.ADD));
-            verifyPublished(kind, TARGET_USER_ID, null, MembershipRole.ADMIN, CALLER_ID);
-            assertThat(principal.attributes()).containsOnlyKeys(MEMO_KEY);
-        }
-
-        @ParameterizedTest
-        @EnumSource(CommunityKind.class)
-        void denied_evenWhenArchived_writesNothing(CommunityKind kind) {
-            stubCommunity(kind).setArchivedAt(Instant.EPOCH);
-            deny(PlaygroundResourceAction.ADD);
-
-            assertThatThrownBy(() -> service.add(kind, COMMUNITY_ID, TARGET_USER_ID, MembershipRole.ADMIN, principal))
-                    .isInstanceOf(AccessDeniedException.class);
-            verifyNothingWritten();
-        }
-
-        @ParameterizedTest
-        @EnumSource(CommunityKind.class)
-        void archived_refusedEvenForAMember(CommunityKind kind) {
+        void archived_refusedEvenForWhoIsIn(CommunityKind kind) {
             stubCommunity(kind).setArchivedAt(Instant.EPOCH);
             stubActive(TARGET_USER_ID, MembershipRole.ADMIN);
 
-            assertThatThrownBy(() -> service.add(kind, COMMUNITY_ID, TARGET_USER_ID, MembershipRole.ADMIN, principal))
+            assertThatThrownBy(() -> service.join(kind, COMMUNITY_ID, TARGET_USER_ID, MembershipRole.ADMIN, CALLER_ID))
                     .isInstanceOf(
                             switch (kind) {
                                 case LEAGUE -> LeagueArchivedException.class;
@@ -272,81 +238,199 @@ class MembershipServiceImplTest {
             verifyNothingWritten();
         }
 
+        @ParameterizedTest
+        @CsvSource({"ORGANIZATION, MEMBER", "ORGANIZATION, SCOREKEEPER", "GROUP, SCOREKEEPER"})
+        void aRoleThisKindDoesNotHave_isABug(CommunityKind kind, MembershipRole role) {
+            stubCommunity(kind);
+
+            assertThatThrownBy(() -> service.join(kind, COMMUNITY_ID, TARGET_USER_ID, role, CALLER_ID))
+                    .isInstanceOf(IllegalArgumentException.class);
+            verifyNothingWritten();
+        }
+    }
+
+    @Nested
+    class OrganizationAdministrators {
+
+        @Test
+        void add_allowed_makesThemAnAdministrator() {
+            stubCommunity(CommunityKind.ORGANIZATION);
+
+            Membership added = service.addOrganizationAdmin(COMMUNITY_ID, TARGET_USER_ID, principal);
+
+            assertThat(added.getRole()).isEqualTo(MembershipRole.ADMIN);
+            verify(permissionContext).assertAllowed(eq(principal), any(), eq(PlaygroundResourceAction.ADD));
+            verifyPublished(CommunityKind.ORGANIZATION, TARGET_USER_ID, null, MembershipRole.ADMIN, CALLER_ID);
+            assertThat(principal.attributes()).containsOnlyKeys(MEMO_KEY);
+        }
+
+        @Test
+        void add_denied_evenWhenArchived_writesNothing() {
+            stubCommunity(CommunityKind.ORGANIZATION).setArchivedAt(Instant.EPOCH);
+            deny(PlaygroundResourceAction.ADD);
+
+            assertThatThrownBy(() -> service.addOrganizationAdmin(COMMUNITY_ID, TARGET_USER_ID, principal))
+                    .isInstanceOf(AccessDeniedException.class);
+            verifyNothingWritten();
+        }
+
+        @Test
+        void add_archived_refusedEvenForAnAdministrator() {
+            stubCommunity(CommunityKind.ORGANIZATION).setArchivedAt(Instant.EPOCH);
+            stubActive(TARGET_USER_ID, MembershipRole.ADMIN);
+
+            assertThatThrownBy(() -> service.addOrganizationAdmin(COMMUNITY_ID, TARGET_USER_ID, principal))
+                    .isInstanceOf(OrganizationArchivedException.class);
+            verifyNothingWritten();
+        }
+
         @Test
         void addingOneself_forgetsTheRolesReadBefore() {
-            stubCommunity(CommunityKind.LEAGUE);
+            stubCommunity(CommunityKind.ORGANIZATION);
 
-            service.add(CommunityKind.LEAGUE, COMMUNITY_ID, CALLER_ID, MembershipRole.MEMBER, principal);
+            service.addOrganizationAdmin(COMMUNITY_ID, CALLER_ID, principal);
 
             assertThat(principal.attributes()).isEmpty();
+        }
+
+        @Test
+        void remove_endsTheMembership() {
+            stubCommunity(CommunityKind.ORGANIZATION);
+            stubActive(TARGET_USER_ID, MembershipRole.ADMIN);
+
+            Membership ended = service.removeOrganizationAdmin(COMMUNITY_ID, TARGET_USER_ID, principal);
+
+            assertThat(ended.getEndReason()).isEqualTo(MembershipEndReason.REMOVED);
+            verify(permissionContext).assertAllowed(eq(principal), any(), eq(PlaygroundResourceAction.REMOVE));
+            verifyPublished(CommunityKind.ORGANIZATION, TARGET_USER_ID, MembershipRole.ADMIN, null, CALLER_ID);
+        }
+
+        @Test
+        void remove_denied_beforeAnybodyLearnsWhoIsIn() {
+            stubCommunity(CommunityKind.ORGANIZATION);
+            deny(PlaygroundResourceAction.REMOVE);
+
+            assertThatThrownBy(() -> service.removeOrganizationAdmin(COMMUNITY_ID, TARGET_USER_ID, principal))
+                    .isInstanceOf(AccessDeniedException.class);
+            verifyNothingWritten();
+        }
+
+        @Test
+        void remove_theOnlyAdministrator_isRefused() {
+            stubCommunity(CommunityKind.ORGANIZATION);
+            stubActive(TARGET_USER_ID, MembershipRole.ADMIN);
+            stubOneAdministrator();
+
+            assertThatThrownBy(() -> service.removeOrganizationAdmin(COMMUNITY_ID, TARGET_USER_ID, principal))
+                    .isInstanceOf(LastAdminException.class);
+            verifyNothingWritten();
+        }
+
+        @Test
+        void remove_whoIsNotIn_isAnsweredLikeAMissingOrganization() {
+            stubCommunity(CommunityKind.ORGANIZATION);
+
+            assertThatThrownBy(() -> service.removeOrganizationAdmin(COMMUNITY_ID, TARGET_USER_ID, principal))
+                    .isInstanceOf(OrganizationNotFoundException.class);
+            verifyNothingWritten();
         }
     }
 
     @Nested
     class ChangeRole {
 
-        @Test
-        void promote_changesTheRole() {
-            stubCommunity(CommunityKind.GROUP);
+        @ParameterizedTest
+        @CsvSource({"GROUP, ADMIN", "LEAGUE, ADMIN", "LEAGUE, SCOREKEEPER"})
+        void anotherRole_isWrittenAndPublished(CommunityKind kind, MembershipRole role) {
+            stubCommunity(kind);
             stubActive(TARGET_USER_ID, MembershipRole.MEMBER);
 
-            Membership changed = service.changeRole(
-                    CommunityKind.GROUP, COMMUNITY_ID, TARGET_USER_ID, MembershipRole.ADMIN, principal);
+            Membership changed = service.changeRole(MEMBERSHIP_ID, role, principal);
 
-            assertThat(changed.getRole()).isEqualTo(MembershipRole.ADMIN);
-            verify(permissionContext).assertAllowed(eq(principal), any(), eq(PlaygroundResourceAction.PROMOTE));
-            verifyPublished(
-                    CommunityKind.GROUP, TARGET_USER_ID, MembershipRole.MEMBER, MembershipRole.ADMIN, CALLER_ID);
+            assertThat(changed.getRole()).isEqualTo(role);
+            verify(permissionContext).assertAllowed(eq(principal), any(), eq(PlaygroundResourceAction.CHANGE_ROLE));
+            verifyPublished(kind, TARGET_USER_ID, MembershipRole.MEMBER, role, CALLER_ID);
             assertThat(principal.attributes()).containsOnlyKeys(MEMO_KEY);
+        }
+
+        @Test
+        void locksTheCommunity_beforeTheMemberIsRead() {
+            Community community = stubCommunity(CommunityKind.GROUP);
+            stubActive(TARGET_USER_ID, MembershipRole.MEMBER);
+
+            service.changeRole(MEMBERSHIP_ID, MembershipRole.ADMIN, principal);
+
+            InOrder order = inOrder(communities, membershipRepository);
+            order.verify(communities).lock(community);
+            order.verify(membershipRepository).findByIdAndEndedAtIsNull(MEMBERSHIP_ID);
         }
 
         @ParameterizedTest
         @EnumSource(MembershipRole.class)
         void theRoleTheyHave_isASuccessThatWritesNothing(MembershipRole role) {
-            stubCommunity(CommunityKind.GROUP);
+            stubCommunity(CommunityKind.LEAGUE);
             Membership membership = stubActive(TARGET_USER_ID, role);
-            stubAdminCount(1);
+            stubOneAdministrator();
 
-            assertThat(service.changeRole(CommunityKind.GROUP, COMMUNITY_ID, TARGET_USER_ID, role, principal))
-                    .isSameAs(membership);
+            assertThat(service.changeRole(MEMBERSHIP_ID, role, principal)).isSameAs(membership);
             verifyNothingWritten();
         }
 
         @Test
-        void demote_withAnotherAdministrator_works_andForgetsOwnRoles() {
+        void ownRole_withAnotherAdministrator_works_andForgetsOwnRoles() {
             stubCommunity(CommunityKind.LEAGUE);
             stubActive(CALLER_ID, MembershipRole.ADMIN);
-            stubAdminCount(2);
 
-            Membership changed =
-                    service.changeRole(CommunityKind.LEAGUE, COMMUNITY_ID, CALLER_ID, MembershipRole.MEMBER, principal);
+            Membership changed = service.changeRole(MEMBERSHIP_ID, MembershipRole.MEMBER, principal);
 
             assertThat(changed.getRole()).isEqualTo(MembershipRole.MEMBER);
             assertThat(principal.attributes()).isEmpty();
         }
 
-        @Test
-        void demote_theOnlyAdministrator_isRefused() {
-            stubCommunity(CommunityKind.GROUP);
+        @ParameterizedTest
+        @EnumSource(
+                value = MembershipRole.class,
+                names = {"SCOREKEEPER", "MEMBER"})
+        void theOnlyAdministrator_staysOne(MembershipRole role) {
+            stubCommunity(CommunityKind.LEAGUE);
             stubActive(TARGET_USER_ID, MembershipRole.ADMIN);
-            stubAdminCount(1);
+            stubOneAdministrator();
 
-            assertThatThrownBy(() -> service.changeRole(
-                            CommunityKind.GROUP, COMMUNITY_ID, TARGET_USER_ID, MembershipRole.MEMBER, principal))
+            assertThatThrownBy(() -> service.changeRole(MEMBERSHIP_ID, role, principal))
                     .isInstanceOf(LastAdminException.class);
             verifyNothingWritten();
         }
 
         @Test
-        void demote_denied_beforeTheAdministratorsAreCounted() {
+        void denied_beforeTheAdministratorsAreCounted() {
             stubCommunity(CommunityKind.GROUP);
             stubActive(TARGET_USER_ID, MembershipRole.ADMIN);
-            deny(PlaygroundResourceAction.DEMOTE);
+            deny(PlaygroundResourceAction.CHANGE_ROLE);
 
-            assertThatThrownBy(() -> service.changeRole(
-                            CommunityKind.GROUP, COMMUNITY_ID, TARGET_USER_ID, MembershipRole.MEMBER, principal))
+            assertThatThrownBy(() -> service.changeRole(MEMBERSHIP_ID, MembershipRole.MEMBER, principal))
                     .isInstanceOf(AccessDeniedException.class);
-            verify(membershipRepository, never()).countByCommunityIdAndRoleAndEndedAtIsNull(any(), any());
+            verify(membershipRepository, never()).findCommunityIdsWithOneAdmin(any());
+            verifyNothingWritten();
+        }
+
+        @ParameterizedTest
+        @CsvSource({"GROUP, SCOREKEEPER", "ORGANIZATION, MEMBER", "ORGANIZATION, SCOREKEEPER"})
+        void aRoleThisKindDoesNotHave_isRefused(CommunityKind kind, MembershipRole role) {
+            stubCommunity(kind);
+            stubActive(TARGET_USER_ID, MembershipRole.ADMIN);
+
+            assertThatThrownBy(() -> service.changeRole(MEMBERSHIP_ID, role, principal))
+                    .isInstanceOf(InvalidRequestException.class);
+            verifyNothingWritten();
+        }
+
+        @Test
+        void whoHasNoAccount_cannotBecomeAnAdministrator() {
+            stubCommunity(CommunityKind.GROUP);
+            stubActive(null, MembershipRole.MEMBER);
+
+            assertThatThrownBy(() -> service.changeRole(MEMBERSHIP_ID, MembershipRole.ADMIN, principal))
+                    .isInstanceOf(InvalidRequestException.class);
             verifyNothingWritten();
         }
     }
@@ -359,7 +443,7 @@ class MembershipServiceImplTest {
             stubCommunity(CommunityKind.GROUP);
             stubActive(TARGET_USER_ID, MembershipRole.MEMBER);
 
-            Membership ended = service.remove(CommunityKind.GROUP, COMMUNITY_ID, TARGET_USER_ID, principal);
+            Membership ended = service.remove(MEMBERSHIP_ID, principal);
 
             assertThat(ended.getEndedAt()).isNotNull();
             assertThat(ended.getEndReason()).isEqualTo(MembershipEndReason.REMOVED);
@@ -369,11 +453,22 @@ class MembershipServiceImplTest {
         }
 
         @Test
+        void remove_denied_writesNothing() {
+            stubCommunity(CommunityKind.GROUP);
+            stubActive(TARGET_USER_ID, MembershipRole.MEMBER);
+            deny(PlaygroundResourceAction.REMOVE);
+
+            assertThatThrownBy(() -> service.remove(MEMBERSHIP_ID, principal))
+                    .isInstanceOf(AccessDeniedException.class);
+            verifyNothingWritten();
+        }
+
+        @Test
         void removingOneself_forgetsTheRolesReadBefore() {
             stubCommunity(CommunityKind.GROUP);
             stubActive(CALLER_ID, MembershipRole.MEMBER);
 
-            service.remove(CommunityKind.GROUP, COMMUNITY_ID, CALLER_ID, principal);
+            service.remove(MEMBERSHIP_ID, principal);
 
             assertThat(principal.attributes()).isEmpty();
         }
@@ -397,36 +492,84 @@ class MembershipServiceImplTest {
         void theOnlyAdministrator_mayNeitherLeaveNorBeRemoved(CommunityKind kind) {
             stubCommunity(kind);
             stubActive(CALLER_ID, MembershipRole.ADMIN);
-            stubAdminCount(1);
+            stubOneAdministrator();
 
             assertThatThrownBy(() -> service.leave(kind, COMMUNITY_ID, principal))
                     .isInstanceOf(LastAdminException.class);
-            assertThatThrownBy(() -> service.remove(kind, COMMUNITY_ID, CALLER_ID, principal))
-                    .isInstanceOf(LastAdminException.class);
+            assertThatThrownBy(() -> service.remove(MEMBERSHIP_ID, principal)).isInstanceOf(LastAdminException.class);
             verifyNothingWritten();
         }
 
         @Test
-        void theOnlyAdministrator_ofALeagueInAnOrganization_mayLeave() {
-            League league = (League) stubCommunity(CommunityKind.LEAGUE);
-            league.setOrganizationId(ORGANIZATION_ID);
+        void anAdministrator_whoIsNotTheOnlyOne_mayLeave() {
+            stubCommunity(CommunityKind.LEAGUE);
             stubActive(CALLER_ID, MembershipRole.ADMIN);
-            stubAdminCount(1);
 
             assertThat(service.leave(CommunityKind.LEAGUE, COMMUNITY_ID, principal)
                             .getEndedAt())
                     .isNotNull();
         }
 
-        @Test
-        void whoIsNotIn_isAnsweredLikeAMissingCommunity() {
-            stubCommunity(CommunityKind.ORGANIZATION);
+        @ParameterizedTest
+        @EnumSource(CommunityKind.class)
+        void leave_whoIsNotIn_isAnsweredLikeAMissingCommunity(CommunityKind kind) {
+            stubCommunity(kind);
 
-            assertThatThrownBy(
-                            () -> service.remove(CommunityKind.ORGANIZATION, COMMUNITY_ID, TARGET_USER_ID, principal))
-                    .isInstanceOf(OrganizationNotFoundException.class);
+            assertThatThrownBy(() -> service.leave(kind, COMMUNITY_ID, principal))
+                    .isInstanceOf(notFoundException(kind));
             verifyNothingWritten();
         }
+    }
+
+    @Nested
+    class AMemberWhoCannotBeFound {
+
+        @Test
+        void neverExisted() {
+            verifyMemberNotFound();
+            verifyNoInteractions(communities);
+        }
+
+        @Test
+        void isOutAlready() {
+            stubCommunity(CommunityKind.GROUP);
+            when(membershipRepository.findCommunityIdById(MEMBERSHIP_ID)).thenReturn(Optional.of(COMMUNITY_ID));
+
+            verifyMemberNotFound();
+        }
+
+        @ParameterizedTest
+        @EnumSource(CommunityKind.class)
+        void isInACommunityTheCallerMayNotRead_isAnsweredLikeAMissingCommunity(CommunityKind kind) {
+            stubCommunity(kind);
+            stubActive(TARGET_USER_ID, MembershipRole.MEMBER);
+            doAnswer(inv -> {
+                        throw inv.<Supplier<RuntimeException>>getArgument(2).get();
+                    })
+                    .when(permissionContext)
+                    .requireReadable(any(), any(), any());
+
+            assertThatThrownBy(() -> service.changeRole(MEMBERSHIP_ID, MembershipRole.ADMIN, principal))
+                    .isInstanceOf(notFoundException(kind));
+            assertThatThrownBy(() -> service.remove(MEMBERSHIP_ID, principal)).isInstanceOf(notFoundException(kind));
+            verifyNothingWritten();
+        }
+
+        private void verifyMemberNotFound() {
+            assertThatThrownBy(() -> service.changeRole(MEMBERSHIP_ID, MembershipRole.ADMIN, principal))
+                    .isInstanceOf(ResourceNotFoundException.class);
+            assertThatThrownBy(() -> service.remove(MEMBERSHIP_ID, principal))
+                    .isInstanceOf(ResourceNotFoundException.class);
+            verifyNothingWritten();
+        }
+    }
+
+    private static Class<? extends RuntimeException> notFoundException(CommunityKind kind) {
+        return switch (kind) {
+            case LEAGUE -> LeagueNotFoundException.class;
+            case GROUP -> GroupNotFoundException.class;
+            case ORGANIZATION -> OrganizationNotFoundException.class;
+        };
     }
 
     @Nested
@@ -438,7 +581,7 @@ class MembershipServiceImplTest {
             stubActive(TARGET_USER_ID, MembershipRole.MEMBER);
             List<LeagueTeam> teams = stubCaptainOf(TARGET_USER_ID);
 
-            service.remove(CommunityKind.LEAGUE, COMMUNITY_ID, TARGET_USER_ID, principal);
+            service.remove(MEMBERSHIP_ID, principal);
 
             assertThat(teams).extracting(LeagueTeam::getCaptainUserId).containsOnlyNulls();
             verify(leagueTeamRepository).saveAll(teams);
@@ -462,7 +605,7 @@ class MembershipServiceImplTest {
             stubActive(TARGET_USER_ID, MembershipRole.MEMBER);
             when(seasonRepository.findByLeagueId(COMMUNITY_ID)).thenReturn(List.of(season()));
 
-            service.remove(CommunityKind.LEAGUE, COMMUNITY_ID, TARGET_USER_ID, principal);
+            service.remove(MEMBERSHIP_ID, principal);
 
             verify(leagueTeamRepository, never()).saveAll(any());
         }
@@ -493,99 +636,35 @@ class MembershipServiceImplTest {
     @Nested
     class FindMembers {
 
-        private final Scrollable scrollable = Scrollable.ofSize(10);
         private final Window<Membership> window = Window.from(
                 List.of(new Membership(
-                        COMMUNITY_ID,
-                        Person.ofAccount(TARGET_USER_ID),
-                        MembershipRole.MEMBER,
-                        CALLER_ID,
-                        Instant.EPOCH)),
+                        COMMUNITY_ID, Person.ofAccount(TARGET_USER_ID), MembershipRole.MEMBER, Instant.EPOCH)),
                 _ -> ScrollPosition.keyset(),
                 false);
 
         @BeforeEach
         void stubRows() {
-            when(membershipRepository.findByCommunityIdAndEndedAtIsNull(any(), any(), any(), any()))
+            when(membershipRepository.findBy(ArgumentMatchers.<Specification<Membership>>any(), any()))
                     .thenReturn(window);
         }
 
         @Test
-        void byState_andByRole() {
-            stubCommunity(CommunityKind.GROUP);
-            allowList();
-            Window<Membership> departed = Window.from(List.of(), _ -> ScrollPosition.keyset(), false);
-            Window<Membership> admins = Window.from(List.of(), _ -> ScrollPosition.keyset(), false);
-            when(membershipRepository.findByCommunityIdAndEndedAtIsNotNull(
-                            COMMUNITY_ID, scrollable.position(), scrollable.limit(), scrollable.sort()))
-                    .thenReturn(departed);
-            when(membershipRepository.findByCommunityIdAndRoleAndEndedAtIsNull(
-                            COMMUNITY_ID,
-                            MembershipRole.ADMIN,
-                            scrollable.position(),
-                            scrollable.limit(),
-                            scrollable.sort()))
-                    .thenReturn(admins);
-
-            assertThat(find(CommunityKind.GROUP, null, MembershipState.ACTIVE)).isSameAs(window);
-            assertThat(find(CommunityKind.GROUP, null, MembershipState.DEPARTED))
-                    .isSameAs(departed);
-            assertThat(find(CommunityKind.GROUP, MembershipRole.ADMIN, MembershipState.ACTIVE))
-                    .isSameAs(admins);
-        }
-
-        @ParameterizedTest
-        @EnumSource(
-                value = CommunityKind.class,
-                names = {"LEAGUE", "GROUP"})
-        void whoMayNotList_getsAnEmptyPage(CommunityKind kind) {
-            stubCommunity(kind);
-
-            assertThat(find(kind, null, MembershipState.ACTIVE)).isEmpty();
-            assertThat(find(kind, null, MembershipState.DEPARTED)).isEmpty();
-        }
-
-        @ParameterizedTest
-        @EnumSource(
-                value = CommunityKind.class,
-                names = {"LEAGUE", "GROUP"})
-        void aVisitor_getsAnEmptyPage_andThePolicyIsNotAsked(CommunityKind kind) {
-            stubCommunity(kind);
-
-            assertThat(service.findMembers(kind, COMMUNITY_ID, null, MembershipState.ACTIVE, scrollable, null))
-                    .isEmpty();
-            verifyNoInteractions(permissionContext);
-        }
-
-        @Test
-        void theAdministratorsOfAnOrganization_areForEverybody_theFormerOnesForNobody() {
-            stubCommunity(CommunityKind.ORGANIZATION);
-
-            assertThat(service.findMembers(
-                            CommunityKind.ORGANIZATION, COMMUNITY_ID, null, MembershipState.ACTIVE, scrollable, null))
-                    .isSameAs(window);
-            assertThat(find(CommunityKind.ORGANIZATION, null, MembershipState.DEPARTED))
-                    .isEmpty();
-        }
-
-        @Test
-        void anIdOfAnotherKind_getsAnEmptyPage() {
-            stubCommunity(CommunityKind.LEAGUE);
-            allowList();
-
-            assertThat(find(CommunityKind.ORGANIZATION, null, MembershipState.ACTIVE))
-                    .isEmpty();
-            assertThat(find(CommunityKind.GROUP, null, MembershipState.ACTIVE)).isEmpty();
-        }
-
-        private void allowList() {
-            when(permissionContext.isAllowed(
-                            eq(principal), any(PermissionResource.class), eq(PlaygroundResourceAction.LIST)))
+        void whoMayList_getsThem() {
+            when(permissionContext.isListAllowed(principal, ResourceKinds.MEMBERSHIP, COMMUNITY_ID))
                     .thenReturn(true);
+
+            assertThat(find(principal)).isSameAs(window);
         }
 
-        private Window<Membership> find(CommunityKind kind, MembershipRole role, MembershipState state) {
-            return service.findMembers(kind, COMMUNITY_ID, role, state, scrollable, principal);
+        @Test
+        void whoMayNotList_getsAnEmptyPage_andNothingIsRead() {
+            assertThat(find(principal)).isEmpty();
+            assertThat(find(null)).isEmpty();
+            verifyNoInteractions(membershipRepository);
+        }
+
+        private Window<Membership> find(PlaygroundPrincipal viewer) {
+            return service.findMembers(COMMUNITY_ID, new MemberFilter(null, null), Scrollable.ofSize(10), viewer, null);
         }
     }
 
@@ -596,7 +675,7 @@ class MembershipServiceImplTest {
         when(membershipRepository.findCommunityIdsByPersonId(3L)).thenReturn(List.of(COMMUNITY_ID));
         when(membershipRepository.findByCommunityIdAndPerson_IdAndEndedAtIsNull(COMMUNITY_ID, 3L))
                 .thenReturn(Optional.of(membership));
-        stubAdminCount(1);
+        stubOneAdministrator();
 
         service.endAllMemberships(3L);
 

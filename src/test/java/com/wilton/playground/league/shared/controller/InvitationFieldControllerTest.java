@@ -5,8 +5,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.league.shared.controller.dto.InvitationGraphQLDto;
+import com.wilton.playground.league.shared.domain.InvitationRole;
 import com.wilton.playground.league.shared.domain.InvitationStatus;
-import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.InvitationOwnerReadGate;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
@@ -69,7 +69,7 @@ class InvitationFieldControllerTest {
                 null,
                 9L,
                 1L,
-                MembershipRole.MEMBER,
+                InvitationRole.MEMBER,
                 InvitationStatus.SENT,
                 null,
                 Instant.now().minus(1, ChronoUnit.HOURS),
@@ -90,7 +90,7 @@ class InvitationFieldControllerTest {
                 null,
                 9L,
                 1L,
-                MembershipRole.MEMBER,
+                InvitationRole.MEMBER,
                 InvitationStatus.SENT,
                 null,
                 Instant.now().plus(7, ChronoUnit.DAYS),

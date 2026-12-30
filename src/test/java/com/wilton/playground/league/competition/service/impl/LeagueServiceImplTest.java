@@ -680,7 +680,7 @@ class LeagueServiceImplTest {
 
     private void stubRealLeagueResource() {
         when(permissionContext.leagueResource(any(League.class))).thenCallRealMethod();
-        when(permissionContext.leagueResource(anyLong(), anyLong(), any(LeagueVisibility.class)))
+        when(permissionContext.leagueResource(anyLong(), any(LeagueVisibility.class)))
                 .thenCallRealMethod();
     }
 

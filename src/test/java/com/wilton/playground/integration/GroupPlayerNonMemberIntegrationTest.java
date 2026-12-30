@@ -54,7 +54,7 @@ class GroupPlayerNonMemberIntegrationTest extends AbstractIntegrationTest {
 
         fixtures = new GroupTestFixtures(admin);
         groupId = fixtures.createGroup("Members Only");
-        fixtures.addGroupMember(groupId, memberId);
+        fixtures.addMember(groupId, member, memberId);
         placeholderId = placeholderNotNumberedLikeTheGroup("Ringer");
         realUserPlayerId = placeholderNotNumberedLikeTheGroup("Regular");
         jdbcTemplate.update(
@@ -118,14 +118,9 @@ class GroupPlayerNonMemberIntegrationTest extends AbstractIntegrationTest {
     void departedAdmin_getsTheMissingAnswers_onAllFourMutations() {
         HttpGraphQlTester former = provisionedTester("gp-former");
         Long formerId = getCurrentUserId(former);
-        fixtures.addGroupMember(groupId, formerId);
-        fixtures.promoteToGroupAdmin(groupId, formerId);
-        assertThat(former.document("mutation { leaveGroup(groupId: %s) { __typename } }".formatted(groupId))
-                        .execute()
-                        .path("leaveGroup.__typename")
-                        .entity(String.class)
-                        .get())
-                .isEqualTo("LeaveGroupResponse");
+        fixtures.addMember(groupId, former, formerId);
+        fixtures.changeRole(groupId, formerId, "ADMIN");
+        MemberTestFixtures.does(former, MemberTestFixtures.leave("groupId", groupId));
 
         assertThat(answer(former, CREATE, groupId)).isEqualTo(GROUP_NOT_FOUND);
         for (String mutation : List.of(UPDATE, DELETE, REMOVE)) {

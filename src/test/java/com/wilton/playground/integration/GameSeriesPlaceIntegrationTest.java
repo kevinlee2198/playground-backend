@@ -43,7 +43,7 @@ class GameSeriesPlaceIntegrationTest extends AbstractGameRecordingIntegrationTes
         member = account("series-place-member");
         GroupTestFixtures groups = new GroupTestFixtures(admin.tester());
         groupId = groups.createGroup("Evening Singles");
-        groups.addGroupMember(groupId, member.id());
+        groups.addMember(groupId, member.tester(), member.id());
         today = LocalDate.now(ZoneId.of(NEW_YORK));
     }
 

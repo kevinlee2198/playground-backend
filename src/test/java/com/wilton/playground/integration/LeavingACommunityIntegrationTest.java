@@ -12,12 +12,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 class LeavingACommunityIntegrationTest extends AbstractFollowIntegrationTest {
 
-    private static final String LAST_ADMIN = "LastAdminError";
+    private static final String LEFT = "LeaveCommunityResponse";
 
     private enum Kind {
-        LEAGUE("leaveLeague(leagueId: %s)", "archiveLeague(leagueId: %s)"),
-        GROUP("leaveGroup(groupId: %s)", "archiveGroup(groupId: %s)"),
-        ORGANIZATION("leaveOrganization(organizationId: %s)", "archiveOrganization(organizationId: %s)");
+        LEAGUE(MemberTestFixtures.leave("leagueId", "%s"), "archiveLeague(leagueId: %s)"),
+        GROUP(MemberTestFixtures.leave("groupId", "%s"), "archiveGroup(groupId: %s)"),
+        ORGANIZATION(MemberTestFixtures.leave("organizationId", "%s"), "archiveOrganization(organizationId: %s)");
 
         private final String leave;
         private final String archive;
@@ -52,7 +52,7 @@ class LeavingACommunityIntegrationTest extends AbstractFollowIntegrationTest {
         List<String> answers = whileTheirRowsAreHeld(
                 community, founder, kind.leave.formatted(community), other, kind.leave.formatted(community));
 
-        assertThat(answers).containsExactlyInAnyOrder(success(kind.leave), LAST_ADMIN);
+        assertThat(answers).containsExactly(LEFT, REFUSED);
         assertThat(active(community, founder) + active(community, other)).isOne();
     }
 
@@ -60,12 +60,12 @@ class LeavingACommunityIntegrationTest extends AbstractFollowIntegrationTest {
     void twoLastAdministratorsOfALeagueInAnOrganizationLeaveAtOnce_bothGo() throws Exception {
         String league = leagues.createLeague(leagues.createOrganization("Metro"), "Hoops", "PUBLIC");
         leagues.addMember(league, other.tester(), other.id());
-        leagues.promoteToAdmin(league, other.id());
+        leagues.changeRole(league, other.id(), "ADMIN");
 
         List<String> answers = whileTheirRowsAreHeld(
                 league, founder, Kind.LEAGUE.leave.formatted(league), other, Kind.LEAGUE.leave.formatted(league));
 
-        assertThat(answers).containsOnly("LeaveLeagueResponse");
+        assertThat(answers).containsOnly(LEFT);
         assertThat(active(league, founder) + active(league, other)).isZero();
     }
 
@@ -74,7 +74,7 @@ class LeavingACommunityIntegrationTest extends AbstractFollowIntegrationTest {
     void theLastAdministrator_cannotLeave_butCanCloseIt(Kind kind) {
         String community = community(kind);
 
-        assertThat(answer(founder, kind.leave.formatted(community))).isEqualTo(LAST_ADMIN);
+        assertThat(answer(founder, kind.leave.formatted(community))).isEqualTo(REFUSED);
         assertThat(active(community, founder)).isOne();
         assertThat(answer(founder, kind.archive.formatted(community))).isEqualTo(success(kind.archive));
     }
@@ -84,47 +84,42 @@ class LeavingACommunityIntegrationTest extends AbstractFollowIntegrationTest {
         String league = leagues.createLeague(leagues.createOrganization("Metro"), "Hoops", "UNLISTED");
         leagues.addMember(league, other.tester(), other.id());
 
-        assertThat(answer(founder, Kind.LEAGUE.leave.formatted(league))).isEqualTo("LeaveLeagueResponse");
+        assertThat(answer(founder, Kind.LEAGUE.leave.formatted(league))).isEqualTo(LEFT);
 
         assertThat(answer(founder, "updateLeague(input: { leagueId: %s, name: \"Renamed\" })".formatted(league)))
                 .isEqualTo("UpdateLeagueResponse");
         leagues.createTeam(leagues.createSeason(league), "Reds");
-        leagues.promoteToAdmin(league, other.id());
-        assertThat(answer(
-                        founder,
-                        "demoteFromLeagueAdmin(input: { leagueId: %s, userId: %d })".formatted(league, other.id())))
-                .isEqualTo("DemoteFromLeagueAdminResponse");
-        assertThat(answer(
-                        founder,
-                        "removeLeagueMember(input: { leagueId: %s, userId: %d })".formatted(league, other.id())))
-                .isEqualTo("RemoveLeagueMemberResponse");
+        leagues.changeRole(league, other.id(), "ADMIN");
+        leagues.changeRole(league, other.id(), "MEMBER");
+        leagues.removeMember(league, other.id());
+        assertThat(active(league, other)).isZero();
     }
 
     @Test
     void leavingAndBeingRemovedAtOnce_endsTheMembershipOnce() throws Exception {
         String group = groups.createGroup("Pickup");
-        groups.addGroupMember(group, other.id());
+        groups.addMember(group, other.tester(), other.id());
 
         List<String> answers = whileTheirRowsAreHeld(
                 group,
                 other,
                 Kind.GROUP.leave.formatted(group),
                 founder,
-                "removeGroupMember(input: { groupId: %s, userId: %d })".formatted(group, other.id()));
+                MemberTestFixtures.remove(groups.memberId(group, other.id())));
 
-        assertThat(answers).containsExactly("LeaveGroupResponse", "GroupNotFoundError");
+        assertThat(answers).containsExactly(LEFT, REFUSED);
         assertThat(membershipRows.howItEnded(Long.valueOf(group), other.id())).isEqualTo("LEFT");
     }
 
     @Test
     void twoLastAdministratorsDemoteEachOtherAtOnce_oneStaysAdministrator() throws Exception {
         String group = communityOfTwoAdministrators(Kind.GROUP);
-        String demote = "demoteFromGroupAdmin(input: { groupId: %s, userId: %d })";
+        String demoteOther = MemberTestFixtures.changeRole(groups.memberId(group, other.id()), "MEMBER");
+        String demoteFounder = MemberTestFixtures.changeRole(groups.memberId(group, founder.id()), "MEMBER");
 
-        List<String> answers = whileTheirRowsAreHeld(
-                group, founder, demote.formatted(group, other.id()), other, demote.formatted(group, founder.id()));
+        List<String> answers = whileTheirRowsAreHeld(group, founder, demoteOther, other, demoteFounder);
 
-        assertThat(answers).containsExactly("DemoteFromGroupAdminResponse", "InsufficientGroupRoleError");
+        assertThat(answers).containsExactly("ChangeMemberRoleResponse", REFUSED);
         assertThat(jdbcTemplate.queryForObject(
                         "select count(*) from membership where community_id = ? and role = 'ADMIN' and ended_at is null",
                         Integer.class,
@@ -137,7 +132,7 @@ class LeavingACommunityIntegrationTest extends AbstractFollowIntegrationTest {
         String league = leagues.createLeague(null, "Hoops", "PUBLIC");
         leagues.addMember(league, other.tester(), other.id());
         String group = groups.createGroup("Pickup");
-        groups.addGroupMember(group, other.id());
+        groups.addMember(group, other.tester(), other.id());
         String ownGroup = new GroupTestFixtures(other.tester()).createGroup("Alone");
         String organization = leagues.createOrganization("Metro");
         leagues.addOrgAdmin(organization, other.id());
@@ -175,11 +170,11 @@ class LeavingACommunityIntegrationTest extends AbstractFollowIntegrationTest {
         switch (kind) {
             case LEAGUE -> {
                 leagues.addMember(community, other.tester(), other.id());
-                leagues.promoteToAdmin(community, other.id());
+                leagues.changeRole(community, other.id(), "ADMIN");
             }
             case GROUP -> {
-                groups.addGroupMember(community, other.id());
-                groups.promoteToGroupAdmin(community, other.id());
+                groups.addMember(community, other.tester(), other.id());
+                groups.changeRole(community, other.id(), "ADMIN");
             }
             case ORGANIZATION -> leagues.addOrgAdmin(community, other.id());
         }

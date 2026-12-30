@@ -42,7 +42,7 @@ class MovedGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
     void aGameOfAGroup_isMovedToTheNextDay_keepsItsLength_andItsPlayerHears() {
         GroupTestFixtures groups = new GroupTestFixtures(mover.tester());
         String groupId = groups.createGroup("Moved Group");
-        groups.addGroupMember(groupId, player.id());
+        groups.addMember(groupId, player.tester(), player.id());
         String gameId = gameFromSeries(mover, groups.createSinglesSeries(groupId));
         assertThat(mutationTypename(mover, RosterMutations.addToSingles(gameId, player.id())))
                 .isEqualTo(RosterMutations.ATHLETE_ADDED);
@@ -71,7 +71,7 @@ class MovedGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
         leagues.addPlayerToTeam(bluesId, leagues.leaguePlayerId(leagueId, player.id()));
         Instant start = Instant.parse("2030-01-01T18:00:00Z");
         String gameId = leagues.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC", start);
-        leagues.promoteToAdmin(leagueId, mover.id());
+        leagues.changeRole(leagueId, mover.id(), "ADMIN");
 
         update(gameId, "localStart: \"2030-01-02T13:00\"");
 

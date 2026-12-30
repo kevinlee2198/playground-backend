@@ -178,7 +178,7 @@ class PlaceAfterTheGameIntegrationTest extends AbstractGameRecordingIntegrationT
         LeagueTestFixtures leagues = new LeagueTestFixtures(organizer.tester());
         String leagueId = leagues.createLeague(leagues.createOrganization("Places"), "Places", "PUBLIC");
         leagues.addMember(leagueId, coAdmin.tester(), coAdmin.id());
-        leagues.promoteToAdmin(leagueId, coAdmin.id());
+        leagues.changeRole(leagueId, coAdmin.id(), "ADMIN");
         leagues.addMember(leagueId, member.tester(), member.id());
         String seasonId = leagues.createSeason(leagueId);
         String gameId = leagues.scheduleGame(
@@ -205,7 +205,7 @@ class PlaceAfterTheGameIntegrationTest extends AbstractGameRecordingIntegrationT
         Account member = account("place-after-group-member");
         GroupTestFixtures groups = new GroupTestFixtures(organizer.tester());
         String groupId = groups.createGroup("Places");
-        groups.addGroupMember(groupId, member.id());
+        groups.addMember(groupId, member.tester(), member.id());
         String gameId = created(inDays(3), GameVisibility.PUBLIC, AT_A_YARD);
         jdbcTemplate.update("UPDATE game SET group_id = ? WHERE id = ?", Long.valueOf(groupId), Long.valueOf(gameId));
         String calendar = groupFeedPath(member.tester(), groupId);
@@ -216,7 +216,7 @@ class PlaceAfterTheGameIntegrationTest extends AbstractGameRecordingIntegrationT
         assertThat(locationsIn(calendar)).contains("12 Example Street");
         assertThat(read(readers.get(Reader.STRANGER), gameId)).isEqualTo(ONLY_ITS_CITY);
 
-        change(member, "leaveGroup(groupId: %s)".formatted(groupId));
+        change(member, MemberTestFixtures.leave("groupId", groupId));
 
         assertThat(read(member.tester(), gameId)).isEqualTo(ONLY_ITS_CITY);
     }

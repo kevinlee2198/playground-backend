@@ -75,7 +75,7 @@ class LogoUploadGuardTest {
         MockitoAnnotations.openMocks(this);
         when(leaguePrincipalAttributes.communityRoles(any())).thenReturn(CommunityRoles.NONE);
         LeaguePermissionContext permissionContext =
-                new LeaguePermissionContext(permissionService, leaguePrincipalAttributes, leagueRepository);
+                new LeaguePermissionContext(permissionService, leaguePrincipalAttributes);
         guard = new LogoUploadGuard(leagueRepository, groupRepository, organizationRepository, permissionContext);
     }
 
@@ -92,13 +92,7 @@ class LogoUploadGuardTest {
     @Nested
     class LeagueLogo extends LogoContract {
         LeagueLogo() {
-            super(
-                    UploadPurpose.LEAGUE_LOGO,
-                    "league",
-                    Map.of(
-                            "leagueId", "7",
-                            "organizationId", "30",
-                            "leagueVisibility", "UNLISTED"));
+            super(UploadPurpose.LEAGUE_LOGO, "league", Map.of("communityId", "7", "leagueVisibility", "UNLISTED"));
         }
 
         @Override
@@ -120,7 +114,7 @@ class LogoUploadGuardTest {
     @Nested
     class GroupLogo extends LogoContract {
         GroupLogo() {
-            super(UploadPurpose.GROUP_LOGO, "group", Map.of("groupId", "7"));
+            super(UploadPurpose.GROUP_LOGO, "group", Map.of("communityId", "7"));
         }
 
         @Override
@@ -140,7 +134,7 @@ class LogoUploadGuardTest {
     @Nested
     class OrganizationLogo extends LogoContract {
         OrganizationLogo() {
-            super(UploadPurpose.ORGANIZATION_LOGO, "organization", Map.of("organizationId", "7"));
+            super(UploadPurpose.ORGANIZATION_LOGO, "organization", Map.of("communityId", "7"));
         }
 
         @Override

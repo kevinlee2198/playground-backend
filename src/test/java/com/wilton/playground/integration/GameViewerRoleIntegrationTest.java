@@ -154,13 +154,13 @@ class GameViewerRoleIntegrationTest extends AbstractIntegrationTest {
     @Test
     void anAdminOfTheOrganization_mayUpdateItsLeague_withoutBeingAMember() {
         orgAdmin.document("""
-                        query { league(idOrSlug: "%s") { can(action: UPDATE) viewerMembership { id } } }
+                        query { league(idOrSlug: "%s") { can(action: UPDATE) viewerMember { id } } }
                         """.formatted(hidLeagueId))
                 .execute()
                 .path("league.can")
                 .entity(Boolean.class)
                 .isEqualTo(true)
-                .path("league.viewerMembership")
+                .path("league.viewerMember")
                 .valueIsNull();
     }
 

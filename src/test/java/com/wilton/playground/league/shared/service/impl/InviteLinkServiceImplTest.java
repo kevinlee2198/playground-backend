@@ -31,6 +31,7 @@ import com.wilton.playground.league.exception.InviteLinkRevokedException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.shared.api.LeaguePlayerFacade;
 import com.wilton.playground.league.shared.domain.CommunityKind;
+import com.wilton.playground.league.shared.domain.InvitationRole;
 import com.wilton.playground.league.shared.domain.InviteLink;
 import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.domain.OwnerType;
@@ -158,7 +159,7 @@ class InviteLinkServiceImplTest {
             assertThat(link.getOwnerType()).isEqualTo(OwnerType.LEAGUE);
             assertThat(link.getOwnerId()).isEqualTo(10L);
             assertThat(link.getCreatedById()).isEqualTo(CREATOR_ID);
-            assertThat(link.getRole()).isEqualTo(MembershipRole.MEMBER);
+            assertThat(link.getRole()).isEqualTo(InvitationRole.MEMBER);
             assertThat(link.getMaxUses()).isEqualTo(5);
             assertThat(link.getUsesRemaining()).isEqualTo(5);
             assertThat(result.plaintextToken()).isEqualTo(link.getToken());
@@ -680,7 +681,7 @@ class InviteLinkServiceImplTest {
         link.setOwnerId(10L);
         link.setCreatedById(1L);
         link.setToken("token-" + id);
-        link.setRole(MembershipRole.MEMBER);
+        link.setRole(InvitationRole.MEMBER);
         return link;
     }
 }

@@ -41,24 +41,11 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
         stranger = authenticatedTester("series-stranger");
         provisionUser(stranger);
 
-        groupId = new GroupTestFixtures(admin).createGroup("Weekly Hoops");
-        addMember(memberId);
-        addMember(otherMemberId);
+        GroupTestFixtures groups = new GroupTestFixtures(admin);
+        groupId = groups.createGroup("Weekly Hoops");
+        groups.addMember(groupId, member, memberId);
+        groups.addMember(groupId, otherMember, otherMemberId);
         today = LocalDate.now(NEW_YORK);
-    }
-
-    private void addMember(Long userId) {
-        admin.document("""
-                        mutation {
-                          addGroupMember(input: { groupId: %s, recipient: { userId: %d } }) {
-                            __typename
-                          }
-                        }
-                        """.formatted(groupId, userId))
-                .execute()
-                .path("addGroupMember.__typename")
-                .entity(String.class)
-                .isEqualTo("AddGroupMemberResponse");
     }
 
     private String createBasketballSeries(HttpGraphQlTester tester, String expectedTypename) {

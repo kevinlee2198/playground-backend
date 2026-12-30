@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
 import com.wilton.playground.league.shared.domain.Invitation;
+import com.wilton.playground.league.shared.domain.InvitationRole;
 import com.wilton.playground.league.shared.domain.InvitationStatus;
-import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import jakarta.persistence.EntityManager;
 import java.time.Duration;
@@ -170,7 +170,7 @@ class InvitationRepositoryTest extends AbstractDataJpaTest {
         invitation.setOwnerId(ownerId);
         invitation.setEmail(email);
         invitation.setInvitedById(INVITER_ID);
-        invitation.setRole(MembershipRole.MEMBER);
+        invitation.setRole(InvitationRole.MEMBER);
         invitation.setStatus(status);
         invitation.setToken("token-" + tokenSeq++);
         invitation.setExpiresAt(expiresAt.truncatedTo(ChronoUnit.MICROS));

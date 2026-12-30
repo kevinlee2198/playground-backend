@@ -17,7 +17,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
@@ -44,13 +44,13 @@ class LeagueChatRoomSyncListenerTest {
     class Memberships {
 
         @ParameterizedTest
-        @EnumSource(MembershipRole.class)
-        void joined_syncsWithTheRole(MembershipRole role) {
+        @CsvSource({"ADMIN, ADMIN", "SCOREKEEPER, MEMBER", "MEMBER, MEMBER"})
+        void joined_syncsWithTheRole(MembershipRole role, ChatRoomRole roleInTheRoom) {
             when(chatRoomService.findCommunityRoomId(LEAGUE_ID)).thenReturn(Optional.of(CHAT_ROOM_ID));
 
             listener.on(changed(CommunityKind.LEAGUE, LEAGUE_ID, null, role));
 
-            verify(chatRoomService).syncMember(CHAT_ROOM_ID, USER_ID, ChatRoomRole.valueOf(role.name()));
+            verify(chatRoomService).syncMember(CHAT_ROOM_ID, USER_ID, roleInTheRoom);
             verifyNothingElseChanges(LEAGUE_ID);
         }
 

@@ -17,15 +17,6 @@ import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
 class LeagueIntegrationTest extends AbstractIntegrationTest {
 
-    private static final String LEAVE_LEAGUE = """
-            mutation {
-              leaveLeague(leagueId: "%s") {
-                __typename
-                ... on LeaveLeagueResponse { membership { id league { id } } }
-              }
-            }
-            """;
-
     @Autowired
     private EntityManagerFactory emf;
 
@@ -196,37 +187,6 @@ class LeagueIntegrationTest extends AbstractIntegrationTest {
                 .path("createLeague.__typename")
                 .entity(String.class)
                 .isEqualTo("RefusedError");
-    }
-
-    @Test
-    void leaveUnlistedLeague_sameRequest_membershipLeagueIsNull() {
-        LeagueMember seeded = leagueMemberOf("UNLISTED", "leave-unlisted");
-
-        seeded.member()
-                .document(LEAVE_LEAGUE.formatted(seeded.leagueId()))
-                .execute()
-                .path("leaveLeague.__typename")
-                .entity(String.class)
-                .isEqualTo("LeaveLeagueResponse")
-                .path("leaveLeague.membership.id")
-                .hasValue()
-                .path("leaveLeague.membership.league")
-                .valueIsNull();
-    }
-
-    @Test
-    void leavePublicLeague_sameRequest_membershipLeagueStillResolves() {
-        LeagueMember seeded = leagueMemberOf("PUBLIC", "leave-public");
-
-        seeded.member()
-                .document(LEAVE_LEAGUE.formatted(seeded.leagueId()))
-                .execute()
-                .path("leaveLeague.__typename")
-                .entity(String.class)
-                .isEqualTo("LeaveLeagueResponse")
-                .path("leaveLeague.membership.league.id")
-                .entity(String.class)
-                .isEqualTo(seeded.leagueId());
     }
 
     private record LeagueMember(String leagueId, HttpGraphQlTester member) {}

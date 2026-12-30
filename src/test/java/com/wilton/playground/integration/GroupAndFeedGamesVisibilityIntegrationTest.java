@@ -128,15 +128,12 @@ class GroupAndFeedGamesVisibilityIntegrationTest extends AbstractGameRecordingIn
             }
             Account reader = account("game-reads-reader");
             if (viewer.readsTheGroup || viewer == GroupViewer.FORMER_MEMBER) {
-                groups.addGroupMember(groupId, reader.id());
+                groups.addMember(groupId, reader.tester(), reader.id());
             }
             switch (viewer) {
                 case FOLLOWER_OF_THE_OWNER -> followUser(reader.tester(), owner.id());
-                case FORMER_MEMBER ->
-                    change(
-                            owner,
-                            "removeGroupMember(input: { groupId: %s, userId: %d })".formatted(groupId, reader.id()));
-                case GROUP_ADMIN -> groups.promoteToGroupAdmin(groupId, reader.id());
+                case FORMER_MEMBER -> groups.removeMember(groupId, reader.id());
+                case GROUP_ADMIN -> groups.changeRole(groupId, reader.id(), "ADMIN");
                 case MEMBER_IN_A_BLOCK_WITH_THE_OWNER -> block(owner, reader);
                 case MEMBER_IN_A_BLOCK_WITH_A_PARTICIPANT -> block(reader, participant);
                 default -> {}
@@ -319,15 +316,15 @@ class GroupAndFeedGamesVisibilityIntegrationTest extends AbstractGameRecordingIn
                     change(
                             reader,
                             "acceptGameInvitation(input: { invitationId: %s })".formatted(invite(reader, privateGame)));
-                case GROUP_MEMBER -> groups.addGroupMember(groupId, reader.id());
+                case GROUP_MEMBER -> groups.addMember(groupId, reader.tester(), reader.id());
                 case GROUP_ADMIN -> {
-                    groups.addGroupMember(groupId, reader.id());
-                    groups.promoteToGroupAdmin(groupId, reader.id());
+                    groups.addMember(groupId, reader.tester(), reader.id());
+                    groups.changeRole(groupId, reader.id(), "ADMIN");
                 }
                 case LEAGUE_MEMBER -> leagues.addMember(leagueId, reader.tester(), reader.id());
                 case LEAGUE_ADMIN -> {
                     leagues.addMember(leagueId, reader.tester(), reader.id());
-                    leagues.promoteToAdmin(leagueId, reader.id());
+                    leagues.changeRole(leagueId, reader.id(), "ADMIN");
                 }
                 case ORGANIZATION_ADMIN -> leagues.addOrgAdmin(organizationId, reader.id());
             }
@@ -346,7 +343,7 @@ class GroupAndFeedGamesVisibilityIntegrationTest extends AbstractGameRecordingIn
     void whoMayOpenTheGamesOfAFeed_isOneRead() {
         Account followed = account("game-reads-followed");
         Account reader = account("game-reads-reader");
-        groups.addGroupMember(groupId, reader.id());
+        groups.addMember(groupId, reader.tester(), reader.id());
         followUser(reader.tester(), followed.id());
 
         for (int games = 1; games <= 3; games++) {

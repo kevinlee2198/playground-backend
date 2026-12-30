@@ -144,7 +144,7 @@ class InvitationOwnerIntegrationTest extends AbstractIntegrationTest {
         HttpGraphQlTester promoted = provisioned("owner-promote-member");
         Long promotedId = getCurrentUserId(promoted);
         fixtures.addMember(leagueId, promoted, promotedId);
-        fixtures.promoteToAdmin(leagueId, promotedId);
+        fixtures.changeRole(leagueId, promotedId, "ADMIN");
         Long inviteeId = getCurrentUserId(provisioned("owner-promote-invitee"));
 
         promoted.document("""

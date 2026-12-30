@@ -310,7 +310,7 @@ class GameSeriesServiceImplTest {
         }
 
         @Test
-        void authorizesCreateOnGameSeriesResourceCarryingGroupId() {
+        void authorizesCreateOnGameSeriesResourceCarryingTheGroup() {
             service.createGameSeries(validCreateRequest(), principal());
 
             ArgumentCaptor<PermissionResource> resource = ArgumentCaptor.forClass(PermissionResource.class);
@@ -318,7 +318,7 @@ class GameSeriesServiceImplTest {
             assertThat(resource.getValue().getKind()).isEqualTo(ResourceKinds.GAME_SERIES);
             assertThat(resource.getValue()
                             .getAttributes()
-                            .get("groupId")
+                            .get("communityId")
                             .getAttributeValue()
                             .toValue()
                             .getStringValue())
@@ -919,7 +919,7 @@ class GameSeriesServiceImplTest {
                         PermissionResource resource = inv.getArgument(1);
                         return GROUP_ID.toString()
                                 .equals(resource.getAttributes()
-                                        .get("groupId")
+                                        .get("communityId")
                                         .getAttributeValue()
                                         .toValue()
                                         .getStringValue());

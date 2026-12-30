@@ -19,8 +19,8 @@ import com.wilton.playground.league.exception.InviteLinkNotFoundException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.RateLimitException;
 import com.wilton.playground.league.shared.controller.dto.InviteLinkGraphQLDto;
+import com.wilton.playground.league.shared.domain.InvitationRole;
 import com.wilton.playground.league.shared.domain.InviteLink;
-import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.service.InviteLinkService;
 import com.wilton.playground.league.shared.service.dto.CreateInviteLinkRequest;
@@ -50,7 +50,7 @@ class InviteLinkControllerGraphQlTest extends AbstractGraphQlTest {
         link.setOwnerId(10L);
         link.setCreatedById(1L);
         link.setToken("token-" + id);
-        link.setRole(MembershipRole.MEMBER);
+        link.setRole(InvitationRole.MEMBER);
         link.setMaxUses(3);
         link.setUsesRemaining(3);
         link.setCreatedDate(Instant.parse("2026-04-01T00:00:00Z"));

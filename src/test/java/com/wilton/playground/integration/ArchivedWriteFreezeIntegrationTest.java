@@ -57,7 +57,7 @@ class ArchivedWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     @Test
     void anArchivedGroup_refusesEveryonesEdit_itsAdminsToo() {
         String groupId = groups.createGroup("Pickup");
-        groups.addGroupMember(groupId, memberId);
+        groups.addMember(groupId, member, memberId);
         String rename = "updateGroup(input: { groupId: %s, name: \"Renamed\" })".formatted(groupId);
 
         done(admin, "archiveGroup(groupId: %s)".formatted(groupId));

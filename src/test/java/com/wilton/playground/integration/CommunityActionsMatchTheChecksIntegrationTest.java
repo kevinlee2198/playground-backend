@@ -176,7 +176,7 @@ class CommunityActionsMatchTheChecksIntegrationTest extends AbstractFollowIntegr
         String league = leagues.createLeague(organization, "Hoops", "PUBLIC");
         leagues.addOrgAdmin(organization, stranger.id());
         String group = groups.createGroup("Pickup");
-        groups.addGroupMember(group, stranger.id());
+        groups.addMember(group, stranger.tester(), stranger.id());
 
         GraphQlTester.Response response = stranger.tester()
                 .document("query { league(idOrSlug: \"%s\") { %s organization { %s } } group(id: \"%s\") { %s } }"
@@ -188,6 +188,94 @@ class CommunityActionsMatchTheChecksIntegrationTest extends AbstractFollowIntegr
             softly.assertThat(yes(response, "league.organization.can")).isTrue();
             softly.assertThat(yes(response, "group.can")).isFalse();
         });
+    }
+
+    @ParameterizedTest(name = "{1}, {0}: {2}")
+    @CsvSource({
+        "LEAGUE,       FOUNDER,                   false",
+        "LEAGUE,       ADMIN_OF_THE_ORGANIZATION, false",
+        "LEAGUE,       MEMBER,                    true",
+        "LEAGUE,       STRANGER,                  false",
+        "GROUP,        FOUNDER,                   false",
+        "GROUP,        MEMBER,                    true",
+        "ORGANIZATION, FOUNDER,                   false",
+        "ORGANIZATION, STRANGER,                  false"
+    })
+    void thePageIsTold_whetherLeavingWorks_andTheOnlyAdminCannot(Kind kind, Person person, boolean expected) {
+        String organization = leagues.createOrganization("Metro");
+        String id = kind == Kind.LEAGUE && person == Person.FOUNDER
+                ? leagues.createLeague(null, "Alone", "PUBLIC")
+                : created(kind, organization);
+        Account viewer = joined(person, kind, organization, id);
+
+        assertThat(toldAboutLeaving(viewer.tester(), kind, id)).isEqualTo(expected);
+        assertThat(succeeds(viewer, leaving(kind, id))).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @EnumSource(names = "ORGANIZATION", mode = EnumSource.Mode.EXCLUDE)
+    void anArchivedOne_canStillBeLeft(Kind kind) {
+        String id = created(kind, leagues.createOrganization("Metro"));
+        joined(Person.MEMBER, kind, null, id);
+        assertThat(succeeds(founder, kind.close.formatted(id))).isTrue();
+
+        assertThat(toldAboutLeaving(member.tester(), kind, id)).isTrue();
+        assertThat(succeeds(member, leaving(kind, id))).isTrue();
+    }
+
+    @ParameterizedTest(name = "{0}, of {2}, by {1}: {3}")
+    @CsvSource({
+        "LEAGUE,       FOUNDER, member,  true,  true",
+        "LEAGUE,       FOUNDER, founder, false, false",
+        "LEAGUE,       MEMBER,  member,  false, false",
+        "GROUP,        FOUNDER, member,  true,  true",
+        "GROUP,        FOUNDER, founder, false, false",
+        "GROUP,        MEMBER,  founder, false, false",
+        "ORGANIZATION, FOUNDER, founder, false, false",
+        "ORGANIZATION, FOUNDER, member,  true,  false"
+    })
+    void aMembersPage_isTold_whatTakingThemOutAndAnotherRoleThenDo(
+            Kind kind, Person person, String target, boolean remove, boolean changeRole) {
+        String id = kind == Kind.LEAGUE
+                ? leagues.createLeague(null, "Alone", "PUBLIC")
+                : created(kind, leagues.createOrganization("Metro"));
+        if (kind == Kind.ORGANIZATION) {
+            leagues.addOrgAdmin(id, member.id());
+            if (target.equals("founder")) {
+                MemberTestFixtures.does(member.tester(), leaving(kind, id));
+            }
+        } else {
+            joined(Person.MEMBER, kind, null, id);
+        }
+        Account viewer = person == Person.MEMBER ? member : founder;
+        Long targetId = target.equals("founder") ? founder.id() : member.id();
+
+        GraphQlTester.Response page =
+                viewer.tester().document("""
+                        { community: %s { members { edges { node {
+                          id person { user { id } }
+                          remove: can(action: REMOVE) changeRole: can(action: CHANGE_ROLE)
+                        } } } } }
+                        """.formatted(kind.byId(id))).execute();
+        String node = "community.members.edges[?(@.node.person.user.id == '%d')].node.".formatted(targetId);
+        String memberId = page.path(node + "id").entityList(String.class).get().getFirst();
+
+        page.path(node + "remove").entityList(Boolean.class).containsExactly(remove);
+        page.path(node + "changeRole").entityList(Boolean.class).containsExactly(changeRole);
+        assertThat(succeeds(viewer, MemberTestFixtures.changeRole(memberId, "SCOREKEEPER")))
+                .isEqualTo(changeRole && kind == Kind.LEAGUE);
+        assertThat(succeeds(viewer, MemberTestFixtures.remove(memberId))).isEqualTo(remove);
+    }
+
+    private static boolean toldAboutLeaving(GraphQlTester viewer, Kind kind, String id) {
+        return yes(
+                viewer.document("query { %s { can(action: LEAVE) } }".formatted(kind.byId(id)))
+                        .execute(),
+                kind.query + ".can");
+    }
+
+    private static String leaving(Kind kind, String id) {
+        return MemberTestFixtures.leave(kind.query + "Id", id);
     }
 
     private String created(Kind kind, String organization) {
@@ -206,7 +294,7 @@ class CommunityActionsMatchTheChecksIntegrationTest extends AbstractFollowIntegr
                 if (kind == Kind.LEAGUE) {
                     leagues.addMember(id, member.tester(), member.id());
                 } else {
-                    groups.addGroupMember(id, member.id());
+                    groups.addMember(id, member.tester(), member.id());
                 }
                 yield member;
             }

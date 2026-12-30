@@ -1,9 +1,7 @@
 package com.wilton.playground.league.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -12,7 +10,6 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.service.GameCommunityAccessLookup.CommunityAccess;
-import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.domain.MembershipRole;
@@ -37,17 +34,13 @@ class LeaguePrincipalAttributeContributorTest {
     @Mock
     private LeagueTeamRepository leagueTeamRepository;
 
-    @Mock
-    private LeagueRepository leagueRepository;
-
     private LeaguePrincipalAttributeContributor contributor;
     private PlaygroundPrincipal principal;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        contributor =
-                new LeaguePrincipalAttributeContributor(membershipRepository, leagueTeamRepository, leagueRepository);
+        contributor = new LeaguePrincipalAttributeContributor(membershipRepository, leagueTeamRepository);
         principal = TestConstants.principal(USER_ID);
     }
 
@@ -80,27 +73,32 @@ class LeaguePrincipalAttributeContributorTest {
         verify(membershipRepository, times(1)).findRoleRowsByUserId(USER_ID);
     }
 
+    @Test
+    void aLeagueThatComesTwice_isAdministered_whicheverRowIsFirst() {
+        CommunityRoleRow ownAdmin = row(CommunityKind.LEAGUE, 1L, MembershipRole.ADMIN);
+        CommunityRoleRow ownMember = row(CommunityKind.LEAGUE, 1L, MembershipRole.MEMBER);
+        CommunityRoleRow otherScorekeeper = row(CommunityKind.LEAGUE, 2L, MembershipRole.SCOREKEEPER);
+        CommunityRoleRow otherAdmin = row(CommunityKind.LEAGUE, 2L, MembershipRole.ADMIN);
+        stubRoles(ownAdmin, ownMember, otherScorekeeper, otherAdmin);
+
+        assertThat(contributor.communityRoles(principal).leagueRoles())
+                .isEqualTo(Map.of(1L, MembershipRole.ADMIN, 2L, MembershipRole.ADMIN));
+    }
+
     @Nested
     class GameCommunityAccess {
 
         @Test
-        void adminLeagues_areOwnOnesAndThoseOfOwnOrganizations() {
+        void leagues_areSortedByWhatThePersonIsThere() {
             CommunityRoleRow admin = row(CommunityKind.LEAGUE, 1L, MembershipRole.ADMIN);
             CommunityRoleRow member = row(CommunityKind.LEAGUE, 2L, MembershipRole.MEMBER);
-            CommunityRoleRow organization = row(CommunityKind.ORGANIZATION, 9L, MembershipRole.ADMIN);
-            stubRoles(admin, member, organization);
-            when(leagueRepository.findIdsByOrganizationIdIn(Set.of(9L))).thenReturn(Set.of(3L, 4L));
+            CommunityRoleRow scorekeeper = row(CommunityKind.LEAGUE, 3L, MembershipRole.SCOREKEEPER);
+            stubRoles(admin, member, scorekeeper);
 
-            assertThat(contributor.load(principal).adminLeagueIds()).containsExactlyInAnyOrder(1L, 3L, 4L);
-        }
+            CommunityAccess access = contributor.load(principal);
 
-        @Test
-        void withoutAnOrganization_theLeaguesOfOrganizationsAreNotLookedUp() {
-            CommunityRoleRow admin = row(CommunityKind.LEAGUE, 1L, MembershipRole.ADMIN);
-            stubRoles(admin);
-
-            assertThat(contributor.load(principal).adminLeagueIds()).containsExactly(1L);
-            verify(leagueRepository, never()).findIdsByOrganizationIdIn(any());
+            assertThat(access.adminLeagueIds()).containsExactly(1L);
+            assertThat(access.scorekeeperLeagueIds()).containsExactly(3L);
         }
 
         @Test
@@ -119,7 +117,8 @@ class LeaguePrincipalAttributeContributorTest {
         void withoutMemberships_everythingIsEmpty() {
             stubRoles();
 
-            assertThat(contributor.load(principal)).isEqualTo(new CommunityAccess(Set.of(), Set.of(), Set.of()));
+            assertThat(contributor.load(principal))
+                    .isEqualTo(new CommunityAccess(Set.of(), Set.of(), Set.of(), Set.of()));
         }
     }
 
@@ -138,7 +137,7 @@ class LeaguePrincipalAttributeContributorTest {
         @Test
         void neither_emptyWithNoQuery() {
             assertThat(contributor.adminIds(null, null)).isEmpty();
-            verifyNoInteractions(membershipRepository, leagueTeamRepository, leagueRepository);
+            verifyNoInteractions(membershipRepository, leagueTeamRepository);
         }
     }
 }

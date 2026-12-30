@@ -127,11 +127,8 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
         Books books = books();
         HttpGraphQlTester departed = provisionedTester("acb-departed");
         leagues.addMember(books.leagueId().toString(), departed, getCurrentUserId(departed));
-        departed.document("mutation { leaveLeague(leagueId: \"%d\") { __typename } }".formatted(books.leagueId()))
-                .execute()
-                .path("leaveLeague.__typename")
-                .entity(String.class)
-                .isEqualTo("LeaveLeagueResponse");
+        MemberTestFixtures.does(
+                departed, MemberTestFixtures.leave("leagueId", books.leagueId().toString()));
 
         assertThat(archive(books.leagueId())).isEqualTo(2);
         awaitNoIncompletePublications();
@@ -363,7 +360,7 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
         GroupTestFixtures groups = new GroupTestFixtures(admin);
         String groupId = groups.createGroup("Pickup");
         String seriesId = groups.createGameSeries(groupId);
-        groups.addGroupMember(groupId, memberId);
+        groups.addMember(groupId, member, memberId);
         LocalDate occurrenceDate = jdbcTemplate.queryForObject(
                 "select dtstart::date from game_series where id = ?", LocalDate.class, Long.parseLong(seriesId));
         String gameId = member.document("""

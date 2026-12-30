@@ -238,13 +238,7 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
                 .contains("\r\nSTATUS:CONFIRMED\r\n")
                 .contains("\r\nURL:http://localhost:3000/group/" + groupId + "\r\n");
 
-        maya.document("""
-                        mutation { removeGroupMember(input: { groupId: %s, userId: %d }) { __typename } }
-                        """.formatted(groupId, bobId))
-                .execute()
-                .path("removeGroupMember.__typename")
-                .entity(String.class)
-                .isEqualTo("RemoveGroupMemberResponse");
+        new GroupTestFixtures(maya).removeMember(groupId, bobId);
         assertSameAsUnknownFeed(http("GET", withUnknownOwner(bobFeedPath)), http("GET", bobFeedPath));
         assertThat(http("GET", groupFeedPath(maya, groupId)).body()).containsOnlyOnce("\r\nUID:" + nextUid + "\r\n");
     }

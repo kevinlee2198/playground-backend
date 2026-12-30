@@ -105,7 +105,7 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
         HttpGraphQlTester coAdmin = provisionedTester("rd-co-admin");
         Long coAdminId = getCurrentUserId(coAdmin);
         fixtures.addMember(leagueId, coAdmin, coAdminId);
-        fixtures.promoteToAdmin(leagueId, coAdminId);
+        fixtures.changeRole(leagueId, coAdminId, "ADMIN");
         fixtures.reportWithScore(homeCaptain, gameId, homeTi, 3, awayTi, 1);
 
         dispute(coAdmin, gameId, "\"admin review\"", "")

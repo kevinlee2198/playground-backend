@@ -36,7 +36,6 @@ import com.wilton.playground.league.casual.service.dto.UpdateGroupRequest;
 import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.InvalidTimezoneException;
-import com.wilton.playground.league.security.CommunityRoles;
 import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.domain.InvitationStatus;
 import com.wilton.playground.league.shared.domain.MembershipRole;
@@ -50,7 +49,6 @@ import com.wilton.playground.notification.service.ChatRoomService;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -168,12 +166,12 @@ class GroupServiceImplTest {
     }
 
     private static boolean isThisGroup(PermissionResource resource) {
-        PermissionAttribute groupId = resource.getAttributes().get("groupId");
+        PermissionAttribute communityId = resource.getAttributes().get("communityId");
         return GroupServiceImpl.GROUP_RESOURCE_KIND.equals(resource.getKind())
                 && GROUP_ID.toString().equals(resource.getId())
-                && groupId != null
+                && communityId != null
                 && GROUP_ID.toString()
-                        .equals(groupId.getAttributeValue().toValue().getStringValue());
+                        .equals(communityId.getAttributeValue().toValue().getStringValue());
     }
 
     private static CreateGroupRequest createRequest() {
@@ -531,48 +529,6 @@ class GroupServiceImplTest {
             when(permissionContext.isAllowed(any(), any(), any())).thenReturn(false);
 
             assertThat(service.findReadable(GROUP_ID, principal())).isEmpty();
-        }
-    }
-
-    @Nested
-    class FindMyGroups {
-
-        @Test
-        void noRoleFilter_returnsGroupsForActiveMembershipsNewestFirst() {
-            stubGroupRoles(Map.of(1L, MembershipRole.MEMBER, 2L, MembershipRole.MEMBER));
-            Group older = group(1L, GroupStatus.ACTIVE);
-            Group newer = group(2L, GroupStatus.ACTIVE);
-            when(groupRepository.findByIdIn(Set.of(1L, 2L))).thenReturn(List.of(older, newer));
-
-            Window<Group> result = service.findMyGroups(principal(), null, Scrollable.ofSize(10));
-
-            assertThat(result.getContent()).containsExactly(newer, older);
-        }
-
-        @Test
-        void roleFilter_returnsTheNewestGroupsWithThatRole_cutToTheLimit() {
-            stubGroupRoles(Map.of(4L, MembershipRole.ADMIN, 5L, MembershipRole.ADMIN, 6L, MembershipRole.MEMBER));
-            Group older = group(4L, GroupStatus.ACTIVE);
-            Group newer = group(5L, GroupStatus.ACTIVE);
-            when(groupRepository.findByIdIn(Set.of(4L, 5L))).thenReturn(List.of(older, newer));
-
-            Window<Group> result = service.findMyGroups(principal(), MembershipRole.ADMIN, Scrollable.ofSize(1));
-
-            assertThat(result.getContent()).containsExactly(newer);
-        }
-
-        @Test
-        void noMemberships_returnsEmptyWindow() {
-            stubGroupRoles(Map.of());
-
-            Window<Group> result = service.findMyGroups(principal(), null, Scrollable.ofSize(10));
-
-            assertThat(result.getContent()).isEmpty();
-            verify(groupRepository, never()).findByIdIn(any());
-        }
-
-        private void stubGroupRoles(Map<Long, MembershipRole> groupRoles) {
-            when(permissionContext.roles(any())).thenReturn(new CommunityRoles(Map.of(), groupRoles, Set.of()));
         }
     }
 

@@ -192,7 +192,7 @@ class GameServiceImplTest {
         MockitoAnnotations.openMocks(this);
         PlaceTimeZones placeTimeZones = new PlaceTimeZones(mock(VenueRepository.class), timeZoneAreaRepository);
         GamePermissionPrincipals gamePermissionPrincipals =
-                new GamePermissionPrincipals(_ -> new CommunityAccess(Set.of(), Set.of(), Set.of()));
+                new GamePermissionPrincipals(_ -> new CommunityAccess(Set.of(), Set.of(), Set.of(), Set.of()));
         gameService = new GameServiceImpl(
                 entityManager,
                 gameRepository,

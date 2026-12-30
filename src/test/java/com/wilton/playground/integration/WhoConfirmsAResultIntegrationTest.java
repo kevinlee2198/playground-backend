@@ -111,7 +111,7 @@ class WhoConfirmsAResultIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void reportedByAnAdminWhoPlays_theirOwnCaptainIsRefused() {
-        fixtures.promoteToAdmin(leagueId, getCurrentUserId(redsPlayer));
+        fixtures.changeRole(leagueId, getCurrentUserId(redsPlayer), "ADMIN");
         report(redsPlayer);
 
         assertThat(confirm(redsCaptain)).isEqualTo(NOT_ALLOWED);
@@ -120,7 +120,7 @@ class WhoConfirmsAResultIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void anAdminWhoCaptainsTheReportingTeam_confirms() {
-        fixtures.promoteToAdmin(leagueId, getCurrentUserId(redsCaptain));
+        fixtures.changeRole(leagueId, getCurrentUserId(redsCaptain), "ADMIN");
         report(redsCaptain);
 
         assertThat(confirm(redsCaptain)).isEqualTo(CONFIRMED);

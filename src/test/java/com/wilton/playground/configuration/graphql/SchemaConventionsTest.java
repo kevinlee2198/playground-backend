@@ -69,18 +69,13 @@ import org.springframework.util.ClassUtils;
 @Tag("conventions")
 class SchemaConventionsTest extends AbstractIntegrationTest {
 
-    static final Map<String, String> LEAGUE_GROUP_OWNER_FIELDS = Map.ofEntries(
+    static final Map<String, String> LEAGUE_GROUP_COMMUNITY_FIELDS = Map.ofEntries(
             Map.entry("Game.league", "GATED"),
             Map.entry("Game.group", "GATED"),
-            Map.entry("LeagueMembership.league", "GATED"),
-            Map.entry("GroupMembership.group", "GATED"),
             Map.entry("Query.league", "GATED"),
             Map.entry("Query.group", "GATED"),
-            Map.entry("LeagueMemberAddedNotification.league", "GATED"),
-            Map.entry("LeagueMemberRemovedNotification.league", "GATED"),
             Map.entry("LeagueArchivedNotification.league", "GATED"),
-            Map.entry("GroupMemberAddedNotification.group", "GATED"),
-            Map.entry("GroupMemberRemovedNotification.group", "GATED"),
+            Map.entry("MemberRemovedNotification.community", "GATED"),
             Map.entry("Invitation.owner", "GATED"),
             Map.entry("InviteLink.owner", "GATED"),
             Map.entry("Season.league", "PARENT_GATED"),
@@ -96,7 +91,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             Map.entry("LeagueEdge.node", "CONNECTION"),
             Map.entry("GroupEdge.node", "CONNECTION"));
 
-    private static final Set<String> GATED_TYPE_NAMES = Set.of("League", "Group", "Owner");
+    private static final Set<String> GATED_TYPE_NAMES = Set.of("League", "Group", "Community");
 
     enum BlockTreatment {
         GAME_USER,
@@ -152,6 +147,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             text("GameMedia.title", TextTreatment.INTERFACE),
             text("GameMedia.url", TextTreatment.INTERFACE),
             text("GameMedia.thumbnailUrl", TextTreatment.INTERFACE),
+            text("Community.name", TextTreatment.INTERFACE),
             text("Game.shareToken", TextTreatment.SERVER_VALUE),
             text("GameSeries.rrule", TextTreatment.SERVER_VALUE),
             text("InviteLink.tokenPreview", TextTreatment.SERVER_VALUE),
@@ -194,11 +190,8 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             shownText("Organization.description"),
             shownText("Invitation.email"),
             shownText("InvitePreview.ownerName"),
-            shownText("LeagueMemberAddedNotification.leagueName"),
-            shownText("LeagueMemberRemovedNotification.leagueName"),
             shownText("LeagueArchivedNotification.leagueName"),
-            shownText("GroupMemberAddedNotification.groupName"),
-            shownText("GroupMemberRemovedNotification.groupName"));
+            shownText("MemberRemovedNotification.communityName"));
 
     private static Map.Entry<String, TextFieldRule> text(
             String field, TextTreatment treatment, String... pinningTests) {
@@ -213,6 +206,10 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
 
     static final Map<String, UserFieldRule> USER_FIELDS = Map.ofEntries(
             pinned("GameAthlete.person", BlockTreatment.PERSON, ON_SIDES),
+            pinned(
+                    "Member.person",
+                    BlockTreatment.PERSON,
+                    "MembersIntegrationTest" + "#somebodyInABlock_isListedWithoutNameAndAccount_onBothSides"),
             pinned("Person.user", BlockTreatment.NULL_WHEN_HIDDEN, ON_SIDES),
             pinned(
                     "GameRecording.recordedBy",
@@ -284,10 +281,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             shown("GameResultReportedNotification.reporter"),
             shown("GameResultVoidedNotification.voidedBy"),
             shown("Group.createdBy"),
-            shown("GroupMemberAddedNotification.addedBy"),
-            shown("GroupMemberRemovedNotification.removedBy"),
-            shown("GroupMembership.invitedBy"),
-            shown("GroupMembership.user"),
             shown("GroupPlayer.user"),
             shown("Invitation.acceptedBy"),
             shown("Invitation.invitedBy"),
@@ -302,19 +295,14 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             shown("InvitePreview.invitedByUser"),
             shown("League.createdBy"),
             shown("LeagueArchivedNotification.archivedBy"),
-            shown("LeagueMemberAddedNotification.addedBy"),
-            shown("LeagueMemberRemovedNotification.removedBy"),
-            shown("LeagueMembership.invitedBy"),
-            shown("LeagueMembership.user"),
             shown("LeaguePlayer.user"),
             shown("LeagueTeam.captain"),
             shown("MediaChatMessage.user"),
             shown("MemberJoinedChatMessage.member"),
             shown("MemberLeftChatMessage.member"),
+            shown("MemberRemovedNotification.removedBy"),
             shown("NewFollowerNotification.follower"),
             shown("Organization.createdBy"),
-            shown("OrganizationAdmin.invitedBy"),
-            shown("OrganizationAdmin.user"),
             statsUser("PickleballStats.user"),
             statsUser("SoccerStats.user"),
             statsUser("TennisStats.user"),
@@ -366,7 +354,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             "GameMedia");
 
     static final Set<String> DEFAULT_RESOLVED_INTERFACES =
-            Set.of("Error", "AuthorizationError", "Owner", "ChatEvent", "ChatRoomEvent", "ChatMessageEvent");
+            Set.of("Error", "AuthorizationError", "Community", "ChatEvent", "ChatRoomEvent", "ChatMessageEvent");
 
     static final Set<String> RESULT_SUFFIX_ALLOWLIST = Set.of("GameResult");
 
@@ -383,11 +371,8 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             "VideoMedia", () -> gameMediaOfType(MediaType.VIDEO),
             "LinkMedia", () -> gameMediaOfType(MediaType.LINK));
 
-    static final Map<String, String> SELF_SERVICE_MUTATIONS = Map.of(
-            "leaveLeague", "identity rule userId == P.id; last-admin is a state error",
-            "leaveGroup", "identity rule userId == P.id; last-admin is a state error",
-            "leaveOrganization", "identity rule userId == P.id; last-admin is a state error",
-            "redeemInviteLink", "redeem is granted to any authenticated user with a valid token");
+    static final Map<String, String> SELF_SERVICE_MUTATIONS =
+            Map.of("redeemInviteLink", "redeem is granted to any authenticated user with a valid token");
 
     static final Map<String, String> DENIAL_HANDLED_MUTATIONS = Map.of(
             "createGameFromSeriesOccurrence",
@@ -430,13 +415,13 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
     class ReadGatedFields {
 
         @Test
-        void everyLeagueGroupOrOwnerTypedFieldIsClassified() {
+        void everyLeagueGroupOrCommunityTypedFieldIsClassified() {
             Set<String> found = fieldsWhoseTypeMatches(type -> GATED_TYPE_NAMES.contains(type.getName()));
 
             assertThat(found)
-                    .as("A League/Group/Owner-typed field was added or removed: classify it in"
-                            + " LEAGUE_GROUP_OWNER_FIELDS (and gate its resolver if it is GATED)")
-                    .containsExactlyInAnyOrderElementsOf(LEAGUE_GROUP_OWNER_FIELDS.keySet());
+                    .as("A League/Group/Community-typed field was added or removed: classify it in"
+                            + " LEAGUE_GROUP_COMMUNITY_FIELDS (and gate its resolver if it is GATED)")
+                    .containsExactlyInAnyOrderElementsOf(LEAGUE_GROUP_COMMUNITY_FIELDS.keySet());
         }
     }
 
@@ -833,8 +818,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
 
         private static final Set<String> WITHOUT_A_JAVA_ENUM_OF_OUR_OWN = Set.of("DayOfWeek", "SortDirection");
 
-        private static final Map<String, String> UNDER_ANOTHER_NAME_IN_JAVA =
-                Map.of("LeagueRole", "MembershipRole", "GroupRole", "MembershipRole");
+        private static final Map<String, String> UNDER_ANOTHER_NAME_IN_JAVA = Map.of("MemberRole", "MembershipRole");
 
         @Test
         void everyEnum_hasTheValuesOfTheJavaEnumOfItsName() {
@@ -891,17 +875,17 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
     }
 
     @Nested
-    class OwnerInterface {
+    class CommunityInterface {
 
         @Test
-        void ownerIsImplementedExactlyByLeagueAndGroup() {
+        void communityIsImplementedExactlyByLeagueGroupAndOrganization() {
             GraphQLSchema schema = graphQlSource.schema();
-            assertThat(schema.getType("Owner")).isInstanceOf(GraphQLInterfaceType.class);
+            assertThat(schema.getType("Community")).isInstanceOf(GraphQLInterfaceType.class);
             List<String> implementations =
-                    schema.getImplementations((GraphQLInterfaceType) schema.getType("Owner")).stream()
+                    schema.getImplementations((GraphQLInterfaceType) schema.getType("Community")).stream()
                             .map(GraphQLObjectType::getName)
                             .toList();
-            assertThat(implementations).containsExactlyInAnyOrder("League", "Group");
+            assertThat(implementations).containsExactlyInAnyOrder("League", "Group", "Organization");
         }
 
         @Test
@@ -925,7 +909,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                 assertThat(GraphQLTypeUtil.simplePrint(
                                 type.getFieldDefinition("owner").getType()))
                         .as(typeName + ".owner")
-                        .isEqualTo("Owner");
+                        .isEqualTo("Community");
             }
         }
     }
@@ -1343,9 +1327,9 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void leagueGroupOrganizationAndOwnerDeclareLogoAsNullableResource() {
+        void leagueGroupOrganizationAndCommunityDeclareLogoAsNullableResource() {
             GraphQLSchema schema = graphQlSource.schema();
-            for (String typeName : List.of("League", "Group", "Organization", "Owner")) {
+            for (String typeName : List.of("League", "Group", "Organization", "Community")) {
                 GraphQLFieldDefinition logo =
                         ((GraphQLFieldsContainer) schema.getType(typeName)).getFieldDefinition("logo");
                 assertThat(logo).as(typeName + ".logo").isNotNull();
@@ -1363,8 +1347,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
         void joinUnions_carryTheArchivedAnswer() {
             GraphQLSchema schema = graphQlSource.schema();
             Map<String, List<String>> archivedErrorsByUnion = Map.of(
-                    "AddLeagueMemberResult", List.of("LeagueArchivedError"),
-                    "AddGroupMemberResult", List.of("GroupArchivedError"),
                     "AddOrganizationAdminResult", List.of("OrganizationArchivedError"),
                     "AcceptInvitationResult", List.of("InvitationOwnerArchivedError"),
                     "RedeemInviteLinkResult", List.of("InvitationOwnerArchivedError"));

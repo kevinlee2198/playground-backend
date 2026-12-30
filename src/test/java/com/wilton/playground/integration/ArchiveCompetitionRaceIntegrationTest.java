@@ -992,7 +992,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     private GroupSeries groupSeries(Caller member) {
         GroupTestFixtures groups = new GroupTestFixtures(admin.tester());
         String groupId = groups.createGroup("Race Group");
-        groups.addGroupMember(groupId, member.id());
+        groups.addMember(groupId, member.tester(), member.id());
         Long seriesId = Long.parseLong(groups.createSinglesSeries(groupId));
         LocalDate firstOccurrence = jdbcTemplate.queryForObject(
                 "select dtstart::date from game_series where id = ?", LocalDate.class, seriesId);

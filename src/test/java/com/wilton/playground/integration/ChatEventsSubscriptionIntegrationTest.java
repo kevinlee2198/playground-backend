@@ -269,31 +269,16 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester admin = provisionedTester("ce-sync-admin");
             HttpGraphQlTester joiner = provisionedTester("ce-sync-joiner");
             Long joinerId = getCurrentUserId(joiner);
-            Long groupId = Long.parseLong(new GroupTestFixtures(admin).createGroup("Chat Events Group"));
+            GroupTestFixtures groups = new GroupTestFixtures(admin);
+            String groupId = groups.createGroup("Chat Events Group");
 
             assertSyncedAddThenRemove(
                     admin,
                     "ce-sync-admin",
                     joinerId,
                     "ce-sync-joiner",
-                    () -> admin.document("""
-                                    mutation {
-                                      addGroupMember(input: { groupId: %d, recipient: { userId: %d } }) { __typename }
-                                    }
-                                    """.formatted(groupId, joinerId))
-                            .execute()
-                            .path("addGroupMember.__typename")
-                            .entity(String.class)
-                            .isEqualTo("AddGroupMemberResponse"),
-                    () -> admin.document("""
-                                    mutation {
-                                      removeGroupMember(input: { groupId: %d, userId: %d }) { __typename }
-                                    }
-                                    """.formatted(groupId, joinerId))
-                            .execute()
-                            .path("removeGroupMember.__typename")
-                            .entity(String.class)
-                            .isEqualTo("RemoveGroupMemberResponse"));
+                    () -> groups.addMember(groupId, joiner, joinerId),
+                    () -> groups.removeMember(groupId, joinerId));
         }
 
         @Test

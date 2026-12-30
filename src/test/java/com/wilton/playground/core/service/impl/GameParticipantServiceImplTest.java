@@ -135,7 +135,7 @@ class GameParticipantServiceImplTest {
                         gameRepository,
                         gameOwnershipResolver,
                         gameInviteeResolver,
-                        new GamePermissionPrincipals(_ -> new CommunityAccess(Set.of(), Set.of(), Set.of())),
+                        new GamePermissionPrincipals(_ -> new CommunityAccess(Set.of(), Set.of(), Set.of(), Set.of())),
                         permissionService),
                 gameMetadataService,
                 gameEventPublisher,

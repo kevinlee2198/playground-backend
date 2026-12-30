@@ -63,89 +63,6 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void addLeagueMember_archived_admin_returnsLeagueArchivedError() {
-        String leagueId = leagues.createLeague(leagues.createOrganization("Metro"), "Hoops", "UNLISTED");
-        archive("archiveLeague(leagueId: \"%s\")".formatted(leagueId));
-
-        addLeagueMember(admin, leagueId)
-                .path("addLeagueMember.__typename")
-                .entity(String.class)
-                .isEqualTo("LeagueArchivedError")
-                .path("addLeagueMember.leagueId")
-                .entity(String.class)
-                .isEqualTo(leagueId)
-                .path("addLeagueMember.message")
-                .entity(String.class)
-                .isEqualTo("League " + leagueId + " is archived");
-        assertThat(memberRows(leagueId)).isZero();
-    }
-
-    @Test
-    void addLeagueMember_archived_orgAdmin_returnsLeagueArchivedError() {
-        String orgId = leagues.createOrganization("Metro");
-        String leagueId = leagues.createLeague(orgId, "Hoops", "UNLISTED");
-        HttpGraphQlTester orgAdmin = provisionedTester("join-org-admin");
-        leagues.addOrgAdmin(orgId, getCurrentUserId(orgAdmin));
-        archive("archiveLeague(leagueId: \"%s\")".formatted(leagueId));
-
-        addLeagueMember(orgAdmin, leagueId)
-                .path("addLeagueMember.__typename")
-                .entity(String.class)
-                .isEqualTo("LeagueArchivedError")
-                .path("addLeagueMember.leagueId")
-                .entity(String.class)
-                .isEqualTo(leagueId);
-        assertThat(memberRows(leagueId)).isZero();
-    }
-
-    @Test
-    void addLeagueMember_stranger_sameAnswerForArchivedAndActiveUnlistedLeague() {
-        String orgId = leagues.createOrganization("Metro");
-        String archivedLeagueId = leagues.createLeague(orgId, "Old", "UNLISTED");
-        String activeLeagueId = leagues.createLeague(orgId, "Hoops", "UNLISTED");
-        archive("archiveLeague(leagueId: \"%s\")".formatted(archivedLeagueId));
-
-        Object archivedAnswer = answerOf(addLeagueMember(stranger, archivedLeagueId), "addLeagueMember");
-        Object activeAnswer = answerOf(addLeagueMember(stranger, activeLeagueId), "addLeagueMember");
-
-        assertThat(activeAnswer.toString()).contains("LeagueNotFoundError");
-        assertThat(withoutId(archivedAnswer, archivedLeagueId)).isEqualTo(withoutId(activeAnswer, activeLeagueId));
-    }
-
-    @Test
-    void addGroupMember_archived_admin_returnsGroupArchivedError() {
-        String groupId = groups.createGroup("Pickup");
-        archive("archiveGroup(groupId: \"%s\")".formatted(groupId));
-
-        addGroupMember(admin, groupId, "... on GroupArchivedError { groupId }")
-                .path("addGroupMember.__typename")
-                .entity(String.class)
-                .isEqualTo("GroupArchivedError")
-                .path("addGroupMember.groupId")
-                .entity(String.class)
-                .isEqualTo(groupId)
-                .path("addGroupMember.message")
-                .entity(String.class)
-                .isEqualTo("Group " + groupId + " is archived");
-        assertThat(memberRows(groupId)).isZero();
-    }
-
-    @Test
-    void addGroupMember_member_sameAnswerForArchivedAndActiveGroup() {
-        String archivedGroupId = groups.createGroup("Old");
-        String activeGroupId = groups.createGroup("Pickup");
-        groups.addGroupMember(archivedGroupId, memberId);
-        groups.addGroupMember(activeGroupId, memberId);
-        archive("archiveGroup(groupId: \"%s\")".formatted(archivedGroupId));
-
-        Object archivedAnswer = answerOf(addGroupMember(member, archivedGroupId, ""), "addGroupMember");
-        Object activeAnswer = answerOf(addGroupMember(member, activeGroupId, ""), "addGroupMember");
-
-        assertThat(activeAnswer.toString()).contains("InsufficientGroupRoleError");
-        assertThat(archivedAnswer.toString()).isEqualTo(activeAnswer.toString());
-    }
-
-    @Test
     void addOrganizationAdmin_archived_admin_returnsOrganizationArchivedError() {
         String orgId = leagues.createOrganization("Metro");
         archive("archiveOrganization(organizationId: \"%s\")".formatted(orgId));
@@ -198,8 +115,8 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
     void sendInvitations_member_sameTypenameForArchivedAndActiveGroup() {
         String archivedGroupId = groups.createGroup("Old");
         String activeGroupId = groups.createGroup("Pickup");
-        groups.addGroupMember(archivedGroupId, memberId);
-        groups.addGroupMember(activeGroupId, memberId);
+        groups.addMember(archivedGroupId, member, memberId);
+        groups.addMember(activeGroupId, member, memberId);
         archive("archiveGroup(groupId: \"%s\")".formatted(archivedGroupId));
 
         String archivedTypename = typenameOf(sendInvitation(member, "groupId", archivedGroupId, ""), "sendInvitations");
@@ -213,8 +130,8 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
     void resendInvitation_member_sameTypenameForArchivedAndActiveGroup() {
         String archivedGroupId = groups.createGroup("Old");
         String activeGroupId = groups.createGroup("Pickup");
-        groups.addGroupMember(archivedGroupId, memberId);
-        groups.addGroupMember(activeGroupId, memberId);
+        groups.addMember(archivedGroupId, member, memberId);
+        groups.addMember(activeGroupId, member, memberId);
         Long archivedInvitationId = sentGroupInvitationId(archivedGroupId);
         Long activeInvitationId = sentGroupInvitationId(activeGroupId);
         archive("archiveGroup(groupId: \"%s\")".formatted(archivedGroupId));
@@ -266,8 +183,8 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
     void createInviteLink_member_sameAnswerForArchivedAndActiveGroup() {
         String archivedGroupId = groups.createGroup("Old");
         String activeGroupId = groups.createGroup("Pickup");
-        groups.addGroupMember(archivedGroupId, memberId);
-        groups.addGroupMember(activeGroupId, memberId);
+        groups.addMember(archivedGroupId, member, memberId);
+        groups.addMember(activeGroupId, member, memberId);
         archive("archiveGroup(groupId: \"%s\")".formatted(archivedGroupId));
 
         Object archivedAnswer = answerOf(createInviteLink(member, archivedGroupId, ""), "createInviteLink");
@@ -448,11 +365,7 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
                 .path("redeemInviteLink.__typename")
                 .entity(String.class)
                 .isEqualTo("RedeemInviteLinkResponse");
-        target.document("mutation { leaveGroup(groupId: \"%s\") { __typename } }".formatted(groupId))
-                .execute()
-                .path("leaveGroup.__typename")
-                .entity(String.class)
-                .isEqualTo("LeaveGroupResponse");
+        MemberTestFixtures.does(target, MemberTestFixtures.leave("groupId", groupId));
         archive("archiveGroup(groupId: \"%s\")".formatted(groupId));
         int redemptionsBefore = redemptionRows();
 
@@ -793,31 +706,6 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
         assertThat(masked).as("owner id %s in message '%s'", ownerId, message).containsOnlyOnce("<id>");
         fields.put("message", masked);
         return fields;
-    }
-
-    private GraphQlTester.Response addLeagueMember(HttpGraphQlTester caller, String leagueId) {
-        return caller.document("""
-                        mutation { addLeagueMember(input: {
-                          leagueId: "%s", recipient: { userId: "%d" }
-                        }) {
-                          __typename
-                          ... on Error { message }
-                          ... on LeagueArchivedError { leagueId }
-                        } }
-                        """.formatted(leagueId, targetUserId)).execute();
-    }
-
-    private GraphQlTester.Response addGroupMember(HttpGraphQlTester caller, String groupId, String extraSelection) {
-        return caller.document("""
-                        mutation { addGroupMember(input: {
-                          groupId: "%s", recipient: { userId: "%d" }
-                        }) {
-                          __typename
-                          ... on Error { message }
-                          %s
-                        } }
-                        """.formatted(groupId, targetUserId, extraSelection))
-                .execute();
     }
 
     private GraphQlTester.Response addOrganizationAdmin(HttpGraphQlTester caller, String orgId, String extraSelection) {

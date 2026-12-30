@@ -167,7 +167,7 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
     void leagueAdminNotOwner_correctsFinalizedScore() {
         Seeded seeded = seed(BASKETBALL, "PUBLIC");
         fixtures.addMember(seeded.leagueId(), coAdmin, getCurrentUserId(coAdmin));
-        fixtures.promoteToAdmin(seeded.leagueId(), getCurrentUserId(coAdmin));
+        fixtures.changeRole(seeded.leagueId(), getCurrentUserId(coAdmin), "ADMIN");
         fixtures.reportWithScore(owner, seeded.gameId(), seeded.homeTi(), 3, seeded.awayTi(), 1);
         confirm(owner, seeded.gameId(), "")
                 .path("confirmGameResult.__typename")
@@ -182,7 +182,7 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
     void confirm_secondConfirm_returnsAlreadyConfirmed() {
         Seeded seeded = seed(BASKETBALL, "PUBLIC");
         fixtures.addMember(seeded.leagueId(), coAdmin, getCurrentUserId(coAdmin));
-        fixtures.promoteToAdmin(seeded.leagueId(), getCurrentUserId(coAdmin));
+        fixtures.changeRole(seeded.leagueId(), getCurrentUserId(coAdmin), "ADMIN");
         fixtures.reportWithScore(owner, seeded.gameId(), seeded.homeTi(), 3, seeded.awayTi(), 1);
         confirm(owner, seeded.gameId(), "")
                 .path("confirmGameResult.__typename")

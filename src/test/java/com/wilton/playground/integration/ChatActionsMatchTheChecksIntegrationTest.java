@@ -395,7 +395,7 @@ class ChatActionsMatchTheChecksIntegrationTest extends AbstractFollowIntegration
             case CASUAL_GROUP, ARCHIVED_CASUAL_GROUP -> {
                 GroupTestFixtures groups = new GroupTestFixtures(founder.tester());
                 String group = groups.createGroup("Chat Group");
-                groups.addGroupMember(group, member.id());
+                groups.addMember(group, member.tester(), member.id());
                 Scene scene = written(roomOf(group), people);
                 if (place == ARCHIVED_CASUAL_GROUP) {
                     archive(founder, "archiveGroup(groupId: %s)".formatted(group), scene.room());
