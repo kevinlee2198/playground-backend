@@ -22,6 +22,7 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.league.casual.domain.Group;
+import com.wilton.playground.league.casual.service.SeriesRegulars;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.LeagueTeamRoster;
@@ -134,6 +135,7 @@ class MembershipServiceImplTest {
                 personService,
                 communities,
                 permissionContext,
+                mock(SeriesRegulars.class),
                 eventPublisher,
                 transactionManager);
         when(membershipRepository.save(any(Membership.class))).thenAnswer(inv -> inv.getArgument(0));

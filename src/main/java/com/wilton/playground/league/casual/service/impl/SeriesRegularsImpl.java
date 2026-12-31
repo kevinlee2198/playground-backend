@@ -4,6 +4,7 @@ import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.core.service.GameDepartures;
 import com.wilton.playground.core.service.SeriesGameCommands;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.SeriesRegular;
@@ -28,7 +29,10 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 class SeriesRegularsImpl implements SeriesRegulars {
@@ -41,6 +45,8 @@ class SeriesRegularsImpl implements SeriesRegulars {
     private final SeriesAccess seriesAccess;
     private final SeriesTimeZones seriesTimeZones;
     private final SeriesGameCommands seriesGameCommands;
+    private final GameDepartures gameDepartures;
+    private final TransactionTemplate transaction;
 
     @Autowired
     SeriesRegularsImpl(
@@ -51,7 +57,9 @@ class SeriesRegularsImpl implements SeriesRegulars {
             LeaguePermissionContext permissionContext,
             SeriesAccess seriesAccess,
             SeriesTimeZones seriesTimeZones,
-            SeriesGameCommands seriesGameCommands) {
+            SeriesGameCommands seriesGameCommands,
+            GameDepartures gameDepartures,
+            PlatformTransactionManager transactionManager) {
         this.seriesRegularRepository = seriesRegularRepository;
         this.gameSeriesRepository = gameSeriesRepository;
         this.membershipRepository = membershipRepository;
@@ -60,6 +68,8 @@ class SeriesRegularsImpl implements SeriesRegulars {
         this.seriesAccess = seriesAccess;
         this.seriesTimeZones = seriesTimeZones;
         this.seriesGameCommands = seriesGameCommands;
+        this.gameDepartures = gameDepartures;
+        this.transaction = new TransactionTemplate(transactionManager);
     }
 
     @Override
@@ -106,6 +116,25 @@ class SeriesRegularsImpl implements SeriesRegulars {
             throw new InvalidRequestException();
         }
         return member.getUserId();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void leaveGroup(Long groupId, Long userId) {
+        seriesRegularRepository.deleteFromGroup(groupId, userId);
+        gameDepartures.leaveGamesOfGroup(groupId, userId);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.NEVER)
+    public void closeAccount(Long userId) {
+        for (Long seriesId : seriesRegularRepository.findSeriesIdsOfRegular(userId)) {
+            transaction.executeWithoutResult(_ -> {
+                gameSeriesRepository.findByIdForUpdate(seriesId);
+                seriesRegularRepository.deleteFromSeries(seriesId, userId);
+            });
+        }
+        transaction.executeWithoutResult(_ -> gameDepartures.leaveAllGames(userId));
     }
 
     @Override
