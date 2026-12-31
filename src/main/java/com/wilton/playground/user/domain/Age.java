@@ -10,8 +10,9 @@ public final class Age {
 
     private Age() {}
 
-    public static int inYears(LocalDate birthDate, LocalDate today) {
-        return Period.between(birthDate, today).getYears();
+    /** Null when {@code birthDate} is null. */
+    public static Integer inYears(LocalDate birthDate, LocalDate today) {
+        return birthDate == null ? null : Period.between(birthDate, today).getYears();
     }
 
     public static boolean canBeTheBirthDateOfSomebody(LocalDate birthDate, LocalDate today) {

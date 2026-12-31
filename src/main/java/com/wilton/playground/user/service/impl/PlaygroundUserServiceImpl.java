@@ -333,7 +333,6 @@ class PlaygroundUserServiceImpl implements PlaygroundUserService {
         PlaygroundUser user = playgroundUserRepository
                 .findById(principal.id())
                 .orElseThrow(() -> new ResourceNotFoundException("user", "id", principal.id()));
-        callIfNotOmitted(request.getBirthDate(), user::setBirthDate);
         callIfNotOmitted(request.getHeight(), user::setHeight);
         callIfNotOmitted(request.getWeight(), user::setWeight);
         callIfNotOmittedRejectNull(

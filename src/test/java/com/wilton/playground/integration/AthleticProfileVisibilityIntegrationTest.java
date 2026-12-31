@@ -10,6 +10,7 @@ import com.wilton.playground.integration.StatementCounter.Statements;
 import com.wilton.playground.user.service.UserPreferencesService;
 import java.time.LocalDate;
 import java.time.Period;
+import java.time.ZoneOffset;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -27,7 +28,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 class AthleticProfileVisibilityIntegrationTest extends AbstractIntegrationTest {
 
-    private static final LocalDate BIRTH_DATE = LocalDate.of(1990, 5, 15);
     private static final double HEIGHT = 180.5;
     private static final double WEIGHT = 75.25;
     private static final ParameterizedTypeReference<Map<String, Object>> USER_FIELDS =
@@ -151,7 +151,7 @@ class AthleticProfileVisibilityIntegrationTest extends AbstractIntegrationTest {
                             query {
                               user(input: { id: %d }) {
                                 following(first: 10) {
-                                  edges { node { following { id birthDate age height weight } } }
+                                  edges { node { following { id age height weight } } }
                                 }
                               }
                             }
@@ -248,10 +248,10 @@ class AthleticProfileVisibilityIntegrationTest extends AbstractIntegrationTest {
                 .document("""
                         mutation {
                           updateAthleticProfile(input: {
-                            birthDate: "%s", height: %s, weight: %s %s
+                            height: %s, weight: %s %s
                           }) { __typename }
                         }
-                        """.formatted(BIRTH_DATE, HEIGHT, WEIGHT, extraInput))
+                        """.formatted(HEIGHT, WEIGHT, extraInput))
                 .execute()
                 .path("updateAthleticProfile.__typename")
                 .entity(String.class)
@@ -296,7 +296,7 @@ class AthleticProfileVisibilityIntegrationTest extends AbstractIntegrationTest {
         GraphQlTester.Response response =
                 viewer.document("""
                         query {
-                          user(input: { id: %d }) { id birthDate age height weight }
+                          user(input: { id: %d }) { id age height weight }
                         }
                         """.formatted(target.id())).execute();
         response.errors().verify();
@@ -305,14 +305,13 @@ class AthleticProfileVisibilityIntegrationTest extends AbstractIntegrationTest {
 
     private static void assertAthleticFields(Map<String, Object> user, boolean visible) {
         if (visible) {
-            assertThat(user.get("birthDate")).isEqualTo(BIRTH_DATE.toString());
             assertThat(user.get("age"))
-                    .isEqualTo(Period.between(BIRTH_DATE, LocalDate.now()).getYears());
+                    .isEqualTo(Period.between(TestConstants.BIRTH_DATE, LocalDate.now(ZoneOffset.UTC))
+                            .getYears());
             assertThat(user.get("height")).isEqualTo(HEIGHT);
             assertThat(user.get("weight")).isEqualTo(WEIGHT);
         } else {
             assertThat(user)
-                    .containsEntry("birthDate", null)
                     .containsEntry("age", null)
                     .containsEntry("height", null)
                     .containsEntry("weight", null);

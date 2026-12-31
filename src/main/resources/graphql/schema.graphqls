@@ -600,7 +600,7 @@ type Mutation {
   """
   removeSide(input: RemoveSideInput!): RemoveSideResult!
   """
-  Update your athletic profile (birth date, height, weight, visibility). Refused when the visibility is null.
+  Update your athletic profile (height, weight, visibility). Refused when the visibility is null.
   """
   updateAthleticProfile(input: UpdateAthleticProfileInput!): UpdateAthleticProfileResult!
   """

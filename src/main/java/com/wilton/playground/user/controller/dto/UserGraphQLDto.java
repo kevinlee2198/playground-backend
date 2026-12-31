@@ -1,8 +1,6 @@
 package com.wilton.playground.user.controller.dto;
 
 import com.wilton.playground.common.shared.AthleticProfileVisibility;
-import java.time.LocalDate;
-import java.time.Period;
 
 public class UserGraphQLDto {
     private Long id;
@@ -11,7 +9,7 @@ public class UserGraphQLDto {
     private String lastName;
     private String displayName;
     private String biography;
-    private LocalDate birthDate;
+    private Integer age;
     private Float height;
     private Float weight;
     private AthleticProfileVisibility athleticProfileVisibility;
@@ -64,18 +62,12 @@ public class UserGraphQLDto {
         this.biography = biography;
     }
 
-    public LocalDate getBirthDate() {
-        return birthDate;
-    }
-
-    public void setBirthDate(LocalDate birthDate) {
-        this.birthDate = birthDate;
-    }
-
     public Integer getAge() {
-        return birthDate == null
-                ? null
-                : Period.between(birthDate, LocalDate.now()).getYears();
+        return age;
+    }
+
+    public void setAge(Integer age) {
+        this.age = age;
     }
 
     public Float getHeight() {

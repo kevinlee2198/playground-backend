@@ -114,7 +114,7 @@ Any authenticated user can update their own profile fields. There is no way to u
 | Read (own)          | Any authenticated user | `me { ... }`                          |
 | Update (own)        | Any authenticated user | `updateUser`, `updateAthleticProfile` |
 
-Both use partial update semantics — only fields included in the input are changed. `updateUser` supports `biography` (nullable) and `displayName` (non-nullable). `updateAthleticProfile` supports `birthDate`, `height` and `weight` (nullable) and `athleticProfileVisibility` (non-nullable). `null` for a non-nullable field is refused with `RefusedError`, and then nothing is changed. Authorization is enforced via `@PreAuthorize("isAuthenticated()")` and `principal.id()` scoping.
+Both use partial update semantics — only fields included in the input are changed. `updateUser` supports `biography` (nullable) and `displayName` (non-nullable). `updateAthleticProfile` supports `height` and `weight` (nullable) and `athleticProfileVisibility` (non-nullable). `null` for a non-nullable field is refused with `RefusedError`, and then nothing is changed. Authorization is enforced via `@PreAuthorize("isAuthenticated()")` and `principal.id()` scoping.
 
 For profile visibility behavior, see [Profile Visibility](#profile-visibility). For blocking behavior on user reads, see [Blocking Behavior by Query](#blocking-behavior-by-query).
 
@@ -661,9 +661,9 @@ For a PRIVATE profile, the viewer's access is determined as follows:
 2. If the viewer is a follower of the target → full profile
 3. Otherwise (anonymous or authenticated non-follower) → partial User with restricted fields set to `null`
 
-Restricted fields that are nulled for non-followers: `firstName`, `lastName`, `biography`, `birthDate`, `age`, `height`, `weight`, `followers`, `following`. Every other field of `User` remains visible, `profileVisible` and `can` among them.
+Restricted fields that are nulled for non-followers: `firstName`, `lastName`, `biography`, `age`, `height`, `weight`, `followers`, `following`. Every other field of `User` remains visible, `profileVisible` and `can` among them.
 
-`birthDate`, `age`, `height` and `weight` have a setting of their own as well, `athleticProfileVisibility`, on a PUBLIC profile too: `PUBLIC` shows them to everyone who may see the full profile, `FOLLOWERS_ONLY` to followers, and `PRIVATE` (the default) only to the user themselves. So they can be `null` although `profileVisible` is `true`.
+`age`, `height` and `weight` have a setting of their own as well, `athleticProfileVisibility`, on a PUBLIC profile too: `PUBLIC` shows them to everyone who may see the full profile, `FOLLOWERS_ONLY` to followers, and `PRIVATE` (the default) only to the user themselves. So they can be `null` although `profileVisible` is `true`.
 
 **Interaction with blocking:** The blocked-user check runs before the visibility check. When either of two users has blocked the other, `user(input)` answers each of them as if there were no such user (`NOT_FOUND`), regardless of visibility settings.
 
