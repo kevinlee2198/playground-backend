@@ -37,8 +37,10 @@ class GameWithoutAnOwnerIntegrationTest extends AbstractGameRecordingIntegration
     @Test
     void membersReadIt_alsoInLists_andStrangersDoNot() {
         assertThat(opened(member)).containsEntry("members", Map.of("edges", List.of()));
-        assertThat(gamesListedTo(member)).containsExactlyInAnyOrderElementsOf(games);
         assertThat(gamesOfTheGroup(member)).containsExactlyElementsOf(games);
+        assertThat(gamesListedTo(member))
+                .as("the list of what everybody may see")
+                .isEmpty();
 
         assertThat(body(stranger, RosterQueries.ofGame(gameId, "")).get("errors"))
                 .isNotNull();
