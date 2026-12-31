@@ -67,7 +67,9 @@ class AfterCommitWorkConventionsTest {
                 "GameCancelledEvent",
                 "GameInvitationNotificationEvent",
                 "GameMovedEvent",
-                "GameStartedEvent")) {
+                "GameResumedEvent",
+                "GameStartedEvent",
+                "GamesChangedEvent")) {
             reasons.put("CoreEventNotificationListener(" + event + ")", oncePerCause);
         }
         for (String event : List.of(

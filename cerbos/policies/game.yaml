@@ -117,7 +117,6 @@ resourcePolicy:
         - update
         - start
         - end
-        - cancel
         - send_invitation
         - cancel_invitation
       effect: EFFECT_ALLOW

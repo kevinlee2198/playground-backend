@@ -21,6 +21,7 @@ import com.wilton.playground.core.repository.GameAthleteRepository;
 import com.wilton.playground.core.repository.GameInvitationRepository;
 import com.wilton.playground.core.repository.GameMediaRepository;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.repository.GameResultRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameEventPublisher;
@@ -44,6 +45,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -77,6 +79,15 @@ class GameCommandsImplTest {
     private GameAnswers gameAnswers;
 
     @Mock
+    private GameMover gameMover;
+
+    @Mock
+    private GameResultRepository gameResultRepository;
+
+    @Mock
+    private ApplicationEventPublisher applicationEventPublisher;
+
+    @Mock
     private GameEventPublisher gameEventPublisher;
 
     @Mock
@@ -98,6 +109,9 @@ class GameCommandsImplTest {
                 gameEventPublisher,
                 gameStatsPresence,
                 gameAnswers,
+                gameMover,
+                gameResultRepository,
+                applicationEventPublisher,
                 fileRemoval);
     }
 

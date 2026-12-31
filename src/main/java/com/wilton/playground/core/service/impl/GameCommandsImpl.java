@@ -1,7 +1,7 @@
 package com.wilton.playground.core.service.impl;
 
+import com.wilton.playground.common.exception.InputNotAcceptedException;
 import com.wilton.playground.common.exception.WrongStateException;
-import com.wilton.playground.common.shared.GameLifecycleEvent;
 import com.wilton.playground.core.domain.ComingGames;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameAthlete;
@@ -10,16 +10,20 @@ import com.wilton.playground.core.repository.GameAthleteRepository;
 import com.wilton.playground.core.repository.GameInvitationRepository;
 import com.wilton.playground.core.repository.GameMediaRepository;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.repository.GameResultRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameStatsPresence;
 import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
+import com.wilton.playground.core.service.dto.event.GameResumedEvent;
+import com.wilton.playground.core.service.impl.GameMover.Movement;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.FileRemoval;
 import com.wilton.playground.user.domain.Person;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -29,6 +33,8 @@ import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.graphql.data.ArgumentValue;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,6 +54,9 @@ class GameCommandsImpl implements GameCommands {
     private final GameEventPublisher gameEventPublisher;
     private final GameStatsPresence gameStatsPresence;
     private final GameAnswers gameAnswers;
+    private final GameMover gameMover;
+    private final GameResultRepository gameResultRepository;
+    private final ApplicationEventPublisher applicationEventPublisher;
     private final FileRemoval fileRemoval;
 
     @Autowired
@@ -62,6 +71,9 @@ class GameCommandsImpl implements GameCommands {
             GameEventPublisher gameEventPublisher,
             GameStatsPresence gameStatsPresence,
             GameAnswers gameAnswers,
+            GameMover gameMover,
+            GameResultRepository gameResultRepository,
+            ApplicationEventPublisher applicationEventPublisher,
             FileRemoval fileRemoval) {
         this.gameCreation = gameCreation;
         this.gameRepository = gameRepository;
@@ -73,6 +85,9 @@ class GameCommandsImpl implements GameCommands {
         this.gameEventPublisher = gameEventPublisher;
         this.gameStatsPresence = gameStatsPresence;
         this.gameAnswers = gameAnswers;
+        this.gameMover = gameMover;
+        this.gameResultRepository = gameResultRepository;
+        this.applicationEventPublisher = applicationEventPublisher;
         this.fileRemoval = fileRemoval;
     }
 
@@ -95,7 +110,7 @@ class GameCommandsImpl implements GameCommands {
             if (!ComingGames.isComing(game, archivedAt)) {
                 continue;
             }
-            game.setGameStatus(game.getGameStatus().next(GameLifecycleEvent.CANCEL));
+            game.cancel(null);
             gameRepository.save(game);
             gameEventPublisher.pushGameChanged(game.getId());
             ids.add(game.getId());
@@ -144,6 +159,49 @@ class GameCommandsImpl implements GameCommands {
             gameEventPublisher.pushGameChanged(gameId);
         }
         return side;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Game resume(LockedGame locked, Long actorId) {
+        Game game = locked.game();
+        game.resume();
+        if (!gameAnswers.isComing(game)) {
+            throw new WrongStateException();
+        }
+        applicationEventPublisher.publishEvent(new GameResumedEvent(game.getId(), actorId));
+        return saveResumed(locked);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Game resumeAndMove(LockedGame locked, Long actorId, LocalDateTime localStart) {
+        Game game = locked.game();
+        if (gameResultRepository.existsById(game.getId())) {
+            throw new WrongStateException();
+        }
+        game.resume();
+        Movement movement = gameMover.move(
+                locked,
+                actorId,
+                ArgumentValue.omitted(),
+                ArgumentValue.omitted(),
+                ArgumentValue.ofNullable(localStart));
+        if (!gameAnswers.isComing(game)) {
+            throw new InputNotAcceptedException();
+        }
+        if (!movement.isNews()) {
+            applicationEventPublisher.publishEvent(new GameResumedEvent(game.getId(), actorId));
+        }
+        return saveResumed(locked);
+    }
+
+    private Game saveResumed(LockedGame locked) {
+        Game saved = gameRepository.save(locked.game());
+        gameAnswers.settleAfterAChange(locked);
+        gameEventPublisher.pushGameChanged(saved.getId());
+        log.info("Game {} is on after all", saved.getId());
+        return saved;
     }
 
     @Override

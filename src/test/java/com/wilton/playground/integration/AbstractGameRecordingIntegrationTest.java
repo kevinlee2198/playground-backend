@@ -14,6 +14,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -77,6 +78,29 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
     Account account(String sub) {
         HttpGraphQlTester tester = authenticatedTester(sub);
         return new Account(tester, getCurrentUserId(tester));
+    }
+
+    List<Long> toldWith(String template) {
+        awaitEventPublicationsDrained();
+        return jdbcTemplate.queryForList(
+                "SELECT user_id FROM notification WHERE template = ? ORDER BY user_id", Long.class, template);
+    }
+
+    Map<Long, String> answersOf(String gameId) {
+        Map<Long, String> answers = new HashMap<>();
+        jdbcTemplate.query(
+                "SELECT p.user_id, a.answer FROM game_athlete a JOIN person p ON p.id = a.person_id"
+                        + " WHERE a.game_id = ? AND p.user_id IS NOT NULL",
+                row -> {
+                    answers.put(row.getLong("user_id"), row.getString("answer"));
+                },
+                Long.valueOf(gameId));
+        return answers;
+    }
+
+    static ZoneId whereItIsMidday() {
+        int hoursAhead = 12 - ZonedDateTime.now(ZoneOffset.UTC).getHour();
+        return ZoneId.of("Etc/GMT%+d".formatted(-hoursAhead));
     }
 
     String venue(String name, double latitude, double longitude) {

@@ -182,6 +182,8 @@ When each operation is possible is in the table of actions below.
 | `DELETE` | Owner or admin; any status, but not a league's game once its result is final or it was forfeited | `deleteGame` |
 | `START` | Owner, editor or admin; the game is `SCHEDULED` | `startGame` |
 | `END` | Owner, editor or admin; the game is `IN_PROGRESS` | `endGame` |
+| `CANCEL` | Whoever may `UPDATE`, by the same policy action; the game is `SCHEDULED` | `cancelGame` |
+| `RESUME` | Whoever may `UPDATE`, by the same policy action; the game is `CANCELLED` and its start is ahead | `resumeGame` |
 | `FINALIZE_RESULTS` | Owner, editor or admin; the game is `COMPLETE` and was not logged after it was played | `finalizeGameResults` |
 | `UNFINALIZE_RESULTS` | Owner, editor or admin; the game is `FINALIZED` | `unfinalizeGameResults` |
 | `MANAGE_EDITORS` | Owner, or an admin of the game's group while nobody owns the game; any status. `false` in a league | `addGameEditor`, `removeGameEditor`, `transferGameOwnership` |
@@ -200,7 +202,7 @@ When each operation is possible is in the table of actions below.
 | `ADD_PARTICIPANTS` on `GameSide` | Owner, editor or admin, and in a league game the captain of this side's team; the game is still ahead. Stays `true` when the side is full | `addAthlete` for somebody of the side who has not answered; `removeAthletes` for the people of the side |
 | `LEAVE` | The viewer plays, and the game has begun or was cancelled; before the start the viewer answers `OUT`. The game is not finalized, unless the viewer is owner, editor or admin. In a league game, for everybody, only once it is cancelled | `removeAthletes`, for oneself |
 
-Every rule is also refused when the game's league or group is archived, except `MANAGE_EDITORS`, `ADD_MEDIA` and `MODERATE_MEDIA`, and except `DELETE` of a cancelled game. A team's room counts everybody on it, guests included. How many sides a game has room for is decided in `ParticipationRule`. The rules are in `GameRules`. `cancelGame` and the league result mutations have no action and keep their own checks.
+Every rule is also refused when the game's league or group is archived, except `MANAGE_EDITORS`, `ADD_MEDIA` and `MODERATE_MEDIA`, and except `DELETE` of a cancelled game. A team's room counts everybody on it, guests included. How many sides a game has room for is decided in `ParticipationRule`. The rules are in `GameRules`. The league result mutations have no action and keep their own checks.
 
 **To add an action:**
 
@@ -271,7 +273,7 @@ While nobody owns a game of a group, the group's admins may call all three. In a
 | Field           | Type                                                                               | Description                                                                                                                                                                                                                                                                                                 |
 | --------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `visibility`    | `PUBLIC` / `PROTECTED` / `PRIVATE`                                                 | Controls who can discover, view, and join the game. `PUBLIC`: anyone can view and self-join. `PROTECTED`: anyone can view, only the owner, editors, admins and accepted invitees can join. `PRIVATE`: only involved people can view, and the same people as for `PROTECTED` can join. In a league's game the league fills the sides, whatever the visibility, and an `UNLISTED` league makes it `PRIVATE`. Defaults to `PUBLIC`. |
-| `gameStatus`    | `SCHEDULED` / `IN_PROGRESS` / `COMPLETE` / `FINALIZED` / `CANCELLED` / `FORFEITED` | The game's lifecycle state. In a `FINALIZED` game only the owner, editors and admins can change statistics, sides and athletes. They can unfinalize it (`FINALIZED` → `COMPLETE`). A `CANCELLED` or `FORFEITED` game stays so.                                                                              |
+| `gameStatus`    | `SCHEDULED` / `IN_PROGRESS` / `COMPLETE` / `FINALIZED` / `CANCELLED` / `FORFEITED` | The game's lifecycle state. In a `FINALIZED` game only the owner, editors and admins can change statistics, sides and athletes. They can unfinalize it (`FINALIZED` → `COMPLETE`). A `CANCELLED` game can be `SCHEDULED` again until its start (`resumeGame`). A `FORFEITED` game stays so.                                       |
 | `statEntryMode` | `OPEN` / `SELF_REPORT` / `MANAGER_ONLY`                                            | Controls which athletes can enter statistics while the game is not finalized. Defaults to `OPEN`. In a league it is the league's choice, see below.                                                                                                                                                                                                     |
 
 **Stat entry modes:**
@@ -355,6 +357,8 @@ Until a game starts, a person answers it with `answerGame`: `IN` or `OUT`. A pla
 **Places.** `Game.places` limits how many can be in; a league game has no such number. Whoever says `IN` while no place is free, or while others wait, waits. When a place comes free or there are more places, the first in line is in. On the last day before the start nobody moves up: a free place goes to whoever says `IN` first. Fewer places put nobody out. The game's row lock decides who gets the last place.
 
 **The maker** of a game without a league or a group is `IN` from the moment it is made and takes one of its places, as if they had answered. In a game whose start has already passed they get no place. In a game of a group or a league the maker is asked like everybody else.
+
+**Another day.** When a game that is still ahead moves to another day at its place, nobody has answered any more, those who said `OUT` and those who waited included. Whoever moved it stays in if they were in, and so do guests whom an organizer added; guests whom players brought lose their place. In a league game everybody keeps their side. At another time of the same day everybody keeps their answer.
 
 **Organizers** put somebody else in with `addAthlete`, past those who wait, while a place is free. They cannot put in somebody who said `OUT`; only that person can. Whoever takes themselves off a game that is still ahead keeps a place with `OUT`. When an organizer takes an account off, it keeps one only if the game expects it: a member of the game's group, or anybody in a league game. Everybody else loses the place, also one with `OUT`, and with it the right to read a `PRIVATE` game, unless an invitation or a role gives it to them; the organizers can add them again. Once the game has started, `answerGame` is refused, places no longer count and the organizers correct who played.
 

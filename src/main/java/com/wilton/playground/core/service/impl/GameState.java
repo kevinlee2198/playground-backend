@@ -16,6 +16,7 @@ record GameState(
         boolean inLeague,
         boolean closedByItsLeague,
         boolean begun,
+        boolean startAhead,
         boolean placeOpen,
         ParticipationRule rule,
         Attendance attendance,

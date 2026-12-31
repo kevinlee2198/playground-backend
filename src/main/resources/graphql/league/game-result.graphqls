@@ -40,7 +40,7 @@ enum GameOutcome {
   CONFIRMED
   """Game.gameStatus = FORFEITED — the winner is GameResult.winnerSide."""
   FORFEITED
-  """Game.gameStatus = CANCELLED — terminal; the game cannot be reported, confirmed, or won."""
+  """Game.gameStatus = CANCELLED — while it is, the game cannot be reported, confirmed, or won."""
   CANCELLED
 }
 

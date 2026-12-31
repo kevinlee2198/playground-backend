@@ -334,27 +334,6 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
         assertThat(gameStatus(other.gameId())).isEqualTo("SCHEDULED");
     }
 
-    @Test
-    void archiveGroup_noOneIsNotified() {
-        GroupGame groupGame = groupGame();
-        MemberTestFixtures.does(member, RosterMutations.sayIn(groupGame.gameId()));
-        RosterMutations.sideFrom(member, RosterMutations.addSide(groupGame.gameId(), "Home", memberId));
-        awaitNoIncompletePublications();
-        List<String> adminBefore = notificationTypenames(admin);
-        List<String> memberBefore = notificationTypenames(member);
-
-        archiveGroup(groupGame.groupId());
-        awaitNoIncompletePublications();
-
-        assertThat(notificationTypenames(admin))
-                .doesNotContain("GameCancelledNotification")
-                .containsExactlyInAnyOrderElementsOf(adminBefore);
-        assertThat(notificationTypenames(member))
-                .doesNotContain("GameCancelledNotification")
-                .containsExactlyInAnyOrderElementsOf(memberBefore);
-        assertThat(gameStatus(groupGame.gameId())).isEqualTo("CANCELLED");
-    }
-
     private record GroupGame(Long groupId, Long gameId) {}
 
     private GroupGame groupGame() {

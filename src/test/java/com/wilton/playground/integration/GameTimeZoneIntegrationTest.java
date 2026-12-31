@@ -86,14 +86,14 @@ class GameTimeZoneIntegrationTest extends AbstractGameRecordingIntegrationTest {
         String gameId = id(create("2026-07-04T19:00", "UTC", NEW_YORK));
 
         assertTimes(
-                update(gameId, "localStart: \"2026-07-05T18:00\""),
-                "2026-07-05T22:00:00Z",
-                "2026-07-05T18:00",
+                update(gameId, "localStart: \"2030-07-05T18:00\""),
+                "2030-07-05T22:00:00Z",
+                "2030-07-05T18:00",
                 "America/New_York");
         assertTimes(
-                update(gameId, "localStart: \"2026-07-06T18:00\", place: " + LOS_ANGELES),
-                "2026-07-07T01:00:00Z",
-                "2026-07-06T18:00",
+                update(gameId, "localStart: \"2030-07-06T18:00\", place: " + LOS_ANGELES),
+                "2030-07-07T01:00:00Z",
+                "2030-07-06T18:00",
                 "America/Los_Angeles");
     }
 

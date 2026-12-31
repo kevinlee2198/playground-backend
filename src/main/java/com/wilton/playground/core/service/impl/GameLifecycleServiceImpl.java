@@ -1,29 +1,22 @@
 package com.wilton.playground.core.service.impl;
 
-import static com.wilton.playground.common.security.SecurityUtil.canUserPerformAction;
-import static com.wilton.playground.common.security.SecurityUtil.logDenied;
 import static com.wilton.playground.core.security.GameVisibilityAttributeMaps.GAME_RESOURCE_NAME;
 
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.service.PermissionService;
-import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameLifecycleEvent;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
-import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
+import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameFinalizationHook;
 import com.wilton.playground.core.service.GameLifecycleService;
-import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameQuestion;
-import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.GameWriteGate;
-import com.wilton.playground.core.service.GameWriteKind;
 import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
@@ -35,7 +28,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,38 +37,29 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
     private static final Logger log = LoggerFactory.getLogger(GameLifecycleServiceImpl.class);
 
     private final GameRepository gameRepository;
-    private final PermissionService permissionService;
-    private final GameOwnershipResolver gameOwnershipResolver;
     private final ApplicationEventPublisher applicationEventPublisher;
     private final GameEventPublisher gameEventPublisher;
-    private final GamePermissionPrincipals gamePermissionPrincipals;
-    private final GameService gameService;
     private final List<GameFinalizationHook> finalizationHooks;
     private final GameWriteGate gameWriteGate;
     private final GameActions gameActions;
+    private final GameCommands gameCommands;
 
     @Autowired
     GameLifecycleServiceImpl(
             GameRepository gameRepository,
-            PermissionService permissionService,
-            GameOwnershipResolver gameOwnershipResolver,
             ApplicationEventPublisher applicationEventPublisher,
             GameEventPublisher gameEventPublisher,
-            GamePermissionPrincipals gamePermissionPrincipals,
-            GameService gameService,
             List<GameFinalizationHook> finalizationHooks,
             GameWriteGate gameWriteGate,
-            GameActions gameActions) {
+            GameActions gameActions,
+            GameCommands gameCommands) {
         this.gameRepository = gameRepository;
-        this.permissionService = permissionService;
-        this.gameOwnershipResolver = gameOwnershipResolver;
         this.applicationEventPublisher = applicationEventPublisher;
         this.gameEventPublisher = gameEventPublisher;
-        this.gamePermissionPrincipals = gamePermissionPrincipals;
-        this.gameService = gameService;
         this.finalizationHooks = finalizationHooks;
         this.gameWriteGate = gameWriteGate;
         this.gameActions = gameActions;
+        this.gameCommands = gameCommands;
     }
 
     @Override
@@ -148,15 +131,15 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
     }
 
     private Game lockGameFor(GameAction action, Long gameId, PlaygroundPrincipal principal) {
-        LockedGame locked = lockGame(gameId);
-        gameActions.require(Set.of(GameQuestion.ofGame(gameId, action)), locked, principal);
-        return locked.game();
+        return lockFor(action, gameId, principal).game();
     }
 
-    private LockedGame lockGame(Long gameId) {
-        return gameWriteGate
+    private LockedGame lockFor(GameAction action, Long gameId, PlaygroundPrincipal principal) {
+        LockedGame locked = gameWriteGate
                 .lockForWrite(gameId)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
+        gameActions.require(Set.of(GameQuestion.ofGame(gameId, action)), locked, principal);
+        return locked;
     }
 
     @Override
@@ -209,31 +192,20 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
 
     @Override
     @Transactional
-    public Game cancelGame(Long gameId, String reason, PlaygroundPrincipal principal) {
-        LockedGame locked = lockGame(gameId);
-        Game game = locked.game();
-        if (!gameService.isReadable(game, principal)) {
-            logDenied(log, principal, GAME_RESOURCE_NAME, gameId, PlaygroundResourceAction.READ, "NOT_FOUND");
-            throw new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId);
-        }
-        if (!canUserPerformAction(
-                permissionService,
-                gamePermissionPrincipals.build(principal),
-                GAME_RESOURCE_NAME,
-                game,
-                PlaygroundResourceAction.CANCEL,
-                RosterResources.game(GameAuthScope.of(game), gameOwnershipResolver.resolve(gameId)))) {
-            logDenied(log, principal, GAME_RESOURCE_NAME, gameId, PlaygroundResourceAction.CANCEL, "DENIED");
-            throw new AccessDeniedException(
-                    "User cannot " + PlaygroundResourceAction.CANCEL + " on " + GAME_RESOURCE_NAME);
-        }
-        locked.requireWritable(GameWriteKind.CANCEL);
+    public Game cancelGame(Long gameId, String note, PlaygroundPrincipal principal) {
+        Game game = lockGameFor(GameAction.CANCEL, gameId, principal);
 
-        game.setGameStatus(game.getGameStatus().next(GameLifecycleEvent.CANCEL));
+        game.cancel(note);
         Game saved = gameRepository.save(game);
-        applicationEventPublisher.publishEvent(new GameCancelledEvent(gameId, principal.id(), reason));
+        applicationEventPublisher.publishEvent(new GameCancelledEvent(gameId, principal.id()));
         gameEventPublisher.pushGameChanged(gameId);
         log.info("Game {} cancelled", gameId);
         return saved;
+    }
+
+    @Override
+    @Transactional
+    public Game resumeGame(Long gameId, PlaygroundPrincipal principal) {
+        return gameCommands.resume(lockFor(GameAction.RESUME, gameId, principal), principal.id());
     }
 }

@@ -97,10 +97,7 @@ class GameSeriesPlaceIntegrationTest extends AbstractGameRecordingIntegrationTes
         assertThat(game(past)).isEqualTo(evening(today.minusDays(1), "Rec Center", "Court 1", NEW_YORK));
         assertThat(game(started)).isEqualTo(evening(today.plusDays(4), "Rec Center", "Court 1", NEW_YORK));
         assertThat(game(finished)).isEqualTo(evening(today.plusDays(5), "Rec Center", "Court 1", NEW_YORK));
-        awaitEventPublicationsDrained();
-        assertThat(jdbcTemplate.queryForList(
-                        "select user_id from notification where template = 'GAME_RESCHEDULED'", Long.class))
-                .containsExactly(member.id());
+        assertThat(toldWith("GAMES_CHANGED")).containsExactly(member.id());
     }
 
     @Test

@@ -4,7 +4,6 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.domain.geo.PlaceDetails;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.shared.GameLifecycleEvent;
 import com.wilton.playground.core.domain.ComingGames;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameAnswer;
@@ -19,8 +18,9 @@ import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.SeriesGameCommands;
 import com.wilton.playground.core.service.Venues;
 import com.wilton.playground.core.service.dto.SeriesGameValues;
-import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
+import com.wilton.playground.core.service.dto.event.GamesChangedEvent;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
+import com.wilton.playground.core.service.impl.GameMover.Movement;
 import com.wilton.playground.user.domain.Person;
 import java.time.Clock;
 import java.time.Instant;
@@ -137,20 +137,40 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
         }
         Instant now = clock.instant();
         List<Long> ids = gameRepository.findComingOrCancelledIdsBySourceSeriesId(seriesId, now);
+        List<Game> news = new ArrayList<>();
+        Set<Long> withAnotherStart = new HashSet<>();
         for (LockedGame locked : gameWriteGate.lockForWrite(ids)) {
             Game game = locked.game();
             if (!ComingGames.isComingOrCancelled(game, now)) {
                 continue;
             }
-            boolean moved = gameMover.moveWithSeries(game, before, after, timeZone, actorId, now);
+            Movement movement = gameMover.moveWithSeries(game, before, after, timeZone, actorId, now);
+            if (movement.isNews()) {
+                news.add(game);
+            }
+            if (movement.previousStart() != null) {
+                withAnotherStart.add(game.getId());
+            }
             boolean placesChanged = changePlaces(game, before, after);
             boolean settingsChanged = changeSettings(locked, before.settings(), after.settings());
-            if (moved || placesChanged || settingsChanged) {
+            if (movement.isAChange() || placesChanged || settingsChanged) {
                 gameRepository.save(game);
                 gameAnswers.settleAfterAChange(locked);
                 gameEventPublisher.pushGameChanged(game.getId());
             }
         }
+        tellOnce(news, withAnotherStart, actorId);
+    }
+
+    private void tellOnce(List<Game> changed, Set<Long> withAnotherStart, Long actorId) {
+        if (changed.isEmpty()) {
+            return;
+        }
+        applicationEventPublisher.publishEvent(new GamesChangedEvent(
+                changed.getFirst().getGroupId(),
+                actorId,
+                changed.stream().map(Game::getId).collect(Collectors.toSet()),
+                withAnotherStart));
     }
 
     private static boolean changePlaces(Game game, SeriesGameValues before, SeriesGameValues after) {
@@ -187,15 +207,18 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
         }
         Set<Long> withSomebody = gamesWithSomebody(
                 later.stream().map(locked -> locked.game().getId()).toList());
+        List<Game> cancelled = new ArrayList<>();
         List<LockedGame> empty = new ArrayList<>();
         for (LockedGame locked : later) {
             if (withSomebody.contains(locked.game().getId())) {
-                cancel(locked.game(), actorId);
+                cancel(locked.game());
+                cancelled.add(locked.game());
             } else {
                 empty.add(locked);
             }
         }
         gameCommands.deleteGames(empty);
+        tellOnce(cancelled, Set.of(), actorId);
     }
 
     private Set<Long> gamesWithSomebody(List<Long> gameIds) {
@@ -203,14 +226,13 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
         gameAthleteRepository.findByGame_IdInOrderByIdAsc(gameIds).stream()
                 .filter(athlete -> athlete.isPlays() || athlete.getAnswer() == GameAnswer.WAITING)
                 .forEach(athlete -> result.add(athlete.getGame().getId()));
-        result.addAll(standingInvitations.gameIdsWithAny(gameIds));
+        result.addAll(standingInvitations.inviteeIdsByGameId(gameIds).keySet());
         return result;
     }
 
-    private void cancel(Game game, Long actorId) {
-        game.setGameStatus(game.getGameStatus().next(GameLifecycleEvent.CANCEL));
+    private void cancel(Game game) {
+        game.cancel(null);
         gameRepository.save(game);
-        applicationEventPublisher.publishEvent(new GameCancelledEvent(game.getId(), actorId, null));
         gameEventPublisher.pushGameChanged(game.getId());
     }
 

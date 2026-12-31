@@ -35,6 +35,7 @@ import com.wilton.playground.notification.controller.dto.GameResultDisputedNotif
 import com.wilton.playground.notification.controller.dto.GameResultReportedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultVoidedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameScheduledNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GamesChangedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.InvitationReceivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.LeagueArchivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.MemberJoinedNotificationGraphQLDto;
@@ -134,6 +135,13 @@ class LeagueNotificationController {
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         return personResolver.accounts(
                 notifications, MemberJoinedNotificationGraphQLDto::getUserId, principal, blockedUserContext);
+    }
+
+    @BatchMapping(typeName = "GamesChangedNotification", field = "group")
+    public Map<GamesChangedNotificationGraphQLDto, GroupGraphQLDto> gamesChangedGroup(
+            List<GamesChangedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return groups(notifications, GamesChangedNotificationGraphQLDto::getGroupId, principal);
     }
 
     @BatchMapping(typeName = "MemberRemovedNotification", field = "community")

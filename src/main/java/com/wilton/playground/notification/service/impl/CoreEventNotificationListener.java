@@ -1,17 +1,20 @@
 package com.wilton.playground.notification.service.impl;
 
 import com.wilton.playground.core.service.GameAthleteUserIdResolver;
+import com.wilton.playground.core.service.PeopleOfGames;
 import com.wilton.playground.core.service.dto.event.AddedToGameNotificationEvent;
 import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
 import com.wilton.playground.core.service.dto.event.GameInvitationNotificationEvent;
 import com.wilton.playground.core.service.dto.event.GameMovedEvent;
+import com.wilton.playground.core.service.dto.event.GameResumedEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
+import com.wilton.playground.core.service.dto.event.GamesChangedEvent;
 import com.wilton.playground.notification.domain.NotificationTemplate;
 import com.wilton.playground.notification.service.NotificationPublisher;
 import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -27,11 +30,16 @@ class CoreEventNotificationListener {
     private static final Logger log = LoggerFactory.getLogger(CoreEventNotificationListener.class);
 
     private final GameAthleteUserIdResolver athletes;
+    private final PeopleOfGames peopleOfGames;
     private final NotificationPublisher notificationPublisher;
 
     @Autowired
-    CoreEventNotificationListener(GameAthleteUserIdResolver athletes, NotificationPublisher notificationPublisher) {
+    CoreEventNotificationListener(
+            GameAthleteUserIdResolver athletes,
+            PeopleOfGames peopleOfGames,
+            NotificationPublisher notificationPublisher) {
         this.athletes = athletes;
+        this.peopleOfGames = peopleOfGames;
         this.notificationPublisher = notificationPublisher;
     }
 
@@ -61,13 +69,14 @@ class CoreEventNotificationListener {
     public void onGameMoved(GameMovedEvent event) {
         Map<String, Object> tokens = new HashMap<>();
         tokens.put("gameId", event.gameId());
-        if (event.previousStart() != null) {
+        boolean hasAnotherStart = event.previousStart() != null;
+        if (hasAnotherStart) {
             tokens.put("previousStartDate", event.previousStart().toString());
         }
         tell(
                 event.eventId(),
                 NotificationTemplate.GAME_RESCHEDULED,
-                athletesExcept(event.actorId(), event.gameId()),
+                recipientsOf(event.gameId(), hasAnotherStart, event.actorId()),
                 tokens);
     }
 
@@ -76,8 +85,39 @@ class CoreEventNotificationListener {
         tell(
                 event.eventId(),
                 NotificationTemplate.GAME_CANCELLED,
-                athletesExcept(event.actorId(), event.gameId()),
+                recipientsOf(event.gameId(), false, event.actorId()),
                 Map.of("gameId", event.gameId()));
+    }
+
+    @ApplicationModuleListener
+    public void onGameResumed(GameResumedEvent event) {
+        tell(
+                event.eventId(),
+                NotificationTemplate.GAME_RESUMED,
+                recipientsOf(event.gameId(), false, event.actorId()),
+                Map.of("gameId", event.gameId()));
+    }
+
+    @ApplicationModuleListener
+    public void onGamesChanged(GamesChangedEvent event) {
+        List<CreateNotificationRequest> requests =
+                gameIdsByRecipient(event.gameIds(), event.gameIdsWithAnotherStart(), event.actorId())
+                        .entrySet()
+                        .stream()
+                        .map(recipient -> new CreateNotificationRequest(
+                                event.eventId(),
+                                NotificationTemplate.GAMES_CHANGED,
+                                recipient.getKey(),
+                                Map.of("groupId", event.groupId(), "gameIds", recipient.getValue())))
+                        .toList();
+        log.debug(
+                "Telling {} people of {} changed games of group {}",
+                requests.size(),
+                event.gameIds().size(),
+                event.groupId());
+        if (!requests.isEmpty()) {
+            notificationPublisher.publish(requests);
+        }
     }
 
     @ApplicationModuleListener
@@ -89,10 +129,18 @@ class CoreEventNotificationListener {
                 Map.of("gameId", event.gameId(), "actorId", event.actorId()));
     }
 
-    private Set<Long> athletesExcept(Long actorId, Long gameId) {
-        Set<Long> others = new HashSet<>(athletes.resolveAthleteUserIds(gameId));
-        others.remove(actorId);
-        return others;
+    private Set<Long> recipientsOf(Long gameId, boolean hasAnotherStart, Long actorId) {
+        Set<Long> gameIds = Set.of(gameId);
+        return gameIdsByRecipient(gameIds, hasAnotherStart ? gameIds : Set.of(), actorId)
+                .keySet();
+    }
+
+    private Map<Long, List<Long>> gameIdsByRecipient(
+            Set<Long> gameIds, Set<Long> gameIdsWithAnotherStart, Long actorId) {
+        Map<Long, List<Long>> gameIdsByRecipient =
+                new HashMap<>(peopleOfGames.gameIdsByAccount(gameIds, gameIdsWithAnotherStart));
+        gameIdsByRecipient.remove(actorId);
+        return gameIdsByRecipient;
     }
 
     private void tell(

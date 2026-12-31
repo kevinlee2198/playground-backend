@@ -67,6 +67,21 @@ class GameStatusTest {
     }
 
     @Nested
+    class Resume {
+        @Test
+        void cancelled_isScheduledAgain() {
+            assertThat(GameStatus.CANCELLED.next(GameLifecycleEvent.RESUME)).isEqualTo(GameStatus.SCHEDULED);
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = GameStatus.class, names = "CANCELLED", mode = EnumSource.Mode.EXCLUDE)
+        void anyOther_isRejected(GameStatus from) {
+            assertThatThrownBy(() -> from.next(GameLifecycleEvent.RESUME))
+                    .isInstanceOf(InvalidGameStatusTransitionException.class);
+        }
+    }
+
+    @Nested
     class ConfirmResult {
         @ParameterizedTest
         @EnumSource(
