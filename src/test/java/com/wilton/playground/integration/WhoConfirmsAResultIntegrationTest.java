@@ -133,6 +133,29 @@ class WhoConfirmsAResultIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void anAdminOrAScorekeeperWhoReportedForTheirTeam_isRefused_evenOnceTheyHaveLeftIt() {
+        for (String role : new String[] {"ADMIN", "SCOREKEEPER"}) {
+            fixtures.changeRole(leagueId, getCurrentUserId(redsPlayer), role);
+            fixtures.addPlayerToTeam(redsId, playerId(redsPlayer));
+            report(redsPlayer);
+            fixtures.removePlayerFromTeam(redsId, playerId(redsPlayer));
+
+            assertThat(confirm(redsPlayer)).as(role).isEqualTo(REPORTER_NOT_ALLOWED);
+        }
+        assertThat(confirm(bluesCaptain)).isEqualTo(CONFIRMED);
+    }
+
+    @Test
+    void aScorekeeperWhoReportedAsASubstitute_isRefused() {
+        fixtures.changeRole(leagueId, getCurrentUserId(member), "SCOREKEEPER");
+        addToTeamOfTheGame(member, gameId, redsSideId);
+        report(member);
+
+        assertThat(confirm(member)).isEqualTo(REPORTER_NOT_ALLOWED);
+        assertThat(confirm(owner)).isEqualTo(CONFIRMED);
+    }
+
+    @Test
     void reportedAgainByTheOtherTeam_theRuleFollowsTheLatestReport() {
         report(redsCaptain);
         report(bluesPlayer);

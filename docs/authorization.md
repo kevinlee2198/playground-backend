@@ -482,7 +482,7 @@ One side reports the result of a league game and the other side confirms it. "Ad
 **Which team reported** is settled when the result is reported: every team of the game whose captain the reporter is, or that they play for in the league or in this game. Changing teams or captains afterwards does not change it. Reporting again does: the rule follows the latest report.
 
 - Nobody who plays for a team that reported may confirm, whoever on the team reported it, and neither may the reporter. A captain who also plays for the other team may therefore not confirm that team's report.
-- An admin or a scorekeeper who plays for neither team may always confirm, also their own report. One who plays for a team has the rights of a player or captain here: they confirm only as the captain of the team that did not report.
+- An admin or a scorekeeper who plays for neither team may confirm, also their own report, unless they sent it for a team, as a player who has left it since or as a stand-in. One who plays for a team has the rights of a player or captain here: they confirm only as the captain of the team that did not report.
 - A report by someone of neither team, such as an admin who does not play, may be confirmed by the captain of either team.
 - A report by someone of both teams, and a report by a team whose captain also captains the other team, can be confirmed only by an admin or a scorekeeper who plays for neither.
 

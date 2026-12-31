@@ -198,6 +198,24 @@ resources:
       side_league_team_ids: ["10", "20"]
       reported_by_id: "7"
       reported_by_league_team_ids: ["10", "20"]
+  reportedForTheRedsByTheAdmin:
+    kind: game_result
+    id: reportedForTheRedsByTheAdmin
+    attr:
+      game_belongs_to: SEASON
+      game_league_id: "40"
+      side_league_team_ids: ["10", "20"]
+      reported_by_id: "9"
+      reported_by_league_team_ids: ["10"]
+  reportedForTheRedsByTheScorekeeper:
+    kind: game_result
+    id: reportedForTheRedsByTheScorekeeper
+    attr:
+      game_belongs_to: SEASON
+      game_league_id: "40"
+      side_league_team_ids: ["10", "20"]
+      reported_by_id: "18"
+      reported_by_league_team_ids: ["10"]
   reportedByTheAdmin:
     kind: game_result
     id: reportedByTheAdmin
@@ -400,6 +418,25 @@ tests:
     expected:
       - principal: bluesCaptain
         resource: reportedForTheRedsByTheNowBluesCaptain
+        actions: { confirm: EFFECT_DENY }
+
+  - name: an admin or a scorekeeper who reported for a team and has left it does not confirm their own report
+    input:
+      principals: [admin, scorekeeper]
+      resources: [reportedForTheRedsByTheAdmin, reportedForTheRedsByTheScorekeeper]
+      actions: [confirm]
+    expected:
+      - principal: admin
+        resource: reportedForTheRedsByTheAdmin
+        actions: { confirm: EFFECT_DENY }
+      - principal: admin
+        resource: reportedForTheRedsByTheScorekeeper
+        actions: { confirm: EFFECT_ALLOW }
+      - principal: scorekeeper
+        resource: reportedForTheRedsByTheAdmin
+        actions: { confirm: EFFECT_ALLOW }
+      - principal: scorekeeper
+        resource: reportedForTheRedsByTheScorekeeper
         actions: { confirm: EFFECT_DENY }
 
   - name: reported by a player of both teams
