@@ -137,16 +137,4 @@ class GameMemberServiceImpl implements GameMemberService {
     public Window<GameMember> getMembers(Long gameId, Scrollable scrollable) {
         return gameMemberRepository.findByGame_Id(gameId, scrollable.position(), scrollable.limit(), scrollable.sort());
     }
-
-    @Override
-    @Transactional(readOnly = true)
-    public GameRole getViewerRole(Long gameId, Long userId) {
-        if (userId == null) {
-            return null;
-        }
-        return gameMemberRepository
-                .findByGame_IdAndUser_Id(gameId, userId)
-                .map(GameMember::getRole)
-                .orElse(null);
-    }
 }

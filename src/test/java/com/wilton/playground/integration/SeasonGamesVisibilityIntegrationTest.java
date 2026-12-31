@@ -70,8 +70,7 @@ class SeasonGamesVisibilityIntegrationTest extends AbstractGameRecordingIntegrat
         String privateGame = schedule("PRIVATE", 1);
         List<String> all = List.of(publicGame, privateGame);
         Account owner = account("season-games-owner");
-        all.forEach(gameId -> change(
-                creator, "transferGameOwnership(input: { gameId: %s, userId: %d })".formatted(gameId, owner.id())));
+        all.forEach(gameId -> GameRolesByHand.makeOwner(jdbcTemplate, gameId, owner.id()));
         HttpGraphQlTester reader = readerFor(viewer, participant, owner, all);
 
         List<String> listed = page(reader, "first: 10").ids();
@@ -360,13 +359,13 @@ class SeasonGamesVisibilityIntegrationTest extends AbstractGameRecordingIntegrat
             }
             case ORGANIZATION_ADMIN -> leagues.addOrgAdmin(organizationId, reader.tester(), reader.id());
             case GAME_EDITOR ->
-                gameIds.forEach(gameId -> change(
-                        owner, "addGameEditor(input: { gameId: %s, userId: %d })".formatted(gameId, reader.id())));
-            case PENDING_INVITEE -> gameIds.forEach(gameId -> invite(owner, reader, gameId));
+                gameIds.forEach(gameId -> GameRolesByHand.makeEditor(jdbcTemplate, gameId, reader.id()));
+            case PENDING_INVITEE -> gameIds.forEach(gameId -> invite(creator, reader, gameId));
             case ACCEPTED_INVITEE ->
                 gameIds.forEach(gameId -> change(
                         reader,
-                        "acceptGameInvitation(input: { invitationId: %s })".formatted(invite(owner, reader, gameId))));
+                        "acceptGameInvitation(input: { invitationId: %s })"
+                                .formatted(invite(creator, reader, gameId))));
             default -> {}
         }
         return reader.tester();
@@ -376,9 +375,9 @@ class SeasonGamesVisibilityIntegrationTest extends AbstractGameRecordingIntegrat
         assertThat(mutationTypename(caller, call)).endsWith("Response");
     }
 
-    private static String invite(Account owner, Account invitee, String gameId) {
+    private static String invite(Account inviter, Account invitee, String gameId) {
         Map<String, Object> sent = mutation(
-                owner,
+                inviter,
                 "sendGameInvitations(input: { gameId: %s, userIds: [%d] })".formatted(gameId, invitee.id()),
                 "... on SendGameInvitationsResponse { invitations { id } }");
         return (String) map(((List<?>) sent.get("invitations")).getFirst()).get("id");

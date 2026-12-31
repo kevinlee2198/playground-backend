@@ -10,6 +10,7 @@ public enum PlaygroundResourceAction {
     BRING_GUEST,
     CREATE,
     UPDATE,
+    SET_VISIBILITY,
     DELETE,
     START,
     END,

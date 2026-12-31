@@ -25,6 +25,7 @@ import com.wilton.playground.common.security.service.dto.PermissionActionsOnReso
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.domain.sport.TennisFormat;
 import com.wilton.playground.core.service.GameCommands;
@@ -386,7 +387,7 @@ class LeagueServiceImplTest {
         @Test
         void archived_admin_throwsLeagueArchived_afterReadAndUpdate_nothingSaved() {
             League league = stubLeague(LeagueStatus.ARCHIVED);
-            UpdateLeagueRequest request = new UpdateLeagueRequest(LEAGUE_ID, "Renamed", null, null, null);
+            UpdateLeagueRequest request = new UpdateLeagueRequest(LEAGUE_ID, "Renamed", null, null, null, null);
 
             assertThatThrownBy(() -> service.updateLeague(request, principal()))
                     .isInstanceOf(LeagueArchivedException.class)
@@ -402,7 +403,7 @@ class LeagueServiceImplTest {
         @Test
         void archived_emptyPatch_throwsLeagueArchived() {
             stubLeague(LeagueStatus.ARCHIVED);
-            UpdateLeagueRequest request = new UpdateLeagueRequest(LEAGUE_ID, null, null, null, null);
+            UpdateLeagueRequest request = new UpdateLeagueRequest(LEAGUE_ID, null, null, null, null, null);
 
             assertThatThrownBy(() -> service.updateLeague(request, principal()))
                     .isInstanceOf(LeagueArchivedException.class)
@@ -416,7 +417,7 @@ class LeagueServiceImplTest {
             doThrow(new AccessDeniedException("not a league admin"))
                     .when(permissionContext)
                     .assertAllowed(any(), any(), eq(PlaygroundResourceAction.UPDATE));
-            UpdateLeagueRequest request = new UpdateLeagueRequest(LEAGUE_ID, "Renamed", null, null, null);
+            UpdateLeagueRequest request = new UpdateLeagueRequest(LEAGUE_ID, "Renamed", null, null, null, null);
 
             assertThatThrownBy(() -> service.updateLeague(request, principal()))
                     .isInstanceOf(AccessDeniedException.class);
@@ -426,7 +427,7 @@ class LeagueServiceImplTest {
         @Test
         void archived_withABadTimezone_throwsLeagueArchived() {
             stubLeague(LeagueStatus.ARCHIVED);
-            UpdateLeagueRequest request = new UpdateLeagueRequest(LEAGUE_ID, null, null, null, "Mars/Olympus");
+            UpdateLeagueRequest request = new UpdateLeagueRequest(LEAGUE_ID, null, null, null, "Mars/Olympus", null);
 
             assertThatThrownBy(() -> service.updateLeague(request, principal()))
                     .isInstanceOf(LeagueArchivedException.class)
@@ -437,7 +438,7 @@ class LeagueServiceImplTest {
         @Test
         void active_updatesProvidedFieldsOnly() {
             stubLeague(LeagueStatus.ACTIVE);
-            UpdateLeagueRequest request = new UpdateLeagueRequest(LEAGUE_ID, "Renamed", null, null, null);
+            UpdateLeagueRequest request = new UpdateLeagueRequest(LEAGUE_ID, "Renamed", null, null, null, null);
 
             League result = service.updateLeague(request, principal());
 
@@ -453,11 +454,39 @@ class LeagueServiceImplTest {
             when(seasonGameRepository.findGameIdsOfLeague(LEAGUE_ID)).thenReturn(List.of(3L, 4L));
 
             service.updateLeague(
-                    new UpdateLeagueRequest(LEAGUE_ID, null, null, LeagueVisibility.UNLISTED, null), principal());
+                    new UpdateLeagueRequest(LEAGUE_ID, null, null, LeagueVisibility.UNLISTED, null, null), principal());
             verifyNoInteractions(gameEventPublisher);
 
             service.updateLeague(
-                    new UpdateLeagueRequest(LEAGUE_ID, null, null, LeagueVisibility.PUBLIC, null), principal());
+                    new UpdateLeagueRequest(LEAGUE_ID, null, null, LeagueVisibility.PUBLIC, null, null), principal());
+            verify(gameEventPublisher).pushAudienceChanged(List.of(3L, 4L));
+        }
+
+        @Test
+        void aNewChoiceOfWhoEntersNumbers_hasTheOpenPagesOfItsGamesAskAgain_andTheSameOneDoesNot() {
+            stubLeague(LeagueStatus.ACTIVE);
+            when(seasonGameRepository.findGameIdsOfLeague(LEAGUE_ID)).thenReturn(List.of(3L, 4L));
+
+            service.updateLeague(
+                    new UpdateLeagueRequest(LEAGUE_ID, null, null, null, null, StatEntryMode.SELF_REPORT), principal());
+            verifyNoInteractions(gameEventPublisher);
+
+            League result = service.updateLeague(
+                    new UpdateLeagueRequest(LEAGUE_ID, null, null, null, null, StatEntryMode.OPEN), principal());
+            assertThat(result.getStatEntryMode()).isEqualTo(StatEntryMode.OPEN);
+            verify(gameEventPublisher).pushAudienceChanged(List.of(3L, 4L));
+        }
+
+        @Test
+        void aNewVisibilityAndANewChoiceOfWhoEntersNumbers_haveThemAskOnce() {
+            stubLeague(LeagueStatus.ACTIVE);
+            when(seasonGameRepository.findGameIdsOfLeague(LEAGUE_ID)).thenReturn(List.of(3L, 4L));
+
+            service.updateLeague(
+                    new UpdateLeagueRequest(
+                            LEAGUE_ID, null, null, LeagueVisibility.PUBLIC, null, StatEntryMode.MANAGER_ONLY),
+                    principal());
+
             verify(gameEventPublisher).pushAudienceChanged(List.of(3L, 4L));
         }
     }

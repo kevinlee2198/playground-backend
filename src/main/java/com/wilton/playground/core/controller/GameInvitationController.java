@@ -17,7 +17,6 @@ import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.GameInvitation;
 import com.wilton.playground.core.domain.GameInvitationStatus;
 import com.wilton.playground.core.service.GameInvitationService;
-import com.wilton.playground.core.service.GameMemberService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.dto.SentGameInvitations;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
@@ -49,7 +48,6 @@ import org.springframework.web.bind.annotation.RestController;
 class GameInvitationController {
 
     private final GameInvitationService gameInvitationService;
-    private final GameMemberService gameMemberService;
     private final GameService gameService;
     private final ConversionService conversionService;
     private final PlaygroundUserService playgroundUserService;
@@ -58,13 +56,11 @@ class GameInvitationController {
     @Autowired
     GameInvitationController(
             GameInvitationService gameInvitationService,
-            GameMemberService gameMemberService,
             GameService gameService,
             ConversionService conversionService,
             PlaygroundUserService playgroundUserService,
             GameGraphQLDtoFactory gameGraphQLDtoFactory) {
         this.gameInvitationService = gameInvitationService;
-        this.gameMemberService = gameMemberService;
         this.gameService = gameService;
         this.conversionService = conversionService;
         this.playgroundUserService = playgroundUserService;
@@ -114,15 +110,11 @@ class GameInvitationController {
             @Argument GameInvitationStatus status,
             ScrollSubrange subrange,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
-        if (principal == null || gameMemberService.getViewerRole(game.getId(), principal.id()) == null) {
-            return Window.from(List.of(), ignored -> ScrollPosition.keyset(), false);
-        }
-
         ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
 
         Window<GameInvitation> invitations = gameInvitationService.getGameInvitations(
-                game.getId(), status, new Scrollable(position, limit, GraphQLScrollUtil.NEWEST_FIRST));
+                game.getId(), status, new Scrollable(position, limit, GraphQLScrollUtil.NEWEST_FIRST), principal);
         return invitations.map(this::toDto);
     }
 

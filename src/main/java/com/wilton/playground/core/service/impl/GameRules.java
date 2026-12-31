@@ -43,7 +43,16 @@ final class GameRules {
 
     static final Map<GameAction, GameRule> GAME_RULES = Map.ofEntries(
             rule(GameAction.UPDATE, game(PlaygroundResourceAction.UPDATE), EDIT, notCalledOff()),
-            rule(GameAction.DELETE, game(PlaygroundResourceAction.DELETE), DELETE, always()),
+            rule(
+                    GameAction.SET_VISIBILITY,
+                    game(PlaygroundResourceAction.SET_VISIBILITY),
+                    EDIT,
+                    notCalledOff().and(when(state -> !state.closedByItsLeague()))),
+            rule(
+                    GameAction.DELETE,
+                    game(PlaygroundResourceAction.DELETE),
+                    DELETE,
+                    when(state -> !state.hasASettledLeagueResult())),
             rule(GameAction.START, game(PlaygroundResourceAction.START), START, during(SCHEDULED)),
             rule(GameAction.END, game(PlaygroundResourceAction.END), END, during(IN_PROGRESS)),
             rule(
@@ -213,14 +222,8 @@ final class GameRules {
     }
 
     private static PolicyOf game(PlaygroundResourceAction action) {
-        return (question, facts, _) -> ask(
-                question,
-                GAME,
-                action,
-                scoped(
-                        facts,
-                        ResourceAttributeEnrichers.gameOwnership(
-                                facts.ownership().ownerId(), facts.ownership().editorIds())));
+        return (question, facts, _) ->
+                ask(question, GAME, action, RosterResources.game(facts.scope(), facts.ownership()));
     }
 
     private static PolicyOf media(PlaygroundResourceAction action) {
@@ -228,8 +231,7 @@ final class GameRules {
                 question,
                 GAME_MEDIA,
                 action,
-                ResourceAttributeEnrichers.gameContext(
-                        facts.ownership().ownerId(), facts.ownership().editorIds(), state.athleteUserIds()));
+                RosterResources.gameWithAthletes(facts.scope(), facts.ownership(), state.athleteUserIds()));
     }
 
     private static PermissionActionsOnResource readWholePlace(
@@ -246,7 +248,7 @@ final class GameRules {
                 question,
                 GAME,
                 PlaygroundResourceAction.BRING_GUEST,
-                RosterResources.bringingAGuest(facts.scope(), facts.ownership(), state.athleteUserIds()));
+                RosterResources.gameWithAthletes(facts.scope(), facts.ownership(), state.athleteUserIds()));
     }
 
     private static PermissionActionsOnResource changeSide(GameQuestion question, PolicyFacts facts, GameState state) {

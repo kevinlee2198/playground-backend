@@ -42,33 +42,12 @@ public final class ResourceAttributeEnrichers {
     static final String STAT_ENTRY_MODE = "stat_entry_mode";
     static final String TARGET_USER_ID = "target_user_id";
     static final String GAME_RECORDED = "game_recorded";
+    static final String GAME_BELONGS_TO = "game_belongs_to";
     static final String GAME_GROUP_ID = "game_group_id";
     static final String GAME_ORIGIN = "game_origin";
     static final String LINK_ACCESS = "link_access";
 
-    public static ResourceAttributeEnricher withGameGroup(ResourceAttributeEnricher base, Long groupId) {
-        if (groupId == null) {
-            return base;
-        }
-        return () -> {
-            Map<String, PermissionAttribute> attrs = new HashMap<>(base.enrich());
-            attrs.put(GAME_GROUP_ID, PermissionAttribute.stringValue(groupId.toString()));
-            return attrs;
-        };
-    }
-
     public static final String GAME_LEAGUE_ID = "game_league_id";
-
-    public static ResourceAttributeEnricher withGameLeague(ResourceAttributeEnricher base, Long leagueId) {
-        if (leagueId == null) {
-            return base;
-        }
-        return () -> {
-            Map<String, PermissionAttribute> attrs = new HashMap<>(base.enrich());
-            attrs.put(GAME_LEAGUE_ID, PermissionAttribute.stringValue(leagueId.toString()));
-            return attrs;
-        };
-    }
 
     public static ResourceAttributeEnricher withSideLeagueTeam(ResourceAttributeEnricher base, Long leagueTeamId) {
         if (leagueTeamId == null) {
@@ -82,7 +61,8 @@ public final class ResourceAttributeEnrichers {
     }
 
     /**
-     * Decorates a game-scoped enricher with both {@code game_group_id} and {@code game_league_id}.
+     * Decorates a game-scoped enricher with {@code game_group_id} and {@code game_league_id}, and with
+     * {@code game_belongs_to}, which is always set: without it nobody counts as the game's organizer.
      * Both ids must come from the loaded {@code Game} row, never from request input.
      *
      * @param base     the enricher supplying the remaining game attributes
@@ -90,7 +70,24 @@ public final class ResourceAttributeEnrichers {
      * @param leagueId the league of the game's season, or null
      */
     public static ResourceAttributeEnricher withGameScope(ResourceAttributeEnricher base, Long groupId, Long leagueId) {
-        return withGameLeague(withGameGroup(base, groupId), leagueId);
+        return () -> {
+            Map<String, PermissionAttribute> attrs = new HashMap<>(base.enrich());
+            attrs.put(GAME_BELONGS_TO, PermissionAttribute.stringValue(belongsTo(groupId, leagueId)));
+            if (groupId != null) {
+                attrs.put(GAME_GROUP_ID, PermissionAttribute.stringValue(groupId.toString()));
+            }
+            if (leagueId != null) {
+                attrs.put(GAME_LEAGUE_ID, PermissionAttribute.stringValue(leagueId.toString()));
+            }
+            return attrs;
+        };
+    }
+
+    private static String belongsTo(Long groupId, Long leagueId) {
+        if (leagueId != null) {
+            return "SEASON";
+        }
+        return groupId != null ? "GROUP" : "NOTHING";
     }
 
     /**

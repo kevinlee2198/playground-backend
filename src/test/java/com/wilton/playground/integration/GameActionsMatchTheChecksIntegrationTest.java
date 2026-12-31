@@ -89,6 +89,7 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static final String UPDATE = "updateGame(input: { id: %1$s, description: \"Later\" })";
+    private static final String SET_VISIBILITY = "updateGame(input: { id: %1$s, visibility: PRIVATE })";
     private static final String DELETE = "deleteGame(input: { id: %1$s })";
     private static final String START = "startGame(input: { id: %1$s })";
     private static final String END = "endGame(input: { id: %1$s })";
@@ -317,6 +318,17 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 row(UPDATE, GameAction.UPDATE, EDITOR, PICKUP, SCHEDULED, ALLOWED),
                 row(UPDATE, GameAction.UPDATE, LEAGUE_ADMIN, LEAGUE, SCHEDULED, ALLOWED),
                 row(UPDATE, GameAction.UPDATE, GROUP_ADMIN, GROUP, SCHEDULED, ALLOWED),
+                row(UPDATE, GameAction.UPDATE, OWNER, GROUP, SCHEDULED, ALLOWED),
+                row(UPDATE, GameAction.UPDATE, EDITOR, GROUP, SCHEDULED, REFUSED),
+                row(UPDATE, GameAction.UPDATE, EDITOR, LEAGUE, SCHEDULED, REFUSED),
+                row(SET_VISIBILITY, GameAction.SET_VISIBILITY, OWNER, PICKUP, SCHEDULED, ALLOWED),
+                row(SET_VISIBILITY, GameAction.SET_VISIBILITY, EDITOR, PICKUP, SCHEDULED, ALLOWED),
+                row(SET_VISIBILITY, GameAction.SET_VISIBILITY, LEAGUE_ADMIN, LEAGUE, SCHEDULED, ALLOWED),
+                row(SET_VISIBILITY, GameAction.SET_VISIBILITY, GROUP_ADMIN, PUBLIC_GROUP, SCHEDULED, ALLOWED),
+                row(SET_VISIBILITY, GameAction.SET_VISIBILITY, OWNER, PUBLIC_GROUP, SCHEDULED, REFUSED),
+                row(SET_VISIBILITY, GameAction.SET_VISIBILITY, PLAYER, PICKUP, SCHEDULED, REFUSED),
+                row(SET_VISIBILITY, GameAction.SET_VISIBILITY, OWNER, PICKUP, CANCELLED, REFUSED),
+                row(SET_VISIBILITY, GameAction.SET_VISIBILITY, OWNER, ARCHIVED_LEAGUE, SCHEDULED, REFUSED),
                 row(UPDATE, GameAction.UPDATE, PLAYER, PICKUP, SCHEDULED, REFUSED),
                 row(UPDATE, GameAction.UPDATE, OWNER, PICKUP, CANCELLED, REFUSED),
                 row(UPDATE, GameAction.UPDATE, OWNER, LEAGUE, FORFEITED, REFUSED),
@@ -324,12 +336,18 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 row(UPDATE, GameAction.UPDATE, GROUP_ADMIN, ARCHIVED_GROUP, SCHEDULED, REFUSED),
                 row(DELETE, GameAction.DELETE, OWNER, PICKUP, SCHEDULED, ALLOWED),
                 row(DELETE, GameAction.DELETE, OWNER, PICKUP, CANCELLED, ALLOWED),
-                row(DELETE, GameAction.DELETE, OWNER, LEAGUE, FORFEITED, ALLOWED),
+                row(DELETE, GameAction.DELETE, OWNER, PICKUP, FINALIZED, ALLOWED),
+                row(DELETE, GameAction.DELETE, LEAGUE_ADMIN, LEAGUE, SCHEDULED, ALLOWED),
+                row(DELETE, GameAction.DELETE, LEAGUE_ADMIN, LEAGUE, CANCELLED, ALLOWED),
+                row(DELETE, GameAction.DELETE, GROUP_ADMIN, GROUP, SCHEDULED, ALLOWED),
+                row(DELETE, GameAction.DELETE, GROUP_ADMIN, GROUP, FINALIZED, ALLOWED),
                 row(DELETE, GameAction.DELETE, OWNER, ARCHIVED_LEAGUE, CANCELLED, ALLOWED),
                 row(DELETE, GameAction.DELETE, OWNER, ARCHIVED_GROUP, CANCELLED, ALLOWED),
                 row(DELETE, GameAction.DELETE, EDITOR, PICKUP, SCHEDULED, REFUSED),
-                row(DELETE, GameAction.DELETE, LEAGUE_ADMIN, LEAGUE, SCHEDULED, REFUSED),
-                row(DELETE, GameAction.DELETE, GROUP_ADMIN, GROUP, SCHEDULED, REFUSED),
+                row(DELETE, GameAction.DELETE, LEAGUE_ADMIN, LEAGUE, FINALIZED, REFUSED),
+                row(DELETE, GameAction.DELETE, LEAGUE_ADMIN, LEAGUE, FORFEITED, REFUSED),
+                row(DELETE, GameAction.DELETE, EDITOR, LEAGUE, SCHEDULED, REFUSED),
+                row(DELETE, GameAction.DELETE, GROUP_MEMBER, GROUP, SCHEDULED, REFUSED),
                 row(DELETE, GameAction.DELETE, OWNER, ARCHIVED_LEAGUE, FORFEITED, REFUSED),
                 row(DELETE, GameAction.DELETE, OWNER, ARCHIVED_GROUP, SCHEDULED, REFUSED));
     }
@@ -365,10 +383,10 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
         return Stream.of(ADD_EDITOR, REMOVE_EDITOR, TRANSFER)
                 .flatMap(mutation -> Stream.of(
                         row(mutation, GameAction.MANAGE_EDITORS, OWNER, PICKUP, SCHEDULED, ALLOWED),
-                        row(mutation, GameAction.MANAGE_EDITORS, OWNER, ARCHIVED_LEAGUE, SCHEDULED, ALLOWED),
                         row(mutation, GameAction.MANAGE_EDITORS, OWNER, ARCHIVED_GROUP, SCHEDULED, ALLOWED),
                         row(mutation, GameAction.MANAGE_EDITORS, EDITOR, PICKUP, SCHEDULED, REFUSED),
                         row(mutation, GameAction.MANAGE_EDITORS, STRANGER, PICKUP, SCHEDULED, REFUSED),
+                        row(mutation, GameAction.MANAGE_EDITORS, OWNER, LEAGUE, SCHEDULED, REFUSED),
                         row(mutation, GameAction.MANAGE_EDITORS, LEAGUE_ADMIN, LEAGUE, SCHEDULED, REFUSED),
                         row(mutation, GameAction.MANAGE_EDITORS, GROUP_ADMIN, GROUP, SCHEDULED, REFUSED)));
     }
@@ -377,8 +395,10 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
         return Stream.of(
                 row(INVITE, GameAction.INVITE, EDITOR, PICKUP, SCHEDULED, ALLOWED),
                 row(INVITE, GameAction.INVITE, EDITOR, PICKUP, IN_PROGRESS, ALLOWED),
-                row(INVITE, GameAction.INVITE, LEAGUE_ADMIN, LEAGUE, SCHEDULED, REFUSED),
-                row(INVITE, GameAction.INVITE, GROUP_ADMIN, GROUP, SCHEDULED, REFUSED),
+                row(INVITE, GameAction.INVITE, LEAGUE_ADMIN, LEAGUE, SCHEDULED, ALLOWED),
+                row(INVITE, GameAction.INVITE, GROUP_ADMIN, GROUP, SCHEDULED, ALLOWED),
+                row(INVITE, GameAction.INVITE, EDITOR, LEAGUE, SCHEDULED, REFUSED),
+                row(INVITE, GameAction.INVITE, GROUP_MEMBER, GROUP, SCHEDULED, REFUSED),
                 row(INVITE, GameAction.INVITE, EDITOR, PICKUP, COMPLETE, REFUSED),
                 row(INVITE, GameAction.INVITE, EDITOR, PICKUP, CANCELLED, REFUSED),
                 row(INVITE, GameAction.INVITE, OWNER, LEAGUE, FORFEITED, REFUSED),
@@ -578,6 +598,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 row(SAVE_ANOTHERS_STATS, GameAction.ENTER_STATS, LEAGUE_ADMIN, LEAGUE, FORFEITED, REFUSED),
                 row(SAVE_ANOTHERS_STATS, GameAction.ENTER_STATS, PLAYER, PICKUP, IN_PROGRESS, ALLOWED),
                 row(SAVE_ANOTHERS_STATS, GameAction.ENTER_STATS, PLAYER, SELF_REPORT, IN_PROGRESS, REFUSED),
+                row(SAVE_ANOTHERS_STATS, GameAction.ENTER_STATS, PLAYER, LEAGUE, IN_PROGRESS, REFUSED),
                 row(SAVE_OWN_AND_ANOTHERS_STATS, GameAction.ENTER_STATS, PLAYER, PICKUP, IN_PROGRESS, ALLOWED),
                 row(SAVE_OWN_AND_ANOTHERS_STATS, GameAction.ENTER_STATS, PLAYER, SELF_REPORT, IN_PROGRESS, REFUSED),
                 row(SAVE_ANOTHERS_STATS, GameAction.ENTER_STATS, STRANGER, PICKUP, IN_PROGRESS, REFUSED),
@@ -607,7 +628,10 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 .flatMap(mutation -> Stream.of(
                         row(mutation, GameAction.ADD_MEDIA, PLAYER, PICKUP, IN_PROGRESS, ALLOWED),
                         row(mutation, GameAction.ADD_MEDIA, PLAYER, ARCHIVED_LEAGUE, FINALIZED, ALLOWED),
-                        row(mutation, GameAction.ADD_MEDIA, LEAGUE_ADMIN, LEAGUE, IN_PROGRESS, REFUSED),
+                        row(mutation, GameAction.ADD_MEDIA, LEAGUE_ADMIN, LEAGUE, IN_PROGRESS, ALLOWED),
+                        row(mutation, GameAction.ADD_MEDIA, GROUP_ADMIN, GROUP, IN_PROGRESS, ALLOWED),
+                        row(mutation, GameAction.ADD_MEDIA, EDITOR, LEAGUE, IN_PROGRESS, REFUSED),
+                        row(mutation, GameAction.ADD_MEDIA, STRANGER, PICKUP, IN_PROGRESS, REFUSED),
                         row(mutation, GameAction.ADD_MEDIA, OWNER, PICKUP, SCHEDULED, REFUSED)));
     }
 
@@ -615,8 +639,9 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
         return Stream.of(
                 row(DELETE_ANOTHERS_MEDIA, GameAction.MODERATE_MEDIA, OWNER, PICKUP, IN_PROGRESS, ALLOWED),
                 row(DELETE_ANOTHERS_MEDIA, GameAction.MODERATE_MEDIA, PLAYER, PICKUP, IN_PROGRESS, REFUSED),
-                row(DELETE_ANOTHERS_MEDIA, GameAction.MODERATE_MEDIA, LEAGUE_ADMIN, LEAGUE, IN_PROGRESS, REFUSED),
-                row(DELETE_ANOTHERS_MEDIA, GameAction.MODERATE_MEDIA, GROUP_ADMIN, GROUP, IN_PROGRESS, REFUSED));
+                row(DELETE_ANOTHERS_MEDIA, GameAction.MODERATE_MEDIA, EDITOR, LEAGUE, IN_PROGRESS, REFUSED),
+                row(DELETE_ANOTHERS_MEDIA, GameAction.MODERATE_MEDIA, LEAGUE_ADMIN, LEAGUE, IN_PROGRESS, ALLOWED),
+                row(DELETE_ANOTHERS_MEDIA, GameAction.MODERATE_MEDIA, GROUP_ADMIN, GROUP, IN_PROGRESS, ALLOWED));
     }
 
     private static Row row(
@@ -782,7 +807,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 }
                 moveStart(gameId, lessThanADayAgo());
                 if (place == PUBLIC_GROUP) {
-                    change(owner, "updateGame(input: { id: %s, visibility: PUBLIC })".formatted(gameId));
+                    change(groupOwner, "updateGame(input: { id: %s, visibility: PUBLIC })".formatted(gameId));
                 }
                 Scene scene = finished(gameId, row, people);
                 if (place != GROUP && place != PUBLIC_GROUP) {
@@ -798,7 +823,11 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
         Account editor = account("match-editor");
         Account otherEditor = account("match-other-editor");
         for (Account each : List.of(editor, otherEditor)) {
-            change(owner, ADD_EDITOR.formatted(gameId, each.id()));
+            if (people.containsKey(LEAGUE_ADMIN)) {
+                GameRolesByHand.makeEditor(jdbcTemplate, gameId, each.id());
+            } else {
+                change(owner, ADD_EDITOR.formatted(gameId, each.id()));
+            }
         }
         people.put(EDITOR, editor);
         if (!people.containsKey(row.person())) {

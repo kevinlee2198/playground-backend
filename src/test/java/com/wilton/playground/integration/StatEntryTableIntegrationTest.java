@@ -63,6 +63,7 @@ class StatEntryTableIntegrationTest extends AbstractIntegrationTest {
     private Long participantId;
     private Long otherParticipantId;
     private LeagueTestFixtures fixtures;
+    private String leagueId;
     private String gameId;
 
     @BeforeEach
@@ -79,7 +80,7 @@ class StatEntryTableIntegrationTest extends AbstractIntegrationTest {
 
         fixtures = new LeagueTestFixtures(owner);
         String orgId = fixtures.createOrganization("Table Org");
-        String leagueId = fixtures.createLeague(orgId, "Table League", "PUBLIC");
+        leagueId = fixtures.createLeague(orgId, "Table League", "PUBLIC");
         String seasonId = fixtures.createSeason(leagueId);
         String redsId = fixtures.createTeam(seasonId, "Reds");
         String bluesId = fixtures.createTeam(seasonId, "Blues");
@@ -89,9 +90,7 @@ class StatEntryTableIntegrationTest extends AbstractIntegrationTest {
         fixtures.addPlayerToTeam(redsId, fixtures.memberId(leagueId, participantId));
         fixtures.addPlayerToTeam(bluesId, fixtures.memberId(leagueId, otherParticipantId));
         gameId = fixtures.scheduleGame(seasonId, redsId, bluesId, "PUBLIC");
-        mutate(
-                "addGameEditor(input: { gameId: %s, userId: %d })".formatted(gameId, getCurrentUserId(editor)),
-                "AddGameEditorResponse");
+        GameRolesByHand.makeEditor(jdbcTemplate, gameId, getCurrentUserId(editor));
     }
 
     @ParameterizedTest
@@ -197,15 +196,20 @@ class StatEntryTableIntegrationTest extends AbstractIntegrationTest {
     }
 
     private void moveToAGroupOf(HttpGraphQlTester admin) {
-        String groupId = new GroupTestFixtures(admin).createGroup("Table Group");
+        GroupTestFixtures groups = new GroupTestFixtures(admin);
+        String groupId = groups.createGroup("Table Group");
+        groups.addMember(groupId, owner, getCurrentUserId(owner));
+        groups.addMember(groupId, editor, getCurrentUserId(editor));
         jdbcTemplate.update(
-                "update game set season_id = null, kind = null, group_id = ? where id = ?",
+                "update game set season_id = null, kind = null, stat_entry_mode = 'OPEN', group_id = ? where id = ?",
                 Long.valueOf(groupId),
                 Long.valueOf(gameId));
     }
 
     private void setStatEntryMode(String mode) {
-        jdbcTemplate.update("update game set stat_entry_mode = ? where id = ?", mode, Long.valueOf(gameId));
+        mutate(
+                "updateLeague(input: { leagueId: %s, statEntryMode: %s })".formatted(leagueId, mode),
+                "UpdateLeagueResponse");
     }
 
     private void mutate(String mutation, String expectedTypename) {

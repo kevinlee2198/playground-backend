@@ -25,8 +25,7 @@ resourcePolicy:
         - update
       effect: EFFECT_ALLOW
       derivedRoles:
-        - game_owner
-        - game_editor
+        - game_organizer
         - game_group_admin
         - game_league_admin
       condition:

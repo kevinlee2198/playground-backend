@@ -7,8 +7,6 @@ import static com.wilton.playground.core.security.GameVisibilityAttributeMaps.GA
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.ResourceAttributeEnricher;
-import com.wilton.playground.common.security.ResourceAttributeEnrichers;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameLifecycleEvent;
@@ -224,7 +222,7 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
                 GAME_RESOURCE_NAME,
                 game,
                 PlaygroundResourceAction.CANCEL,
-                managerEnricher(game))) {
+                RosterResources.game(GameAuthScope.of(game), gameOwnershipResolver.resolve(gameId)))) {
             logDenied(log, principal, GAME_RESOURCE_NAME, gameId, PlaygroundResourceAction.CANCEL, "DENIED");
             throw new AccessDeniedException(
                     "User cannot " + PlaygroundResourceAction.CANCEL + " on " + GAME_RESOURCE_NAME);
@@ -237,13 +235,5 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
         gameEventPublisher.pushGameChanged(gameId);
         log.info("Game {} cancelled", gameId);
         return saved;
-    }
-
-    private ResourceAttributeEnricher managerEnricher(Game game) {
-        var ownership = gameOwnershipResolver.resolve(game.getId());
-        return ResourceAttributeEnrichers.withGameScope(
-                ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()),
-                game.getGroupId(),
-                game.getLeagueId());
     }
 }

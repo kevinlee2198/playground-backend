@@ -95,7 +95,7 @@ class SidePermissions {
         require(
                 GAME_RESOURCE_NAME,
                 PlaygroundResourceAction.BRING_GUEST,
-                RosterResources.bringingAGuest(game.scope(), game.ownership(), playing),
+                RosterResources.gameWithAthletes(game.scope(), game.ownership(), playing),
                 gamePermissionPrincipals.build(principal));
     }
 

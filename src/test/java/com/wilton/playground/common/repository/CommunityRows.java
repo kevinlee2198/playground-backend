@@ -36,8 +36,8 @@ public final class CommunityRows {
 
     public void putInLeague(Long gameId, Long leagueId) {
         jdbc.update(
-                "update game set season_id = (select max(id) from season where league_id = ?), kind = 'REGULAR'"
-                        + " where id = ?",
+                "update game set season_id = (select max(id) from season where league_id = ?), kind = 'REGULAR',"
+                        + " stat_entry_mode = null where id = ?",
                 leagueId,
                 gameId);
     }

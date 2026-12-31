@@ -12,10 +12,17 @@ final class RosterResources {
 
     private RosterResources() {}
 
-    static ResourceAttributeEnricher bringingAGuest(
-            GameAuthScope scope, GameOwnership ownership, List<Long> playingUserIds) {
+    static ResourceAttributeEnricher game(GameAuthScope scope, GameOwnership ownership) {
         return ResourceAttributeEnrichers.withGameScope(
-                ResourceAttributeEnrichers.gameContext(ownership.ownerId(), ownership.editorIds(), playingUserIds),
+                ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()),
+                scope.groupId(),
+                scope.leagueId());
+    }
+
+    static ResourceAttributeEnricher gameWithAthletes(
+            GameAuthScope scope, GameOwnership ownership, List<Long> athleteUserIds) {
+        return ResourceAttributeEnrichers.withGameScope(
+                ResourceAttributeEnrichers.gameContext(ownership.ownerId(), ownership.editorIds(), athleteUserIds),
                 scope.groupId(),
                 scope.leagueId());
     }
