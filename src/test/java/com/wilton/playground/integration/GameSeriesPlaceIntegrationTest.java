@@ -84,7 +84,7 @@ class GameSeriesPlaceIntegrationTest extends AbstractGameRecordingIntegrationTes
         String movedByHand = gameOn(seriesId, today.plusDays(3));
         String started = gameOn(seriesId, today.plusDays(4));
         String finished = gameOn(seriesId, today.plusDays(5));
-        assertDone(RosterMutations.sayIn(untouched));
+        assertDone(RosterMutations.addToSingles(untouched, member.id()));
         assertDone("updateGame(input: { id: %s, place: { own: { name: \"A park\" } } })".formatted(movedByHand));
         assertDone("startGame(input: { id: %s })".formatted(started));
         assertDone("startGame(input: { id: %s })".formatted(finished));
