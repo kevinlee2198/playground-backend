@@ -356,7 +356,7 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
     @Test
     void addAthlete_byAStranger_onALoggedGame_refusedWhetherOrNotTheAccountExists() {
         Account stranger = account("ahl-stranger");
-        String gameId = loggedPublic(owner, BASKETBALL, named("Hoopers", me()), named("Rivals", guest("Ann")));
+        String gameId = loggedForTheLink(owner, BASKETBALL, named("Hoopers", me()), named("Rivals", guest("Ann")));
         String rivals = teams(gameId).get("Rivals");
 
         assertRefused(stranger, addUserCall(rivals, friend));
@@ -427,7 +427,7 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
     void selfRemovedUsers_ownerAndEditorSeeTheLeaver_playerAndLinkViewerSeeNothing() {
         Account player = account("ahl-player");
         Account stranger = account("ahl-stranger");
-        String gameId = loggedPublic(owner, BASKETBALL, named("Hoopers", me()), named("Rivals", guest("Ann")));
+        String gameId = loggedForTheLink(owner, BASKETBALL, named("Hoopers", me()), named("Rivals", guest("Ann")));
         Map<String, String> teams = teams(gameId);
         Account editor = editor(gameId, "ahl-editor");
         assertThat(mutationTypename(owner, addUserCall(teams.get("Hoopers"), friend)))

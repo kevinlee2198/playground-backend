@@ -22,19 +22,37 @@ class GameVisibilityChoicesTest {
     }
 
     @Test
-    void aGameOfASeasonOrAGroup_andALoggedOne_areNotJoinedByInvitation() {
+    void aGameOfASeason_isForEverybodyOrForItsOwnPeople() {
         Game ofASeason = new Game();
         ofASeason.setSeasonId(5L);
+
+        assertHasOnly(ofASeason, GameVisibility.PUBLIC, GameVisibility.PRIVATE);
+    }
+
+    @Test
+    void aGameOfAGroup_isNotJoinedByInvitation() {
         Game ofAGroup = new Game();
         ofAGroup.setGroupId(6L);
+
+        assertHasOnly(ofAGroup, GameVisibility.PUBLIC, GameVisibility.LINK, GameVisibility.PRIVATE);
+    }
+
+    @Test
+    void aLoggedGame_isNotForEverybody() {
         Game logged = new Game();
         logged.setOrigin(GameOrigin.LOGGED);
 
-        for (Game game : List.of(ofASeason, ofAGroup, logged)) {
-            GameVisibilityChoices.requireAllowed(game, GameVisibility.PUBLIC);
-            GameVisibilityChoices.requireAllowed(game, GameVisibility.PRIVATE);
-            assertThatThrownBy(() -> GameVisibilityChoices.requireAllowed(game, GameVisibility.PROTECTED))
-                    .isInstanceOf(InputNotAcceptedException.class);
+        assertHasOnly(logged, GameVisibility.LINK, GameVisibility.PRIVATE);
+    }
+
+    private static void assertHasOnly(Game game, GameVisibility... choices) {
+        for (GameVisibility visibility : GameVisibility.values()) {
+            if (List.of(choices).contains(visibility)) {
+                GameVisibilityChoices.requireAllowed(game, visibility);
+            } else {
+                assertThatThrownBy(() -> GameVisibilityChoices.requireAllowed(game, visibility))
+                        .isInstanceOf(InputNotAcceptedException.class);
+            }
         }
     }
 }

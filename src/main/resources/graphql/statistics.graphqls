@@ -47,7 +47,7 @@ input StatsFilterInput {
     gameIds.
     """
     userIds: [ID!]
-    """Tokens (Game.shareToken) of LOGGED games to include for a viewer who is not in them. At most 20."""
+    """Tokens (Game.shareToken) of games to include for a viewer who is not in them. At most 20."""
     shareTokens: [String!]
 }
 

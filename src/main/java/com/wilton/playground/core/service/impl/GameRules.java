@@ -220,13 +220,14 @@ final class GameRules {
                 PlaygroundResourceAction.ANSWER,
                 scoped(
                         facts,
-                        ResourceAttributeEnrichers.gameAnswerContext(
+                        ResourceAttributeEnrichers.gameReadContext(
                                 facts.ownership().ownerId(),
                                 facts.ownership().editorIds(),
                                 facts.scope().audience(),
                                 state.placeUserIds(),
                                 facts.invitees().pendingInviteeIds(),
-                                facts.invitees().acceptedInviteeIds())));
+                                facts.invitees().acceptedInviteeIds(),
+                                facts.scope().linkAccess())));
     }
 
     private static PolicyOf game(PlaygroundResourceAction action) {

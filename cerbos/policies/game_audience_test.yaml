@@ -1,6 +1,6 @@
 ---
 name: GameAudienceSuite
-description: Everybody reads a game that is not private; a private one is read by its own people and by the members of its league or group.
+description: Everybody reads a public or protected game; a private one, and one for the link without its link, is read by its own people and by the members of its league or group.
 
 principals:
   owner:
@@ -99,7 +99,6 @@ resources:
       game_place_user_ids: ["5", "6"]
       game_pending_invitee_ids: ["3"]
       game_accepted_invitee_ids: ["4"]
-      game_origin: PLANNED
       link_access: false
       game_belongs_to: SEASON
       game_league_id: "20"
@@ -120,7 +119,6 @@ resources:
       game_place_user_ids: ["5", "6"]
       game_pending_invitee_ids: ["3"]
       game_accepted_invitee_ids: ["4"]
-      game_origin: PLANNED
       link_access: false
       game_belongs_to: GROUP
       game_group_id: "10"
@@ -130,6 +128,12 @@ resources:
     attr:
       <<: *groupGame
       game_visibility: PRIVATE
+  linkGroupGame:
+    kind: game
+    id: linkGroupGame
+    attr:
+      <<: *groupGame
+      game_visibility: LINK
   publicGame:
     kind: game
     id: publicGame
@@ -141,7 +145,6 @@ resources:
       game_place_user_ids: ["5", "6"]
       game_pending_invitee_ids: ["3"]
       game_accepted_invitee_ids: ["4"]
-      game_origin: PLANNED
       link_access: false
       game_belongs_to: NOTHING
   protectedGame:
@@ -156,6 +159,19 @@ resources:
     attr:
       <<: *gameOfNobody
       game_visibility: PRIVATE
+  linkGame:
+    kind: game
+    id: linkGame
+    attr:
+      <<: *gameOfNobody
+      game_visibility: LINK
+  linkGameOpenedByItsLink:
+    kind: game
+    id: linkGameOpenedByItsLink
+    attr:
+      <<: *gameOfNobody
+      game_visibility: LINK
+      link_access: true
   privateLeagueGameWithoutAnOwner:
     kind: game
     id: privateLeagueGameWithoutAnOwner
@@ -166,20 +182,19 @@ resources:
       game_place_user_ids: []
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: []
-      game_origin: PLANNED
       link_access: false
       game_belongs_to: SEASON
       game_league_id: "20"
 
 tests:
-  - name: a game that is not private is read by everybody
+  - name: a public or protected game, and one opened by its link, is read by everybody
     input:
       principalGroups: [everybody]
-      resources: [publicLeagueGame, publicGroupGame, publicGame, protectedGame]
+      resources: [publicLeagueGame, publicGroupGame, publicGame, protectedGame, linkGameOpenedByItsLink]
       actions: [read]
     expected:
       - principalGroups: [everybody]
-        resources: [publicLeagueGame, publicGroupGame, publicGame, protectedGame]
+        resources: [publicLeagueGame, publicGroupGame, publicGame, protectedGame, linkGameOpenedByItsLink]
         actions:
           read: EFFECT_ALLOW
 
@@ -195,26 +210,26 @@ tests:
         actions:
           read: EFFECT_ALLOW
 
-  - name: a private game of a group is read by its own people and by the group, and by nobody else
+  - name: a private game of a group, or one for the link without its link, is read by its own people and by the group, and by nobody else
     input:
       principalGroups: [everybody]
-      resources: [privateGroupGame]
+      resources: [privateGroupGame, linkGroupGame]
       actions: [read]
     expected:
       - principalGroups: [itsOwnPeople]
         principals: [groupMember, groupAdmin]
-        resources: [privateGroupGame]
+        resources: [privateGroupGame, linkGroupGame]
         actions:
           read: EFFECT_ALLOW
 
-  - name: a private game that belongs to nothing is read by its own people only
+  - name: a private game that belongs to nothing, or one for the link without its link, is read by its own people only
     input:
       principalGroups: [everybody]
-      resources: [privateGame]
+      resources: [privateGame, linkGame]
       actions: [read]
     expected:
       - principalGroups: [itsOwnPeople]
-        resources: [privateGame]
+        resources: [privateGame, linkGame]
         actions:
           read: EFFECT_ALLOW
 

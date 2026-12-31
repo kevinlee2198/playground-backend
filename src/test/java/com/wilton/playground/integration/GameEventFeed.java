@@ -37,6 +37,17 @@ final class GameEventFeed implements AutoCloseable {
                 .subscribe(signals::add);
     }
 
+    GameEventFeed(WebSocketGraphQlTester subscriber, String gameId, String shareToken, String selection) {
+        subscription = subscriber
+                .document("subscription($token: String) { gameEvents(gameId: %s, token: $token) { __typename %s } }"
+                        .formatted(gameId, selection))
+                .variable("token", shareToken)
+                .executeSubscription()
+                .toFlux()
+                .materialize()
+                .subscribe(signals::add);
+    }
+
     static GameEventFeed listening(WebSocketGraphQlTester subscriber, String gameId, String selection) {
         GameEventFeed feed = new GameEventFeed(subscriber, gameId, selection);
         assertThat(feed.next()).containsEntry("__typename", STARTED);

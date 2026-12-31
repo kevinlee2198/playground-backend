@@ -79,7 +79,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
     @Transactional
     public GameSide addSide(AddSideRequest request, PlaygroundPrincipal principal) {
         Long gameId = request.gameId();
-        sidePermissions.requireOrganizer(PlaygroundResourceAction.CREATE, gameAccess(gameId), principal);
+        sidePermissions.requireOrganizer(PlaygroundResourceAction.CREATE, gameAccess(gameId, null), principal);
         LockedGame locked = lockedGame(gameId);
         Optional<GameSide> created = gameSideRepository.findByGame_IdAndRequestId(gameId, request.requestId());
         if (created.isPresent()) {
@@ -96,7 +96,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
     @Transactional
     public GameSide addAthlete(AddAthleteRequest request, PlaygroundPrincipal principal) {
         Long gameId = request.gameId();
-        requireMayAsk(request, gameAccess(gameId), principal);
+        requireMayAsk(request, gameAccess(gameId, request.token()), principal);
         LockedGame locked = lockedGame(gameId);
         Optional<GameAthlete> added = gameAthleteRepository.findByGame_IdAndRequestId(gameId, request.requestId());
         if (added.isPresent()) {
@@ -188,8 +188,8 @@ class UserRosterCommandsImpl implements UserRosterCommands {
         return side;
     }
 
-    private GameAccess gameAccess(Long gameId) {
-        return sidePermissions.beforeTheLock(gameId).orElseThrow(() -> gameNotFound(gameId));
+    private GameAccess gameAccess(Long gameId, String token) {
+        return sidePermissions.beforeTheLock(gameId, token).orElseThrow(() -> gameNotFound(gameId));
     }
 
     private LockedGame lockedGame(Long gameId) {

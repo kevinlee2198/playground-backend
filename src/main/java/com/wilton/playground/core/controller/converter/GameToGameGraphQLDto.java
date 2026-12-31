@@ -20,6 +20,7 @@ public class GameToGameGraphQLDto implements Converter<Game, GameGraphQLDto> {
         destination.setEndedAt(source.getEndedAt());
         destination.setTimeZone(source.getTimeZone());
         destination.setVisibility(source.getAudience());
+        destination.setShareToken(source.getShareToken());
         destination.setStatEntryMode(source.getStatEntryMode());
         destination.setPlaces(source.getPlaces());
 

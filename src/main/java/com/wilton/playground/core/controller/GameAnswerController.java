@@ -54,7 +54,7 @@ class GameAnswerController {
     @MutationMapping
     public Object answerGame(
             @Argument AnswerGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        Game game = gameAnswerService.answer(input.gameId(), input.answer(), input.sideId(), principal);
+        Game game = gameAnswerService.answer(input.gameId(), input.answer(), input.sideId(), input.token(), principal);
         return new AnswerGameResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
     }
 

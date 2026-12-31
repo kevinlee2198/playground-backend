@@ -26,16 +26,16 @@ import org.springframework.stereotype.Component;
 @Component
 class GameAccessSql {
 
-    static final Map<String, SqlAttributeMapping> ATTRIBUTES = attributes(false);
+    static final Map<String, SqlAttributeMapping> ATTRIBUTES = attributes("FALSE");
 
-    static final Map<String, SqlAttributeMapping> ATTRIBUTES_WITH_EVERY_LINK = attributes(true);
+    static final Map<String, SqlAttributeMapping> ATTRIBUTES_WITH_THE_LINKS_OF_LOGGED_GAMES =
+            attributes("g.origin = 'LOGGED'");
 
-    private static Map<String, SqlAttributeMapping> attributes(boolean withEveryLink) {
+    private static Map<String, SqlAttributeMapping> attributes(String opensThroughTheLink) {
         Map<String, SqlAttributeMapping> map = new HashMap<>();
 
         map.put("request.resource.attr.game_visibility", new SqlAttributeMapping.ColumnMapping(GameAudience.SQL));
-        map.put("request.resource.attr.game_origin", new SqlAttributeMapping.ColumnMapping("g.origin"));
-        SqlFragment linkAccess = new SqlFragment(withEveryLink ? "TRUE" : "FALSE", Map.of());
+        SqlFragment linkAccess = new SqlFragment(opensThroughTheLink, Map.of());
         map.put(
                 GameVisibilityAttributeMaps.LINK_ACCESS,
                 new SqlAttributeMapping.SqlFragmentMapping((op, val, prefix) -> {
@@ -130,8 +130,8 @@ class GameAccessSql {
         return new SqlFragment(readable.sql() + " AND " + outsideBlocks.sql(), parameters);
     }
 
-    SqlQueryPlanResult readableWithEveryLinkBy(PlaygroundPrincipal principal) {
-        return allowed(principal, "read", ATTRIBUTES_WITH_EVERY_LINK);
+    SqlQueryPlanResult readableWithTheLinksOfLoggedGamesBy(PlaygroundPrincipal principal) {
+        return allowed(principal, "read", ATTRIBUTES_WITH_THE_LINKS_OF_LOGGED_GAMES);
     }
 
     SqlQueryPlanResult wholePlaceReadableBy(PlaygroundPrincipal principal) {

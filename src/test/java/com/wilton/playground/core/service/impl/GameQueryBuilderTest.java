@@ -21,8 +21,8 @@ import org.junit.jupiter.api.Test;
 class GameQueryBuilderTest {
 
     private static final Instant NOW = Instant.parse("2024-06-01T00:00:00Z");
-    private static final String FOR_EVERYBODY = "g.origin = 'PLANNED'\nAND g.visibility IN ('PUBLIC', 'PROTECTED') AND "
-            + GameAudience.SQL + " <> 'PRIVATE'";
+    private static final String FOR_EVERYBODY =
+            "g.visibility IN ('PUBLIC', 'PROTECTED') AND " + GameAudience.SQL + " <> 'PRIVATE'";
 
     private QueryGameRequest emptyRequest() {
         return new QueryGameRequest();
@@ -422,7 +422,7 @@ class GameQueryBuilderTest {
         }
 
         @Test
-        void noPersonClause_holdsPlannedGamesForEverybody() {
+        void noPersonClause_holdsOnlyGamesForEverybody() {
             QueryGameRequest request = emptyRequest();
             request.setViewerUserId(5L);
             request.setSportType(SportType.TENNIS);
@@ -457,7 +457,7 @@ class GameQueryBuilderTest {
                         .orElseThrow()
                         .sql();
 
-                assertThat(sql).doesNotContain("origin");
+                assertThat(sql).doesNotContain("g.origin = 'PLANNED'").doesNotContain(FOR_EVERYBODY);
             }
         }
 

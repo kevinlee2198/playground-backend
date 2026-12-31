@@ -140,8 +140,8 @@ class StatsSaveRetryIntegrationTest extends AbstractGameRecordingIntegrationTest
 
     @Test
     void idOfAnotherCategoryOfTheSameGame_isRefused_andTheSaveAppliesUnderANewId() {
-        String baseball =
-                loggedPublic(owner, "{ baseball: { innings: 9 } }", named("Reds", me()), named("Blues", guest("Ann")));
+        String baseball = loggedForTheLink(
+                owner, "{ baseball: { innings: 9 } }", named("Reds", me()), named("Blues", guest("Ann")));
         Long place = rosters.placeOf(baseball, owner.id());
         String hits = row(place, "hits: 2");
         String strikeouts = row(place, "strikeouts: 3");

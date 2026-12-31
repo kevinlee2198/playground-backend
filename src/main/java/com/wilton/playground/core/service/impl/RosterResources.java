@@ -49,7 +49,8 @@ final class RosterResources {
                         invitees.acceptedInviteeIds(),
                         scope.status().name(),
                         targetUserId,
-                        scope.recorded()),
+                        scope.recorded(),
+                        scope.linkAccess()),
                 scope.groupId(),
                 scope.leagueId());
     }

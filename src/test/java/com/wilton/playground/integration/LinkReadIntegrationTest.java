@@ -35,7 +35,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
     void stranger_noToken_getsThePrivateGameAnswer() {
         Account logger = account("link-nt-logger");
         Account stranger = account("link-nt-stranger");
-        String gameId = logged(logger, GameVisibility.PUBLIC);
+        String gameId = logged(logger, GameVisibility.LINK);
 
         List<Answer> answer = answerOf(stranger.tester(), gameId, null);
 
@@ -47,7 +47,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
     void stranger_wrongToken_getsThePrivateGameAnswer() {
         Account logger = account("link-wt-logger");
         Account stranger = account("link-wt-stranger");
-        String gameId = logged(logger, GameVisibility.PUBLIC);
+        String gameId = logged(logger, GameVisibility.LINK);
         String wrongToken = ShareTokens.newToken();
         assertThat(wrongToken.equals(tokenOf(logger, gameId))).isFalse();
 
@@ -64,7 +64,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
     @Test
     void anonymous_noToken_getsThePrivateGameAnswer() {
         Account logger = account("link-anon-nt-logger");
-        String gameId = logged(logger, GameVisibility.PUBLIC);
+        String gameId = logged(logger, GameVisibility.LINK);
 
         List<Answer> answer = answerOf(graphQlTester, gameId, null);
 
@@ -76,7 +76,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
     void stranger_validToken_readsTheGame_withParticipantsMediaAndMetadata() {
         Account logger = account("link-vt-logger");
         Account stranger = account("link-vt-stranger");
-        String gameId = logged(logger, GameVisibility.PUBLIC);
+        String gameId = logged(logger, GameVisibility.LINK);
         assertThat(mutationTypename(
                         logger, "addGameMediaLink(input: { gameId: %s, url: \"%s\" })".formatted(gameId, YOUTUBE_URL)))
                 .isEqualTo("AddGameMediaLinkResponse");
@@ -94,7 +94,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
     @Test
     void anonymous_validToken_readsTheGame() {
         Account logger = account("link-anon-vt-logger");
-        String gameId = logged(logger, GameVisibility.PUBLIC);
+        String gameId = logged(logger, GameVisibility.LINK);
 
         Map<String, Object> game = gameOf(readGame(graphQlTester, gameId, tokenOf(logger, gameId)));
 
@@ -106,8 +106,8 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
     void tokenOfAnotherLoggedGame_opensNothing() {
         Account logger = account("link-other-logger");
         Account stranger = account("link-other-stranger");
-        String gameId = logged(logger, GameVisibility.PUBLIC);
-        String otherGameId = logged(logger, GameVisibility.PUBLIC);
+        String gameId = logged(logger, GameVisibility.LINK);
+        String otherGameId = logged(logger, GameVisibility.LINK);
 
         List<Answer> answer = answerOf(stranger.tester(), gameId, tokenOf(logger, otherGameId));
 
@@ -117,21 +117,10 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
     @Test
     void member_withAWrongToken_stillReadsTheGame() {
         Account logger = account("link-member-logger");
-        String gameId = logged(logger, GameVisibility.PUBLIC);
+        String gameId = logged(logger, GameVisibility.LINK);
 
         assertThat(gameOf(readGame(logger.tester(), gameId, ShareTokens.newToken())))
                 .containsEntry("id", gameId);
-    }
-
-    @Test
-    void privateLoggedGame_validToken_strangerStillRefused() {
-        Account logger = account("link-priv-logger");
-        Account stranger = account("link-priv-stranger");
-        String gameId = logged(logger, GameVisibility.PRIVATE);
-
-        List<Answer> answer = answerOf(stranger.tester(), gameId, storedTokenOf(gameId));
-
-        assertThat(answer).containsExactly(NOT_FOUND_ANSWER);
     }
 
     @Test
@@ -149,7 +138,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
     void stranger_validToken_mayDoNothing() {
         Account logger = account("link-vc-logger");
         Account stranger = account("link-vc-stranger");
-        String gameId = logged(logger, GameVisibility.PUBLIC);
+        String gameId = logged(logger, GameVisibility.LINK);
 
         Map<String, Object> game = gameOf(readGame(stranger.tester(), gameId, tokenOf(logger, gameId)));
 
@@ -160,7 +149,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
     void stranger_subscribeGameEvents_refused() {
         Account logger = account("link-ws-logger");
         account("link-ws-stranger");
-        String gameId = logged(logger, GameVisibility.PUBLIC);
+        String gameId = logged(logger, GameVisibility.LINK);
         WebSocketGraphQlTester strangerWs = authenticatedWsTester("link-ws-stranger");
 
         Flux<Object> events = strangerWs
@@ -202,18 +191,18 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
     @Test
     void myGames_organizedByMe_listTheLoggersOwnLoggedGame() {
         Account logger = account("link-mine-logger");
-        String publicId = logged(logger, GameVisibility.PUBLIC);
+        String linkId = logged(logger, GameVisibility.LINK);
         String privateId = logged(logger, GameVisibility.PRIVATE);
 
-        assertThat(listedIds(logger.tester(), "myGames: true")).containsExactlyInAnyOrder(publicId, privateId);
-        assertThat(listedIds(logger.tester(), "organizedByMe: true")).containsExactlyInAnyOrder(publicId, privateId);
+        assertThat(listedIds(logger.tester(), "myGames: true")).containsExactlyInAnyOrder(linkId, privateId);
+        assertThat(listedIds(logger.tester(), "organizedByMe: true")).containsExactlyInAnyOrder(linkId, privateId);
     }
 
     @Test
     void userIdList_visibleHistory_listsTheLoggedGame_withItsToken() {
         Account logger = account("link-ul-logger");
         Account stranger = account("link-ul-stranger");
-        String gameId = logged(logger, GameVisibility.PUBLIC);
+        String gameId = logged(logger, GameVisibility.LINK);
         String token = tokenOf(logger, gameId);
 
         List<Map<String, Object>> listed = listedNodes(stranger.tester(), "userId: " + logger.id());
@@ -226,7 +215,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
     void userIdList_hiddenHistory_empty() {
         Account logger = account("link-ul-hidden-logger");
         Account stranger = account("link-ul-hidden-stranger");
-        logged(logger, GameVisibility.PUBLIC);
+        logged(logger, GameVisibility.LINK);
         setShowGameHistory(logger, false);
 
         assertThat(listedIds(stranger.tester(), "userId: " + logger.id())).isEmpty();
@@ -235,7 +224,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
     @Test
     void userIdList_anonymous_noLoggedGame() {
         Account logger = account("link-ul-anon-logger");
-        String loggedId = logged(logger, GameVisibility.PUBLIC);
+        String loggedId = logged(logger, GameVisibility.LINK);
         String plannedId = plannedGameWith(logger);
 
         assertThat(listedIds(graphQlTester, "userId: " + logger.id()))
@@ -260,7 +249,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
         Account logger = account("link-feed-logger");
         Account follower = account("link-feed-follower");
         followUser(follower.tester(), logger.id());
-        String gameId = logged(logger, GameVisibility.PUBLIC);
+        String gameId = logged(logger, GameVisibility.LINK);
         String token = tokenOf(logger, gameId);
 
         List<Map<String, Object>> feed = feedNodes(follower, "id shareToken");
@@ -274,7 +263,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
         Account logger = account("link-feed-hidden-logger");
         Account follower = account("link-feed-hidden-follower");
         followUser(follower.tester(), logger.id());
-        logged(logger, GameVisibility.PUBLIC);
+        logged(logger, GameVisibility.LINK);
         setShowGameHistory(logger, false);
 
         assertThat(feedNodes(follower, "id")).isEmpty();
@@ -284,7 +273,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
     void member_seesTheToken_strangerReadingAHiddenHistoryListGetsNothing() {
         Account logger = account("link-member-token-logger");
         Account stranger = account("link-member-token-stranger");
-        String gameId = logged(logger, GameVisibility.PUBLIC);
+        String gameId = logged(logger, GameVisibility.LINK);
         setShowGameHistory(logger, false);
 
         String token = tokenOf(logger, gameId);
@@ -297,24 +286,24 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     @Test
-    void sharedLink_stopsWorking_afterPrivateAndPublicAgain_newLinkWorks() {
+    void sharedLink_stopsWorking_afterPrivateAndBack_newLinkWorks() {
         Account logger = account("link-rotate-logger");
         Account stranger = account("link-rotate-stranger");
-        String gameId = logged(logger, GameVisibility.PUBLIC);
+        String gameId = logged(logger, GameVisibility.LINK);
         String sharedToken = tokenOf(logger, gameId);
         assertThat(gameOf(readGame(stranger.tester(), gameId, sharedToken))).containsEntry("id", gameId);
 
         setVisibility(logger, gameId, GameVisibility.PRIVATE);
         Map<String, Object> whilePrivate = readGame(stranger.tester(), gameId, sharedToken);
-        setVisibility(logger, gameId, GameVisibility.PUBLIC);
-        Map<String, Object> publicAgain = readGame(stranger.tester(), gameId, sharedToken);
-        List<Answer> publicAgainAnswer = answerOf(publicAgain);
+        setVisibility(logger, gameId, GameVisibility.LINK);
+        Map<String, Object> withTheOldLink = readGame(stranger.tester(), gameId, sharedToken);
+        List<Answer> oldLinkAnswer = answerOf(withTheOldLink);
         String newToken = tokenOf(logger, gameId);
 
         assertThat(answerOf(whilePrivate)).containsExactly(NOT_FOUND_ANSWER);
-        assertThat(publicAgainAnswer).isEqualTo(answerOf(stranger.tester(), gameId, null));
-        assertThat(publicAgainAnswer).containsExactly(NOT_FOUND_ANSWER);
-        assertThat(String.valueOf(publicAgain).contains(sharedToken)).isFalse();
+        assertThat(oldLinkAnswer).isEqualTo(answerOf(stranger.tester(), gameId, null));
+        assertThat(oldLinkAnswer).containsExactly(NOT_FOUND_ANSWER);
+        assertThat(String.valueOf(withTheOldLink).contains(sharedToken)).isFalse();
         assertThat(newToken.equals(sharedToken)).isFalse();
         assertThat(gameOf(readGame(stranger.tester(), gameId, newToken))).containsEntry("id", gameId);
     }
@@ -323,7 +312,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
     void tennisStats_byGameId_withToken() {
         Account logger = account("link-tennis-stats-logger");
         Account stranger = account("link-tennis-stats-stranger");
-        String gameId = logged(logger, GameVisibility.PUBLIC);
+        String gameId = logged(logger, GameVisibility.LINK);
         saveOwnStats(logger, StatsMutation.TENNIS, gameId, "aces: 3");
 
         assertStatsReadableOnlyWithToken(logger, stranger, "tennisStats", gameId);
@@ -333,7 +322,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
     void pickleballStats_byGameId_withToken() {
         Account logger = account("link-pickleball-stats-logger");
         Account stranger = account("link-pickleball-stats-stranger");
-        String gameId = loggedPublic(logger, "{ pickleball: { format: SINGLES } }", me(), guest("Dave"));
+        String gameId = loggedForTheLink(logger, "{ pickleball: { format: SINGLES } }", me(), guest("Dave"));
         saveOwnStats(logger, StatsMutation.PICKLEBALL, gameId, "aces: 3");
 
         assertStatsReadableOnlyWithToken(logger, stranger, "pickleballStats", gameId);
@@ -354,7 +343,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 logger,
                 input(
                         UUID.randomUUID(),
-                        GameVisibility.PUBLIC,
+                        GameVisibility.LINK,
                         TENNIS_SINGLES,
                         yesterdayInChicago(),
                         side(logger, me(), null),

@@ -114,7 +114,7 @@ class PlaceSearchIntegrationTest extends AbstractVenueIntegrationTest {
                 "logGame(input: "
                         + input(
                                 UUID.randomUUID(),
-                                GameVisibility.PUBLIC,
+                                GameVisibility.LINK,
                                 TENNIS_SINGLES,
                                 yesterdayInChicago(),
                                 side(owner, me(), null),

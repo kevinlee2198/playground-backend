@@ -136,12 +136,12 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
         return gameId;
     }
 
-    String loggedPublic(Account logger, String sport, LogSide one, LogSide two) {
+    String loggedForTheLink(Account logger, String sport, LogSide one, LogSide two) {
         return loggedGameId(logGameRaw(
                 logger,
                 input(
                         UUID.randomUUID(),
-                        GameVisibility.PUBLIC,
+                        GameVisibility.LINK,
                         sport,
                         yesterdayInChicago(),
                         side(logger, one, null),

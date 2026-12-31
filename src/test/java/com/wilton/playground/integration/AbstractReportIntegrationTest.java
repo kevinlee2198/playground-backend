@@ -97,7 +97,7 @@ abstract class AbstractReportIntegrationTest extends AbstractGameRecordingIntegr
     }
 
     String loggedGame() {
-        return logTennisSingles(author, me(), guest("Casey"), false, GameVisibility.PUBLIC);
+        return logTennisSingles(author, me(), guest("Casey"), false, GameVisibility.LINK);
     }
 
     String createChat(String name, Account... others) {

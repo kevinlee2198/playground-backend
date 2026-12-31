@@ -119,6 +119,47 @@ resources:
       game_recorded: false
       side_member_ids: ["5", "6"]
       target_user_id: "9"
+  linkSelf9:
+    kind: game_side
+    id: linkSelf9
+    attr: &linkSelf9
+      game_owner_id: "1"
+      game_editor_ids: ["2"]
+      game_belongs_to: NOTHING
+      game_visibility: LINK
+      link_access: false
+      game_pending_invitee_ids: []
+      game_accepted_invitee_ids: ["7"]
+      game_status: SCHEDULED
+      game_recorded: false
+      side_member_ids: ["5", "6"]
+      target_user_id: "9"
+  linkSelf9WithTheLink:
+    kind: game_side
+    id: linkSelf9WithTheLink
+    attr:
+      <<: *linkSelf9
+      link_access: true
+  linkRecordedSelf9WithTheLink:
+    kind: game_side
+    id: linkRecordedSelf9WithTheLink
+    attr:
+      <<: *linkSelf9
+      link_access: true
+      game_recorded: true
+  linkSelf7:
+    kind: game_side
+    id: linkSelf7
+    attr:
+      <<: *linkSelf9
+      target_user_id: "7"
+  privSelf9WithLinkAccess:
+    kind: game_side
+    id: privSelf9WithLinkAccess
+    attr:
+      <<: *linkSelf9
+      game_visibility: PRIVATE
+      link_access: true
   privSelf7:
     kind: game_side
     id: privSelf7
@@ -1436,6 +1477,28 @@ tests:
         resource: protSelf7
         actions:
           add_user: EFFECT_DENY
+
+  - name: a stranger joins a game for the link only with the link, and never one already played or a private one
+    input:
+      principals: [stranger, visitor]
+      resources: [linkSelf9, linkSelf9WithTheLink, linkRecordedSelf9WithTheLink, privSelf9WithLinkAccess]
+      actions: [add_user]
+    expected:
+      - principal: stranger
+        resource: linkSelf9WithTheLink
+        actions:
+          add_user: EFFECT_ALLOW
+
+  - name: who accepted an invitation joins a game for the link without the link
+    input:
+      principals: [invitee]
+      resources: [linkSelf7]
+      actions: [add_user]
+    expected:
+      - principal: invitee
+        resource: linkSelf7
+        actions:
+          add_user: EFFECT_ALLOW
 
   - name: pubSelf9 everything as a visitor
     input:

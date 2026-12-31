@@ -155,10 +155,13 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
 
     @Test
     void aVisitor_costsNoBlockQuery() {
+        int ofTheRowsAndTheirAccounts = 2;
+        int ofWhetherNamesAreShown = 1;
+
         Cost cost = costOfListening(List.of(unauthenticatedWsTester()), ROWS_WITH_THEIR_PERSONS);
 
         assertThat(cost.rowReads()).as("%s", cost).isEqualTo(1);
-        assertThat(cost.statements()).as("%s", cost).isEqualTo(2);
+        assertThat(cost.statements()).as("%s", cost).isEqualTo(ofTheRowsAndTheirAccounts + ofWhetherNamesAreShown);
         assertThat(cost.policyCalls()).isZero();
     }
 

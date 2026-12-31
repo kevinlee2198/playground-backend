@@ -470,7 +470,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
     @Test
     void updateGame_leavesTheTokenUnchanged() {
         Account logger = account("rec-token-stale");
-        String gameId = logTennisSingles(logger, me(), guest("Dave"), false);
+        String gameId = loggedForTheLink(logger, TENNIS_SINGLES, me(), guest("Dave"));
         String token = storedTokenOf(gameId);
 
         String answer = mutationTypename(

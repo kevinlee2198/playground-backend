@@ -107,7 +107,8 @@ class FollowingActivityFeedServiceImpl implements FollowingActivityFeedService {
             Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
         Set<Long> blockedUserIds =
                 BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds();
-        SqlFragment readable = gameAccessSql.readableWithEveryLinkBy(principal).condition();
+        SqlFragment readable =
+                gameAccessSql.readableWithTheLinksOfLoggedGamesBy(principal).condition();
         String sql = FEED_QUERY + "AND " + readable.sql() + "\n"
                 + (blockedUserIds.isEmpty() ? "" : VIEWER_PLAYS_OR_NOT_ACROSS_A_BLOCK);
         Map<String, Object> parameters = new HashMap<>(readable.parameters());

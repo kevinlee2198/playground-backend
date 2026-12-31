@@ -3,7 +3,6 @@ package com.wilton.playground.core.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anySet;
-import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
@@ -24,9 +23,6 @@ import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameOrigin;
 import com.wilton.playground.core.domain.StatEntryMode;
-import com.wilton.playground.core.repository.GameRepository;
-import com.wilton.playground.core.repository.GameShareTokenRow;
-import com.wilton.playground.core.security.ShareTokens;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameMetadataService;
@@ -37,8 +33,6 @@ import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collection;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -47,15 +41,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
-import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.execution.ErrorType;
-import org.springframework.graphql.test.tester.GraphQlTester;
-import org.springframework.security.authentication.AnonymousAuthenticationToken;
-import org.springframework.security.core.authority.AuthorityUtils;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @GraphQlTest(GameController.class)
@@ -78,9 +67,6 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private GameGraphQLDtoFactory gameGraphQLDtoFactory;
-
-    @MockitoBean
-    private GameRepository gameRepository;
 
     @Test
     void game_returnsGame() {
@@ -131,19 +117,13 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void game_withToken_passesItToTheService_marksTheDto() {
+    void game_withToken_passesItToTheService() {
         var principal = TestConstants.principal(9L);
         setAuthentication(principal);
-        Game linked = loggedGame(1L, "link-token-one");
-        Game unlinked = loggedGame(2L, "link-token-two");
-        GameGraphQLDto linkedDto = gameDto(1L);
-        GameGraphQLDto unlinkedDto = gameDto(2L);
+        Game linked = loggedGame(1L);
         when(gameService.getGameStrict(eq(1L), eq(principal), eq("link-token-one")))
                 .thenReturn(linked);
-        when(gameService.getGameStrict(eq(2L), eq(principal), eq("not-the-token")))
-                .thenReturn(unlinked);
-        when(gameGraphQLDtoFactory.create(linked)).thenReturn(linkedDto);
-        when(gameGraphQLDtoFactory.create(unlinked)).thenReturn(unlinkedDto);
+        when(gameGraphQLDtoFactory.create(linked)).thenReturn(gameDto(1L));
 
         graphQlTester
                 .document("query { game(id: 1, token: \"link-token-one\") { id } }")
@@ -151,15 +131,6 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("game.id")
                 .entity(String.class)
                 .isEqualTo("1");
-        graphQlTester
-                .document("query { game(id: 2, token: \"not-the-token\") { id } }")
-                .execute()
-                .path("game.id")
-                .entity(String.class)
-                .isEqualTo("2");
-
-        assertThat(linkedDto.isLinkAuthorized()).isTrue();
-        assertThat(unlinkedDto.isLinkAuthorized()).isFalse();
     }
 
     @Test
@@ -183,24 +154,13 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Nested
-    class LinkGrantAndShareToken {
-
-        private static final ParameterizedTypeReference<Map<String, Object>> NODE =
-                new ParameterizedTypeReference<>() {};
+    class GamesOpenedByTheirLink {
 
         private final PlaygroundPrincipal viewer = TestConstants.principal(9L);
-        private final List<GameGraphQLDto> created = new ArrayList<>();
 
         @BeforeEach
         void buildDtosFromGames() {
-            when(gameGraphQLDtoFactory.create(any())).thenAnswer(inv -> dtoOf(inv.getArgument(0)));
-            when(gameGraphQLDtoFactory.createMap(any())).thenAnswer(inv -> {
-                Map<Long, GameGraphQLDto> byId = new HashMap<>();
-                for (Game game : inv.<Collection<Game>>getArgument(0)) {
-                    byId.put(game.getId(), dtoOf(game));
-                }
-                return byId;
-            });
+            when(gameGraphQLDtoFactory.createMap(any())).thenReturn(Map.of(10L, gameDto(10L), 11L, gameDto(11L)));
             when(conversionService.convert(any(), eq(QueryGameRequest.class))).thenAnswer(inv -> {
                 GameFilterInputGraphQLDto input = inv.getArgument(0);
                 QueryGameRequest request = new QueryGameRequest();
@@ -211,9 +171,9 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
         }
 
         @Test
-        void games_userIdList_secondStepGrantsTheFirstStepIds_andMarksThem() {
+        void games_userIdList_secondStepGrantsTheLoggedGamesOfTheFirst_andNoPlannedOne() {
             setAuthentication(viewer);
-            stubGames(true, loggedGame(10L, ShareTokens.newToken()), plannedGame(11L));
+            stubGames(true, loggedGame(10L), plannedGame(11L));
 
             List<String> ids = graphQlTester
                     .document("query { games(input: { userId: 5 }) { edges { node { id } } } }")
@@ -223,16 +183,13 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                     .get();
 
             assertThat(ids).containsExactly("10", "11");
-            verify(gameService).getGames(eq(Set.of(10L, 11L)), any(Scrollable.class), eq(viewer), eq(Set.of(10L, 11L)));
-            assertThat(created)
-                    .hasSize(2)
-                    .allSatisfy(dto -> assertThat(dto.isLinkAuthorized()).isTrue());
+            verify(gameService).getGames(eq(Set.of(10L, 11L)), any(Scrollable.class), eq(viewer), eq(Set.of(10L)));
         }
 
         @Test
         void games_myGames_secondStepGrantsNothing() {
             setAuthentication(viewer);
-            stubGames(false, loggedGame(10L, ShareTokens.newToken()), plannedGame(11L));
+            stubGames(false, loggedGame(10L), plannedGame(11L));
 
             graphQlTester
                     .document("query { games(input: { myGames: true }) { edges { node { id } } } }")
@@ -242,142 +199,13 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                     .containsExactly("10", "11");
 
             verify(gameService).getGames(eq(Set.of(10L, 11L)), any(Scrollable.class), eq(viewer), eq(Set.of()));
-            assertThat(created)
-                    .hasSize(2)
-                    .allSatisfy(dto -> assertThat(dto.isLinkAuthorized()).isFalse());
-        }
-
-        @Test
-        void shareToken_markedDto_returnsToken_unmarkedNonMember_null_plannedGame_null() {
-            setAuthentication(viewer);
-            String markedToken = ShareTokens.newToken();
-            String unmarkedToken = ShareTokens.newToken();
-            when(gameService.getGameStrict(eq(1L), eq(viewer), eq(markedToken)))
-                    .thenReturn(loggedGame(1L, markedToken));
-            when(gameService.getGameStrict(eq(2L), eq(viewer), isNull())).thenReturn(loggedGame(2L, unmarkedToken));
-            when(gameService.getGameStrict(eq(3L), eq(viewer), isNull())).thenReturn(plannedGame(3L));
-            when(gameRepository.findMemberGameIds(any(), any())).thenReturn(List.of());
-            when(gameRepository.findPublicShareTokenRowsByIdIn(any()))
-                    .thenReturn(List.of(tokenRow(1L, markedToken), tokenRow(2L, unmarkedToken)));
-
-            GraphQlTester.Response response =
-                    graphQlTester.document("""
-                            query($token: String) {
-                              marked: game(id: 1, token: $token) { shareToken }
-                              unmarked: game(id: 2) { shareToken }
-                              planned: game(id: 3) { shareToken }
-                            }
-                            """).variable("token", markedToken).execute();
-
-            assertThat(markedToken.equals(shareTokenOf(response, "marked"))).isTrue();
-            assertThat(hasNullShareToken(response, "unmarked")).isTrue();
-            assertThat(hasNullShareToken(response, "planned")).isTrue();
-            verify(gameRepository).findMemberGameIds(Set.of(2L), 9L);
-            verify(gameRepository).findPublicShareTokenRowsByIdIn(Set.of(1L));
-        }
-
-        @Test
-        void shareToken_privateLoggedGame_nullEvenForAMember() {
-            setAuthentication(viewer);
-            String token = ShareTokens.newToken();
-            Game withToken = loggedGame(4L, token);
-            withToken.setVisibility(GameVisibility.PRIVATE);
-            Game withoutToken = loggedGame(5L, ShareTokens.newToken());
-            withoutToken.setVisibility(GameVisibility.PRIVATE);
-            when(gameService.getGameStrict(eq(4L), eq(viewer), eq(token))).thenReturn(withToken);
-            when(gameService.getGameStrict(eq(5L), eq(viewer), isNull())).thenReturn(withoutToken);
-            when(gameRepository.findMemberGameIds(any(), any())).thenReturn(List.of(4L, 5L));
-
-            GraphQlTester.Response response =
-                    graphQlTester.document("""
-                            query($token: String) {
-                              withToken: game(id: 4, token: $token) { shareToken }
-                              withoutToken: game(id: 5) { shareToken }
-                            }
-                            """).variable("token", token).execute();
-
-            assertThat(hasNullShareToken(response, "withToken")).isTrue();
-            assertThat(hasNullShareToken(response, "withoutToken")).isTrue();
-            verifyNoInteractions(gameRepository);
-        }
-
-        @Test
-        void shareToken_anonymousUnmarked_null_runsNoMembershipQuery() {
-            SecurityContextHolder.getContext()
-                    .setAuthentication(new AnonymousAuthenticationToken(
-                            "anonymous", "anonymousUser", AuthorityUtils.createAuthorityList("ROLE_ANONYMOUS")));
-            when(gameService.getGameStrict(eq(2L), any(), isNull())).thenReturn(loggedGame(2L, ShareTokens.newToken()));
-
-            GraphQlTester.Response response = graphQlTester
-                    .document("query { unmarked: game(id: 2) { shareToken } }")
-                    .execute();
-
-            assertThat(hasNullShareToken(response, "unmarked")).isTrue();
-            verifyNoInteractions(gameRepository);
-        }
-
-        @Test
-        void shareToken_publicDto_butNoPublicRowInTheDatabase_null() {
-            setAuthentication(viewer);
-            when(gameService.getGameStrict(eq(1L), eq(viewer), isNull()))
-                    .thenReturn(loggedGame(1L, ShareTokens.newToken()));
-            when(gameRepository.findMemberGameIds(any(), any())).thenReturn(List.of(1L));
-            when(gameRepository.findPublicShareTokenRowsByIdIn(any())).thenReturn(List.of());
-
-            GraphQlTester.Response response = graphQlTester
-                    .document("query { member: game(id: 1) { shareToken } }")
-                    .execute();
-
-            assertThat(hasNullShareToken(response, "member")).isTrue();
-            verify(gameRepository).findPublicShareTokenRowsByIdIn(Set.of(1L));
-        }
-
-        @Test
-        void shareToken_noLoggedDtos_runsNoQuery() {
-            setAuthentication(viewer);
-            when(gameService.getGameStrict(eq(3L), eq(viewer), isNull())).thenReturn(plannedGame(3L));
-            stubGames(true, plannedGame(11L));
-
-            GraphQlTester.Response response = graphQlTester.document("""
-                            query {
-                              planned: game(id: 3) { shareToken }
-                              games(input: { userId: 5 }) { edges { node { shareToken } } }
-                            }
-                            """).execute();
-
-            assertThat(hasNullShareToken(response, "planned")).isTrue();
-            assertThat(hasNullShareToken(response, "games.edges[0].node")).isTrue();
-            verifyNoInteractions(gameRepository);
-        }
-
-        @Test
-        void sameGameMarkedAndUnmarkedInOneRequest_tokenOnlyOnTheMarkedNode() {
-            setAuthentication(viewer);
-            String token = ShareTokens.newToken();
-            stubGames(true, loggedGame(1L, token));
-            when(gameService.isLinkScoped(argThat(request -> request.getUserId() == null), eq(viewer)))
-                    .thenReturn(false);
-            when(gameRepository.findMemberGameIds(any(), any())).thenReturn(List.of());
-            when(gameRepository.findPublicShareTokenRowsByIdIn(any())).thenReturn(List.of(tokenRow(1L, token)));
-
-            GraphQlTester.Response response = graphQlTester.document("""
-                            query {
-                              list: games(input: { userId: 5 }) { edges { node { id shareToken } } }
-                              discover: games(input: {}) { edges { node { id shareToken } } }
-                            }
-                            """).execute();
-
-            assertThat(created).hasSize(2);
-            assertThat(created.get(0)).isNotSameAs(created.get(1));
-            assertThat(token.equals(shareTokenOf(response, "list.edges[0].node")))
-                    .isTrue();
-            assertThat(hasNullShareToken(response, "discover.edges[0].node")).isTrue();
         }
 
         private void stubGames(boolean linkScoped, Game... games) {
             List<GameSearchResult> results = new ArrayList<>();
             for (Game game : games) {
-                results.add(new GameSearchResult(game.getId(), game.getStartDate(), null));
+                results.add(new GameSearchResult(
+                        game.getId(), game.getStartDate(), null, game.getOrigin() == GameOrigin.LOGGED));
             }
             when(gameService.isLinkScoped(any(), eq(viewer))).thenReturn(linkScoped);
             when(gameService.getGames(any(QueryGameRequest.class), any(), any(), eq(viewer), any()))
@@ -386,54 +214,22 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                     .thenReturn(Window.from(List.of(games), index -> ScrollPosition.keyset(), false));
         }
 
-        private GameGraphQLDto dtoOf(Game game) {
-            GameGraphQLDto dto = gameDto(game.getId());
-            dto.setVisibility(game.getVisibility());
-            dto.setOrigin(game.getOrigin());
-            created.add(dto);
-            return dto;
-        }
-
         private static Game plannedGame(Long id) {
-            Game game = loggedGame(id, null);
+            Game game = loggedGame(id);
             game.setOrigin(GameOrigin.PLANNED);
             return game;
         }
-
-        private static GameShareTokenRow tokenRow(Long id, String token) {
-            return new GameShareTokenRow() {
-                @Override
-                public Long getId() {
-                    return id;
-                }
-
-                @Override
-                public String getShareToken() {
-                    return token;
-                }
-            };
-        }
-
-        private static Object shareTokenOf(GraphQlTester.Response response, String path) {
-            return response.path(path).entity(NODE).get().get("shareToken");
-        }
-
-        private static boolean hasNullShareToken(GraphQlTester.Response response, String path) {
-            Map<String, Object> node = response.path(path).entity(NODE).get();
-            return node.containsKey("shareToken") && node.get("shareToken") == null;
-        }
     }
 
-    private static Game loggedGame(Long id, String shareToken) {
+    private static Game loggedGame(Long id) {
         Game game = new Game();
         game.setId(id);
         game.setSportType(SportType.TENNIS);
         game.setGameStatus(GameStatus.COMPLETE);
         game.setStartDate(Instant.parse("2026-03-09T10:00:00Z"));
-        game.setVisibility(GameVisibility.PUBLIC);
+        game.setVisibility(GameVisibility.LINK);
         game.setStatEntryMode(StatEntryMode.OPEN);
         game.setOrigin(GameOrigin.LOGGED);
-        game.setShareToken(shareToken);
         return game;
     }
 
@@ -469,7 +265,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
         dto.setVisibility(GameVisibility.PUBLIC);
         dto.setStatEntryMode(StatEntryMode.OPEN);
 
-        GameSearchResult searchResult = new GameSearchResult(10L, Instant.parse("2026-03-09T10:00:00Z"), null);
+        GameSearchResult searchResult = new GameSearchResult(10L, Instant.parse("2026-03-09T10:00:00Z"), null, false);
         Window<GameSearchResult> searchWindow =
                 Window.from(List.of(searchResult), index -> ScrollPosition.keyset(), false);
         Window<Game> gamesWindow = Window.from(List.of(game), index -> ScrollPosition.keyset(), false);
@@ -532,7 +328,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
         dto.setStatEntryMode(StatEntryMode.OPEN);
         dto.setDistance(500.0);
 
-        GameSearchResult searchResult = new GameSearchResult(11L, Instant.parse("2026-03-09T10:00:00Z"), 500.0);
+        GameSearchResult searchResult = new GameSearchResult(11L, Instant.parse("2026-03-09T10:00:00Z"), 500.0, false);
         Window<GameSearchResult> searchWindow =
                 Window.from(List.of(searchResult), index -> ScrollPosition.keyset(), false);
         Window<Game> gamesWindow = Window.from(List.of(game), index -> ScrollPosition.keyset(), false);
@@ -591,7 +387,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
         dto.setVisibility(GameVisibility.PUBLIC);
         dto.setStatEntryMode(StatEntryMode.OPEN);
 
-        GameSearchResult searchResult = new GameSearchResult(12L, Instant.parse("2026-03-09T10:00:00Z"), null);
+        GameSearchResult searchResult = new GameSearchResult(12L, Instant.parse("2026-03-09T10:00:00Z"), null, false);
         Window<GameSearchResult> searchWindow =
                 Window.from(List.of(searchResult), index -> ScrollPosition.keyset(), false);
         Window<Game> gamesWindow = Window.from(List.of(game), index -> ScrollPosition.keyset(), false);

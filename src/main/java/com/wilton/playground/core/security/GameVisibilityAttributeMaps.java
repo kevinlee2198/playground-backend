@@ -39,7 +39,6 @@ public final class GameVisibilityAttributeMaps {
      *   <li>{@code game_accepted_invitee_ids} — subquery on {@code game_invitation} with ACCEPTED status.</li>
      *   <li>{@code game_group_id} — {@code groupId IN (...)} on the game; matches nothing when the list is empty.</li>
      *   <li>{@code game_league_id} — {@code leagueId IN (...)} on the game; matches nothing when the list is empty.</li>
-     *   <li>{@code game_origin} — path to the {@code origin} column on the game.</li>
      *   <li>{@code link_access} — {@code id IN (linkGrantedGameIds)} on the game; matches nothing when the set is
      *       empty. Accepts only {@code == true}.</li>
      * </ul>
@@ -59,11 +58,6 @@ public final class GameVisibilityAttributeMaps {
                 "request.resource.attr.game_visibility",
                 new AttributeMapping.PathMapping<>(
                         root -> gamePathFromRoot.apply(root).get("audience")));
-
-        map.put(
-                "request.resource.attr.game_origin",
-                new AttributeMapping.PathMapping<>(
-                        root -> gamePathFromRoot.apply(root).get("origin")));
 
         Set<Long> grant = Set.copyOf(linkGrantedGameIds);
         map.put(LINK_ACCESS, new AttributeMapping.PredicateMapping<>((cb, root, op, val) -> {

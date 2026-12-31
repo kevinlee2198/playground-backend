@@ -274,8 +274,7 @@ class GroupAndFeedGamesVisibilityIntegrationTest extends AbstractGameRecordingIn
 
         private String create(FeedGame game) {
             return switch (game) {
-                case LOGGED_WITH_A_LINK ->
-                    logTennisSingles(followed, me(), guest("Guest"), false, GameVisibility.PUBLIC);
+                case LOGGED_WITH_A_LINK -> logTennisSingles(followed, me(), guest("Guest"), false, GameVisibility.LINK);
                 case LOGGED_PRIVATE -> logTennisSingles(followed, me(), guest("Guest"), false, GameVisibility.PRIVATE);
                 case PRIVATE_IN_A_GROUP -> groupGame(followed);
                 case PRIVATE_IN_A_LEAGUE -> leagueGame();

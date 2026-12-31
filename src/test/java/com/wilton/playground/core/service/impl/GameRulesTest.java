@@ -658,7 +658,8 @@ class GameRulesTest {
 
         private static PolicyFacts factsOf(GameState state) {
             return new PolicyFacts(
-                    new GameAuthScope(GAME_ID, state.status(), GameVisibility.PUBLIC, null, null, state.recorded()),
+                    new GameAuthScope(
+                            GAME_ID, state.status(), GameVisibility.PUBLIC, null, null, state.recorded(), false),
                     new GameOwnership(OWNER_ID, List.of()),
                     new GameInvitees(List.of(), List.of()),
                     true,
