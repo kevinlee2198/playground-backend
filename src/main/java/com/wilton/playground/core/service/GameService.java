@@ -68,7 +68,6 @@ public interface GameService {
 
     Set<Long> findLinkedGameIds(Collection<String> tokens);
 
-    /** The planned games for anyone with the link among these, for a visitor: they do not learn who is in them. */
     Set<Long> findGamesWithoutNamesAmong(Collection<Long> gameIds, PlaygroundPrincipal viewer);
 
     boolean isLinkScoped(QueryGameRequest request, PlaygroundPrincipal principal);
