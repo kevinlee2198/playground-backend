@@ -96,6 +96,9 @@ class LineUps {
     void catchUp(LockedGame locked, Instant oldStart) {
         change(List.of(locked.game()), lineUp -> {
             passTakenNames(lineUp);
+            teamRosterChanges
+                    .leftLeagueSince(locked.game().getLeagueId(), oldStart)
+                    .forEach(person -> lineUp.remove(lineUp.placesOf(person)));
             List<GameSide> sides = lineUp.sidesOfLeagueTeams();
             List<TimeOnTeam> times = teamRosterChanges.since(
                     sides.stream().map(GameSide::getLeagueTeamId).toList(), oldStart);

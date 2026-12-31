@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -68,6 +69,31 @@ class GamePutOffIntegrationTest extends AbstractGameRecordingIntegrationTest {
         assertThat(rosters.membersOfTeam(sides.first())).containsExactlyInAnyOrder(stays.id(), standsIn.id());
         assertThat(rosters.membersOfTeam(sides.second())).containsExactlyInAnyOrder(changesSides.id(), joins.id());
         assertThat(rosters.guestIdsIn(Long.valueOf(sides.gameId()))).containsExactly(rosters.guestNamed("Sam"));
+    }
+
+    @Test
+    void whoLeftTheLeagueInBetween_isOut_alsoWhereTheyOnlyStoodIn() {
+        Account player = member("put-off-player");
+        join(homeTeamId, player);
+        Account standsIn = member("put-off-stands-in");
+        assertThat(mutationTypename(admin, rosters.addToTeam(sides.first(), standsIn.id())))
+                .isEqualTo(RosterMutations.ATHLETE_ADDED);
+        String typed = leagues.addTypedName(leagueId, "Sam");
+        assertThat(mutationTypename(
+                        admin,
+                        RosterMutations.addAthlete(
+                                UUID.randomUUID(), sides.gameId(), sides.second(), "memberId: " + typed)))
+                .isEqualTo(RosterMutations.ATHLETE_ADDED);
+        assertThat(mutationTypename(admin, rosters.addGuestToTeam(sides.second(), "Dave")))
+                .isEqualTo(RosterMutations.ATHLETE_ADDED);
+        rosters.letTheStartPass(sides.gameId());
+        leagues.removeMember(leagueId, standsIn.id());
+        MemberTestFixtures.does(admin.tester(), MemberTestFixtures.remove(typed));
+
+        assertThat(putOff(sides.gameId())).isEqualTo(MOVED);
+
+        assertThat(answersOf(sides.gameId())).containsOnlyKeys(player.id());
+        assertThat(rosters.guestIdsIn(Long.valueOf(sides.gameId()))).containsExactly(rosters.guestNamed("Dave"));
     }
 
     @Test
