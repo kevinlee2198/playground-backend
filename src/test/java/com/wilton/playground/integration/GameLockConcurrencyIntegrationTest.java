@@ -163,6 +163,69 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void takingBackVsConfirm_takenBackFirst_nothingIsConfirmed() throws Exception {
+        reportThatWaits();
+
+        List<String> outcome = race(() -> takeBack(), () -> confirm());
+
+        assertThat(outcome).containsExactly("WithdrawGameResultResponse", "RefusedError");
+        assertThat(resultRows()).isZero();
+        assertThat(changes()).containsExactly("RESULT_SENT", "RESULT_TAKEN_BACK");
+    }
+
+    @Test
+    void takingBackVsConfirm_confirmFirst_theResultStays() throws Exception {
+        reportThatWaits();
+
+        List<String> outcome = race(() -> confirm(), () -> takeBack());
+
+        assertThat(outcome).containsExactly("ConfirmGameResultResponse", "RefusedError");
+        assertThat(gameStatus()).isEqualTo("FINALIZED");
+        assertThat(pointsOfTheHomeTeam()).containsExactly(3);
+    }
+
+    @Test
+    void reopeningVsCorrecting_theLastOfTheTwoStands() throws Exception {
+        reportThatWaits();
+        assertThat(confirm()).isEqualTo("ConfirmGameResultResponse");
+
+        List<String> outcome = race(() -> reopen(), () -> report(owner, 5, 1));
+
+        assertThat(outcome).containsExactly("ReopenGameResultResponse", "ReportGameResultResponse");
+        assertThat(gameStatus()).isEqualTo("FINALIZED");
+        assertThat(pointsOfTheHomeTeam()).containsExactly(5);
+    }
+
+    @Test
+    void forfeitVsReport_forfeitFirst_noScoreIsKept() throws Exception {
+        List<String> outcome = race(() -> forfeit(), () -> report(homeCaptain));
+
+        assertThat(outcome).containsExactly("ForfeitGameResponse", "RefusedError");
+        assertThat(gameStatus()).isEqualTo("FORFEITED");
+        assertThat(scoreRows()).isZero();
+    }
+
+    @Test
+    void twoScoresAtOnce_onlyTheTenthOfTheDayIsTaken() throws Exception {
+        for (int home = 1; home <= 9; home++) {
+            assertThat(report(homeCaptain, home, 0)).isEqualTo("ReportGameResultResponse");
+        }
+
+        List<String> outcome = race(() -> report(homeCaptain, 10, 0), () -> report(homeCaptain, 11, 0));
+
+        assertThat(outcome).containsExactly("ReportGameResultResponse", "RateLimitedError");
+        assertThat(pointsOfTheHomeTeam()).containsExactly(10);
+    }
+
+    private String takeBack() {
+        return MemberTestFixtures.answer(homeCaptain, LeagueTestFixtures.withdraw(gameId));
+    }
+
+    private String forfeit() {
+        return MemberTestFixtures.answer(owner, LeagueTestFixtures.forfeit(gameId, awaySideId));
+    }
+
+    @Test
     void updateGameVsConfirm_statusNotReverted() throws Exception {
         reportThatWaits();
 
