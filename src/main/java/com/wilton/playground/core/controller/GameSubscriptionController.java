@@ -3,12 +3,12 @@ package com.wilton.playground.core.controller;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityUtil;
-import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameChangedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameStatsChangedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameSubscriptionEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameSubscriptionStartedEventGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
+import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.dto.event.GameAudienceChangedEvent;
@@ -65,12 +65,14 @@ class GameSubscriptionController {
             PlaygroundPrincipal subscriber, String token, GameSubscriptionEvent event) {
         return switch (event) {
             case GameSubscriptionStartedEvent started ->
-                new GameSubscriptionStartedEventGraphQLDto(gameFor(subscriber, token, started.gameId()));
+                new GameSubscriptionStartedEventGraphQLDto(
+                        gameGraphQLDtoFactory.create(readableGame(subscriber, token, started.gameId())));
             case GameChangedEvent _, GameSubscriberRoleLostEvent _, GameAudienceChangedEvent _ ->
-                new GameChangedEventGraphQLDto(gameFor(subscriber, token, event.gameId()));
+                new GameChangedEventGraphQLDto(
+                        gameGraphQLDtoFactory.create(readableGame(subscriber, token, event.gameId())));
             case GameStatsChangedEvent changed -> {
                 if (token != null) {
-                    gameFor(subscriber, token, changed.gameId());
+                    readableGame(subscriber, token, changed.gameId());
                 }
                 yield new GameStatsChangedEventGraphQLDto(
                         changed.category(), changed.rows().get());
@@ -78,12 +80,11 @@ class GameSubscriptionController {
         };
     }
 
-    private GameGraphQLDto gameFor(PlaygroundPrincipal subscriber, String token, Long gameId) {
+    private Game readableGame(PlaygroundPrincipal subscriber, String token, Long gameId) {
         PlaygroundPrincipal viewer = subscriber == null ? null : subscriber.withEmptyAttributes();
         Set<Long> openedByTheLink = token == null ? Set.of() : gameService.findLinkedGameIds(Set.of(token));
         return gameService.getGames(Set.of(gameId), Scrollable.ofSize(1), viewer, openedByTheLink).stream()
                 .findFirst()
-                .map(gameGraphQLDtoFactory::create)
                 .orElseThrow(GameSubscriptionController::notAccessible);
     }
 

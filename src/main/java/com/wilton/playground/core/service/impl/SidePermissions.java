@@ -12,7 +12,6 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.core.repository.GameAthleteRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
-import com.wilton.playground.core.security.ShareTokens;
 import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameInviteeResolver.GameInvitees;
 import com.wilton.playground.core.service.GameOwnershipResolver;
@@ -59,7 +58,7 @@ class SidePermissions {
     Optional<GameAccess> beforeTheLock(Long gameId, String token) {
         return gameRepository.findAuthRowsByIdIn(List.of(gameId)).stream()
                 .findFirst()
-                .map(row -> accessTo(GameAuthScope.of(row, ShareTokens.matches(row.getShareToken(), token))));
+                .map(row -> accessTo(GameAuthScope.of(row, token)));
     }
 
     GameAccess behindTheLock(LockedGame locked) {

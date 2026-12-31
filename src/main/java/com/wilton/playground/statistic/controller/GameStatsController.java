@@ -55,11 +55,8 @@ class GameStatsController {
                                 gameStatsService.rowsOf(category, gameIds).stream()
                                         .collect(Collectors.groupingBy(AbstractStatistic::getGameId));
                         for (GameGraphQLDto game : gamesOfSport) {
-                            stats.get(game)
-                                    .put(
-                                            category.fieldName(),
-                                            rowsOfAReadGame(
-                                                    category, rowsByGameId.getOrDefault(game.getId(), List.of())));
+                            List<AbstractStatistic> rows = rowsByGameId.getOrDefault(game.getId(), List.of());
+                            stats.get(game).put(category.fieldName(), rowsOfAReadGame(category, rows));
                         }
                     }
                 });

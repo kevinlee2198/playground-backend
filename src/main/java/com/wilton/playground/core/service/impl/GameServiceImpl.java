@@ -157,9 +157,7 @@ class GameServiceImpl implements GameService {
     @Transactional(readOnly = true)
     public Optional<Game> getGame(Long id, PlaygroundPrincipal principal, String token) {
         Optional<Game> game = gameRepository.findById(id);
-        if (game.isPresent()
-                && !isReadable(
-                        game.get(), principal, ShareTokens.matches(game.get().getShareToken(), token))) {
+        if (game.isPresent() && !isReadable(game.get(), principal, token)) {
             SecurityUtil.logDenied(log, principal, GAME_RESOURCE_NAME, id, PlaygroundResourceAction.READ, "NOT_FOUND");
             return Optional.empty();
         }
@@ -175,11 +173,11 @@ class GameServiceImpl implements GameService {
 
     @Override
     public boolean isReadable(Game game, PlaygroundPrincipal principal) {
-        return isReadable(game, principal, false);
+        return isReadable(game, principal, null);
     }
 
     @Override
-    public boolean isReadable(Game game, PlaygroundPrincipal principal, boolean linkAccess) {
+    public boolean isReadable(Game game, PlaygroundPrincipal principal, String token) {
         var ownership = gameOwnershipResolver.resolve(game.getId());
         List<Long> placeUserIds = List.copyOf(gameAthleteUserIdResolver.resolvePlaceUserIds(game.getId()));
         var invitees = gameInviteeResolver.resolve(game.getId());
@@ -197,7 +195,7 @@ class GameServiceImpl implements GameService {
                                 placeUserIds,
                                 invitees.pendingInviteeIds(),
                                 invitees.acceptedInviteeIds(),
-                                linkAccess),
+                                ShareTokens.matches(game.getShareToken(), token)),
                         game.getGroupId(),
                         game.getLeagueId()));
     }

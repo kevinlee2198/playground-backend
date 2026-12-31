@@ -34,11 +34,10 @@ class GameAuthScopeTest {
 
     @Test
     void ofGameAuthRow_mapsEveryFieldToItsOwnAccessor() {
-        GameAuthRow row = new AuthRow(10L, GameStatus.COMPLETE, GameVisibility.PRIVATE, 40L, 50L, null);
+        GameAuthRow row = new AuthRow(10L, GameStatus.COMPLETE, GameVisibility.PRIVATE, 40L, 50L, null, null);
 
-        GameAuthScope scope = GameAuthScope.of(row, true);
+        GameAuthScope scope = GameAuthScope.of(row, null);
 
-        assertThat(scope.linkAccess()).isTrue();
         assertThat(scope.gameId()).isEqualTo(10L);
         assertThat(scope.status()).isEqualTo(GameStatus.COMPLETE);
         assertThat(scope.audience()).isEqualTo(GameVisibility.PRIVATE);
@@ -57,15 +56,26 @@ class GameAuthScopeTest {
 
         assertThat(GameAuthScope.of(planned).recorded()).isFalse();
         assertThat(GameAuthScope.of(recorded).recorded()).isTrue();
-        assertThat(GameAuthScope.of(
-                                new AuthRow(10L, GameStatus.COMPLETE, GameVisibility.PRIVATE, null, null, null), false)
-                        .recorded())
-                .isFalse();
-        assertThat(GameAuthScope.of(
-                                new AuthRow(11L, GameStatus.COMPLETE, GameVisibility.PRIVATE, null, null, recordedAt),
-                                false)
-                        .recorded())
-                .isTrue();
+        assertThat(GameAuthScope.of(rowOf(null, null), null).recorded()).isFalse();
+        assertThat(GameAuthScope.of(rowOf(recordedAt, null), null).recorded()).isTrue();
+    }
+
+    @Test
+    void ofGame_andOfRow_haveLinkAccess_onlyWithTheGamesOwnToken() {
+        Game game = new Game();
+        game.setVisibility(GameVisibility.LINK);
+        GameAuthRow row = rowOf(null, game.getShareToken());
+
+        assertThat(GameAuthScope.of(game, game.getShareToken()).linkAccess()).isTrue();
+        assertThat(GameAuthScope.of(row, game.getShareToken()).linkAccess()).isTrue();
+        assertThat(GameAuthScope.of(game).linkAccess()).isFalse();
+        assertThat(GameAuthScope.of(row, null).linkAccess()).isFalse();
+        assertThat(GameAuthScope.of(game, "another").linkAccess()).isFalse();
+        assertThat(GameAuthScope.of(row, "another").linkAccess()).isFalse();
+    }
+
+    private static GameAuthRow rowOf(Instant resultRecordedAt, String shareToken) {
+        return new AuthRow(10L, GameStatus.COMPLETE, GameVisibility.PRIVATE, null, null, resultRecordedAt, shareToken);
     }
 
     private record AuthRow(
@@ -74,12 +84,7 @@ class GameAuthScopeTest {
             GameVisibility getAudience,
             Long getLeagueId,
             Long getGroupId,
-            Instant getResultRecordedAt)
-            implements GameAuthRow {
-
-        @Override
-        public String getShareToken() {
-            return null;
-        }
-    }
+            Instant getResultRecordedAt,
+            String getShareToken)
+            implements GameAuthRow {}
 }

@@ -30,7 +30,7 @@ public interface GameService {
 
     boolean isReadable(Game game, PlaygroundPrincipal principal);
 
-    boolean isReadable(Game game, PlaygroundPrincipal principal, boolean linkAccess);
+    boolean isReadable(Game game, PlaygroundPrincipal principal, String token);
 
     /**
      * Get games from IDs, applying visibility-based authorization filtering.

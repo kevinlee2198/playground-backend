@@ -4,6 +4,7 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameAuthRow;
+import com.wilton.playground.core.security.ShareTokens;
 
 record GameAuthScope(
         Long gameId,
@@ -15,10 +16,10 @@ record GameAuthScope(
         boolean linkAccess) {
 
     static GameAuthScope of(Game game) {
-        return of(game, false);
+        return of(game, null);
     }
 
-    static GameAuthScope of(Game game, boolean linkAccess) {
+    static GameAuthScope of(Game game, String token) {
         return new GameAuthScope(
                 game.getId(),
                 game.getGameStatus(),
@@ -26,10 +27,10 @@ record GameAuthScope(
                 game.getLeagueId(),
                 game.getGroupId(),
                 game.isRecorded(),
-                linkAccess);
+                ShareTokens.matches(game.getShareToken(), token));
     }
 
-    static GameAuthScope of(GameAuthRow row, boolean linkAccess) {
+    static GameAuthScope of(GameAuthRow row, String token) {
         return new GameAuthScope(
                 row.getId(),
                 row.getGameStatus(),
@@ -37,6 +38,6 @@ record GameAuthScope(
                 row.getLeagueId(),
                 row.getGroupId(),
                 row.getResultRecordedAt() != null,
-                linkAccess);
+                ShareTokens.matches(row.getShareToken(), token));
     }
 }
