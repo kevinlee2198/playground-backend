@@ -254,6 +254,9 @@ extend type Mutation {
   that value in the game itself, see `Game.changedByHand`. Who is in a game stays in it. A game that has teams keeps its
   format, and a game whose new start has passed already keeps its start. When two people save at once, the last save
   wins.
+  When games get another start, place or court, everybody who is in one, waits or is asked and has not answered, except
+  who changed the series, is told of all of them with one GamesChangedNotification; of another start also who said that
+  they cannot come.
   """
   updateGameSeries(input: UpdateGameSeriesInput!): UpdateGameSeriesResult!
   """
@@ -261,6 +264,8 @@ extend type Mutation {
   InputError. A day before firstDay means the series never gets a game. Its coming games after that day are cancelled
   when somebody is in, waits or is invited; the others are gone. The same day again changes nothing. Until the last day
   has passed, another one can be set; a cancelled game stays cancelled.
+  Everybody who is in a cancelled game, waits or is asked and has not answered, except who set the day, is told of all of
+  them with one GamesChangedNotification.
   """
   endGameSeries(seriesId: ID!, lastDay: Date!): EndGameSeriesResult!
   """

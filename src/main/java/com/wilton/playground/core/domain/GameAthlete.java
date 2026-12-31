@@ -102,6 +102,11 @@ public class GameAthlete extends AbstractAuditingEntity<Long> {
         this.waitingSince = null;
     }
 
+    public void askAgain() {
+        this.answer = null;
+        this.waitingSince = null;
+    }
+
     public void waitSince(Instant now) {
         this.answer = GameAnswer.WAITING;
         this.waitingSince = now;

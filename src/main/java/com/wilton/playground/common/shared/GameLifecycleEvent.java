@@ -6,6 +6,7 @@ public enum GameLifecycleEvent {
     FINALIZE,
     UNFINALIZE,
     CANCEL,
+    RESUME,
     FORFEIT,
     CONFIRM_RESULT
 }

@@ -158,7 +158,7 @@ class GameActionsRefusalIntegrationTest extends AbstractGameRecordingIntegration
         assertRefused(
                 owner,
                 "updateGame(input: { id: %s, localStart: \"%s\", metadata: { tennis: { bestOf: 3 } } })"
-                        .formatted(gameId, LocalDateTime.now(ZoneOffset.UTC)));
+                        .formatted(gameId, LocalDateTime.now(ZoneOffset.UTC).plusDays(3)));
 
         assertThat(savedGame(gameId)).isEqualTo(before);
     }

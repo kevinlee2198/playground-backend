@@ -9,6 +9,7 @@ import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -38,6 +39,10 @@ public final class SampleRecords {
             if (parameterized.getRawType() == List.class) {
                 Type element = parameterized.getActualTypeArguments()[0];
                 return List.of(value(element), value(element));
+            }
+            if (parameterized.getRawType() == Set.class) {
+                Type element = parameterized.getActualTypeArguments()[0];
+                return Set.of(value(element), value(element));
             }
             if (parameterized.getRawType() == Map.class) {
                 return Map.of("key" + next, "value" + next);

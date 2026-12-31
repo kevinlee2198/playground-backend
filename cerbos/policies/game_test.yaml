@@ -204,7 +204,7 @@ tests:
     input:
       principals: [owner, editor, leagueAdmin, groupAdmin, stranger, anonymous]
       resources: [pickup]
-      actions: [update, start, end, cancel, send_invitation, cancel_invitation, set_visibility, delete, manage_editors]
+      actions: [update, start, end, send_invitation, cancel_invitation, set_visibility, delete, manage_editors]
     expected:
       - principal: owner
         resource: pickup
@@ -212,7 +212,6 @@ tests:
           update: EFFECT_ALLOW
           start: EFFECT_ALLOW
           end: EFFECT_ALLOW
-          cancel: EFFECT_ALLOW
           send_invitation: EFFECT_ALLOW
           cancel_invitation: EFFECT_ALLOW
           set_visibility: EFFECT_ALLOW
@@ -224,7 +223,6 @@ tests:
           update: EFFECT_ALLOW
           start: EFFECT_ALLOW
           end: EFFECT_ALLOW
-          cancel: EFFECT_ALLOW
           send_invitation: EFFECT_ALLOW
           cancel_invitation: EFFECT_ALLOW
           set_visibility: EFFECT_ALLOW
@@ -235,7 +233,7 @@ tests:
     input:
       principals: [owner, editor, leagueAdmin, groupAdmin, stranger, anonymous]
       resources: [leagues]
-      actions: [update, start, end, cancel, send_invitation, cancel_invitation, set_visibility, delete, manage_editors]
+      actions: [update, start, end, send_invitation, cancel_invitation, set_visibility, delete, manage_editors]
     expected:
       - principal: leagueAdmin
         resource: leagues
@@ -243,7 +241,6 @@ tests:
           update: EFFECT_ALLOW
           start: EFFECT_ALLOW
           end: EFFECT_ALLOW
-          cancel: EFFECT_ALLOW
           send_invitation: EFFECT_ALLOW
           cancel_invitation: EFFECT_ALLOW
           set_visibility: EFFECT_ALLOW
@@ -254,13 +251,12 @@ tests:
     input:
       principals: [owner, ownerInTheGroup, editor, editorInTheGroup, groupMember, groupAdmin]
       resources: [groupsWithAnOwner]
-      actions: [update, cancel, send_invitation, set_visibility, delete, manage_editors]
+      actions: [update, send_invitation, set_visibility, delete, manage_editors]
     expected:
       - principal: ownerInTheGroup
         resource: groupsWithAnOwner
         actions:
           update: EFFECT_ALLOW
-          cancel: EFFECT_ALLOW
           send_invitation: EFFECT_ALLOW
           set_visibility: EFFECT_DENY
           delete: EFFECT_ALLOW
@@ -269,7 +265,6 @@ tests:
         resource: groupsWithAnOwner
         actions:
           update: EFFECT_ALLOW
-          cancel: EFFECT_ALLOW
           send_invitation: EFFECT_ALLOW
           set_visibility: EFFECT_DENY
           delete: EFFECT_DENY
@@ -278,7 +273,6 @@ tests:
         resource: groupsWithAnOwner
         actions:
           update: EFFECT_ALLOW
-          cancel: EFFECT_ALLOW
           send_invitation: EFFECT_ALLOW
           set_visibility: EFFECT_ALLOW
           delete: EFFECT_ALLOW
@@ -288,7 +282,7 @@ tests:
     input:
       principals: [owner, ownerInTheGroup, editor, editorInTheGroup]
       resources: [withoutSayingWhatItBelongsTo]
-      actions: [update, start, end, cancel, send_invitation, cancel_invitation, set_visibility, delete, manage_editors]
+      actions: [update, start, end, send_invitation, cancel_invitation, set_visibility, delete, manage_editors]
     expected:
       - principal: ownerInTheGroup
         resource: withoutSayingWhatItBelongsTo
@@ -354,11 +348,11 @@ tests:
           manage_editors: EFFECT_DENY
           delete: EFFECT_DENY
 
-  - name: a game nobody owns is read, answered, started and cancelled as any game of the group
+  - name: a game nobody owns is read, answered, started and changed as any game of the group
     input:
       principals: [groupMember, groupAdmin, stranger]
       resources: [groupsWithoutAnOwner]
-      actions: [read, answer, start, cancel]
+      actions: [read, answer, start, update]
     expected:
       - principal: groupMember
         resource: groupsWithoutAnOwner
@@ -366,21 +360,21 @@ tests:
           read: EFFECT_ALLOW
           answer: EFFECT_ALLOW
           start: EFFECT_DENY
-          cancel: EFFECT_DENY
+          update: EFFECT_DENY
       - principal: groupAdmin
         resource: groupsWithoutAnOwner
         actions:
           read: EFFECT_ALLOW
           answer: EFFECT_ALLOW
           start: EFFECT_ALLOW
-          cancel: EFFECT_ALLOW
+          update: EFFECT_ALLOW
       - principal: stranger
         resource: groupsWithoutAnOwner
         actions:
           read: EFFECT_DENY
           answer: EFFECT_DENY
           start: EFFECT_DENY
-          cancel: EFFECT_DENY
+          update: EFFECT_DENY
 
   - name: who plays brings a guest, outside a league
     input:

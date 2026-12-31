@@ -1,0 +1,15 @@
+package com.wilton.playground.core.service;
+
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+
+public interface PeopleOfGames {
+
+    /**
+     * The accounts that a change of these games concerns, each with the ids of its games in ascending order: who is in,
+     * waits, or is asked and has not answered, as somebody with a place, with an invitation or in the game's group. Who
+     * said that they cannot come is there only for a game with another start.
+     */
+    Map<Long, List<Long>> gameIdsByAccount(Collection<Long> gameIds, Collection<Long> gameIdsWithAnotherStart);
+}

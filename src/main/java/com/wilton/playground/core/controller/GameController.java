@@ -20,6 +20,8 @@ import com.wilton.playground.core.controller.dto.GameFilterInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameSortFieldInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameSortInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.ResumeGameInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.ResumeGameResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.StartGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.StartGameResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.UnfinalizeGameResultsInputGraphQLDto;
@@ -347,7 +349,15 @@ class GameController {
     @MutationMapping
     public Object cancelGame(
             @Argument @Valid CancelGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        Game game = gameLifecycleService.cancelGame(input.gameId(), input.reason(), principal);
+        Game game = gameLifecycleService.cancelGame(input.gameId(), input.note(), principal);
         return new CancelGameResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public Object resumeGame(
+            @Argument ResumeGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        Game game = gameLifecycleService.resumeGame(input.gameId(), principal);
+        return new ResumeGameResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
     }
 }

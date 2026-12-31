@@ -5,11 +5,14 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.core.service.GameAthleteUserIdResolver;
+import com.wilton.playground.core.service.PeopleOfGames;
 import com.wilton.playground.core.service.dto.event.AddedToGameNotificationEvent;
 import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
 import com.wilton.playground.core.service.dto.event.GameInvitationNotificationEvent;
 import com.wilton.playground.core.service.dto.event.GameMovedEvent;
+import com.wilton.playground.core.service.dto.event.GameResumedEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
+import com.wilton.playground.core.service.dto.event.GamesChangedEvent;
 import com.wilton.playground.notification.domain.NotificationTemplate;
 import com.wilton.playground.notification.service.NotificationPublisher;
 import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
@@ -31,12 +34,15 @@ class CoreEventNotificationListenerTest {
     private GameAthleteUserIdResolver athletes;
 
     @Mock
+    private PeopleOfGames peopleOfGames;
+
+    @Mock
     private NotificationPublisher notificationPublisher;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        listener = new CoreEventNotificationListener(athletes, notificationPublisher);
+        listener = new CoreEventNotificationListener(athletes, peopleOfGames, notificationPublisher);
     }
 
     @Nested
@@ -77,9 +83,10 @@ class CoreEventNotificationListenerTest {
     class OnGameCancelled {
 
         @Test
-        void tellsEachPlayerButTheCanceller() {
-            when(athletes.resolveAthleteUserIds(5L)).thenReturn(Set.of(2L, 9L));
-            var event = new GameCancelledEvent(5L, 9L, "rain");
+        void tellsItsPeopleButTheCanceller() {
+            when(peopleOfGames.gameIdsByAccount(Set.of(5L), Set.of()))
+                    .thenReturn(Map.of(2L, List.of(5L), 9L, List.of(5L)));
+            var event = new GameCancelledEvent(5L, 9L);
 
             listener.onGameCancelled(event);
 
@@ -90,11 +97,58 @@ class CoreEventNotificationListenerTest {
     }
 
     @Nested
+    class OnGameResumed {
+
+        @Test
+        void tellsItsPeopleButWhoResumedIt() {
+            when(peopleOfGames.gameIdsByAccount(Set.of(5L), Set.of()))
+                    .thenReturn(Map.of(2L, List.of(5L), 9L, List.of(5L)));
+            var event = new GameResumedEvent(5L, 9L);
+
+            listener.onGameResumed(event);
+
+            verify(notificationPublisher)
+                    .publish(List.of(new CreateNotificationRequest(
+                            event.eventId(), NotificationTemplate.GAME_RESUMED, 2L, Map.of("gameId", 5L))));
+        }
+    }
+
+    @Nested
+    class OnGamesChanged {
+
+        @Test
+        void tellsEachPersonOnceOfTheirGames_butNotWhoDidIt() {
+            when(peopleOfGames.gameIdsByAccount(Set.of(5L, 6L), Set.of(6L)))
+                    .thenReturn(Map.of(2L, List.of(5L, 6L), 9L, List.of(5L)));
+            var event = new GamesChangedEvent(7L, 9L, Set.of(5L, 6L), Set.of(6L));
+
+            listener.onGamesChanged(event);
+
+            verify(notificationPublisher)
+                    .publish(List.of(new CreateNotificationRequest(
+                            event.eventId(),
+                            NotificationTemplate.GAMES_CHANGED,
+                            2L,
+                            Map.of("groupId", 7L, "gameIds", List.of(5L, 6L)))));
+        }
+
+        @Test
+        void withoutAnotherPerson_tellsNobody() {
+            when(peopleOfGames.gameIdsByAccount(Set.of(5L), Set.of())).thenReturn(Map.of(9L, List.of(5L)));
+
+            listener.onGamesChanged(new GamesChangedEvent(7L, 9L, Set.of(5L), Set.of()));
+
+            verifyNoInteractions(notificationPublisher);
+        }
+    }
+
+    @Nested
     class OnGameMoved {
 
         @Test
-        void tellsEachPlayerButTheMover_andNamesThePreviousStart() {
-            when(athletes.resolveAthleteUserIds(5L)).thenReturn(Set.of(2L, 9L));
+        void tellsItsPeopleButTheMover_andNamesThePreviousStart() {
+            when(peopleOfGames.gameIdsByAccount(Set.of(5L), Set.of(5L)))
+                    .thenReturn(Map.of(2L, List.of(5L), 9L, List.of(5L)));
             var event = new GameMovedEvent(5L, 9L, Instant.parse("2026-05-01T18:00:00Z"), true);
 
             listener.onGameMoved(event);
@@ -109,8 +163,8 @@ class CoreEventNotificationListenerTest {
 
         @Test
         void withoutAnotherPlayer_orOnceTheGameIsGone_tellsNobody() {
-            when(athletes.resolveAthleteUserIds(5L)).thenReturn(Set.of(9L));
-            when(athletes.resolveAthleteUserIds(6L)).thenReturn(Set.of());
+            when(peopleOfGames.gameIdsByAccount(Set.of(5L), Set.of())).thenReturn(Map.of(9L, List.of(5L)));
+            when(peopleOfGames.gameIdsByAccount(Set.of(6L), Set.of())).thenReturn(Map.of());
 
             listener.onGameMoved(new GameMovedEvent(5L, 9L, null, false));
             listener.onGameMoved(new GameMovedEvent(6L, 9L, null, false));

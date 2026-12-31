@@ -149,6 +149,7 @@ CREATE TABLE game
     id                 BIGINT PRIMARY KEY DEFAULT nextval('game_seq'),
     sport_type         TEXT        NOT NULL,
     game_status        TEXT        NOT NULL,
+    cancel_note        TEXT,
     description        TEXT,
     start_date         TIMESTAMPTZ NOT NULL,
     end_date           TIMESTAMPTZ,
@@ -178,6 +179,7 @@ CREATE TABLE game
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
 
+    CONSTRAINT game_cancel_note_when_cancelled CHECK (cancel_note IS NULL OR game_status = 'CANCELLED'),
     CONSTRAINT game_place_address_whole CHECK ((place_city IS NULL) = (place_country IS NULL)),
     CONSTRAINT game_place_details_need_city CHECK (place_city IS NOT NULL
         OR num_nonnulls(place_street, place_state, place_postal_code, place_geo) = 0),

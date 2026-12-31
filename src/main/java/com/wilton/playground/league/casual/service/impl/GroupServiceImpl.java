@@ -11,6 +11,7 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.dto.GamesOfFilter;
+import com.wilton.playground.core.service.dto.event.GamesChangedEvent;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.event.GroupArchivedEvent;
 import com.wilton.playground.league.casual.repository.GroupRepository;
@@ -39,6 +40,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -187,8 +189,13 @@ class GroupServiceImpl implements GroupService {
 
         invitationRepository.revokeOpen(groupId, now, principal.id());
         inviteLinkRepository.revokeAll(groupId, now, principal.id());
-        gameCommands.cancelForOwnerArchive(gameRepository.findComingIdsByGroupId(groupId, now), now);
+        List<Long> cancelled =
+                gameCommands.cancelForOwnerArchive(gameRepository.findComingIdsByGroupId(groupId, now), now);
 
+        if (!cancelled.isEmpty()) {
+            eventPublisher.publishEvent(
+                    new GamesChangedEvent(groupId, principal.id(), Set.copyOf(cancelled), Set.of()));
+        }
         eventPublisher.publishEvent(new GroupArchivedEvent(saved.getId()));
         return saved;
     }

@@ -8,7 +8,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -234,12 +233,7 @@ class ChangingASeriesIntegrationTest extends AbstractSeriesIntegrationTest {
                         .containsExactly("SCHEDULED", "CANCELLED"));
         assertThat(List.of(empty, declined))
                 .allSatisfy(seriesId -> assertThat(datesOf(seriesId)).containsExactly(tomorrow));
-        awaitEventPublicationsDrained();
-        assertThat(jdbcTemplate.queryForList(
-                        "SELECT user_id FROM notification WHERE template = 'GAME_CANCELLED' AND user_id = ?",
-                        Long.class,
-                        ann.id()))
-                .isNotEmpty();
+        assertThat(toldWith("GAMES_CHANGED")).containsExactly(ann.id(), ann.id());
     }
 
     @Test
@@ -335,11 +329,6 @@ class ChangingASeriesIntegrationTest extends AbstractSeriesIntegrationTest {
     private long sidesIn(String gameId) {
         return jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM game_side WHERE game_id = ?", Long.class, Long.valueOf(gameId));
-    }
-
-    private static ZoneId whereItIsMidday() {
-        int hoursAhead = 12 - ZonedDateTime.now(ZoneOffset.UTC).getHour();
-        return ZoneId.of("Etc/GMT%+d".formatted(-hoursAhead));
     }
 
     private List<Planned> planned(String seriesId) {

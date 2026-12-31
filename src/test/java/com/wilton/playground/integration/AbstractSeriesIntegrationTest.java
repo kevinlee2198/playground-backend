@@ -8,7 +8,6 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -134,18 +133,6 @@ abstract class AbstractSeriesIntegrationTest extends AbstractGameRecordingIntegr
                 .path("group.series.comingGames")
                 .entityList(MAP)
                 .get();
-    }
-
-    Map<Long, String> answersOf(String gameId) {
-        Map<Long, String> answers = new HashMap<>();
-        jdbcTemplate.query(
-                "SELECT p.user_id, a.answer FROM game_athlete a JOIN person p ON p.id = a.person_id"
-                        + " WHERE a.game_id = ? AND p.user_id IS NOT NULL",
-                row -> {
-                    answers.put(row.getLong("user_id"), row.getString("answer"));
-                },
-                Long.valueOf(gameId));
-        return answers;
     }
 
     List<Long> waitingIn(String gameId) {
