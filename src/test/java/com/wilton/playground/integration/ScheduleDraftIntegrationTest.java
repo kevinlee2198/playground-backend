@@ -144,6 +144,21 @@ class ScheduleDraftIntegrationTest extends AbstractFollowIntegrationTest {
     }
 
     @Test
+    void aCourt_isNamedWithoutTheSpacesAroundIt_andABlankOneIsNone() {
+        teams(seasonId, 4);
+        String oneTime = "weeks: 1, startTimes: [\"19:00\"], skipDates: [], courts: ";
+
+        assertThat(draft(oneTime + "[\"A\", \"A \"]")).isEmpty();
+        assertThat(draft(oneTime + "[\"A\", \" \"]")).isEmpty();
+        assertThat(draft(oneTime + "[\" A\", \"B \"]"))
+                .extracting(game -> game.get("court"))
+                .containsExactly("A", "B");
+        assertThat(draft("weeks: 1, startTimes: [\"19:00\", \"20:00\"], skipDates: [], courts: [\"\"]"))
+                .extracting(game -> game.get("court"))
+                .containsExactly(null, null);
+    }
+
+    @Test
     void aDivision_getsADraftOfItsOwnTeams_andTheSeasonOneOfAllThatAreNotArchived() {
         String monday = leagues.createDivision(seasonId, "Monday");
         String tuesday = leagues.createDivision(seasonId, "Tuesday");

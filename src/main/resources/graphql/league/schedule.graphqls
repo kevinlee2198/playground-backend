@@ -18,8 +18,8 @@ input ScheduleDraftInput {
   """When games start, 1 to 8. The teams take turns at them."""
   startTimes: [LocalTime!]!
   """
-  The courts or fields that can be played on at the same time, at most 12, each of at most 50 characters. Empty: one
-  game at a time.
+  The courts or fields that can be played on at the same time, at most 12, each of at most 50 characters. Spaces around
+  a name do not count, and a blank one is left out. None: one game at a time.
   """
   courts: [String!]!
   """How many evenings are played, at most 20. A skipped date is not one of them."""
