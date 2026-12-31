@@ -3,4 +3,10 @@ extend type Game {
   group: Group
   """The GameSeries this Game was made from. Resolves for ended series too. Null for non-members."""
   sourceSeries: GameSeries
+  """
+  Whether this Game, which has not started yet, differs from its series in its start, length, places, place, court or
+  settings. What differs stays when the series changes. False for a Game that was not made from a series and for
+  non-members.
+  """
+  changedByHand: Boolean!
 }

@@ -13,6 +13,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.data.domain.Window;
 
 public interface GameSeriesService {
@@ -38,4 +39,12 @@ public interface GameSeriesService {
     Window<GameSeries> findForGroup(Long groupId, Scrollable scrollable, PlaygroundPrincipal principal);
 
     Map<Long, GameSeries> findReadableByIds(Collection<Long> seriesIds, PlaygroundPrincipal principal);
+
+    /**
+     * Which of these games that have not started differ from their series in a value. None for whoever may not read the
+     * series.
+     *
+     * @param seriesIdsByGameId the series each game was made from
+     */
+    Set<Long> findGamesChangedByHand(Map<Long, Long> seriesIdsByGameId, PlaygroundPrincipal principal);
 }

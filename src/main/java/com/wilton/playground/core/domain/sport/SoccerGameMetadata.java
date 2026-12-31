@@ -32,7 +32,7 @@ public final class SoccerGameMetadata extends AbstractAuditingEntity<Long> imple
 
     @NotNull
     @Enumerated(EnumType.STRING)
-    @Column(name = "format", updatable = false)
+    @Column(name = "format")
     private SoccerFormat format;
 
     @Column(name = "periods")

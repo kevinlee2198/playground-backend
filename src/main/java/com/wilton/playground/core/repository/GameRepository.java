@@ -69,7 +69,9 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * locks group → the person's rows in {@code series_regular} → their games ahead (id order), and no series: nobody
      * changes one without the share lock on its group. Whoever becomes a regular of a series locks group (share) → the
      * series → their row in {@code series_regular} → the series' coming games (id order). A change of a series locks
-     * group (share) → the series → its games ahead (id order), if its place changes. Waits are bounded by
+     * group (share) → the series → its games ahead (id order), if a value of its games or its last day changes. A new
+     * time zone of a group locks group → its series without a zone of their own (id order), and after each one its games
+     * ahead (id order). Waits are bounded by
      * {@code lock_timeout} (10 s, Hikari {@code connection-init-sql}) and fail with
      * {@code PessimisticLockingFailureException}. Never add a {@code jakarta.persistence.lock.timeout} hint of 0: that
      * renders {@code NOWAIT}, so a contended lock fails at once instead of waiting.
@@ -86,7 +88,7 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * A score save and a move of an athlete lock the game's sides (ascending id) before loading them.
      * {@code logGame} locks the guests before it inserts its game, which nobody else can lock before it commits.
      * A delete of a side locks its {@code game_side} row; its {@code game_athlete} rows go after it.
-     * {@code GameCommands.deleteGames}, for {@code deleteGame} and {@code deleteSeason}, locks these rows of all its
+     * {@code GameCommands.deleteGames}, for {@code deleteGame}, {@code deleteSeason} and {@code endGameSeries}, locks these rows of all its
      * games before it deletes the games: game_side → game_invitation → game_media, each in ascending id order. The rows
      * of {@code game_athlete}, of {@code game_member} and of the other tables go after them, with the database's
      * cascade, and the {@code resource_metadata} rows of the confirmed uploads last. Accepting, declining and cancelling
@@ -183,6 +185,10 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
 
     @Query("select g.id from Game g where g.sourceSeriesId = :seriesId and " + ComingGames.JPQL + " order by g.id")
     List<Long> findComingIdsBySourceSeriesId(@Param("seriesId") Long seriesId, @Param("now") Instant now);
+
+    @Query("select g.id from Game g where g.sourceSeriesId = :seriesId and " + ComingGames.JPQL_OR_CANCELLED
+            + " order by g.id")
+    List<Long> findComingOrCancelledIdsBySourceSeriesId(@Param("seriesId") Long seriesId, @Param("now") Instant now);
 
     @Query("select g.id from Game g where g.groupId = :groupId and " + ComingGames.JPQL_OR_CANCELLED + " and "
             + HAS_A_PLACE_OR_AN_INVITATION + " order by g.id")

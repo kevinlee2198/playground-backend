@@ -52,8 +52,13 @@ class GameMover {
         });
     }
 
-    void moveTo(LockedGame locked, Long actorId, Place place, String timeZone) {
-        moveAndAnnounce(locked.game(), actorId, () -> changePlace(locked.game(), place, timeZone));
+    void moveTo(Game game, Long actorId, Place place, String timeZone, Instant start, Instant end) {
+        moveAndAnnounce(game, actorId, () -> {
+            game.setPlace(place);
+            game.setTimeZone(timeZone);
+            game.setStartDate(start);
+            game.setEndDate(end);
+        });
     }
 
     private void moveAndAnnounce(Game game, Long actorId, Runnable move) {

@@ -1,8 +1,7 @@
 """
 A group's weekly game. Each of its dates is a Game of its own, made by the server two weeks ahead: PRIVATE and without an
 owner, so the group's admins run it. Who is always in has a place in it from the start, see setAlwaysIn; nobody else
-does. A change of the series counts for the games made from then on; only its place also moves the coming games that are
-there.
+does. A change of the series also changes the games that are there and have not started, see updateGameSeries.
 """
 type GameSeries implements Node {
   id: ID!
@@ -27,7 +26,7 @@ type GameSeries implements Node {
   """Where at the place, such as "Court 3". Null together with the place."""
   court: String
   sportType: SportType!
-  """The settings each game gets when it is made."""
+  """The settings of its games."""
   gameDefaults: GameMetadata!
   """Dates in the series' time zone that get no game."""
   skipDates: [Date!]!
@@ -121,8 +120,7 @@ input CreateGameSeriesInput {
 }
 
 """
-Omitted fields are unchanged. Other days are a new series: end this one on a last day and create the next. Except for the
-place and court, a change counts for the games made from then on.
+Omitted fields are unchanged. Other days are a new series: end this one on a last day and create the next.
 """
 input UpdateGameSeriesInput {
   seriesId: ID!
@@ -135,14 +133,13 @@ input UpdateGameSeriesInput {
   """
   Omit to leave it unchanged. Null clears it, and the court with it. A place
   that is sent also clears the court, unless court is sent with it. When the
-  time zone changes with the place, the clock time stays. The series' coming
-  games move with it, except those that somebody moved to another place.
+  time zone changes with the place, the clock time stays. A game on another court
+  of the old place moves along.
   """
   place: PlaceInput
   """
   Where at the place, such as "Court 3". At most 50 characters. Omit to leave
-  it unchanged. Null clears it. Refused on a series that has no place. When only
-  the court changes, the series' coming games on the old court change with it.
+  it unchanged. Null clears it. Refused on a series that has no place.
   """
   court: String
   """
@@ -201,10 +198,10 @@ type GroupArchivedError implements Error {
 }
 
 """The date already has a Game: cancel the Game instead of skipping the date."""
-type OccurrenceAlreadyMaterializedError implements Error {
+type DateHasItsGameError implements Error {
   message: String!
   seriesId: ID!
-  occurrenceDate: Date!
+  date: Date!
 }
 
 union CreateGameSeriesResult =
@@ -236,7 +233,7 @@ union AddGameSeriesSkipDateResult =
   | GameSeriesNotFoundError
   | InsufficientGroupRoleError
   | GroupArchivedError
-  | OccurrenceAlreadyMaterializedError
+  | DateHasItsGameError
 
 union RemoveGameSeriesSkipDateResult =
     RemoveGameSeriesSkipDateResponse
@@ -252,12 +249,18 @@ extend type Mutation {
   Returns GroupArchivedError once the Group is archived, and InputError for a last day before the first.
   """
   createGameSeries(input: CreateGameSeriesInput!): CreateGameSeriesResult!
-  """Update a series (group admin only). When two people save at once, the last save wins."""
+  """
+  Update a series (group admin only). Its games that have not started get each new value too, unless somebody changed
+  that value in the game itself, see `Game.changedByHand`. Who is in a game stays in it. A game that has teams keeps its
+  format, and a game whose new start has passed already keeps its start. When two people save at once, the last save
+  wins.
+  """
   updateGameSeries(input: UpdateGameSeriesInput!): UpdateGameSeriesResult!
   """
   Set the last day of a series (group admin only), a date in its time zone. Today is allowed, an earlier day returns
-  InputError. A day before firstDay means the series never gets a game. Games that are there already stay. The same day
-  again changes nothing. Until the last day has passed, another one can be set.
+  InputError. A day before firstDay means the series never gets a game. Its coming games after that day are cancelled
+  when somebody is in, waits or is invited; the others are gone. The same day again changes nothing. Until the last day
+  has passed, another one can be set; a cancelled game stays cancelled.
   """
   endGameSeries(seriesId: ID!, lastDay: Date!): EndGameSeriesResult!
   """

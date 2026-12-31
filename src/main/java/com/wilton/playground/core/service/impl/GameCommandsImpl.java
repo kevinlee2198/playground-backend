@@ -1,6 +1,5 @@
 package com.wilton.playground.core.service.impl;
 
-import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.shared.GameLifecycleEvent;
 import com.wilton.playground.core.domain.ComingGames;
@@ -15,13 +14,11 @@ import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameStatsPresence;
-import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.FileRemoval;
 import com.wilton.playground.user.domain.Person;
-import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -49,12 +46,9 @@ class GameCommandsImpl implements GameCommands {
     private final GameAthleteRepository gameAthleteRepository;
     private final GameAthleteAdder gameAthleteAdder;
     private final GameEventPublisher gameEventPublisher;
-    private final GameWriteGate gameWriteGate;
-    private final GameMover gameMover;
     private final GameStatsPresence gameStatsPresence;
     private final GameAnswers gameAnswers;
     private final FileRemoval fileRemoval;
-    private final Clock clock;
 
     @Autowired
     GameCommandsImpl(
@@ -66,43 +60,9 @@ class GameCommandsImpl implements GameCommands {
             GameAthleteRepository gameAthleteRepository,
             GameAthleteAdder gameAthleteAdder,
             GameEventPublisher gameEventPublisher,
-            GameWriteGate gameWriteGate,
-            GameMover gameMover,
             GameStatsPresence gameStatsPresence,
             GameAnswers gameAnswers,
             FileRemoval fileRemoval) {
-        this(
-                gameCreation,
-                gameRepository,
-                gameSideRepository,
-                gameInvitationRepository,
-                gameMediaRepository,
-                gameAthleteRepository,
-                gameAthleteAdder,
-                gameEventPublisher,
-                gameWriteGate,
-                gameMover,
-                gameStatsPresence,
-                gameAnswers,
-                fileRemoval,
-                Clock.systemUTC());
-    }
-
-    GameCommandsImpl(
-            GameCreation gameCreation,
-            GameRepository gameRepository,
-            GameSideRepository gameSideRepository,
-            GameInvitationRepository gameInvitationRepository,
-            GameMediaRepository gameMediaRepository,
-            GameAthleteRepository gameAthleteRepository,
-            GameAthleteAdder gameAthleteAdder,
-            GameEventPublisher gameEventPublisher,
-            GameWriteGate gameWriteGate,
-            GameMover gameMover,
-            GameStatsPresence gameStatsPresence,
-            GameAnswers gameAnswers,
-            FileRemoval fileRemoval,
-            Clock clock) {
         this.gameCreation = gameCreation;
         this.gameRepository = gameRepository;
         this.gameSideRepository = gameSideRepository;
@@ -111,12 +71,9 @@ class GameCommandsImpl implements GameCommands {
         this.gameAthleteRepository = gameAthleteRepository;
         this.gameAthleteAdder = gameAthleteAdder;
         this.gameEventPublisher = gameEventPublisher;
-        this.gameWriteGate = gameWriteGate;
-        this.gameMover = gameMover;
         this.gameStatsPresence = gameStatsPresence;
         this.gameAnswers = gameAnswers;
         this.fileRemoval = fileRemoval;
-        this.clock = clock;
     }
 
     @Override
@@ -145,29 +102,6 @@ class GameCommandsImpl implements GameCommands {
         }
         log.info("Cancelling {} game(s) for an owner archive; this commits or rolls back with it", ids.size());
         return ids;
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void moveWithSeries(Long seriesId, Place before, Place after, String timeZone, Long actorId) {
-        if (Objects.equals(before, after)) {
-            return;
-        }
-        boolean onlyTheCourtChanges = areEqualExceptForTheCourt(before, after);
-        Instant now = clock.instant();
-        List<Long> ids = gameRepository.findComingIdsBySourceSeriesId(seriesId, now);
-        for (LockedGame locked : gameWriteGate.lockForWrite(ids)) {
-            Game game = locked.game();
-            boolean isWhereTheSeriesWas = onlyTheCourtChanges
-                    ? Objects.equals(game.getPlace(), before)
-                    : areEqualExceptForTheCourt(game.getPlace(), before);
-            if (ComingGames.isComing(game, now) && isWhereTheSeriesWas) {
-                gameMover.moveTo(locked, actorId, after, timeZone == null ? game.getTimeZone() : timeZone);
-                gameRepository.save(game);
-                gameAnswers.settleAfterAChange(locked);
-                gameEventPublisher.pushGameChanged(game.getId());
-            }
-        }
     }
 
     @Override
@@ -224,9 +158,5 @@ class GameCommandsImpl implements GameCommands {
         gameMediaRepository.findWithLockByGame_IdInOrderByIdAsc(ids);
         gameRepository.deleteAllByIdInBatch(ids);
         fileRemoval.removeAllOf(UploadPurpose.GAME_MEDIA, ids);
-    }
-
-    private static boolean areEqualExceptForTheCourt(Place one, Place other) {
-        return Objects.equals(Place.atCourt(one, null), Place.atCourt(other, null));
     }
 }

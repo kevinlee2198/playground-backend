@@ -313,6 +313,15 @@ class GameAnswers {
         settle(game, now);
     }
 
+    /** Singles players give up their own sides for it, unless a side has a score. */
+    boolean canPlayAnotherFormat(LockedGame locked) {
+        Game game = locked.game();
+        if (gameSides.ruleOf(game).isSingles()) {
+            deleteSidesWithoutAScore(game);
+        }
+        return gameSideRepository.findByGame_IdIn(List.of(game.getId())).isEmpty();
+    }
+
     private void deleteSidesWithoutAScore(Game game) {
         Set<Long> sideIds = gameSideRepository.findByGame_IdIn(List.of(game.getId())).stream()
                 .map(GameSide::getId)

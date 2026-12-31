@@ -106,21 +106,22 @@ class GameSeriesPlaceIntegrationTest extends AbstractGameRecordingIntegrationTes
     @Test
     void endingASeriesWhileItMoves_movesItAndItsGame_andThenEndsIt() throws Exception {
         String seriesId = everyEvening("place: " + REC_CENTER);
-        String gameId = gameOn(seriesId, today.plusDays(2));
+        LocalDate lastDay = today.plusDays(2);
+        String gameId = gameOn(seriesId, lastDay);
 
         List<String> answers = whileTheSeriesIsBusy(
                 seriesId,
                 () -> mutationTypename(
                         admin, "updateGameSeries(input: { seriesId: %s, place: %s })".formatted(seriesId, BEACH_HALL)),
                 () -> mutationTypename(
-                        admin, "endGameSeries(seriesId: %s, lastDay: \"%s\")".formatted(seriesId, today)));
+                        admin, "endGameSeries(seriesId: %s, lastDay: \"%s\")".formatted(seriesId, lastDay)));
 
         assertThat(answers).containsExactly("UpdateGameSeriesResponse", "EndGameSeriesResponse");
         assertThat(jdbcTemplate.queryForObject(
                         "SELECT last_day FROM game_series WHERE id = ?", LocalDate.class, Long.valueOf(seriesId)))
-                .isEqualTo(today);
+                .isEqualTo(lastDay);
         assertThat(placeOfSeries(seriesId)).containsEntry("place", Map.of("name", "Beach Hall"));
-        assertThat(game(gameId)).isEqualTo(evening(today.plusDays(2), "Beach Hall", null, LOS_ANGELES));
+        assertThat(game(gameId)).isEqualTo(evening(lastDay, "Beach Hall", null, LOS_ANGELES));
     }
 
     @Test

@@ -54,7 +54,7 @@ class SeriesGamesIntegrationTest extends AbstractSeriesIntegrationTest {
     }
 
     @Test
-    void theRunThatEndsFirst_getsNoMoreGames_andAGameThatWasMadeFirstStays() throws Exception {
+    void aRunThatEndsWhileItsGamesAreMade_hasNoGameAfterItsLastDayEitherWay() throws Exception {
         String endedFirst = weeklyWithOnlyItsFirstGame();
         String madeFirst = weeklyWithOnlyItsFirstGame();
 
@@ -70,7 +70,7 @@ class SeriesGamesIntegrationTest extends AbstractSeriesIntegrationTest {
                 .containsExactly("made", "EndGameSeriesResponse");
 
         assertThat(datesOf(endedFirst)).containsExactly(tomorrow);
-        assertThat(datesOf(madeFirst)).containsExactly(tomorrow, tomorrow.plusWeeks(1));
+        assertThat(datesOf(madeFirst)).containsExactly(tomorrow);
     }
 
     @Test
@@ -86,8 +86,7 @@ class SeriesGamesIntegrationTest extends AbstractSeriesIntegrationTest {
         assertThat(mutationTypename(admin, "removeGameSeriesSkipDate" + date))
                 .isEqualTo("RemoveGameSeriesSkipDateResponse");
         assertThat(datesOf(seriesId)).containsExactly(tomorrow, skipped);
-        assertThat(mutationTypename(admin, "addGameSeriesSkipDate" + date))
-                .isEqualTo("OccurrenceAlreadyMaterializedError");
+        assertThat(mutationTypename(admin, "addGameSeriesSkipDate" + date)).isEqualTo("DateHasItsGameError");
     }
 
     @Test
