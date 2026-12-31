@@ -3,7 +3,10 @@ package com.wilton.playground.league.competition.controller;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityUtil;
+import com.wilton.playground.core.controller.dto.GameAthleteGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.AddTeamPlayerResponseGraphQLDto;
+import com.wilton.playground.league.competition.controller.dto.ChangeTeamPlayerNumberResponseGraphQLDto;
+import com.wilton.playground.league.competition.controller.dto.EndLeagueTeamCaptaincyResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.LeagueTeamGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.LeagueTeamPlayerGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.MoveTeamPlayerResponseGraphQLDto;
@@ -19,6 +22,8 @@ import com.wilton.playground.league.competition.service.LeagueTeamPlayerQuestion
 import com.wilton.playground.league.competition.service.LeagueTeamPlayerService;
 import com.wilton.playground.league.competition.service.LeagueTeamService;
 import com.wilton.playground.league.competition.service.dto.AddTeamPlayerRequest;
+import com.wilton.playground.league.competition.service.dto.NumberInLeague;
+import com.wilton.playground.league.competition.service.dto.PersonOnSide;
 import com.wilton.playground.league.shared.controller.dto.MemberGraphQLDto;
 import com.wilton.playground.league.shared.domain.Membership;
 import com.wilton.playground.league.shared.service.MembershipService;
@@ -91,10 +96,11 @@ class LeagueTeamPlayerController {
     public Object addTeamPlayer(
             @Argument Long teamId,
             @Argument TeamPlayerRefInputGraphQLDto player,
+            @Argument String number,
             @Argument UUID requestId,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         LeagueTeamPlayer added = playerService.addPlayer(
-                new AddTeamPlayerRequest(teamId, player.memberId(), player.name(), requestId), principal);
+                new AddTeamPlayerRequest(teamId, player.memberId(), player.name(), number, requestId), principal);
         return new AddTeamPlayerResponseGraphQLDto(LeagueTeamPlayerGraphQLDto.of(added));
     }
 
@@ -122,6 +128,24 @@ class LeagueTeamPlayerController {
             @Argument Long teamPlayerId, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         return new SetLeagueTeamCaptainResponseGraphQLDto(conversionService.convert(
                 playerService.makeCaptain(teamPlayerId, principal), LeagueTeamGraphQLDto.class));
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public Object endLeagueTeamCaptaincy(
+            @Argument Long teamPlayerId, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        return new EndLeagueTeamCaptaincyResponseGraphQLDto(conversionService.convert(
+                playerService.endCaptaincy(teamPlayerId, principal), LeagueTeamGraphQLDto.class));
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public Object changeTeamPlayerNumber(
+            @Argument Long teamPlayerId,
+            @Argument String number,
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        return new ChangeTeamPlayerNumberResponseGraphQLDto(
+                LeagueTeamPlayerGraphQLDto.of(playerService.changeNumber(teamPlayerId, number, principal)));
     }
 
     @SchemaMapping(typeName = "LeagueTeamPlayer", field = "can")
@@ -173,8 +197,7 @@ class LeagueTeamPlayerController {
         Map<LeagueTeamPlayerGraphQLDto, PersonGraphQLDto> result = new HashMap<>();
         for (LeagueTeamPlayerGraphQLDto player : players) {
             UserGraphQLDto account = accounts.get(player);
-            PersonToShow person = new PersonToShow(
-                    player.typedName(), player.userId(), account == null ? null : account.getDisplayName());
+            PersonToShow person = toShow(player.typedName(), player.userId(), account);
             Long leagueId = leagueByTeam.get(player.teamId());
             ShownPerson shown = readable.contains(leagueId)
                     ? personDisplay.toFellowMember(person, blockedUserContext)
@@ -182,6 +205,63 @@ class LeagueTeamPlayerController {
             result.put(player, PersonGraphQLDto.of(shown, account));
         }
         return result;
+    }
+
+    @BatchMapping(typeName = "LeagueTeamPlayer", field = "number")
+    public Map<LeagueTeamPlayerGraphQLDto, String> number(
+            List<LeagueTeamPlayerGraphQLDto> players,
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        Map<Long, Long> leagueByTeam = leagueByTeam(players);
+        Set<Long> readable = membershipService.findReadableLists(leagueByTeam.values(), principal);
+        List<LeagueTeamPlayerGraphQLDto> toOutsiders = players.stream()
+                .filter(player -> player.givenNumber() != null && !readable.contains(leagueByTeam.get(player.teamId())))
+                .toList();
+        Map<LeagueTeamPlayerGraphQLDto, PersonGraphQLDto> persons =
+                toOutsiders.isEmpty() ? Map.of() : person(toOutsiders, principal, blockedUserContext);
+        Map<LeagueTeamPlayerGraphQLDto, String> result = new HashMap<>();
+        for (LeagueTeamPlayerGraphQLDto player : players) {
+            PersonGraphQLDto toOutsider = persons.get(player);
+            boolean shown = toOutsider == null || toOutsider.name() != null;
+            result.put(player, shown ? player.givenNumber() : null);
+        }
+        return result;
+    }
+
+    @BatchMapping(typeName = "GameAthlete", field = "number")
+    public Map<GameAthleteGraphQLDto, String> numberInGame(
+            List<GameAthleteGraphQLDto> athletes,
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        Map<PersonOnSide, NumberInLeague> numbers = playerService.findNumbers(
+                athletes.stream().map(LeagueTeamPlayerController::onSide).collect(Collectors.toSet()));
+        Set<Long> readable = membershipService.findReadableLists(
+                numbers.values().stream().map(NumberInLeague::leagueId).collect(Collectors.toSet()), principal);
+        List<GameAthleteGraphQLDto> toOutsiders = athletes.stream()
+                .filter(athlete -> {
+                    NumberInLeague number = numbers.get(onSide(athlete));
+                    return number != null && !readable.contains(number.leagueId());
+                })
+                .toList();
+        Map<GameAthleteGraphQLDto, UserGraphQLDto> accounts = BatchUserResolver.resolveBatch(
+                toOutsiders, GameAthleteGraphQLDto::accountId, principal, playgroundUserService, conversionService);
+        Map<GameAthleteGraphQLDto, String> result = new HashMap<>();
+        for (GameAthleteGraphQLDto athlete : athletes) {
+            NumberInLeague number = numbers.get(onSide(athlete));
+            PersonToShow person = toShow(athlete.typedName(), athlete.accountId(), accounts.get(athlete));
+            boolean named = personDisplay.inGame(person, blockedUserContext).name() != null;
+            boolean shown = number != null && (named || readable.contains(number.leagueId()));
+            result.put(athlete, shown ? number.number() : null);
+        }
+        return result;
+    }
+
+    private static PersonOnSide onSide(GameAthleteGraphQLDto athlete) {
+        return new PersonOnSide(athlete.givenAnswer().sideId(), athlete.accountId(), athlete.personId());
+    }
+
+    private static PersonToShow toShow(String typedName, Long accountId, UserGraphQLDto account) {
+        return new PersonToShow(typedName, accountId, account == null ? null : account.getDisplayName());
     }
 
     @BatchMapping(typeName = "LeagueTeamPlayer", field = "member")

@@ -8,13 +8,14 @@ import com.wilton.playground.core.service.dto.GivenAnswer;
  * says whether the viewer may know it.
  */
 public record GameAthleteGraphQLDto(
-        Long id, String typedName, Long accountId, Long broughtById, GivenAnswer givenAnswer) {
+        Long id, Long personId, String typedName, Long accountId, Long broughtById, GivenAnswer givenAnswer) {
 
     public static GameAthleteGraphQLDto of(GameAthlete athlete) {
         Long accountId = athlete.getPerson().getUserId();
         Long sideId = athlete.getSide() == null ? null : athlete.getSide().getId();
         return new GameAthleteGraphQLDto(
                 athlete.getId(),
+                athlete.getPerson().getId(),
                 athlete.getPerson().getName(),
                 accountId,
                 athlete.getBroughtById(),

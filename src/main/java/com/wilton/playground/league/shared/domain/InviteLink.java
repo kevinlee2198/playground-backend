@@ -25,6 +25,9 @@ public class InviteLink extends AbstractAuditingEntity<Long> {
     @Column(name = "community_id", updatable = false)
     private Long communityId;
 
+    @Column(name = "team_id", updatable = false)
+    private Long teamId;
+
     @NotNull
     @Column(name = "created_by_id", updatable = false)
     private Long createdById;
@@ -48,12 +51,22 @@ public class InviteLink extends AbstractAuditingEntity<Long> {
         this.token = token;
     }
 
+    public static InviteLink ofTeam(Long teamId, Long leagueId, Long createdById, String token) {
+        InviteLink link = new InviteLink(leagueId, createdById, token);
+        link.teamId = teamId;
+        return link;
+    }
+
     public Long getId() {
         return id;
     }
 
     public Long getCommunityId() {
         return communityId;
+    }
+
+    public Long getTeamId() {
+        return teamId;
     }
 
     public Long getCreatedById() {

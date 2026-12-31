@@ -19,6 +19,9 @@ public interface LeagueTeamPlayerRepository extends JpaRepository<LeagueTeamPlay
     List<LeagueTeamPlayer> findByIdInAndEndedAtIsNull(Collection<Long> ids);
 
     @EntityGraph(attributePaths = "person")
+    List<LeagueTeamPlayer> findByIdIn(Collection<Long> ids);
+
+    @EntityGraph(attributePaths = "person")
     List<LeagueTeamPlayer> findByTeamIdInAndEndedAtIsNullOrderByJoinedAtAscIdAsc(Collection<Long> teamIds);
 
     @EntityGraph(attributePaths = "person")
@@ -40,6 +43,18 @@ public interface LeagueTeamPlayerRepository extends JpaRepository<LeagueTeamPlay
             where p.person.id = :personId and p.endedAt is null
               and t.id = p.teamId and s.id = t.seasonId and s.leagueId = :leagueId""")
     List<LeagueTeamPlayer> findActiveInLeague(@Param("personId") Long personId, @Param("leagueId") Long leagueId);
+
+    @Query("""
+            select distinct s.leagueId from LeagueTeamPlayer p, LeagueTeam t, Season s, Person given
+            where p.captain and p.endedAt is null and t.id = p.teamId and s.id = t.seasonId
+              and given.id = :personId and (p.person.id = given.id or p.person.userId = given.userId)""")
+    Set<Long> findLeagueIdsWhereCaptain(@Param("personId") Long personId);
+
+    @Query("""
+            select p from LeagueTeamPlayer p join fetch p.person, LeagueTeam t, Season s, Person given
+            where p.captain and p.endedAt is null and t.id = p.teamId and s.id = t.seasonId and s.leagueId = :leagueId
+              and given.id = :personId and (p.person.id = given.id or p.person.userId = given.userId)""")
+    List<LeagueTeamPlayer> findCaptainciesIn(@Param("leagueId") Long leagueId, @Param("personId") Long personId);
 
     @Query("select p.person.userId from LeagueTeamPlayer p"
             + " where p.teamId = :teamId and p.endedAt is null and p.person.userId is not null")
@@ -92,4 +107,20 @@ public interface LeagueTeamPlayerRepository extends JpaRepository<LeagueTeamPlay
               and t.archivedAt is null
             """)
     List<TeamOfPlayerRow> findTeamsOfPlayers(@Param("personIds") Collection<Long> personIds);
+
+    @Query("""
+            select side.id as sideId, person.userId as userId, person.id as personId, s.leagueId as leagueId,
+                   p.number as number
+            from LeagueTeamPlayer p join p.person person, GameSide side, LeagueTeam t, Season s
+            where side.id in :sideIds
+              and p.teamId = side.leagueTeamId
+              and t.id = p.teamId
+              and s.id = t.seasonId
+              and (person.userId in :userIds or person.id in :personIds)
+            order by p.joinedAt, p.id
+            """)
+    List<NumberOnSideRow> findNumbersOldestFirst(
+            @Param("sideIds") Collection<Long> sideIds,
+            @Param("userIds") Collection<Long> userIds,
+            @Param("personIds") Collection<Long> personIds);
 }

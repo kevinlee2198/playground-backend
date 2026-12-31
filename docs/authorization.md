@@ -445,12 +445,18 @@ When results are finalized (`gameStatus == FINALIZED`), the game is closed to it
 | Put somebody on a team | The team's captain, or an admin | `addTeamPlayer` |
 | Take somebody off a team | The team's captain, an admin, and everybody for themselves | `removeTeamPlayer` |
 | Move somebody to another team of the season | An admin | `moveTeamPlayer` |
+| Change the number on a player's shirt | The team's captain, or an admin | `changeTeamPlayerNumber` |
 | Name the captain | The team's captain, or an admin | `setLeagueTeamCaptain` |
+| End a captaincy, so that the team has no captain | The captain for themselves, or an admin | `endLeagueTeamCaptaincy` |
+| Share the team's link, see it, or end it | The team's captain, or an admin | `shareInviteLink`, `LeagueTeam.inviteLink`, `revokeInviteLink` |
+| Join by the team's link, also as its captain while it has none | Any authenticated user who has the link and is on no other team of the season | `joinByLink` |
 | Change the name of a member without an account | The captain of a team they are on, or an admin | `renameMember` |
 
-- A captain is a player of the team with an account. Whoever leaves the team, or the league, is no longer its captain.
+- A captain is a player of the team with an account. Whoever leaves the team, or the league, is no longer its captain. A captain who ends the captaincy stays on the team.
 - A captain adds nobody who is on another team of the season. An admin may.
-- Everything in this table but the last row is refused once the season is over, or the team or the league is archived.
+- The number on a shirt is shown to everybody who is shown the name. Members of the league get it also beside a person whose name they are not shown. The same holds in a game (`GameAthlete.number`).
+- A team's link puts people in the league and on the team. It ends as soon as the captain is captain no longer; the first captain of a team keeps it going. Whoever somebody else took off the team cannot use it until they were put back on it. The other rules for links are under [Invitations to a League, a Group or an Organization](#invitations-to-a-league-a-group-or-an-organization).
+- Everything in this table but the last row, and ending a link, is refused once the season is over, or the team or the league is archived.
 
 ---
 
@@ -1106,10 +1112,10 @@ Nobody with an account becomes a member without their own yes. They accept an in
 | See where a link leads          | Anyone who has the link (incl. anonymous)    | `inviteLink(token)`                     |
 | Join by a link                  | Any authenticated user who has the link      | `joinByLink`                            |
 
-An administrator of an organization is one of each of its leagues too. An organization has no link, and whoever accepts an invitation to it is one of its administrators. Everybody else joins as a member.
+An administrator of an organization is one of each of its leagues too. An organization has no link, and whoever accepts an invitation to it is one of its administrators. Everybody else joins as a member. Who may share the link of a team is under [League Teams](#league-teams).
 
 - **Not invited** — someone who does not exist, is in a block with the sender, or declined and was not a member since gets no invitation and is in `notInvited`, without a reason. Whoever is a member already or has an open invitation is a success, and nobody is notified twice.
-- **A link** works for 30 days after it was last shared, for everybody but those who were removed and not let back in since. For them it is answered like a wrong, an ended or an expired one: `inviteLink` is null and `joinByLink` is refused. Before they join, a person sees only the name, the kind and the sport, and whether the names of members are public.
+- **A link** works for 30 days after it was last shared, for everybody but those who were removed and not let back in since. For them it is answered like a wrong, an ended or an expired one: `inviteLink` is null and `joinByLink` is refused. Before they join, a person sees only the name, the kind and the sport, and whether the names of members are public. The link of a team also shows the team's name, whether it still needs a captain, and which other team of the season the viewer is on.
 - **Archiving** takes back every open invitation and ends the link.
 
 ---

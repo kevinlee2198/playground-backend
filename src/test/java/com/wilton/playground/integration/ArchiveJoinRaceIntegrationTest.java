@@ -114,7 +114,7 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                 () -> {
                     switch (early) {
                         case ACCEPT -> invitationService.accept(invitationId, principal(joiner));
-                        case JOIN_BY_LINK -> inviteLinkService.join(token, principal(joiner));
+                        case JOIN_BY_LINK -> inviteLinkService.join(token, false, principal(joiner));
                         case INVITE ->
                             invitationService.invite(
                                     CommunityKind.LEAGUE, leagueId, List.of(second.id()), principal(admin));

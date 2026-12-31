@@ -295,7 +295,8 @@ class InviteLinksIntegrationTest extends AbstractFollowIntegrationTest {
         leagues.removeMember(league, person.id());
         awaitEventPublicationsDrained();
 
-        Throwable refusal = catchThrowable(() -> inviteLinkService.join(token, TestConstants.principal(person.id())));
+        Throwable refusal =
+                catchThrowable(() -> inviteLinkService.join(token, false, TestConstants.principal(person.id())));
 
         assertThat(refusal).isInstanceOfSatisfying(ResourceNotFoundException.class, refused -> {
             assertThat(refused.toString().contains(token)).as("in the message").isFalse();

@@ -38,6 +38,8 @@ import com.wilton.playground.notification.controller.dto.NewFollowerNotification
 import com.wilton.playground.notification.controller.dto.PlaceFreeNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ReportDecidedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.SeasonStatusChangedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.TeamPlayerJoinedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.TeamPlayerLeftNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.TextChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.YourAnswerChangedNotificationGraphQLDto;
 import com.wilton.playground.resource.controller.dto.ImageResourceGraphQLDto;
@@ -249,6 +251,10 @@ class GraphQLConfig {
                                     env.getSchema().getObjectType("MemberJoinedNotification");
                                 case MemberRemovedNotificationGraphQLDto ignored ->
                                     env.getSchema().getObjectType("MemberRemovedNotification");
+                                case TeamPlayerJoinedNotificationGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("TeamPlayerJoinedNotification");
+                                case TeamPlayerLeftNotificationGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("TeamPlayerLeftNotification");
                                 case LeagueArchivedNotificationGraphQLDto ignored ->
                                     env.getSchema().getObjectType("LeagueArchivedNotification");
                                 case SeasonStatusChangedNotificationGraphQLDto ignored ->
