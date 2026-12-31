@@ -60,7 +60,12 @@ class SharedCheckConventionsTest {
                     + " (com.wilton.playground.common.security)",
             "(?<!public static final String PRINCIPAL_CONTEXT_KEY = )\"principal\"");
 
-    private static final List<SharedCheck> SHARED_CHECKS = List.of(EMPTY, BLANK, DEFAULT, REFUSAL, CONTEXT_PRINCIPAL);
+    private static final SharedCheck NEWEST_FIRST = new SharedCheck(
+            "GraphQLScrollUtil.NEWEST_FIRST (com.wilton.playground.common.api)",
+            "(?<!NEWEST_FIRST = )\\bSort\\s*\\.by\\(\\s*\"createdDate\"(?:,\\s*\"id\")?\\s*\\)\\s*\\.descending\\(\\)");
+
+    private static final List<SharedCheck> SHARED_CHECKS =
+            List.of(EMPTY, BLANK, DEFAULT, REFUSAL, CONTEXT_PRINCIPAL, NEWEST_FIRST);
 
     @Test
     void aCheckWithASharedWayToWriteItIsNotWrittenByHand() throws IOException {
@@ -140,6 +145,16 @@ class SharedCheckConventionsTest {
                 })
         void aPrincipalKeyByHandNamesTheMethod(String source) {
             assertNamesOnly(CONTEXT_PRINCIPAL, source);
+        }
+
+        @ParameterizedTest
+        @ValueSource(
+                strings = {
+                    "Sort sort = Sort.by(\"createdDate\").descending().and(Sort.by(\"id\").descending());",
+                    "Sort sort = Sort.by(\"createdDate\", \"id\").descending();"
+                })
+        void newestFirstByHandNamesTheOrder(String source) {
+            assertNamesOnly(NEWEST_FIRST, source);
         }
 
         @ParameterizedTest

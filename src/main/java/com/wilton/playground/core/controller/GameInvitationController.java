@@ -34,7 +34,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
@@ -121,10 +120,9 @@ class GameInvitationController {
 
         ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
-        Sort sort = Sort.by("createdDate").descending().and(Sort.by("id").descending());
 
-        Window<GameInvitation> invitations =
-                gameInvitationService.getGameInvitations(game.getId(), status, new Scrollable(position, limit, sort));
+        Window<GameInvitation> invitations = gameInvitationService.getGameInvitations(
+                game.getId(), status, new Scrollable(position, limit, GraphQLScrollUtil.NEWEST_FIRST));
         return invitations.map(this::toDto);
     }
 
