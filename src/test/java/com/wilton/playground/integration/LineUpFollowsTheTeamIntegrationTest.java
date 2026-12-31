@@ -3,6 +3,7 @@ package com.wilton.playground.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.core.service.GameCommands;
+import com.wilton.playground.integration.StatementCounter.Statement;
 import com.wilton.playground.user.repository.PersonRepository;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -386,7 +387,16 @@ class LineUpFollowsTheTeamIntegrationTest extends AbstractGameRecordingIntegrati
 
     private long statementsToJoin(String sub) {
         String memberId = leagues.memberId(leagueId, member(sub).id());
-        return StatementCounter.preparedStatements(() -> leagues.addPlayerToTeam(homeTeamId, memberId))
+        List<Statement> statements = StatementCounter.preparedStatements(
+                        () -> leagues.addPlayerToTeam(homeTeamId, memberId))
+                .statements();
+        String joiningThread = statements.stream()
+                .filter(statement -> statement.sql().startsWith("insert into league_team_player"))
+                .findFirst()
+                .orElseThrow()
+                .thread();
+        return statements.stream()
+                .filter(statement -> statement.thread().equals(joiningThread))
                 .count();
     }
 
