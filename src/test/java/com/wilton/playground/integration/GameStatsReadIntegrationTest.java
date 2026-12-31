@@ -92,9 +92,9 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
             }
             """.formatted(USER);
     private static final String GAME_PAGE = "... on GameChangedEvent { game " + GAME_FIELDS + " }";
-    private static final int STATEMENTS_OF_THE_PAGE_OF_A_LIVE_GAME = 23;
+    private static final int STATEMENTS_OF_THE_PAGE_OF_A_LIVE_GAME = 22;
     private static final int POLICY_CALLS_OF_THE_PAGE_OF_A_LIVE_GAME = 3;
-    private static final int STATEMENTS_OF_THE_PAGE_OF_AN_ENDED_GAME = 23;
+    private static final int STATEMENTS_OF_THE_PAGE_OF_AN_ENDED_GAME = 22;
     private static final String MARKER = GameEventFeed.GAME_CHANGED;
     private static final String SECRET = "987654321987";
     private static final int VIEWERS = 12;
@@ -195,6 +195,7 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
         int ofTheActions = 1;
         int ofTheSides = 1;
         int ofTheirAthletes = 1;
+        int ofAResultOutsideALeague = 0;
         clearInvocations(permissionService);
         Statements page = StatementCounter.preparedStatements(() -> authenticatedTester(OUTSIDER_SUB)
                 .document("query { game(id: %s) %s }".formatted(gameId, GAME_FIELDS))
@@ -203,7 +204,7 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
                 .entityList(Boolean.class)
                 .hasSize(2));
 
-        assertReadsOf("game_result", ofTheActions, page);
+        assertReadsOf("game_result", ofAResultOutsideALeague, page);
         assertReadsOf(RosterTestFixtures.SIDES, ofTheActions + ofTheSides, page);
         assertReadsOf("game_athlete", ofTheGame + ofTheActions + ofTheirAthletes, page);
         assertReadsOf("game_member", ofTheGame + ofTheActions, page);
