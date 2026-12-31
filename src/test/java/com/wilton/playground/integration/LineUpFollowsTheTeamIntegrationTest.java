@@ -199,6 +199,38 @@ class LineUpFollowsTheTeamIntegrationTest extends AbstractGameRecordingIntegrati
         assertThat(sideIn(sides, player)).isNull();
     }
 
+    @Test
+    void aForfeitTakenBackBeforeTheStart_catchesUpWithTheTeam() {
+        String place = join(homeTeamId, player);
+        Sides sides = game();
+        assertThat(mutationTypename(admin, LeagueTestFixtures.forfeit(sides.gameId(), sides.first())))
+                .isEqualTo("ForfeitGameResponse");
+        Account newcomer = member("line-up-newcomer");
+        leagues.removeTeamPlayer(place);
+        join(homeTeamId, newcomer);
+        assertThat(rosters.membersOfTeam(sides.first())).containsExactly(player.id());
+
+        assertThat(mutationTypename(admin, LeagueTestFixtures.reopen(sides.gameId())))
+                .isEqualTo("ReopenGameResultResponse");
+
+        assertThat(rosters.membersOfTeam(sides.first())).containsExactly(newcomer.id());
+    }
+
+    @Test
+    void aForfeitTakenBackBeforeTheStart_leavesTheLineUpOfAGameWithNumbers() {
+        String place = join(homeTeamId, player);
+        Sides sides = game();
+        rosters.enterAssists(rosters.placeOf(sides.gameId(), player.id()), 2);
+        assertThat(mutationTypename(admin, LeagueTestFixtures.forfeit(sides.gameId(), sides.first())))
+                .isEqualTo("ForfeitGameResponse");
+        leagues.removeTeamPlayer(place);
+
+        assertThat(mutationTypename(admin, LeagueTestFixtures.reopen(sides.gameId())))
+                .isEqualTo("ReopenGameResultResponse");
+
+        assertThat(rosters.membersOfTeam(sides.first())).containsExactly(player.id());
+    }
+
     private void nowHas(Played played, Sides sides) {
         switch (played) {
             case A_SCORE -> {

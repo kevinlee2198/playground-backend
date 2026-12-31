@@ -67,6 +67,7 @@ class GameResultsImpl implements GameResults {
     private final GameScoreService gameScoreService;
     private final GameResultWriter gameResultWriter;
     private final GameChanges gameChanges;
+    private final LineUps lineUps;
     private final GameEventPublisher gameEventPublisher;
     private final ApplicationEventPublisher eventPublisher;
 
@@ -81,6 +82,7 @@ class GameResultsImpl implements GameResults {
             GameScoreService gameScoreService,
             GameResultWriter gameResultWriter,
             GameChanges gameChanges,
+            LineUps lineUps,
             GameEventPublisher gameEventPublisher,
             ApplicationEventPublisher eventPublisher) {
         this.gameWriteGate = gameWriteGate;
@@ -92,11 +94,17 @@ class GameResultsImpl implements GameResults {
         this.gameScoreService = gameScoreService;
         this.gameResultWriter = gameResultWriter;
         this.gameChanges = gameChanges;
+        this.lineUps = lineUps;
         this.gameEventPublisher = gameEventPublisher;
         this.eventPublisher = eventPublisher;
     }
 
-    private record Act(Game game, GameResult result, List<GameSide> sides, Map<Long, Integer> totals, Long actorId) {
+    private record Act(
+            LockedGame locked, GameResult result, List<GameSide> sides, Map<Long, Integer> totals, Long actorId) {
+
+        Game game() {
+            return locked.game();
+        }
 
         Set<Long> sideIds() {
             return sides.stream().map(GameSide::getId).collect(Collectors.toSet());
@@ -107,7 +115,7 @@ class GameResultsImpl implements GameResults {
         }
 
         GameChange change(GameChangeAction action) {
-            return new GameChange(game.getId(), action, actorId, Instant.now());
+            return new GameChange(game().getId(), action, actorId, Instant.now());
         }
     }
 
@@ -217,11 +225,16 @@ class GameResultsImpl implements GameResults {
     @Transactional
     public Game reopen(Long gameId, String reason, PlaygroundPrincipal principal) {
         Act act = begin(GameAction.REOPEN_RESULT, gameId, principal);
+        Instant settledAt = act.result().getConfirmedAt();
         act.result().clearConfirmation();
         act.result().clearStated();
         eventPublisher.publishEvent(
                 new GameResultReopenedEvent(gameId, act.game().getLeagueId(), act.actorId(), reason));
-        return takeAway(act, act.change(GameChangeAction.RESULT_REOPENED).withNote(reason), "reopened");
+        Game back = takeAway(act, act.change(GameChangeAction.RESULT_REOPENED).withNote(reason), "reopened");
+        if (settledAt != null) {
+            lineUps.openAgain(act.locked(), settledAt);
+        }
+        return back;
     }
 
     private Game takeAway(Act act, GameChange change, String what) {
@@ -313,7 +326,7 @@ class GameResultsImpl implements GameResults {
                 .toList();
         Map<Long, Integer> totals = gameScoreService.totalsOf(
                 game, sides.stream().map(GameSide::getId).toList());
-        return new Act(game, result, sides, totals, principal.id());
+        return new Act(locked, result, sides, totals, principal.id());
     }
 
     private Long sideOf(Act act, PlaygroundPrincipal principal) {
