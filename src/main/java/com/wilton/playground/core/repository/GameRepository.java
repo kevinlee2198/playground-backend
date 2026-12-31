@@ -211,7 +211,10 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
 
     @Query("""
             select g.id from Game g where g.id in :ids and (
-                exists (select 1 from GameResult result where result.id = g.id)
+                exists (select 1 from GameResult result where result.id = g.id
+                    and (g.gameStatus <> com.wilton.playground.common.shared.GameStatus.SCHEDULED
+                        or result.reportedAt is not null or result.confirmedAt is not null
+                        or result.stated is not null))
                 or exists (select 1 from PointsScore points where points.side.game = g)
                 or exists (select 1 from SetsScore sets where sets.side.game = g)
                 or exists (select 1 from TennisScore tennis where tennis.side.game = g))""")
