@@ -10,6 +10,7 @@ import com.wilton.playground.common.security.queryplan.SqlFragment;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
+import com.wilton.playground.core.service.GameCommunityAccessLookup;
 import com.wilton.playground.core.service.dto.FeedGameResult;
 import com.wilton.playground.core.service.dto.ViewerFollowingUsersResult;
 import com.wilton.playground.user.domain.PlaygroundUser;
@@ -37,6 +38,7 @@ class FollowingActivityFeedServiceImpl implements FollowingActivityFeedService {
     private final GameRepository gameRepository;
     private final PlaygroundUserRepository playgroundUserRepository;
     private final GameAccessSql gameAccessSql;
+    private final GameCommunityAccessLookup communityAccessLookup;
 
     private static final String FOLLOWED_WITH_HISTORY_SHOWN = """
             SELECT f.following_id FROM follow f
@@ -51,8 +53,7 @@ class FollowingActivityFeedServiceImpl implements FollowingActivityFeedService {
                            WHERE gp.plays AND p.user_id IN (SELECT CAST(:userId AS bigint) UNION ALL %1$s))
             """.formatted(FOLLOWED_WITH_HISTORY_SHOWN, GameQueryBuilder.PLAYED_AT);
 
-    private static final String VIEWER_PLAYS_OR_NOT_ACROSS_A_BLOCK =
-            """
+    private static final String VIEWER_PLAYS_OR_NOT_ACROSS_A_BLOCK = """
             AND (
               g.id IN (SELECT gp.game_id FROM game_athlete gp
                        JOIN person p ON p.id = gp.person_id
@@ -60,7 +61,7 @@ class FollowingActivityFeedServiceImpl implements FollowingActivityFeedService {
               OR (%s
                   AND (g.result_recorded_by_id IS NULL OR g.result_recorded_by_id NOT IN (:blockedUserIds)))
             )
-            """.formatted(GameQueryBuilder.OWNER_NOT_IN_A_BLOCK);
+            """;
 
     private static final KeysetConfig<FeedGameResult> FEED_KEYSET = KeysetConfig.builder(FeedGameResult.class)
             .column("played_at", Instant.class)
@@ -94,11 +95,13 @@ class FollowingActivityFeedServiceImpl implements FollowingActivityFeedService {
             EntityManager entityManager,
             GameRepository gameRepository,
             PlaygroundUserRepository playgroundUserRepository,
-            GameAccessSql gameAccessSql) {
+            GameAccessSql gameAccessSql,
+            GameCommunityAccessLookup communityAccessLookup) {
         this.entityManager = entityManager;
         this.gameRepository = gameRepository;
         this.playgroundUserRepository = playgroundUserRepository;
         this.gameAccessSql = gameAccessSql;
+        this.communityAccessLookup = communityAccessLookup;
     }
 
     @Override
@@ -109,13 +112,16 @@ class FollowingActivityFeedServiceImpl implements FollowingActivityFeedService {
                 BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds();
         SqlFragment readable =
                 gameAccessSql.readableWithTheLinksOfLoggedGamesBy(principal).condition();
-        String sql = FEED_QUERY + "AND " + readable.sql() + "\n"
-                + (blockedUserIds.isEmpty() ? "" : VIEWER_PLAYS_OR_NOT_ACROSS_A_BLOCK);
         Map<String, Object> parameters = new HashMap<>(readable.parameters());
         parameters.put("userId", principal.id());
+        String acrossBlocks = "";
         if (!blockedUserIds.isEmpty()) {
-            parameters.put("blockedUserIds", blockedUserIds);
+            SqlFragment ownerNotInABlock = GameQueryBuilder.ownerNotInABlock(
+                    "", communityAccessLookup.load(principal).memberGroupIds(), blockedUserIds);
+            acrossBlocks = VIEWER_PLAYS_OR_NOT_ACROSS_A_BLOCK.formatted(ownerNotInABlock.sql());
+            parameters.putAll(ownerNotInABlock.parameters());
         }
+        String sql = FEED_QUERY + "AND " + readable.sql() + "\n" + acrossBlocks;
 
         Window<FeedGameResult> feedWindow = KeysetWindows.execute(
                 scrollable,

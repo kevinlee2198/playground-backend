@@ -30,10 +30,11 @@ final class GameQueryBuilder {
 
     private static final String LAST_PLAYED_AT = "COALESCE(g.ended_at, g.started_at, g.start_date)";
 
-    static final String OWNER_NOT_IN_A_BLOCK = ownerNotInABlock("");
+    private static final String UNLESS_THE_VIEWER_PLAYS_OR_ANSWERED =
+            " AND NOT " + hasAPlace("viewerUserId", " AND (gp.plays OR gp.answer IS NOT NULL)");
 
-    private static final String OWNER_NOT_IN_A_BLOCK_UNLESS_THE_VIEWER_PLAYS_OR_ANSWERED =
-            ownerNotInABlock(" AND NOT " + hasAPlace("viewerUserId", " AND (gp.plays OR gp.answer IS NOT NULL)"));
+    private static final String UNLESS_IN_A_GROUP_OF_THE_VIEWER =
+            " AND (g.group_id IS NULL OR g.group_id NOT IN (:viewerGroupIds))";
 
     private GameQueryBuilder() {}
 
@@ -50,21 +51,33 @@ final class GameQueryBuilder {
                 + " WHERE gp.game_id = g.id AND p.user_id = :" + userIdParameter + condition + ")";
     }
 
-    private static String ownerNotInABlock(String unlessTheViewerIsPartOfIt) {
-        return "NOT EXISTS (SELECT 1 FROM game_member gm"
-                + " WHERE gm.game_id = g.id AND gm.role = 'OWNER' AND gm.user_id IN (:blockedUserIds)"
-                + unlessTheViewerIsPartOfIt + ")";
+    static SqlFragment ownerNotInABlock(
+            String unlessTheViewerIsPartOfIt, Set<Long> viewerGroupIds, Set<Long> blockedUserIds) {
+        Map<String, Object> parameters = new HashMap<>(Map.of("blockedUserIds", blockedUserIds));
+        String exceptions = unlessTheViewerIsPartOfIt;
+        if (!CollectionUtils.isEmpty(viewerGroupIds)) {
+            exceptions += UNLESS_IN_A_GROUP_OF_THE_VIEWER;
+            parameters.put("viewerGroupIds", viewerGroupIds);
+        }
+        return new SqlFragment(
+                "NOT EXISTS (SELECT 1 FROM game_member gm"
+                        + " WHERE gm.game_id = g.id AND gm.role = 'OWNER' AND gm.user_id IN (:blockedUserIds)"
+                        + exceptions + ")",
+                parameters);
     }
 
-    static SqlFragment outsideBlocks(Long viewerUserId, Set<Long> blockedUserIds) {
+    static SqlFragment outsideBlocks(Long viewerUserId, Set<Long> viewerGroupIds, Set<Long> blockedUserIds) {
         if (CollectionUtils.isEmpty(blockedUserIds)) {
             return new SqlFragment("TRUE", Map.of());
         }
-        return viewerUserId == null
-                ? new SqlFragment(OWNER_NOT_IN_A_BLOCK, Map.of("blockedUserIds", blockedUserIds))
-                : new SqlFragment(
-                        OWNER_NOT_IN_A_BLOCK_UNLESS_THE_VIEWER_PLAYS_OR_ANSWERED,
-                        Map.of("blockedUserIds", blockedUserIds, "viewerUserId", viewerUserId));
+        if (viewerUserId == null) {
+            return ownerNotInABlock("", viewerGroupIds, blockedUserIds);
+        }
+        SqlFragment outsideBlocks =
+                ownerNotInABlock(UNLESS_THE_VIEWER_PLAYS_OR_ANSWERED, viewerGroupIds, blockedUserIds);
+        Map<String, Object> parameters = new HashMap<>(outsideBlocks.parameters());
+        parameters.put("viewerUserId", viewerUserId);
+        return new SqlFragment(outsideBlocks.sql(), parameters);
     }
 
     public static Optional<Result> build(
@@ -162,7 +175,8 @@ final class GameQueryBuilder {
         }
 
         if (hasBlockedUsers) {
-            SqlFragment outsideBlocks = outsideBlocks(request.getViewerUserId(), blockedUserIds);
+            SqlFragment outsideBlocks =
+                    outsideBlocks(request.getViewerUserId(), request.getViewerGroupIds(), blockedUserIds);
             whereClauses.add(outsideBlocks.sql());
             parameters.putAll(outsideBlocks.parameters());
         }
