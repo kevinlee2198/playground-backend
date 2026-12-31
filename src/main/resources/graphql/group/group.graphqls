@@ -152,6 +152,8 @@ extend type Mutation {
   """
   Edit the Group's settings. Group admins only. A field that is left out or null stays as it is. When two people
   edit different fields at once, both changes are kept; of the same field the last one is.
+  With a new timezone, the games that have not started of its series without a place on the map keep their clock time in
+  that zone, except those that somebody moved to another place or time.
   Refused once the Group is archived, an empty input included. An empty name and an unknown timezone must be fixed.
   """
   updateGroup(input: UpdateGroupInput!): UpdateGroupResult!

@@ -96,6 +96,13 @@ abstract class AbstractSeriesIntegrationTest extends AbstractGameRecordingIntegr
         assertThat(mutationTypename(person, answer)).isEqualTo(ANSWERED);
     }
 
+    List<String> whileTheGroupIsBusy(Callable<String> first, Callable<String> second) throws Exception {
+        try (GameRowLockGate gate =
+                GameRowLockGate.holdingCommunity(transactionManager, jdbcTemplate, Long.valueOf(groupId))) {
+            return gate.runInQueueOrder(first, second);
+        }
+    }
+
     List<String> whileTheSeriesIsBusy(String seriesId, Callable<String> first, Callable<String> second)
             throws Exception {
         try (GameRowLockGate gate = GameRowLockGate.holding(

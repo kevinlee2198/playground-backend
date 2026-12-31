@@ -16,6 +16,7 @@ import com.wilton.playground.core.repository.GameSourceDateRow;
 import com.wilton.playground.core.service.SeriesGameCommands;
 import com.wilton.playground.core.service.dto.SeriesGameValues;
 import com.wilton.playground.league.casual.domain.GameSeries;
+import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.repository.GameSeriesRepository;
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.casual.service.GameSeriesService;
@@ -53,6 +54,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -295,6 +297,17 @@ class GameSeriesServiceImpl implements GameSeriesService {
                 principal.id());
         seriesGames.makeAhead(saved.getId());
         return saved;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void followTheGroupsTimeZone(Group group, Long actorId) {
+        for (GameSeries series :
+                gameSeriesRepository.findWithLockByGroupIdAndTimeZoneIsNullOrderByIdAsc(group.getId())) {
+            SeriesGameValues values = valuesOf(series);
+            seriesGameCommands.change(series.getId(), values, values, group.getTimezone(), actorId);
+            seriesGames.makeAhead(series.getId());
+        }
     }
 
     @Override

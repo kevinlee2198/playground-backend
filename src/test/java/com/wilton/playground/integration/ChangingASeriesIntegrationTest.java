@@ -266,6 +266,20 @@ class ChangingASeriesIntegrationTest extends AbstractSeriesIntegrationTest {
                         .containsExactly(tomorrow + "T20:30", tomorrow.plusWeeks(1) + "T20:30"));
     }
 
+    @Test
+    void aGameMadeWhileTheGroupMovesToAnotherZone_isAtTheClockTimeThere() throws Exception {
+        String seriesId = weeklyWithOnlyItsFirstGame();
+        String move = "updateGroup(input: { groupId: %s, timezone: \"Europe/Paris\" })".formatted(groupId);
+
+        assertThat(whileTheGroupIsBusy(() -> makeAhead(seriesId), () -> mutationTypename(admin, move)))
+                .containsExactly("made", "UpdateGroupResponse");
+
+        assertThat(gamesOf(seriesId, "localStart timeZone"))
+                .containsExactly(
+                        Map.of("localStart", tomorrow + "T19:00", "timeZone", "Europe/Paris"),
+                        Map.of("localStart", tomorrow.plusWeeks(1) + "T19:00", "timeZone", "Europe/Paris"));
+    }
+
     private List<Object> changedByHand(String seriesId) {
         return gamesOf(seriesId, "changedByHand").stream()
                 .map(game -> game.get("changedByHand"))

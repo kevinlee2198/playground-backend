@@ -32,6 +32,9 @@ public interface GameSeriesRepository extends JpaRepository<GameSeries, Long> {
     @Query("select gs from GameSeries gs where gs.id = :id")
     Optional<GameSeries> findByIdForUpdate(@Param("id") Long id);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    List<GameSeries> findWithLockByGroupIdAndTimeZoneIsNullOrderByIdAsc(Long groupId);
+
     /** For the check and the group's lock before {@link #findByIdForUpdate}, which has to be the first load. */
     @Query("select gs.groupId from GameSeries gs where gs.id = :id")
     Optional<Long> findGroupIdById(@Param("id") Long id);

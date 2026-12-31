@@ -159,7 +159,31 @@ class GameSeriesPlaceIntegrationTest extends AbstractGameRecordingIntegrationTes
                 .isEqualTo("UpdateGroupResponse");
 
         assertThat(calendar()).contains(startLine(eveningStart(withoutAGame, CHICAGO)));
-        assertThat(game(gameId)).isEqualTo(evening(today.plusDays(2), "Somewhere else", null, NEW_YORK));
+        assertThat(game(gameId)).isEqualTo(evening(today.plusDays(2), "Somewhere else", null, CHICAGO));
+    }
+
+    @Test
+    void aGroupThatMovesToAnotherZone_takesItsGamesAlong_butNoneMovedByHandAndNoneOfASeriesOnTheMap() {
+        String onTheMap = gameOn(everyEvening("place: " + REC_CENTER), today.plusDays(2));
+        String seriesId = everyEvening("places: 4");
+        String untouched = gameOn(seriesId, today.plusDays(2));
+        String atAnotherTime = gameOn(seriesId, today.plusDays(3));
+        String somewhereElse = gameOn(seriesId, today.plusDays(4));
+        assertDone(
+                "updateGame(input: { id: %s, localStart: \"%sT20:00\" })".formatted(atAnotherTime, today.plusDays(3)));
+        assertDone("updateGame(input: { id: %s, place: { own: { name: \"A park\" } } })".formatted(somewhereElse));
+
+        assertDone("updateGroup(input: { groupId: %s, timezone: \"%s\" })".formatted(groupId, CHICAGO));
+
+        assertThat(gameFields(untouched))
+                .containsEntry("timeZone", CHICAGO)
+                .containsEntry(
+                        "startDate", eveningStart(today.plusDays(2), CHICAGO).toString());
+        assertThat(game(onTheMap)).isEqualTo(evening(today.plusDays(2), "Rec Center", null, NEW_YORK));
+        assertThat(gameFields(atAnotherTime))
+                .containsEntry("timeZone", NEW_YORK)
+                .containsEntry("localStart", today.plusDays(3) + "T20:00");
+        assertThat(game(somewhereElse)).isEqualTo(evening(today.plusDays(4), "A park", null, NEW_YORK));
     }
 
     @Test

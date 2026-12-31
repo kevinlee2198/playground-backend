@@ -9,7 +9,6 @@ import com.wilton.playground.league.casual.service.SeriesRegulars;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.Callable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -181,13 +180,6 @@ class LeavingAGroupsGamesIntegrationTest extends AbstractSeriesIntegrationTest {
                 .allSatisfy(game -> assertThat(answersOf(game)).doesNotContainKey(ann.id()));
         does(ann, alwaysIn(seriesId));
         assertThat(answersOf(groups.firstGame(seriesId))).containsEntry(ann.id(), "IN");
-    }
-
-    private List<String> whileTheGroupIsBusy(Callable<String> first, Callable<String> second) throws Exception {
-        try (GameRowLockGate gate =
-                GameRowLockGate.holdingCommunity(transactionManager, jdbcTemplate, Long.valueOf(groupId))) {
-            return gate.runInQueueOrder(first, second);
-        }
     }
 
     private long athletesIn(String gameId) {

@@ -4,6 +4,7 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.league.casual.domain.GameSeries;
+import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
 import com.wilton.playground.league.casual.service.dto.SeriesDate;
 import com.wilton.playground.league.casual.service.dto.UpdateGameSeriesRequest;
@@ -23,6 +24,12 @@ public interface GameSeriesService {
     Optional<GameSeries> findCreatedGameSeries(CreateGameSeriesRequest request, PlaygroundPrincipal principal);
 
     GameSeries updateGameSeries(UpdateGameSeriesRequest request, PlaygroundPrincipal principal);
+
+    /**
+     * Has the games of the group's series without a place on the map follow the group's new time zone, at the same clock
+     * time. Asks no permission. Runs in the caller's transaction, which has changed the group and holds its lock.
+     */
+    void followTheGroupsTimeZone(Group group, Long actorId);
 
     GameSeries endGameSeries(Long seriesId, LocalDate lastDay, PlaygroundPrincipal principal);
 
