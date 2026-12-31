@@ -232,10 +232,11 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
     @Override
     @Transactional(readOnly = true)
     public Map<LeagueTeamQuestion, Boolean> can(Set<LeagueTeamQuestion> questions, PlaygroundPrincipal principal) {
-        return permissionContext.answer(questions, principal == null ? Map.of() : possible(questions), principal);
+        return permissionContext.answer(questions, this::requestsForThePossible, principal);
     }
 
-    private Map<LeagueTeamQuestion, PermissionActionsOnResource> possible(Set<LeagueTeamQuestion> questions) {
+    private Map<LeagueTeamQuestion, PermissionActionsOnResource> requestsForThePossible(
+            Set<LeagueTeamQuestion> questions) {
         Map<Long, TeamInLeague> teams = leagueSeasons.findTeams(
                 questions.stream().map(LeagueTeamQuestion::teamId).collect(Collectors.toSet()));
         Set<Long> toMove = questions.stream()

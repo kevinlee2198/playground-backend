@@ -54,15 +54,13 @@ class CommunityActionsImpl implements CommunityActions {
     @Override
     @Transactional(readOnly = true)
     public Map<CommunityQuestion, Boolean> can(Set<CommunityQuestion> questions, PlaygroundPrincipal principal) {
-        return permissionContext.answer(
-                questions, principal == null ? Map.of() : possibleOnCommunities(questions, principal), principal);
+        return permissionContext.answer(questions, asked -> possibleOnCommunities(asked, principal), principal);
     }
 
     @Override
     @Transactional(readOnly = true)
     public Map<MemberQuestion, Boolean> canOnMembers(Set<MemberQuestion> questions, PlaygroundPrincipal principal) {
-        return permissionContext.answer(
-                questions, principal == null ? Map.of() : possibleOnMembers(questions), principal);
+        return permissionContext.answer(questions, this::possibleOnMembers, principal);
     }
 
     private Map<CommunityQuestion, PermissionActionsOnResource> possibleOnCommunities(

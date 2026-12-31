@@ -159,10 +159,10 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
     @Transactional(readOnly = true)
     public Map<LeagueTeamPlayerQuestion, Boolean> can(
             Set<LeagueTeamPlayerQuestion> questions, PlaygroundPrincipal principal) {
-        return permissionContext.answer(questions, principal == null ? Map.of() : possible(questions), principal);
+        return permissionContext.answer(questions, this::requestsForThePossible, principal);
     }
 
-    private Map<LeagueTeamPlayerQuestion, PermissionActionsOnResource> possible(
+    private Map<LeagueTeamPlayerQuestion, PermissionActionsOnResource> requestsForThePossible(
             Set<LeagueTeamPlayerQuestion> questions) {
         Map<Long, LeagueTeamPlayer> players = playerRepository
                 .findByIdInAndEndedAtIsNull(questions.stream()

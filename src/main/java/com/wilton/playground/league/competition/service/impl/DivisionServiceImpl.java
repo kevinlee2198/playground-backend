@@ -115,10 +115,10 @@ class DivisionServiceImpl implements DivisionService {
     @Override
     @Transactional(readOnly = true)
     public Map<DivisionQuestion, Boolean> can(Set<DivisionQuestion> questions, PlaygroundPrincipal principal) {
-        return permissionContext.answer(questions, principal == null ? Map.of() : possible(questions), principal);
+        return permissionContext.answer(questions, this::requestsForThePossible, principal);
     }
 
-    private Map<DivisionQuestion, PermissionActionsOnResource> possible(Set<DivisionQuestion> questions) {
+    private Map<DivisionQuestion, PermissionActionsOnResource> requestsForThePossible(Set<DivisionQuestion> questions) {
         Set<Long> divisionIds =
                 questions.stream().map(DivisionQuestion::divisionId).collect(Collectors.toSet());
         Map<Long, Division> divisions = divisionRepository.findAllById(divisionIds).stream()

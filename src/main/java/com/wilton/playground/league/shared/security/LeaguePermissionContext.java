@@ -123,7 +123,11 @@ public class LeaguePermissionContext {
     }
 
     public <Q> Map<Q, Boolean> answer(
-            Set<Q> questions, Map<Q, PermissionActionsOnResource> requests, PlaygroundPrincipal principal) {
+            Set<Q> questions,
+            Function<Set<Q>, Map<Q, PermissionActionsOnResource>> requestsForThePossible,
+            PlaygroundPrincipal principal) {
+        Map<Q, PermissionActionsOnResource> requests =
+                principal == null ? Map.of() : requestsForThePossible.apply(questions);
         Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> answers =
                 isAllowedMany(principal, List.copyOf(requests.values()));
         return questions.stream()
