@@ -4,15 +4,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.PlatformTransactionManager;
 
 class OneGameOnlyIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static final String NOT_ACCEPTED = "InputError";
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     private Account admin;
     private Account captain;
@@ -31,7 +37,9 @@ class OneGameOnlyIntegrationTest extends AbstractGameRecordingIntegrationTest {
         private LeagueTestFixtures leagues;
         private String leagueId;
         private String homeTeamId;
+        private String awayTeamId;
         private Account opponent;
+        private Account teammate;
         private Sides sides;
 
         @BeforeEach
@@ -39,12 +47,13 @@ class OneGameOnlyIntegrationTest extends AbstractGameRecordingIntegrationTest {
             leagues = new LeagueTestFixtures(admin.tester());
             leagueId = leagues.createLeague(leagues.createOrganization("One Game Org"), "One Game League", "PUBLIC");
             opponent = account("one-game-opponent");
-            for (Account account : List.of(captain, standIn, opponent)) {
+            teammate = account("one-game-teammate");
+            for (Account account : List.of(captain, standIn, opponent, teammate)) {
                 leagues.addMember(leagueId, account.tester(), account.id());
             }
             String seasonId = leagues.createSeason(leagueId);
             homeTeamId = leagues.createTeam(seasonId, "Home");
-            String awayTeamId = leagues.createTeam(seasonId, "Away");
+            awayTeamId = leagues.createTeam(seasonId, "Away");
             leagues.rosterAndCaptain(homeTeamId, memberId(captain), captain.id());
             leagues.addPlayerToTeam(awayTeamId, memberId(opponent));
             sides = sidesOf(leagues.scheduleGame(seasonId, homeTeamId, awayTeamId, "PUBLIC"));
@@ -153,6 +162,44 @@ class OneGameOnlyIntegrationTest extends AbstractGameRecordingIntegrationTest {
             assertThat(mayChangeTheirSide()).isFalse();
             assertRefused(captain, rosters.takeOff(sides.first(), standIn.id()));
             assertRefused(captain, add(sides.first(), RosterMutations.guestName("Dave")));
+        }
+
+        @Test
+        void twoCaptainsWantTheSameStandIn_theFirstHasThem() throws Exception {
+            leagues.rosterAndCaptain(awayTeamId, memberId(opponent), opponent.id());
+            String wanted = member(memberId(standIn));
+
+            List<String> answers = inQueueOrder(
+                    () -> mutationTypename(captain, add(sides.first(), wanted)),
+                    () -> mutationTypename(opponent, add(sides.second(), wanted)));
+
+            assertThat(answers).containsExactly(RosterMutations.ATHLETE_ADDED, "RefusedError");
+            assertThat(rosters.sideOrNull(standIn.id(), Long.valueOf(sides.gameId())))
+                    .isEqualTo(sides.first());
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void whoIsCaptainNoLonger_whenTheirTurnComes_changesNothing(boolean adds) throws Exception {
+            leagues.addPlayerToTeam(homeTeamId, memberId(teammate));
+            String place = leagues.addPlayerToTeam(homeTeamId, memberId(captain));
+            String change = adds
+                    ? add(sides.first(), member(memberId(standIn)))
+                    : rosters.takeOff(sides.first(), teammate.id());
+
+            List<String> answers = inQueueOrder(
+                    () -> mutationTypename(admin, "endLeagueTeamCaptaincy(teamPlayerId: %s)".formatted(place)),
+                    () -> mutationTypename(captain, change));
+
+            assertThat(answers).containsExactly("EndLeagueTeamCaptaincyResponse", "RefusedError");
+            assertThat(rosters.membersOfTeam(sides.first())).containsExactly(captain.id(), teammate.id());
+        }
+
+        private List<String> inQueueOrder(Callable<String> first, Callable<String> second) throws Exception {
+            try (GameRowLockGate gate =
+                    GameRowLockGate.holdingCommunity(transactionManager, jdbcTemplate, Long.valueOf(leagueId))) {
+                return gate.runInQueueOrder(first, second);
+            }
         }
 
         private boolean mayChangeTheirSide() {

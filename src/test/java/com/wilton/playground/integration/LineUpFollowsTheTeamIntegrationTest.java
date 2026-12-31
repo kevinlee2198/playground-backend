@@ -6,6 +6,7 @@ import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.integration.StatementCounter.Statement;
 import com.wilton.playground.user.repository.PersonRepository;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
@@ -339,6 +340,27 @@ class LineUpFollowsTheTeamIntegrationTest extends AbstractGameRecordingIntegrati
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
+    void aGameIsPutOffWhileSomebodyJoins_theyPlayInItOnce(boolean theyAreFirst) throws Exception {
+        String memberId = leagues.memberId(leagueId, player.id());
+        Sides sides = game();
+        rosters.letTheStartPass(sides.gameId());
+        LocalDate inFiveDays = LocalDate.now().plusDays(5);
+        Callable<String> join = () -> leagues.addPlayerToTeam(homeTeamId, memberId);
+        Callable<String> putOff = () -> mutationTypename(
+                admin, "updateGame(input: { id: %s, localStart: \"%sT18:00\" })".formatted(sides.gameId(), inFiveDays));
+
+        try (GameRowLockGate gate =
+                GameRowLockGate.holdingCommunity(transactionManager, jdbcTemplate, Long.valueOf(leagueId))) {
+            List<String> answers =
+                    theyAreFirst ? gate.runInQueueOrder(join, putOff) : gate.runInQueueOrder(putOff, join);
+            assertThat(answers).contains("UpdateGameResponse");
+        }
+
+        assertThat(rosters.membersOfTeam(sides.first())).containsExactly(player.id());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
     void aScoreIsSavedWhileSomebodyLeaves_theyStayOnlyIfItWasFirst(boolean theScoreIsFirst) throws Exception {
         String place = join(homeTeamId, player);
         Sides sides = game();
@@ -397,18 +419,47 @@ class LineUpFollowsTheTeamIntegrationTest extends AbstractGameRecordingIntegrati
                 .isEqualTo(29);
     }
 
+    @Test
+    void leavingATeam_asksForAllItsGamesInOneGo_howeverManyPlayInThem() {
+        game();
+        String first = join(homeTeamId, member("line-up-first"));
+        String second = join(homeTeamId, member("line-up-second"));
+        String third = join(homeTeamId, member("line-up-third"));
+        long ofOneGame = statementsToLeave(first);
+        for (int i = 0; i < 4; i++) {
+            join(homeTeamId, member("line-up-home-" + i));
+            join(awayTeamId, member("line-up-away-" + i));
+        }
+        long ofOneFullGame = statementsToLeave(second);
+        for (int i = 1; i < 30; i++) {
+            game();
+        }
+        long ofThirtyFullGames = statementsToLeave(third);
+
+        assertThat(ofOneFullGame).isEqualTo(ofOneGame);
+        assertThat(ofThirtyFullGames - ofOneFullGame)
+                .as("one place taken back in each of the 29 other games")
+                .isEqualTo(29);
+    }
+
     private long statementsToJoin(String sub) {
         String memberId = leagues.memberId(leagueId, member(sub).id());
-        List<Statement> statements = StatementCounter.preparedStatements(
-                        () -> leagues.addPlayerToTeam(homeTeamId, memberId))
-                .statements();
-        String joiningThread = statements.stream()
-                .filter(statement -> statement.sql().startsWith("insert into league_team_player"))
+        return statementsOf(() -> leagues.addPlayerToTeam(homeTeamId, memberId), "insert into league_team_player");
+    }
+
+    private long statementsToLeave(String place) {
+        return statementsOf(() -> leagues.removeTeamPlayer(place), "update league_team_player");
+    }
+
+    private static long statementsOf(Runnable change, String itsOwnStatement) {
+        List<Statement> statements = StatementCounter.preparedStatements(change).statements();
+        String changingThread = statements.stream()
+                .filter(statement -> statement.sql().startsWith(itsOwnStatement))
                 .findFirst()
                 .orElseThrow()
                 .thread();
         return statements.stream()
-                .filter(statement -> statement.thread().equals(joiningThread))
+                .filter(statement -> statement.thread().equals(changingThread))
                 .count();
     }
 
