@@ -26,7 +26,6 @@ import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.service.Communities;
 import com.wilton.playground.league.shared.service.CommunityNames;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -152,22 +151,22 @@ class DivisionServiceImpl implements DivisionService {
         Set<Long> withATeam = teamRepository.findDivisionIdsWithAnActiveTeam(divisionIds);
         List<Season> seasons = seasonRepository.findAllById(
                 divisions.stream().map(Division::getSeasonId).collect(Collectors.toSet()));
-        Map<Long, League> leagues =
+        Map<Long, League> openLeagues =
                 leagueRepository
                         .findAllById(seasons.stream().map(Season::getLeagueId).collect(Collectors.toSet()))
                         .stream()
+                        .filter(league -> !league.isArchived())
                         .collect(Collectors.toMap(League::getId, Function.identity()));
-        Map<Long, PermissionResource> ofOpenLeagues = new HashMap<>();
-        for (Season season : seasons) {
-            League league = leagues.get(season.getLeagueId());
-            if (!league.isArchived()) {
-                ofOpenLeagues.put(season.getId(), LeaguePermissionContext.seasonResource(season.getId(), league));
-            }
-        }
+        Map<Long, PermissionResource> openSeasons = seasons.stream()
+                .filter(season -> openLeagues.containsKey(season.getLeagueId()))
+                .collect(Collectors.toMap(
+                        Season::getId,
+                        season -> LeaguePermissionContext.seasonResource(
+                                season.getId(), openLeagues.get(season.getLeagueId()))));
         return divisions.stream()
-                .filter(division -> ofOpenLeagues.containsKey(division.getSeasonId()))
-                .filter(division -> !withATeam.contains(division.getId()))
-                .collect(Collectors.toMap(Division::getId, division -> ofOpenLeagues.get(division.getSeasonId())));
+                .filter(division ->
+                        openSeasons.containsKey(division.getSeasonId()) && !withATeam.contains(division.getId()))
+                .collect(Collectors.toMap(Division::getId, division -> openSeasons.get(division.getSeasonId())));
     }
 
     @Override
@@ -180,7 +179,7 @@ class DivisionServiceImpl implements DivisionService {
     @Override
     @Transactional(readOnly = true)
     public List<Division> findAllByIds(Collection<Long> ids) {
-        return ids.isEmpty() ? List.of() : divisionRepository.findAllById(ids);
+        return divisionRepository.findAllById(ids);
     }
 
     private Division lockedForChange(Long divisionId, PlaygroundPrincipal principal) {
