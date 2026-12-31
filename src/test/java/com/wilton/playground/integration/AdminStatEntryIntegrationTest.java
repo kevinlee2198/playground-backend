@@ -3,16 +3,11 @@ package com.wilton.playground.integration;
 import static com.wilton.playground.integration.StatsTestClient.assertAssistsSaved;
 import static com.wilton.playground.integration.StatsTestClient.saveAssists;
 
-import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
 class AdminStatEntryIntegrationTest extends AbstractIntegrationTest {
-
-    private static final ZoneId NEW_YORK = ZoneId.of("America/New_York");
 
     private HttpGraphQlTester owner;
     private HttpGraphQlTester orgAdmin;
@@ -116,33 +111,7 @@ class AdminStatEntryIntegrationTest extends AbstractIntegrationTest {
         groups.addMember(groupId, groupAdmin, groupAdminId);
         groups.changeRole(groupId, groupAdminId, "ADMIN");
 
-        LocalDate today = LocalDate.now(NEW_YORK);
-        LocalDateTime dtstart = today.minusWeeks(2).atTime(18, 0);
-        String seriesId = creator.document("""
-                        mutation {
-                          createGameSeries(input: {
-                            groupId: %s, name: "Weekly Run", recurrence: {}, dtstart: "%s",
-                            durationMinutes: 90, place: { own: { name: "Rec Center" } },
-                            gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
-                          }) { ... on CreateGameSeriesResponse { series { id } } }
-                        }
-                        """.formatted(groupId, dtstart))
-                .execute()
-                .path("createGameSeries.series.id")
-                .entity(String.class)
-                .get();
-        String gameId = groupOwner
-                .document("""
-                        mutation {
-                          createGameFromSeriesOccurrence(input: { seriesId: %s, occurrenceDate: "%s" }) {
-                            ... on CreateGameFromSeriesOccurrenceResponse { game { id } }
-                          }
-                        }
-                        """.formatted(seriesId, today))
-                .execute()
-                .path("createGameFromSeriesOccurrence.game.id")
-                .entity(String.class)
-                .get();
+        String gameId = groups.firstGameOwnedBy(groupOwnerId, groups.createGameSeries(groupId));
 
         RosterMutations.sideFrom(groupOwner, RosterMutations.addSide(gameId, "Team A", groupOwnerId));
         startGame(groupOwner, gameId);

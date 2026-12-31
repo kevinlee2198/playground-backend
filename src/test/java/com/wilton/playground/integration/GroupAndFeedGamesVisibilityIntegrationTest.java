@@ -342,7 +342,7 @@ class GroupAndFeedGamesVisibilityIntegrationTest extends AbstractGameRecordingIn
 
     @Test
     void joiningByInvitation_isNoChoiceForAGroupGame() {
-        String gameId = gameFromSeries(owner, groups.createGameSeries(groupId));
+        String gameId = groups.firstGameOwnedBy(owner.id(), groups.createGameSeries(groupId));
 
         assertThat(mutationTypename(owner, "updateGame(input: { id: %s, visibility: PROTECTED })".formatted(gameId)))
                 .isEqualTo("InputError");
@@ -423,7 +423,7 @@ class GroupAndFeedGamesVisibilityIntegrationTest extends AbstractGameRecordingIn
     }
 
     private String groupGameAt(Instant start) {
-        String gameId = gameFromSeries(owner, groups.createGameSeries(groupId));
+        String gameId = groups.firstGameOwnedBy(owner.id(), groups.createSeriesOfOneGame(groupId));
         change(
                 owner,
                 "updateGame(input: { id: %s, localStart: \"%s\" })"
@@ -432,7 +432,7 @@ class GroupAndFeedGamesVisibilityIntegrationTest extends AbstractGameRecordingIn
     }
 
     private String groupGame(Account player) {
-        String gameId = gameFromSeries(owner, groups.createGameSeries(groupId));
+        String gameId = groups.firstGameOwnedBy(owner.id(), groups.createSeriesOfOneGame(groupId));
         addTeam(gameId, player);
         return gameId;
     }

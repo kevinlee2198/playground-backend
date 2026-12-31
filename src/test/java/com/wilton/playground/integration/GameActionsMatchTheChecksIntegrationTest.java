@@ -756,8 +756,8 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 Account member = account("match-group-member");
                 groups.addMember(groupId, member.tester(), member.id());
                 people.put(GROUP_MEMBER, member);
-                String gameId = gameFromSeries(
-                        owner,
+                String gameId = groups.firstGameOwnedBy(
+                        owner.id(),
                         place == ARCHIVED_SINGLES
                                 ? groups.createSinglesSeries(groupId)
                                 : groups.createGameSeries(groupId));

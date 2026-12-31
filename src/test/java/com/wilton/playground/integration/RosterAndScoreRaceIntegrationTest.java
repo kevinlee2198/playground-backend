@@ -9,7 +9,6 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import com.wilton.playground.core.repository.GameLockSql;
 import com.wilton.playground.integration.AbstractGameRecordingIntegrationTest.Sides;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
-import java.time.LocalDate;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
@@ -319,19 +318,8 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
         GroupTestFixtures groups = new GroupTestFixtures(admin.tester());
         String groupId = groups.createGroup("Race Group");
         groups.addMember(groupId, member.tester(), member.id());
-        Long seriesId = Long.valueOf(groups.createSeries(groupId, "Weekly", sport.defaults));
-        LocalDate date =
-                jdbc.queryForObject("SELECT dtstart::date FROM game_series WHERE id = ?", LocalDate.class, seriesId);
-        Long gameId = admin.tester()
-                .document("""
-                        mutation { createGameFromSeriesOccurrence(input: { seriesId: %d, occurrenceDate: "%s" }) {
-                          ... on CreateGameFromSeriesOccurrenceResponse { game { id } }
-                        } }
-                        """.formatted(seriesId, date))
-                .execute()
-                .path("createGameFromSeriesOccurrence.game.id")
-                .entity(Long.class)
-                .get();
+        Long gameId = Long.valueOf(
+                groups.firstGameOwnedBy(admin.id(), groups.createSeries(groupId, "Weekly", sport.defaults)));
         if (sport != Sport.BASKETBALL) {
             for (Caller caller : List.of(admin, member)) {
                 assertThat(answer(admin, RosterMutations.addToSingles(gameId, caller.id())))

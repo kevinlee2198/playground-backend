@@ -9,7 +9,6 @@ final class UnconvertedMutations {
             "addLeaguePlayerToTeam",
             "confirmGameResult",
             "copyTeamsFromPreviousSeason",
-            "createGameFromSeriesOccurrence",
             "createGameSeries",
             "createLeagueTeam",
             "createScheduledGame",

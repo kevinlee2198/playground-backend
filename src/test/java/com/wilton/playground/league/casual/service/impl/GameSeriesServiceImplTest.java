@@ -6,8 +6,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -15,81 +15,75 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.domain.geo.Place;
+import com.wilton.playground.common.exception.InputNotAcceptedException;
 import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.domain.sport.TennisFormat;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.repository.GameSourceDateRow;
 import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.PlaceTimeZones;
 import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.TennisGameMetadataRequest;
 import com.wilton.playground.league.casual.domain.GameSeries;
-import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.repository.GameSeriesRepository;
 import com.wilton.playground.league.casual.repository.GroupRepository;
-import com.wilton.playground.league.casual.rrule.RecurrenceField;
-import com.wilton.playground.league.casual.rrule.RruleValidator;
-import com.wilton.playground.league.casual.rrule.SeriesOccurrenceCalculator;
-import com.wilton.playground.league.casual.rrule.WeeklyRecurrence;
-import com.wilton.playground.league.casual.rrule.WeeklyRruleExpander;
+import com.wilton.playground.league.casual.service.SeriesGames;
 import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
-import com.wilton.playground.league.casual.service.dto.GameSeriesOccurrence;
+import com.wilton.playground.league.casual.service.dto.SeriesDate;
 import com.wilton.playground.league.casual.service.dto.UpdateGameSeriesRequest;
 import com.wilton.playground.league.exception.GameSeriesEndedException;
-import com.wilton.playground.league.exception.GameSeriesNotFoundException;
 import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.InsufficientGroupRoleException;
 import com.wilton.playground.league.exception.OccurrenceAlreadyMaterializedException;
-import com.wilton.playground.league.exception.RRuleInvalidException;
-import com.wilton.playground.league.exception.RecurrenceInvalidException;
-import com.wilton.playground.league.exception.StaleWriteException;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.security.ResourceKinds;
+import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
-import org.springframework.boot.test.system.CapturedOutput;
-import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.ArgumentValue;
-import org.springframework.orm.ObjectOptimisticLockingFailureException;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 class GameSeriesServiceImplTest {
 
     private static final Long CALLER_ID = 7L;
     private static final Long GROUP_ID = 99L;
     private static final Long SERIES_ID = 300L;
-    private static final LocalDateTime DTSTART = LocalDateTime.parse("2026-04-21T19:00");
+    private static final UUID REQUEST_ID = UUID.fromString("6f1c2f5e-3d0a-4a58-9a53-0f3a5b8f7c11");
+    private static final LocalDate FIRST_DAY = LocalDate.of(2026, 4, 21);
+    private static final LocalDate TODAY_IN_NEW_YORK = LocalDate.of(2026, 5, 11);
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-05-12T02:00:00Z"), ZoneOffset.UTC);
 
     private static final GameMetadataRequest BASKETBALL_DEFAULTS =
             new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4);
+    private static final Place REC_CENTER = new Place("Rec Center", null, null, "Court 1");
 
     @Mock
     private GameSeriesRepository gameSeriesRepository;
@@ -99,6 +93,9 @@ class GameSeriesServiceImplTest {
 
     @Mock
     private LeaguePermissionContext permissionContext;
+
+    @Mock
+    private SeriesGames seriesGames;
 
     @Mock
     private GameRepository gameRepository;
@@ -113,36 +110,32 @@ class GameSeriesServiceImplTest {
     private PlaceTimeZones placeTimeZones;
 
     private GameSeriesServiceImpl service;
-    private Group group;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        RruleValidator rruleValidator = new RruleValidator();
         service = new GameSeriesServiceImpl(
                 gameSeriesRepository,
                 groupRepository,
                 permissionContext,
                 new SeriesAccess(gameSeriesRepository, permissionContext, ownerArchiveGate),
                 new SeriesTimeZones(groupRepository, placeTimeZones),
-                rruleValidator,
-                new SeriesOccurrenceCalculator(rruleValidator, new WeeklyRruleExpander()),
+                seriesGames,
                 gameRepository,
                 gameCommands,
-                ownerArchiveGate);
-        group = group();
+                ownerArchiveGate,
+                CLOCK);
+        Group group = new Group();
+        group.setId(GROUP_ID);
+        group.setTimezone("America/New_York");
+        when(groupRepository.existsById(GROUP_ID)).thenReturn(true);
         when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
-        when(gameSeriesRepository.save(any(GameSeries.class))).thenAnswer(inv -> {
-            GameSeries s = inv.getArgument(0);
-            if (s.getId() == null) {
-                s.setId(SERIES_ID);
-            }
-            return s;
+        when(gameSeriesRepository.save(any(GameSeries.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(gameSeriesRepository.saveAndFlush(any(GameSeries.class))).thenAnswer(inv -> {
+            GameSeries saved = inv.getArgument(0);
+            saved.setId(SERIES_ID);
+            return saved;
         });
-        allowAll();
-    }
-
-    private void allowAll() {
         when(permissionContext.isAllowed(any(), any(), any())).thenReturn(true);
     }
 
@@ -156,87 +149,71 @@ class GameSeriesServiceImplTest {
         when(permissionContext.isAllowed(any(), any(), any())).thenReturn(false);
     }
 
-    private static Group group() {
-        Group group = new Group();
-        group.setId(GROUP_ID);
-        group.setName("Tuesday Hoops");
-        group.setTimezone("America/New_York");
-        group.setCreatedByUserId(CALLER_ID);
-        return group;
-    }
-
     private static GameSeries series() {
         GameSeries series = new GameSeries();
         series.setId(SERIES_ID);
         series.setGroupId(GROUP_ID);
         series.setName("Tuesday Run");
-        series.setRrule("FREQ=WEEKLY;BYDAY=TU");
-        series.setDtstart(DTSTART);
+        series.setEveryWeeks(1);
+        series.setDays(new DayOfWeek[] {DayOfWeek.TUESDAY});
+        series.setFirstDay(FIRST_DAY);
+        series.setStartTime(LocalTime.of(19, 0));
         series.setDurationMinutes(90);
         series.setSportType(SportType.BASKETBALL);
         series.setGameDefaults(BASKETBALL_DEFAULTS);
-        series.setStatus(GameSeriesStatus.ACTIVE);
-        series.setVersion(3L);
         return series;
     }
 
     private void stubSeries(GameSeries series) {
-        when(gameSeriesRepository.findById(SERIES_ID)).thenReturn(Optional.of(series));
         when(gameSeriesRepository.findGroupIdById(SERIES_ID)).thenReturn(Optional.of(series.getGroupId()));
         when(gameSeriesRepository.findByIdForUpdate(SERIES_ID)).thenReturn(Optional.of(series));
     }
 
     private static PlaygroundPrincipal principal() {
-        return new PlaygroundPrincipal(
-                CALLER_ID,
-                "user7",
-                "u7@example.com",
-                "First",
-                "Last",
-                "User 7",
-                Set.of(new SimpleGrantedAuthority("ROLE_USER")),
-                Locale.US,
-                new ConcurrentHashMap<>());
+        return TestConstants.principal(CALLER_ID);
     }
 
-    private static final Place REC_CENTER = new Place("Rec Center", null, null, "Court 1");
-
-    private static final WeeklyRecurrence WEEKLY = new WeeklyRecurrence(1, Set.of(), null, null);
-
-    private static CreateGameSeriesRequest createRequest(WeeklyRecurrence recurrence) {
+    private static CreateGameSeriesRequest createRequest(List<DayOfWeek> days, LocalDate lastDay) {
         return new CreateGameSeriesRequest(
-                GROUP_ID, "Tuesday Run", recurrence, DTSTART, 90, REC_CENTER, BASKETBALL_DEFAULTS, 12);
+                REQUEST_ID,
+                GROUP_ID,
+                "Tuesday Run",
+                1,
+                days,
+                FIRST_DAY,
+                lastDay,
+                LocalTime.of(19, 0),
+                90,
+                12,
+                REC_CENTER,
+                BASKETBALL_DEFAULTS);
     }
 
     private static CreateGameSeriesRequest validCreateRequest() {
-        return createRequest(new WeeklyRecurrence(1, Set.of(DayOfWeek.TUESDAY), null, null));
+        return createRequest(List.of(DayOfWeek.TUESDAY), null);
     }
 
-    private static UpdateGameSeriesRequest defaultsUpdate(GameMetadataRequest defaults) {
+    private static UpdateGameSeriesRequest update(String name, GameMetadataRequest defaults) {
+        return new UpdateGameSeriesRequest(
+                SERIES_ID,
+                name,
+                null,
+                null,
+                ArgumentValue.omitted(),
+                ArgumentValue.omitted(),
+                ArgumentValue.omitted(),
+                defaults);
+    }
+
+    private static UpdateGameSeriesRequest placeUpdate(Place place, String court) {
         return new UpdateGameSeriesRequest(
                 SERIES_ID,
                 null,
                 null,
-                ArgumentValue.omitted(),
-                null,
                 null,
                 ArgumentValue.omitted(),
-                ArgumentValue.omitted(),
-                defaults,
-                null);
-    }
-
-    private static UpdateGameSeriesRequest updateRequest(Long expectedVersion) {
-        return new UpdateGameSeriesRequest(
-                SERIES_ID,
-                expectedVersion,
-                "Renamed",
-                ArgumentValue.omitted(),
-                null,
-                null,
-                ArgumentValue.omitted(),
-                ArgumentValue.omitted(),
-                null,
+                ArgumentValue.ofNullable(place),
+                ArgumentValue.ofNullable(court),
                 null);
     }
 
@@ -246,67 +223,32 @@ class GameSeriesServiceImplTest {
                 .requireNotArchived(OwnerType.GROUP, GROUP_ID);
     }
 
-    private static UpdateGameSeriesRequest placeUpdate(Place place, String court) {
-        return new UpdateGameSeriesRequest(
-                SERIES_ID,
-                null,
-                null,
-                ArgumentValue.omitted(),
-                null,
-                null,
-                ArgumentValue.ofNullable(place),
-                ArgumentValue.ofNullable(court),
-                null,
-                null);
-    }
-
-    private static UpdateGameSeriesRequest capUpdate(int maxParticipants) {
-        return new UpdateGameSeriesRequest(
-                SERIES_ID,
-                null,
-                null,
-                ArgumentValue.omitted(),
-                null,
-                null,
-                ArgumentValue.omitted(),
-                ArgumentValue.omitted(),
-                null,
-                maxParticipants);
-    }
-
-    private static UpdateGameSeriesRequest recurrenceUpdate(
-            ArgumentValue<WeeklyRecurrence> recurrence, LocalDateTime dtstart) {
-        return new UpdateGameSeriesRequest(
-                SERIES_ID,
-                null,
-                null,
-                recurrence,
-                dtstart,
-                null,
-                ArgumentValue.omitted(),
-                ArgumentValue.omitted(),
-                null,
-                null);
-    }
-
     @Nested
     class CreateGameSeries {
 
         @Test
-        void happyPath_savesActiveSeriesWithEmptySkipDates() {
-            GameSeries result = service.createGameSeries(validCreateRequest(), principal());
+        void savesTheSeries_withItsDaysOnceAndInOrder_andThenMakesItsGames() {
+            GameSeries result = service.createGameSeries(
+                    createRequest(
+                            List.of(DayOfWeek.THURSDAY, DayOfWeek.TUESDAY, DayOfWeek.THURSDAY), FIRST_DAY.plusDays(30)),
+                    principal());
 
-            assertThat(result.getId()).isEqualTo(SERIES_ID);
+            assertThat(result.getRequestId()).isEqualTo(REQUEST_ID);
             assertThat(result.getGroupId()).isEqualTo(GROUP_ID);
-            assertThat(result.getRrule()).isEqualTo("FREQ=WEEKLY;INTERVAL=1;BYDAY=TU");
-            assertThat(result.getDtstart()).isEqualTo(DTSTART);
+            assertThat(result.getEveryWeeks()).isEqualTo(1);
+            assertThat(result.getDays()).containsExactly(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY);
+            assertThat(result.getFirstDay()).isEqualTo(FIRST_DAY);
+            assertThat(result.getLastDay()).isEqualTo(FIRST_DAY.plusDays(30));
+            assertThat(result.getStartTime()).isEqualTo(LocalTime.of(19, 0));
             assertThat(result.getDurationMinutes()).isEqualTo(90);
+            assertThat(result.getPlaces()).isEqualTo(12);
             assertThat(result.getPlace()).isEqualTo(REC_CENTER);
             assertThat(result.getSportType()).isEqualTo(SportType.BASKETBALL);
             assertThat(result.getGameDefaults()).isEqualTo(BASKETBALL_DEFAULTS);
-            assertThat(result.getMaxParticipants()).isEqualTo(12);
-            assertThat(result.getStatus()).isEqualTo(GameSeriesStatus.ACTIVE);
             assertThat(result.getSkipDates()).isEmpty();
+            InOrder order = inOrder(gameSeriesRepository, seriesGames);
+            order.verify(gameSeriesRepository).saveAndFlush(result);
+            order.verify(seriesGames).makeAhead(SERIES_ID);
         }
 
         @Test
@@ -316,67 +258,33 @@ class GameSeriesServiceImplTest {
             ArgumentCaptor<PermissionResource> resource = ArgumentCaptor.forClass(PermissionResource.class);
             verify(permissionContext).isAllowed(any(), resource.capture(), eq(PlaygroundResourceAction.CREATE));
             assertThat(resource.getValue().getKind()).isEqualTo(ResourceKinds.GAME_SERIES);
-            assertThat(resource.getValue()
-                            .getAttributes()
-                            .get("communityId")
-                            .getAttributeValue()
-                            .toValue()
-                            .getStringValue())
-                    .isEqualTo(GROUP_ID.toString());
+            assertThat(communityIdOf(resource.getValue())).isEqualTo(GROUP_ID.toString());
+        }
+
+        @Test
+        void theSameRequestAgain_returnsTheFirstSeries_alsoInAnArchivedGroup() {
+            GameSeries first = series();
+            when(gameSeriesRepository.findByGroupIdAndRequestId(GROUP_ID, REQUEST_ID))
+                    .thenReturn(Optional.of(first));
+            groupIsArchived();
+
+            assertThat(service.createGameSeries(validCreateRequest(), principal()))
+                    .isSameAs(first);
+            verify(gameSeriesRepository, never()).saveAndFlush(any());
+            verifyNoInteractions(seriesGames);
         }
 
         @Test
         void missingGroup_throwsGroupNotFound() {
-            when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.empty());
+            when(groupRepository.existsById(GROUP_ID)).thenReturn(false);
 
             assertThatThrownBy(() -> service.createGameSeries(validCreateRequest(), principal()))
                     .isInstanceOf(GroupNotFoundException.class);
-            verify(gameSeriesRepository, never()).save(any());
         }
 
         @Test
-        void nonMember_throwsGroupNotFound_noEnumeration() {
-            callerIsNonMember();
-
-            assertThatThrownBy(() -> service.createGameSeries(validCreateRequest(), principal()))
-                    .isInstanceOf(GroupNotFoundException.class);
-            verify(gameSeriesRepository, never()).save(any());
-        }
-
-        @Test
-        void memberWithoutAdmin_throwsInsufficientGroupRole() {
-            callerIsPlainMember();
-
-            assertThatThrownBy(() -> service.createGameSeries(validCreateRequest(), principal()))
-                    .isInstanceOf(InsufficientGroupRoleException.class);
-            verify(gameSeriesRepository, never()).save(any());
-        }
-
-        @Test
-        void createGameSeries_decidesUnderTheGroupLock() {
-            doThrow(new GroupArchivedException(GROUP_ID))
-                    .when(ownerArchiveGate)
-                    .requireNotArchived(OwnerType.GROUP, GROUP_ID);
-
-            assertThatThrownBy(() -> service.createGameSeries(validCreateRequest(), principal()))
-                    .isInstanceOf(GroupArchivedException.class);
-            verify(gameSeriesRepository, never()).save(any());
-
-            reset(ownerArchiveGate);
-            group.setArchivedAt(Instant.EPOCH);
-
-            assertThat(service.createGameSeries(validCreateRequest(), principal())
-                            .getId())
-                    .isEqualTo(SERIES_ID);
-            verify(ownerArchiveGate).requireNotArchived(OwnerType.GROUP, GROUP_ID);
-            verify(gameSeriesRepository).save(any());
-        }
-
-        @Test
-        void archivedGroup_nonMemberStillSeesNotFound_authRunsFirst() {
-            doThrow(new GroupArchivedException(GROUP_ID))
-                    .when(ownerArchiveGate)
-                    .requireNotArchived(OwnerType.GROUP, GROUP_ID);
+        void nonMember_throwsGroupNotFound_beforeTheGroupIsLocked() {
+            groupIsArchived();
             callerIsNonMember();
 
             assertThatThrownBy(() -> service.createGameSeries(validCreateRequest(), principal()))
@@ -385,39 +293,32 @@ class GameSeriesServiceImplTest {
         }
 
         @Test
-        void invalidRecurrence_throwsRecurrenceInvalid() {
+        void memberWithoutAdmin_throwsInsufficientGroupRole() {
+            callerIsPlainMember();
+
+            assertThatThrownBy(() -> service.createGameSeries(validCreateRequest(), principal()))
+                    .isInstanceOf(InsufficientGroupRoleException.class);
+            verify(gameSeriesRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
+        void archivedGroup_throwsGroupArchived() {
+            groupIsArchived();
+
+            assertThatThrownBy(() -> service.createGameSeries(validCreateRequest(), principal()))
+                    .isInstanceOf(GroupArchivedException.class);
+            verify(gameSeriesRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
+        void aLastDayBeforeTheFirst_isNotAccepted_andTheFirstDayItselfIs() {
             assertThatThrownBy(() -> service.createGameSeries(
-                            createRequest(new WeeklyRecurrence(3, Set.of(), null, null)), principal()))
-                    .isInstanceOf(RecurrenceInvalidException.class)
-                    .extracting("field")
-                    .isEqualTo(RecurrenceField.INTERVAL_WEEKS);
-            verify(gameSeriesRepository, never()).save(any());
-        }
+                            createRequest(List.of(DayOfWeek.TUESDAY), FIRST_DAY.minusDays(1)), principal()))
+                    .isInstanceOf(InputNotAcceptedException.class);
+            verify(gameSeriesRepository, never()).saveAndFlush(any());
 
-        @Test
-        void untilDateExactlyFiveYearsAfterDtstart_isStoredAsTheEndOfThatDay() {
-            GameSeries result = service.createGameSeries(
-                    createRequest(new WeeklyRecurrence(1, Set.of(), LocalDate.of(2031, 4, 21), null)), principal());
-
-            assertThat(result.getRrule()).isEqualTo("FREQ=WEEKLY;INTERVAL=1;UNTIL=20310421T235959");
-        }
-
-        @Test
-        void nonPositiveDuration_throwsIllegalArgument() {
-            CreateGameSeriesRequest request =
-                    new CreateGameSeriesRequest(GROUP_ID, null, WEEKLY, DTSTART, 0, null, BASKETBALL_DEFAULTS, null);
-
-            assertThatThrownBy(() -> service.createGameSeries(request, principal()))
-                    .isInstanceOf(IllegalArgumentException.class);
-        }
-
-        @Test
-        void nonPositiveMaxParticipants_throwsIllegalArgument() {
-            CreateGameSeriesRequest request =
-                    new CreateGameSeriesRequest(GROUP_ID, null, WEEKLY, DTSTART, 60, null, BASKETBALL_DEFAULTS, 0);
-
-            assertThatThrownBy(() -> service.createGameSeries(request, principal()))
-                    .isInstanceOf(IllegalArgumentException.class);
+            service.createGameSeries(createRequest(List.of(DayOfWeek.TUESDAY), FIRST_DAY), principal());
+            verify(gameSeriesRepository).saveAndFlush(any());
         }
     }
 
@@ -425,97 +326,59 @@ class GameSeriesServiceImplTest {
     class UpdateGameSeries {
 
         @Test
-        void happyPath_appliesNonNullFieldsOnly() {
+        void changesOnlyWhatIsSent_andThenMakesTheMissingGames() {
             GameSeries existing = series();
+            existing.setPlaces(4);
             stubSeries(existing);
 
-            GameSeries result = service.updateGameSeries(updateRequest(3L), principal());
+            GameSeries result = service.updateGameSeries(update("Renamed", null), principal());
 
             assertThat(result.getName()).isEqualTo("Renamed");
-            assertThat(result.getRrule()).isEqualTo("FREQ=WEEKLY;BYDAY=TU");
+            assertThat(result.getPlaces()).isEqualTo(4);
+            assertThat(result.getStartTime()).isEqualTo(LocalTime.of(19, 0));
             assertThat(result.getDurationMinutes()).isEqualTo(90);
             assertThat(result.getGameDefaults()).isEqualTo(BASKETBALL_DEFAULTS);
+            InOrder order = inOrder(gameSeriesRepository, seriesGames);
+            order.verify(gameSeriesRepository).save(existing);
+            order.verify(seriesGames).makeAhead(SERIES_ID);
         }
 
         @Test
-        void missingSeries_throwsNotFound() {
-            when(gameSeriesRepository.findGroupIdById(SERIES_ID)).thenReturn(Optional.empty());
+        void noLimit_isSaidWithNull() {
+            GameSeries existing = series();
+            existing.setPlaces(4);
+            stubSeries(existing);
 
-            assertThatThrownBy(() -> service.updateGameSeries(updateRequest(null), principal()))
-                    .isInstanceOf(GameSeriesNotFoundException.class);
+            GameSeries result = service.updateGameSeries(
+                    new UpdateGameSeriesRequest(
+                            SERIES_ID,
+                            null,
+                            LocalTime.of(20, 30),
+                            60,
+                            ArgumentValue.ofNullable(null),
+                            ArgumentValue.omitted(),
+                            ArgumentValue.omitted(),
+                            null),
+                    principal());
+
+            assertThat(result.getPlaces()).isNull();
+            assertThat(result.getStartTime()).isEqualTo(LocalTime.of(20, 30));
+            assertThat(result.getDurationMinutes()).isEqualTo(60);
         }
 
         @Test
-        void nonMember_throwsGameSeriesNotFound() {
-            stubSeries(series());
-            callerIsNonMember();
-
-            assertThatThrownBy(() -> service.updateGameSeries(updateRequest(null), principal()))
-                    .isInstanceOf(GameSeriesNotFoundException.class);
-            verify(gameSeriesRepository, never()).save(any());
-            verify(gameSeriesRepository, never()).findByIdForUpdate(any());
-        }
-
-        @Test
-        void authorizesOnAScalarRead_thenLocksTheSeriesRow() {
-            stubSeries(series());
-
-            service.updateGameSeries(updateRequest(null), principal());
-
-            InOrder order = inOrder(gameSeriesRepository, permissionContext);
-            order.verify(gameSeriesRepository).findGroupIdById(SERIES_ID);
-            order.verify(permissionContext).isAllowed(any(), any(), eq(PlaygroundResourceAction.UPDATE));
-            order.verify(gameSeriesRepository).findByIdForUpdate(SERIES_ID);
-            verify(gameSeriesRepository, never()).findById(any());
-        }
-
-        @Test
-        void memberWithoutAdmin_throwsInsufficientGroupRole() {
-            stubSeries(series());
-            callerIsPlainMember();
-
-            assertThatThrownBy(() -> service.updateGameSeries(updateRequest(null), principal()))
-                    .isInstanceOf(InsufficientGroupRoleException.class);
-            verify(gameSeriesRepository, never()).save(any());
-        }
-
-        @Test
-        void staleExpectedVersion_throwsStaleWrite() {
-            stubSeries(series());
-
-            assertThatThrownBy(() -> service.updateGameSeries(updateRequest(2L), principal()))
-                    .isInstanceOf(StaleWriteException.class);
-            verify(gameSeriesRepository, never()).save(any());
-        }
-
-        @Test
-        void optimisticLockFailureOnSave_mapsToStaleWrite() {
-            stubSeries(series());
-            when(gameSeriesRepository.save(any(GameSeries.class)))
-                    .thenThrow(new ObjectOptimisticLockingFailureException(GameSeries.class, SERIES_ID));
-
-            assertThatThrownBy(() -> service.updateGameSeries(updateRequest(null), principal()))
-                    .isInstanceOf(StaleWriteException.class);
-        }
-
-        @Test
-        void endedSeries_throwsGameSeriesEnded() {
-            GameSeries ended = series();
-            ended.setStatus(GameSeriesStatus.ENDED);
-            stubSeries(ended);
-
-            assertThatThrownBy(() -> service.updateGameSeries(updateRequest(null), principal()))
+        void afterItsLastDay_throwsEnded_andOnItsLastDayItIsStillChanged() {
+            GameSeries existing = series();
+            existing.setLastDay(TODAY_IN_NEW_YORK.minusDays(1));
+            stubSeries(existing);
+            assertThatThrownBy(() -> service.updateGameSeries(update("Renamed", null), principal()))
                     .isInstanceOf(GameSeriesEndedException.class);
-        }
+            verify(gameSeriesRepository, never()).save(any());
 
-        @Test
-        void archivedGroup_throwsGroupArchived() {
-            stubSeries(series());
-            groupIsArchived();
-
-            assertThatThrownBy(() -> service.updateGameSeries(updateRequest(null), principal()))
-                    .isInstanceOf(GroupArchivedException.class);
-            verify(gameSeriesRepository, never()).findByIdForUpdate(any());
+            existing.setLastDay(TODAY_IN_NEW_YORK);
+            assertThat(service.updateGameSeries(update("Renamed", null), principal())
+                            .getName())
+                    .isEqualTo("Renamed");
         }
 
         @Test
@@ -547,89 +410,11 @@ class GameSeriesServiceImplTest {
         }
 
         @Test
-        void suppliedCap_isSaved() {
-            GameSeries existing = series();
-            existing.setMaxParticipants(4);
-            stubSeries(existing);
-
-            assertThat(service.updateGameSeries(capUpdate(6), principal()).getMaxParticipants())
-                    .isEqualTo(6);
-        }
-
-        @Test
-        void suppliedRecurrence_isValidatedOnUntilDate_andReplacesTheRule() {
-            GameSeries existing = series();
-            stubSeries(existing);
-
-            assertThatThrownBy(() -> service.updateGameSeries(
-                            recurrenceUpdate(
-                                    ArgumentValue.ofNullable(
-                                            new WeeklyRecurrence(1, Set.of(), LocalDate.of(2026, 4, 20), null)),
-                                    null),
-                            principal()))
-                    .isInstanceOf(RecurrenceInvalidException.class)
-                    .extracting("field", "code")
-                    .containsExactly(RecurrenceField.UNTIL_DATE, RecurrenceInvalidException.BEFORE_DTSTART);
-
-            GameSeries result = service.updateGameSeries(
-                    recurrenceUpdate(ArgumentValue.ofNullable(new WeeklyRecurrence(2, Set.of(), null, 4)), null),
-                    principal());
-            assertThat(result.getRrule()).isEqualTo("FREQ=WEEKLY;INTERVAL=2;COUNT=4");
-        }
-
-        @Test
-        void nullRecurrence_throwsRequired_afterLifecycleChecks_withoutWriting() {
-            stubSeries(series());
-
-            assertThatThrownBy(() -> service.updateGameSeries(
-                            recurrenceUpdate(ArgumentValue.ofNullable(null), null), principal()))
-                    .isInstanceOf(RecurrenceInvalidException.class)
-                    .extracting("field", "code")
-                    .containsExactly(RecurrenceField.INTERVAL_WEEKS, RecurrenceInvalidException.REQUIRED);
-            verify(gameSeriesRepository, never()).save(any());
-
-            GameSeries ended = series();
-            ended.setStatus(GameSeriesStatus.ENDED);
-            stubSeries(ended);
-            assertThatThrownBy(() -> service.updateGameSeries(
-                            recurrenceUpdate(ArgumentValue.ofNullable(null), null), principal()))
-                    .isInstanceOf(GameSeriesEndedException.class);
-        }
-
-        @Test
-        void changedDtstart_revalidatesStoredRuleAgainstNewAnchor_onDtstart() {
-            GameSeries existing = series();
-            existing.setRrule("FREQ=WEEKLY;UNTIL=20291231T235959");
-            stubSeries(existing);
-
-            assertThatThrownBy(() -> service.updateGameSeries(
-                            recurrenceUpdate(ArgumentValue.omitted(), LocalDateTime.parse("2020-01-07T18:00")),
-                            principal()))
-                    .isInstanceOf(RecurrenceInvalidException.class)
-                    .extracting("field", "code")
-                    .containsExactly(RecurrenceField.DTSTART, RecurrenceInvalidException.TOO_FAR);
-        }
-
-        @Test
-        void changedDtstart_storedRuleOnFiveYearBoundary_isAccepted() {
-            GameSeries existing = series();
-            existing.setRrule("FREQ=WEEKLY;INTERVAL=1;UNTIL=20310421T235959");
-            stubSeries(existing);
-            LocalDateTime laterSameDay = LocalDateTime.parse("2026-04-21T21:00");
-
-            GameSeries result =
-                    service.updateGameSeries(recurrenceUpdate(ArgumentValue.omitted(), laterSameDay), principal());
-
-            assertThat(result.getDtstart()).isEqualTo(laterSameDay);
-            assertThat(result.getRrule()).isEqualTo("FREQ=WEEKLY;INTERVAL=1;UNTIL=20310421T235959");
-        }
-
-        @Test
         void defaultsOfTheSeriesSport_replaceTheOldOnes() {
             stubSeries(series());
             GameMetadataRequest defaults = new BasketballGameMetadataRequest(BasketballFormat.THREE_ON_THREE, null);
 
-            GameSeries result = service.updateGameSeries(defaultsUpdate(defaults), principal());
+            GameSeries result = service.updateGameSeries(update(null, defaults), principal());
 
             assertThat(result.getGameDefaults()).isEqualTo(defaults);
         }
@@ -640,7 +425,7 @@ class GameSeriesServiceImplTest {
             stubSeries(existing);
 
             assertThatThrownBy(() -> service.updateGameSeries(
-                            defaultsUpdate(new TennisGameMetadataRequest(TennisFormat.SINGLES, 3, true)), principal()))
+                            update(null, new TennisGameMetadataRequest(TennisFormat.SINGLES, 3, true)), principal()))
                     .isInstanceOf(InvalidRequestException.class);
             assertThat(existing.getGameDefaults()).isEqualTo(BASKETBALL_DEFAULTS);
             verify(gameSeriesRepository, never()).save(any());
@@ -651,223 +436,83 @@ class GameSeriesServiceImplTest {
     class EndGameSeries {
 
         @Test
-        void happyPath_setsEnded() {
+        void setsTheLastDay_alsoToToday_andThenMakesTheMissingGames() {
             stubSeries(series());
 
-            GameSeries result = service.endGameSeries(SERIES_ID, principal());
+            GameSeries result = service.endGameSeries(SERIES_ID, TODAY_IN_NEW_YORK, principal());
 
-            assertThat(result.getStatus()).isEqualTo(GameSeriesStatus.ENDED);
-            verify(gameSeriesRepository).save(result);
+            assertThat(result.getLastDay()).isEqualTo(TODAY_IN_NEW_YORK);
+            InOrder order = inOrder(gameSeriesRepository, seriesGames);
+            order.verify(gameSeriesRepository).save(result);
+            order.verify(seriesGames).makeAhead(SERIES_ID);
         }
 
         @Test
-        void locksTheGroupAndThenTheSeries_andLoadsTheSeriesOnlyWithTheLock() {
+        void aDayBeforeTodayAtThePlace_isNotAccepted() {
             stubSeries(series());
 
-            service.endGameSeries(SERIES_ID, principal());
-
-            InOrder order = inOrder(gameSeriesRepository, permissionContext, ownerArchiveGate);
-            order.verify(permissionContext).isAllowed(any(), any(), eq(PlaygroundResourceAction.END));
-            order.verify(ownerArchiveGate).lockArchived(GROUP_ID);
-            order.verify(gameSeriesRepository).findByIdForUpdate(SERIES_ID);
-            verify(gameSeriesRepository, never()).findById(any());
-        }
-
-        @Test
-        void alreadyEnded_alsoByAnArchiveOfTheGroup_isIdempotentNoWrite() {
-            GameSeries ended = series();
-            ended.setStatus(GameSeriesStatus.ENDED);
-            stubSeries(ended);
-            when(ownerArchiveGate.lockArchived(GROUP_ID)).thenReturn(true);
-            groupIsArchived();
-
-            GameSeries result = service.endGameSeries(SERIES_ID, principal());
-
-            assertThat(result.getStatus()).isEqualTo(GameSeriesStatus.ENDED);
+            assertThatThrownBy(() -> service.endGameSeries(SERIES_ID, TODAY_IN_NEW_YORK.minusDays(1), principal()))
+                    .isInstanceOf(InputNotAcceptedException.class);
             verify(gameSeriesRepository, never()).save(any());
         }
 
         @Test
-        void nonMember_throwsGameSeriesNotFound() {
-            stubSeries(series());
-            callerIsNonMember();
+        void theSameDayAgain_changesNothing_alsoOnceItHasPassed_andAnotherDayIsRefusedThen() {
+            GameSeries ended = series();
+            LocalDate lastWeek = TODAY_IN_NEW_YORK.minusDays(7);
+            ended.setLastDay(lastWeek);
+            stubSeries(ended);
 
-            assertThatThrownBy(() -> service.endGameSeries(SERIES_ID, principal()))
-                    .isInstanceOf(GameSeriesNotFoundException.class);
-        }
-
-        @Test
-        void memberWithoutAdmin_throwsInsufficientGroupRole() {
-            stubSeries(series());
-            callerIsPlainMember();
-
-            assertThatThrownBy(() -> service.endGameSeries(SERIES_ID, principal()))
-                    .isInstanceOf(InsufficientGroupRoleException.class);
+            assertThat(service.endGameSeries(SERIES_ID, lastWeek, principal())).isSameAs(ended);
+            assertThatThrownBy(() -> service.endGameSeries(SERIES_ID, TODAY_IN_NEW_YORK.plusDays(7), principal()))
+                    .isInstanceOf(GameSeriesEndedException.class);
+            verify(gameSeriesRepository, never()).save(any());
+            verifyNoInteractions(seriesGames);
         }
     }
 
     @Nested
-    class UpcomingOccurrences {
+    class FindComingDatesWithoutAGame {
+
+        private final Instant threeWeeksLater = Instant.parse("2026-06-02T23:00:00Z");
 
         @Test
-        void returnsOccurrencesWithStartInstantSkipFlagAndMaterializedGame() {
+        void keepsComingAndSkippedDates_dropsThoseThatHaveTheirGame() {
             GameSeries existing = series();
-            existing.setSkipDates(new LocalDate[] {LocalDate.of(2026, 4, 28)});
-            stubSeries(existing);
-            Game materialized = new Game();
-            materialized.setId(900L);
-            materialized.setSourceOccurrenceDate(LocalDate.of(2026, 5, 5));
-            when(gameRepository.findBySourceSeriesIdAndSourceOccurrenceDateIn(eq(SERIES_ID), any()))
-                    .thenReturn(List.of(materialized));
+            existing.setSkipDates(new LocalDate[] {LocalDate.of(2026, 5, 26)});
+            when(gameSeriesRepository.findByGroupIdOrderByIdAsc(GROUP_ID)).thenReturn(List.of(existing));
+            GameSourceDateRow made = mock(GameSourceDateRow.class);
+            when(made.getSourceSeriesId()).thenReturn(SERIES_ID);
+            when(made.getSourceOccurrenceDate()).thenReturn(LocalDate.of(2026, 5, 19));
+            when(gameRepository.findBySourceSeriesIdInAndSourceOccurrenceDateGreaterThanEqual(
+                            List.of(SERIES_ID), TODAY_IN_NEW_YORK))
+                    .thenReturn(List.of(made));
 
-            List<GameSeriesOccurrence> result = service.upcomingOccurrences(
-                    SERIES_ID, LocalDate.of(2026, 4, 21), LocalDate.of(2026, 5, 5), principal());
-
-            assertThat(result)
-                    .extracting(GameSeriesOccurrence::localOccurrenceDate)
-                    .containsExactly(LocalDate.of(2026, 4, 21), LocalDate.of(2026, 4, 28), LocalDate.of(2026, 5, 5));
-            assertThat(result).extracting(GameSeriesOccurrence::skipped).containsExactly(false, true, false);
-            assertThat(result.get(2).materializedGame()).isSameAs(materialized);
-            assertThat(result.get(0).materializedGame()).isNull();
-            assertThat(result.get(0).startInstant()).isEqualTo(Instant.parse("2026-04-21T23:00:00Z"));
-            assertThat(result.get(0).series()).isSameAs(existing);
+            assertThat(service.findComingDatesWithoutAGame(GROUP_ID, threeWeeksLater))
+                    .containsExactly(
+                            new SeriesDate(
+                                    existing, LocalDate.of(2026, 5, 12), Instant.parse("2026-05-12T23:00:00Z"), false),
+                            new SeriesDate(
+                                    existing, LocalDate.of(2026, 5, 26), Instant.parse("2026-05-26T23:00:00Z"), true),
+                            new SeriesDate(existing, LocalDate.of(2026, 6, 2), threeWeeksLater, false));
         }
 
         @Test
-        void materializedOccurrence_reportsTheGamesOwnStart_notTheCurrentRule() {
-            stubSeries(series());
-            Game materialized = new Game();
-            materialized.setId(900L);
-            materialized.setSourceOccurrenceDate(LocalDate.of(2026, 5, 5));
-            materialized.setStartDate(Instant.parse("2026-05-05T22:00:00Z"));
-            when(gameRepository.findBySourceSeriesIdAndSourceOccurrenceDateIn(eq(SERIES_ID), any()))
-                    .thenReturn(List.of(materialized));
-
-            List<GameSeriesOccurrence> result = service.upcomingOccurrences(
-                    SERIES_ID, LocalDate.of(2026, 5, 5), LocalDate.of(2026, 5, 5), principal());
-
-            assertThat(result.getFirst().startInstant()).isEqualTo(Instant.parse("2026-05-05T22:00:00Z"));
-        }
-
-        @Test
-        void fromAfterTo_throwsIllegalArgument() {
-            stubSeries(series());
-
-            assertThatThrownBy(() -> service.upcomingOccurrences(
-                            SERIES_ID, LocalDate.of(2026, 5, 5), LocalDate.of(2026, 4, 21), principal()))
-                    .isInstanceOf(IllegalArgumentException.class);
-        }
-
-        @Test
-        void nonMember_throwsNotFound() {
-            stubSeries(series());
-            callerIsNonMember();
-
-            assertThatThrownBy(() -> service.upcomingOccurrences(
-                            SERIES_ID, LocalDate.of(2026, 4, 21), LocalDate.of(2026, 5, 5), principal()))
-                    .isInstanceOf(GameSeriesNotFoundException.class);
-        }
-
-        @Test
-        void longWindow_isTruncatedToTheFirstHundred() {
-            stubSeries(series());
-            when(gameRepository.findBySourceSeriesIdAndSourceOccurrenceDateIn(eq(SERIES_ID), any()))
-                    .thenReturn(List.of());
-
-            List<GameSeriesOccurrence> result = service.upcomingOccurrences(
-                    SERIES_ID, LocalDate.of(2026, 4, 21), LocalDate.of(2030, 4, 21), principal());
-
-            assertThat(result).hasSize(100);
-            assertThat(result.getFirst().localOccurrenceDate()).isEqualTo(LocalDate.of(2026, 4, 21));
-        }
-    }
-
-    @Nested
-    class ExpandAllSeriesInWindow {
-
-        @Test
-        void keepsVirtualAndSkippedDates_dropsMaterializedOnes() {
+        void aStartThatHasPassed_andOneAfterTheEndOfTheWindow_areLeftOut() {
             GameSeries existing = series();
-            existing.setSkipDates(new LocalDate[] {LocalDate.of(2026, 4, 28)});
-            when(gameSeriesRepository.findByGroupIdAndStatus(GROUP_ID, GameSeriesStatus.ACTIVE))
-                    .thenReturn(List.of(existing));
-            Game materialized = new Game();
-            materialized.setSourceOccurrenceDate(LocalDate.of(2026, 5, 5));
-            materialized.setStartDate(Instant.parse("2026-06-30T23:00:00Z"));
-            when(gameRepository.findBySourceSeriesIdAndSourceOccurrenceDateIn(eq(SERIES_ID), any()))
-                    .thenReturn(List.of(materialized));
+            existing.setDays(new DayOfWeek[] {DayOfWeek.MONDAY, DayOfWeek.TUESDAY});
+            when(gameSeriesRepository.findByGroupIdOrderByIdAsc(GROUP_ID)).thenReturn(List.of(existing));
 
-            List<GameSeriesOccurrence> result = service.expandAllSeriesInWindow(
-                    GROUP_ID, Instant.parse("2026-04-22T00:00:00Z"), Instant.parse("2026-05-12T23:00:00Z"));
-
-            assertThat(result)
-                    .extracting(GameSeriesOccurrence::localOccurrenceDate)
-                    .containsExactly(LocalDate.of(2026, 4, 21), LocalDate.of(2026, 4, 28), LocalDate.of(2026, 5, 12));
-            assertThat(result).extracting(GameSeriesOccurrence::skipped).containsExactly(false, true, false);
-            assertThat(result)
-                    .extracting(GameSeriesOccurrence::materializedGame)
-                    .containsOnlyNulls();
-            assertThat(result.getFirst().startInstant()).isEqualTo(Instant.parse("2026-04-21T23:00:00Z"));
+            assertThat(service.findComingDatesWithoutAGame(GROUP_ID, Instant.parse("2026-05-19T22:59:59Z")))
+                    .extracting(SeriesDate::date)
+                    .containsExactly(LocalDate.of(2026, 5, 12), LocalDate.of(2026, 5, 18));
         }
 
         @Test
-        void occurrenceEndingExactlyAtFrom_isExcluded() {
-            when(gameSeriesRepository.findByGroupIdAndStatus(GROUP_ID, GameSeriesStatus.ACTIVE))
-                    .thenReturn(List.of(series()));
-
-            List<GameSeriesOccurrence> result = service.expandAllSeriesInWindow(
-                    GROUP_ID, Instant.parse("2026-04-22T00:30:00Z"), Instant.parse("2026-04-29T00:00:00Z"));
-
-            assertThat(result)
-                    .extracting(GameSeriesOccurrence::localOccurrenceDate)
-                    .containsExactly(LocalDate.of(2026, 4, 28));
-        }
-
-        @Test
-        @ExtendWith(OutputCaptureExtension.class)
-        void seriesThatFailsToExpand_isOmitted_andLoggedWithoutItsMessage(CapturedOutput output) {
-            GameSeries broken = series();
-            broken.setId(301L);
-            broken.setRrule("FREQ=BOGUS");
-            when(gameSeriesRepository.findByGroupIdAndStatus(GROUP_ID, GameSeriesStatus.ACTIVE))
-                    .thenReturn(List.of(broken, series()));
-
-            List<GameSeriesOccurrence> result = service.expandAllSeriesInWindow(
-                    GROUP_ID, Instant.parse("2026-04-21T00:00:00Z"), Instant.parse("2026-04-22T00:00:00Z"));
-
-            assertThat(result).extracting(o -> o.series().getId()).containsExactly(SERIES_ID);
-            assertThat(output.getAll())
-                    .contains("Series 301 ")
-                    .contains(RRuleInvalidException.class.getName() + "\n\tat ")
-                    .doesNotContain("FREQ=BOGUS");
-        }
-
-        @Test
-        void occurrenceRunningPastLocalMidnight_isKeptWhenFromFallsOnTheNextDate() {
-            GameSeries late = series();
-            late.setDtstart(LocalDateTime.parse("2026-04-21T23:00"));
-            when(gameSeriesRepository.findByGroupIdAndStatus(GROUP_ID, GameSeriesStatus.ACTIVE))
-                    .thenReturn(List.of(late));
-
-            List<GameSeriesOccurrence> result = service.expandAllSeriesInWindow(
-                    GROUP_ID, Instant.parse("2026-04-22T04:15:00Z"), Instant.parse("2026-04-23T00:00:00Z"));
-
-            assertThat(result)
-                    .extracting(GameSeriesOccurrence::localOccurrenceDate)
-                    .containsExactly(LocalDate.of(2026, 4, 21));
-        }
-
-        @Test
-        void occurrenceStartingAfterTo_onTheSameLocalDate_isExcluded() {
-            when(gameSeriesRepository.findByGroupIdAndStatus(GROUP_ID, GameSeriesStatus.ACTIVE))
-                    .thenReturn(List.of(series()));
-
-            List<GameSeriesOccurrence> result = service.expandAllSeriesInWindow(
-                    GROUP_ID, Instant.parse("2026-04-21T00:00:00Z"), Instant.parse("2026-04-28T22:59:59Z"));
-
-            assertThat(result)
-                    .extracting(GameSeriesOccurrence::localOccurrenceDate)
-                    .containsExactly(LocalDate.of(2026, 4, 21));
+        void aGroupWithoutSeries_asksForNoGames() {
+            assertThat(service.findComingDatesWithoutAGame(GROUP_ID, threeWeeksLater))
+                    .isEmpty();
+            verifyNoInteractions(gameRepository);
         }
     }
 
@@ -877,18 +522,13 @@ class GameSeriesServiceImplTest {
         private final Scrollable scrollable = Scrollable.ofSize(10);
 
         @Test
-        void member_getsTheRepositoryWindow_filteredByStatusWhenGiven() {
+        void member_getsTheRepositoryWindow() {
             Window<GameSeries> window = Window.from(List.of(series()), _ -> ScrollPosition.keyset(), false);
-            when(gameSeriesRepository.findByGroupIdAndStatus(
-                            GROUP_ID,
-                            GameSeriesStatus.ACTIVE,
-                            scrollable.position(),
-                            scrollable.limit(),
-                            scrollable.sort()))
+            when(gameSeriesRepository.findByGroupId(
+                            GROUP_ID, scrollable.position(), scrollable.limit(), scrollable.sort()))
                     .thenReturn(window);
 
-            assertThat(service.findForGroup(GROUP_ID, GameSeriesStatus.ACTIVE, scrollable, principal()))
-                    .isSameAs(window);
+            assertThat(service.findForGroup(GROUP_ID, scrollable, principal())).isSameAs(window);
             verify(permissionContext).isAllowed(any(), any(), eq(PlaygroundResourceAction.LIST));
         }
 
@@ -896,8 +536,7 @@ class GameSeriesServiceImplTest {
         void nonMember_getsEmptyWindowWithoutQuerying() {
             callerIsNonMember();
 
-            assertThat(service.findForGroup(GROUP_ID, null, scrollable, principal()))
-                    .isEmpty();
+            assertThat(service.findForGroup(GROUP_ID, scrollable, principal())).isEmpty();
             verify(gameSeriesRepository, never()).findByGroupId(any(), any(), any(), any());
         }
     }
@@ -915,15 +554,7 @@ class GameSeriesServiceImplTest {
             hidden.setGroupId(500L);
             when(gameSeriesRepository.findAllById(any())).thenReturn(List.of(readableA, readableB, hidden));
             when(permissionContext.isAllowed(any(), any(), eq(PlaygroundResourceAction.READ)))
-                    .thenAnswer(inv -> {
-                        PermissionResource resource = inv.getArgument(1);
-                        return GROUP_ID.toString()
-                                .equals(resource.getAttributes()
-                                        .get("communityId")
-                                        .getAttributeValue()
-                                        .toValue()
-                                        .getStringValue());
-                    });
+                    .thenAnswer(inv -> GROUP_ID.toString().equals(communityIdOf(inv.getArgument(1))));
 
             Map<Long, GameSeries> result = service.findReadableByIds(Set.of(SERIES_ID, 301L, 302L), principal());
 
@@ -941,17 +572,18 @@ class GameSeriesServiceImplTest {
     @Nested
     class SkipDates {
 
-        private final LocalDate date = LocalDate.of(2026, 5, 5);
+        private final LocalDate date = LocalDate.of(2026, 6, 2);
+        private final LocalDate later = LocalDate.of(2026, 6, 9);
 
         @Test
         void add_appendsDateInAscendingOrder() {
             GameSeries existing = series();
-            existing.setSkipDates(new LocalDate[] {LocalDate.of(2026, 5, 12)});
+            existing.setSkipDates(new LocalDate[] {later});
             stubSeries(existing);
 
             GameSeries result = service.addGameSeriesSkipDate(SERIES_ID, date, principal());
 
-            assertThat(result.getSkipDates()).containsExactly(date, LocalDate.of(2026, 5, 12));
+            assertThat(result.getSkipDates()).containsExactly(date, later);
         }
 
         @Test
@@ -966,27 +598,7 @@ class GameSeriesServiceImplTest {
         }
 
         @Test
-        void remove_dropsDate() {
-            GameSeries existing = series();
-            existing.setSkipDates(new LocalDate[] {date, LocalDate.of(2026, 5, 12)});
-            stubSeries(existing);
-
-            GameSeries result = service.removeGameSeriesSkipDate(SERIES_ID, date, principal());
-
-            assertThat(result.getSkipDates()).containsExactly(LocalDate.of(2026, 5, 12));
-        }
-
-        @Test
-        void remove_absentDate_isNoOp() {
-            stubSeries(series());
-
-            GameSeries result = service.removeGameSeriesSkipDate(SERIES_ID, date, principal());
-
-            assertThat(result.getSkipDates()).isEmpty();
-        }
-
-        @Test
-        void add_rejectsAMaterializedOccurrence_beforeTouchingTheArray() {
+        void add_aDateThatHasItsGame_isRefused_beforeTouchingTheArray() {
             GameSeries existing = series();
             stubSeries(existing);
             when(gameRepository.findBySourceSeriesIdAndSourceOccurrenceDate(SERIES_ID, date))
@@ -999,55 +611,35 @@ class GameSeriesServiceImplTest {
         }
 
         @Test
-        void add_authorizesBeforeTakingTheSeriesLock() {
-            stubSeries(series());
+        void remove_dropsDate_andThenMakesItsGame() {
+            GameSeries existing = series();
+            existing.setSkipDates(new LocalDate[] {date, later});
+            stubSeries(existing);
 
-            service.addGameSeriesSkipDate(SERIES_ID, date, principal());
+            GameSeries result = service.removeGameSeriesSkipDate(SERIES_ID, date, principal());
 
-            InOrder order = inOrder(gameSeriesRepository, permissionContext);
-            order.verify(gameSeriesRepository).findGroupIdById(SERIES_ID);
-            order.verify(permissionContext).isAllowed(any(), any(), eq(PlaygroundResourceAction.ADD_SKIP_DATE));
-            order.verify(gameSeriesRepository).findByIdForUpdate(SERIES_ID);
-            // No managed entity before the lock: a load-then-lock would version-check.
-            verify(gameSeriesRepository, never()).findById(any());
+            assertThat(result.getSkipDates()).containsExactly(later);
+            InOrder order = inOrder(gameSeriesRepository, seriesGames);
+            order.verify(gameSeriesRepository).save(existing);
+            order.verify(seriesGames).makeAhead(SERIES_ID);
         }
 
         @Test
-        void remove_takesTheSeriesLock() {
+        void remove_absentDate_isNoOp() {
             stubSeries(series());
 
-            service.removeGameSeriesSkipDate(SERIES_ID, date, principal());
+            GameSeries result = service.removeGameSeriesSkipDate(SERIES_ID, date, principal());
 
-            verify(gameSeriesRepository).findByIdForUpdate(SERIES_ID);
+            assertThat(result.getSkipDates()).isEmpty();
+            verifyNoInteractions(seriesGames);
         }
+    }
 
-        @Test
-        void nonMember_throwsNotFound_withoutLocking() {
-            stubSeries(series());
-            callerIsNonMember();
-
-            assertThatThrownBy(() -> service.addGameSeriesSkipDate(SERIES_ID, date, principal()))
-                    .isInstanceOf(GameSeriesNotFoundException.class);
-            verify(gameSeriesRepository, never()).findByIdForUpdate(any());
-        }
-
-        @Test
-        void memberWithoutAdmin_throwsInsufficientGroupRole() {
-            stubSeries(series());
-            callerIsPlainMember();
-
-            assertThatThrownBy(() -> service.removeGameSeriesSkipDate(SERIES_ID, date, principal()))
-                    .isInstanceOf(InsufficientGroupRoleException.class);
-        }
-
-        @Test
-        void archivedGroup_throwsGroupArchived() {
-            stubSeries(series());
-            groupIsArchived();
-
-            assertThatThrownBy(() -> service.addGameSeriesSkipDate(SERIES_ID, date, principal()))
-                    .isInstanceOf(GroupArchivedException.class);
-            verify(gameSeriesRepository, never()).save(any());
-        }
+    private static String communityIdOf(PermissionResource resource) {
+        return resource.getAttributes()
+                .get("communityId")
+                .getAttributeValue()
+                .toValue()
+                .getStringValue();
     }
 }

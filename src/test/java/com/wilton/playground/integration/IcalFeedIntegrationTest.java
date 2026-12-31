@@ -270,27 +270,15 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void groupFeed_membershipRotationAndMaterialization() {
+    void groupFeed_membershipAndRotation() {
         String groupId = createGroup("Ical Hoops");
         Long memberId = getCurrentUserId(member);
         GroupTestFixtures groups = new GroupTestFixtures(admin);
         groups.addMember(groupId, member, memberId);
         LocalDate tomorrow = LocalDate.now(NEW_YORK).plusDays(1);
-        String seriesId = admin.document("""
-                        mutation {
-                          createGameSeries(input: {
-                            groupId: %s, name: "Ical Run", recurrence: {}, dtstart: "%s",
-                            durationMinutes: 90, place: { own: { name: "Rec Center" } },
-                            gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
-                          }) {
-                            ... on CreateGameSeriesResponse { series { id } }
-                          }
-                        }
-                        """.formatted(groupId, tomorrow.atTime(18, 0)))
-                .execute()
-                .path("createGameSeries.series.id")
-                .entity(String.class)
-                .get();
+        String seriesId = groups.createSeries(GroupTestFixtures.weeklyFrom(groupId, tomorrow.atTime(18, 0), """
+                name: "Ical Run", place: { own: { name: "Rec Center" } },
+                gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }"""));
         String memberPath = groupFeedPath(member, groupId);
         String uidLine = "\r\nUID:series-" + seriesId + "-" + tomorrow + "@sports-playground.fyi\r\n";
 
@@ -300,29 +288,13 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
                         .format(ZonedDateTime.of(tomorrow, LocalTime.of(18, 0), NEW_YORK))
                 + "\r\n";
 
-        String virtual = http("GET", memberPath).body();
-        assertThat(virtual)
+        assertThat(http("GET", memberPath).body())
                 .contains("\r\nX-WR-CALNAME:Ical Hoops\r\n")
                 .containsOnlyOnce(uidLine)
                 .containsOnlyOnce(startLine)
                 .contains("\r\nSUMMARY:Ical Run — Basketball\r\n")
-                .contains("\r\nLOCATION:Rec Center\r\n");
-
-        String gameId = admin.document("""
-                        mutation {
-                          createGameFromSeriesOccurrence(input: { seriesId: %s, occurrenceDate: "%s" }) {
-                            ... on CreateGameFromSeriesOccurrenceResponse { game { id } }
-                          }
-                        }
-                        """.formatted(seriesId, tomorrow))
-                .execute()
-                .path("createGameFromSeriesOccurrence.game.id")
-                .entity(String.class)
-                .get();
-        assertThat(http("GET", memberPath).body())
-                .containsOnlyOnce(uidLine)
-                .containsOnlyOnce(startLine)
-                .contains("\r\nURL:http://localhost:3000/game/" + gameId + "\r\n");
+                .contains("\r\nLOCATION:Rec Center\r\n")
+                .contains("\r\nURL:http://localhost:3000/game/" + groups.firstGame(seriesId) + "\r\n");
 
         assertSameAsUnknownFeed(
                 http("GET", withUnknownOwner(memberPath)), http("GET", withUserId(memberPath, strangerId)));
@@ -338,21 +310,10 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void groupFeed_anOccurrenceStartedADayEarly_keepsItsPlannedTime() {
+    void groupFeed_aGameOfASeriesStartedADayEarly_keepsItsPlannedTime() {
         String groupId = createGroup("Ical Early");
-        String seriesId = new GroupTestFixtures(admin).createGameSeries(groupId);
-        String gameId = admin.document(
-                        """
-                        mutation {
-                          createGameFromSeriesOccurrence(input: { seriesId: %s, occurrenceDate: "%s" }) {
-                            ... on CreateGameFromSeriesOccurrenceResponse { game { id } }
-                          }
-                        }
-                        """.formatted(seriesId, LocalDate.now(NEW_YORK).plusDays(1)))
-                .execute()
-                .path("createGameFromSeriesOccurrence.game.id")
-                .entity(String.class)
-                .get();
+        GroupTestFixtures groups = new GroupTestFixtures(admin);
+        String gameId = groups.firstGame(groups.createGameSeries(groupId));
         String path = groupFeedPath(admin, groupId);
         List<String> planned = timesIn(http("GET", path).body());
         assertThat(planned).isNotEmpty();

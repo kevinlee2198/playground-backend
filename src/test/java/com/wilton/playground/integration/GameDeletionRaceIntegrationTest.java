@@ -11,7 +11,6 @@ import com.wilton.playground.core.service.GameMediaService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.GameSideService;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
-import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -206,32 +205,19 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
 
     private TeamGame groupGame() {
         GroupTestFixtures groups = new GroupTestFixtures(adminTester);
-        Long gameId = gameOnTheFirstDate(groups.createGameSeries(groups.createGroup("Delete Group")));
+        Long gameId = Long.valueOf(
+                groups.firstGameOwnedBy(admin.id(), groups.createGameSeries(groups.createGroup("Delete Group"))));
         String sideId = RosterMutations.sideFrom(adminTester, RosterMutations.addSide(gameId, "Home"));
         return new TeamGame(gameId, Long.valueOf(sideId));
     }
 
     private SinglesGame groupSinglesGame() {
         GroupTestFixtures groups = new GroupTestFixtures(adminTester);
-        Long gameId = gameOnTheFirstDate(groups.createSinglesSeries(groups.createGroup("Delete Group")));
+        Long gameId = Long.valueOf(
+                groups.firstGameOwnedBy(admin.id(), groups.createSinglesSeries(groups.createGroup("Delete Group"))));
         Long sideId =
                 Long.valueOf(RosterMutations.sideFrom(adminTester, RosterMutations.addToSingles(gameId, admin.id())));
         return new SinglesGame(gameId, sideId, rosters.placesOn(sideId).getFirst());
-    }
-
-    private Long gameOnTheFirstDate(String seriesId) {
-        LocalDate date = jdbc.queryForObject(
-                "SELECT dtstart::date FROM game_series WHERE id = ?", LocalDate.class, Long.valueOf(seriesId));
-        return adminTester
-                .document("""
-                        mutation { createGameFromSeriesOccurrence(input: { seriesId: %s, occurrenceDate: "%s" }) {
-                          ... on CreateGameFromSeriesOccurrenceResponse { game { id } }
-                        } }
-                        """.formatted(seriesId, date))
-                .execute()
-                .path("createGameFromSeriesOccurrence.game.id")
-                .entity(Long.class)
-                .get();
     }
 
     private enum Parent {

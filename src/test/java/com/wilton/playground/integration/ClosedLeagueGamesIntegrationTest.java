@@ -118,7 +118,7 @@ class ClosedLeagueGamesIntegrationTest extends AbstractGameRecordingIntegrationT
     void aStandIn_learnsThatTheGameBelongsToASeason_andNotOfWhichLeague() {
         setLeague("UNLISTED");
         GroupTestFixtures groups = new GroupTestFixtures(admin.tester());
-        String groupGame = gameFromSeries(admin, groups.createGameSeries(groups.createGroup("Pickup")));
+        String groupGame = groups.firstGameOwnedBy(admin.id(), groups.createGameSeries(groups.createGroup("Pickup")));
         String ownGame = createPublicBasketballGameAndGetId(admin.tester());
 
         assertThat(read(standIn, gameId, "belongsTo visibility league { id } season { id }"))

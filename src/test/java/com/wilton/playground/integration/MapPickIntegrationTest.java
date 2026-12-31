@@ -47,10 +47,13 @@ class MapPickIntegrationTest extends AbstractVenueIntegrationTest {
     private static final String COURTS = "Beach Courts";
     private static final double LATITUDE = 34.05;
     private static final double LONGITUDE = -118.24;
-    private static final String VENUES_OF_ALL_GAMES = "SELECT venue_id FROM (SELECT venue_id FROM game"
-            + " UNION ALL SELECT venue_id FROM game_series) places WHERE venue_id IS NOT NULL";
-    private static final String NAMES_OF_ALL_OWN_PLACES = "SELECT place_name FROM (SELECT place_name FROM game"
-            + " UNION ALL SELECT place_name FROM game_series) places WHERE place_name IS NOT NULL";
+    private static final String VENUES_OF_ALL_SENT = "SELECT venue_id FROM (SELECT venue_id FROM game"
+            + " WHERE source_series_id IS NULL UNION ALL SELECT venue_id FROM game_series) sent"
+            + " WHERE venue_id IS NOT NULL";
+    private static final String OWN_PLACES_OF_ALL_SENT = "SELECT place_name FROM (SELECT place_name FROM game"
+            + " WHERE source_series_id IS NULL UNION ALL SELECT place_name FROM game_series) sent"
+            + " WHERE place_name IS NOT NULL";
+    private static final String PLACES_GAMES_ARE_AT = "SELECT DISTINCT venue_id, place_name FROM game";
 
     @MockitoBean
     private MapSearch mapSearch;
@@ -73,9 +76,13 @@ class MapPickIntegrationTest extends AbstractVenueIntegrationTest {
         change(owner, second.formatted(pick(ID)));
 
         Long venue = jdbcTemplate.queryForObject("SELECT id FROM venue", Long.class);
-        assertThat(jdbcTemplate.queryForList(VENUES_OF_ALL_GAMES, Long.class)).containsExactly(venue, venue);
-        assertThat(jdbcTemplate.queryForList(NAMES_OF_ALL_OWN_PLACES, String.class))
+        assertThat(jdbcTemplate.queryForList(VENUES_OF_ALL_SENT, Long.class)).containsExactly(venue, venue);
+        assertThat(jdbcTemplate.queryForList(OWN_PLACES_OF_ALL_SENT, String.class))
                 .isEmpty();
+        assertThat(jdbcTemplate.queryForList(PLACES_GAMES_ARE_AT))
+                .singleElement()
+                .satisfies(place ->
+                        assertThat(place).containsEntry("venue_id", venue).containsEntry("place_name", null));
         verify(mapSearch, times(1)).findPlace(ID, owner.id());
     }
 
@@ -111,8 +118,13 @@ class MapPickIntegrationTest extends AbstractVenueIntegrationTest {
 
         change(owner, call.formatted(pick(ID)));
 
-        assertThat(jdbcTemplate.queryForList(NAMES_OF_ALL_OWN_PLACES, String.class))
+        assertThat(jdbcTemplate.queryForList(OWN_PLACES_OF_ALL_SENT, String.class))
                 .containsExactly("What the client says");
+        assertThat(jdbcTemplate.queryForList(PLACES_GAMES_ARE_AT))
+                .singleElement()
+                .satisfies(place -> assertThat(place)
+                        .containsEntry("venue_id", null)
+                        .containsEntry("place_name", "What the client says"));
         assertThat(venues()).isZero();
     }
 
@@ -128,7 +140,7 @@ class MapPickIntegrationTest extends AbstractVenueIntegrationTest {
                     .containsOnly("CreateScheduledGameResponse");
         }
 
-        assertThat(jdbcTemplate.queryForList(NAMES_OF_ALL_OWN_PLACES, String.class))
+        assertThat(jdbcTemplate.queryForList(OWN_PLACES_OF_ALL_SENT, String.class))
                 .hasSize(4)
                 .containsOnly("What the client says");
         assertThat(venues()).isZero();
@@ -237,7 +249,7 @@ class MapPickIntegrationTest extends AbstractVenueIntegrationTest {
 
         assertThat(schedule(Collections.nCopies(50, pick(ID)))).hasSize(50).containsOnly("CreateScheduledGameResponse");
 
-        assertThat(jdbcTemplate.queryForList(VENUES_OF_ALL_GAMES, Long.class)).hasSize(50);
+        assertThat(jdbcTemplate.queryForList(VENUES_OF_ALL_SENT, Long.class)).hasSize(50);
         assertThat(venues()).isEqualTo(1);
         verify(mapSearch, times(1)).findPlace(any(), any());
     }
@@ -257,8 +269,8 @@ class MapPickIntegrationTest extends AbstractVenueIntegrationTest {
                 .hasSize(5)
                 .containsOnly("CreateScheduledGameResponse");
 
-        assertThat(jdbcTemplate.queryForList(VENUES_OF_ALL_GAMES, String.class)).containsExactly(venue, venue);
-        assertThat(jdbcTemplate.queryForList(NAMES_OF_ALL_OWN_PLACES, String.class))
+        assertThat(jdbcTemplate.queryForList(VENUES_OF_ALL_SENT, String.class)).containsExactly(venue, venue);
+        assertThat(jdbcTemplate.queryForList(OWN_PLACES_OF_ALL_SENT, String.class))
                 .containsExactlyInAnyOrder("What the client says", "What the client says", "A yard");
         verify(mapSearch, never()).findPlace(eq("asked-3"), any());
     }

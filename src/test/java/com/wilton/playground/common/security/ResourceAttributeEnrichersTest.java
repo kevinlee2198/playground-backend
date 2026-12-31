@@ -1,8 +1,8 @@
 package com.wilton.playground.common.security;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
@@ -322,13 +322,27 @@ class ResourceAttributeEnrichersTest {
     }
 
     @Test
-    void gameMemberList_noOwner_throwsIllegalStateException() {
+    void aGameWithoutAnOwner_leavesTheOwnerOut_whateverIsAsked() {
         record TestMember(Long userId, GameRole role) {}
-        List<TestMember> members = List.of(new TestMember(2L, GameRole.EDITOR), new TestMember(3L, GameRole.EDITOR));
+        List<Long> none = List.of();
+        List<ResourceAttributeEnricher> enrichers = List.of(
+                ResourceAttributeEnrichers.gameOwnership(null, none),
+                ResourceAttributeEnrichers.gameContext(null, none, none),
+                ResourceAttributeEnrichers.gameReadContext(
+                        null, none, GameVisibility.PRIVATE, none, none, none, "PLANNED", false),
+                ResourceAttributeEnrichers.gameAnswerContext(null, none, GameVisibility.PRIVATE, none, none, none),
+                ResourceAttributeEnrichers.gameSideContext(
+                        null, none, GameVisibility.PRIVATE, none, none, none, "SCHEDULED", null, false),
+                ResourceAttributeEnrichers.gameMediaContext(1L, null, none, none),
+                ResourceAttributeEnrichers.statisticContext(null, none, none, "SCHEDULED", false, "OPEN", null),
+                ResourceAttributeEnrichers.gameMemberList(
+                        List.of(new TestMember(2L, GameRole.EDITOR)), TestMember::userId, TestMember::role));
 
-        assertThrows(
-                IllegalStateException.class,
-                () -> ResourceAttributeEnrichers.gameMemberList(members, TestMember::userId, TestMember::role));
+        for (ResourceAttributeEnricher enricher : enrichers) {
+            Map<String, PermissionAttribute> attrs = enricher.enrich();
+            assertTrue(attrs.containsKey("game_editor_ids"));
+            assertFalse(attrs.containsKey("game_owner_id"));
+        }
     }
 
     @Test

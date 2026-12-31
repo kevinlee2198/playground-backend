@@ -419,7 +419,7 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
     }
 
     private String privateGameOf(GroupTestFixtures groups, String groupId, Account player) {
-        String gameId = gameFromSeries(owner, groups.createGameSeries(groupId));
+        String gameId = groups.firstGameOwnedBy(owner.id(), groups.createGameSeries(groupId));
         updateGame(gameId, "visibility: PRIVATE");
         assertThat(mutationTypename(owner, RosterMutations.addSide(gameId, "Home", player.id())))
                 .isEqualTo(RosterMutations.SIDE_ADDED);

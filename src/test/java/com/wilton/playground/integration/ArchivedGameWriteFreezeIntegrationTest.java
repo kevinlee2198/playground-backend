@@ -441,19 +441,23 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void createGameFromSeriesOccurrence_archivedGroup_returnsGroupArchivedError_noGame() {
-        GroupSeries series = groupSeries();
-        archiveGroup(series.groupId());
+    void endGameSeries_onALaterDay_archivedGroup_returnsGroupArchivedError_noNewGame() {
+        GroupTestFixtures groups = new GroupTestFixtures(admin);
+        String groupId = groups.createGroup("Pickup");
+        String seriesId = groups.createSeriesOfOneGame(groupId);
+        archiveGroup(Long.valueOf(groupId));
 
+        LocalDate aWeekAfterItsGame = LocalDate.now(GROUP_ZONE).plusDays(8);
         assertThat(typename(
-                        member,
-                        "createGameFromSeriesOccurrence(input: { seriesId: \"%d\", occurrenceDate: \"%s\" })"
-                                .formatted(series.seriesId(), series.occurrenceDate()),
-                        "createGameFromSeriesOccurrence"))
+                        admin,
+                        "endGameSeries(seriesId: %s, lastDay: \"%s\")".formatted(seriesId, aWeekAfterItsGame),
+                        "endGameSeries"))
                 .isEqualTo("GroupArchivedError");
-        assertThat(jdbcTemplate.queryForObject(
-                        "select count(*) from game where source_series_id = ?", Integer.class, series.seriesId()))
-                .isZero();
+        assertThat(jdbcTemplate.queryForList(
+                        "select game_status from game where source_series_id = ?",
+                        String.class,
+                        Long.valueOf(seriesId)))
+                .containsExactly("CANCELLED");
     }
 
     @Test
@@ -461,12 +465,14 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         Long groupId = Long.parseLong(new GroupTestFixtures(admin).createGroup("Pickup"));
         archiveGroup(groupId);
 
-        assertThat(typename(admin, """
-                        createGameSeries(input: {
-                          groupId: %d, name: "Weekly Run", recurrence: {}, dtstart: "2030-01-08T19:00",
-                          durationMinutes: 90,
-                          gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
-                        })""".formatted(groupId), "createGameSeries")).isEqualTo("GroupArchivedError");
+        assertThat(typename(
+                        admin,
+                        GroupTestFixtures.weeklyFrom(
+                                groupId.toString(),
+                                LocalDateTime.parse("2030-01-08T19:00"),
+                                "gameDefaults: { tennis: { format: SINGLES } }"),
+                        "createGameSeries"))
+                .isEqualTo("GroupArchivedError");
         assertThat(jdbcTemplate.queryForObject(
                         "select count(*) from game_series where group_id = ?", Integer.class, groupId))
                 .isZero();
@@ -578,37 +584,19 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
                 .get());
     }
 
-    private record GroupGame(Long groupId, Long seriesId, LocalDate occurrenceDate, Long gameId) {}
-
-    private record GroupSeries(Long groupId, Long seriesId, LocalDate occurrenceDate) {}
-
-    private GroupSeries groupSeries() {
-        GroupTestFixtures groups = new GroupTestFixtures(admin);
-        String groupId = groups.createGroup("Pickup");
-        String seriesId = groups.createGameSeries(groupId);
-        groups.addMember(groupId, member, memberId);
-        LocalDate occurrenceDate = jdbcTemplate.queryForObject(
-                "select dtstart::date from game_series where id = ?", LocalDate.class, Long.parseLong(seriesId));
-        return new GroupSeries(Long.parseLong(groupId), Long.parseLong(seriesId), occurrenceDate);
-    }
+    private record GroupGame(Long groupId, Long gameId) {}
 
     private GroupGame groupGame() {
-        GroupSeries series = groupSeries();
-        String gameId = member.document("""
-                        mutation { createGameFromSeriesOccurrence(input: { seriesId: %s, occurrenceDate: "%s" }) {
-                          ... on CreateGameFromSeriesOccurrenceResponse { game { id } }
-                        } }
-                        """.formatted(series.seriesId(), series.occurrenceDate()))
-                .execute()
-                .path("createGameFromSeriesOccurrence.game.id")
-                .entity(String.class)
-                .get();
+        GroupTestFixtures groups = new GroupTestFixtures(admin);
+        String groupId = groups.createGroup("Pickup");
+        groups.addMember(groupId, member, memberId);
+        String gameId = groups.firstGameOwnedBy(memberId, groups.createGameSeries(groupId));
         jdbcTemplate.update(
                 "update game set start_date = ? where id = ?",
                 Timestamp.from(Instant.now().minus(1, ChronoUnit.DAYS)),
                 Long.parseLong(gameId));
         assertThat(gameStatus(Long.parseLong(gameId))).isEqualTo("SCHEDULED");
-        return new GroupGame(series.groupId(), series.seriesId(), series.occurrenceDate(), Long.parseLong(gameId));
+        return new GroupGame(Long.parseLong(groupId), Long.parseLong(gameId));
     }
 
     private static Long addTeam(HttpGraphQlTester caller, Long gameId, String name) {

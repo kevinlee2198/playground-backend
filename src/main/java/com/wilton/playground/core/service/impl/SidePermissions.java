@@ -54,8 +54,7 @@ class SidePermissions {
     Optional<GameAccess> beforeTheLock(Long gameId) {
         return gameRepository.findAuthRowsByIdIn(List.of(gameId)).stream()
                 .findFirst()
-                .map(row -> accessTo(GameAuthScope.of(row)))
-                .filter(game -> game.ownership().ownerId() != null);
+                .map(row -> accessTo(GameAuthScope.of(row)));
     }
 
     GameAccess behindTheLock(LockedGame locked) {

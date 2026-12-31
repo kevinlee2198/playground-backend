@@ -136,9 +136,11 @@ A DM that exists still opens when `SEND_MESSAGE` is `false`.
 | Start                   | Game owner, editor or admin | `startGame`              |
 | End                     | Game owner, editor or admin | `endGame`                |
 | Delete                  | Game owner only             | `deleteGame`             |
-| Add editor              | Game owner only             | `addGameEditor`          |
-| Remove editor           | Game owner only             | `removeGameEditor`       |
-| Transfer ownership      | Game owner only             | `transferGameOwnership`  |
+| Add editor              | Game owner (1)              | `addGameEditor`          |
+| Remove editor           | Game owner (1)              | `removeGameEditor`       |
+| Transfer ownership      | Game owner (1)              | `transferGameOwnership`  |
+
+(1) While nobody owns a group's game, an admin of the group.
 
 "Admin" here and below is an admin of the game's league or group. When each operation is possible is in the table of actions below.
 
@@ -160,7 +162,7 @@ A DM that exists still opens when `SEND_MESSAGE` is `false`.
 | `END` | Owner, editor or admin; the game is `IN_PROGRESS` | `endGame` |
 | `FINALIZE_RESULTS` | Owner, editor or admin; the game is `COMPLETE` and was not logged after it was played | `finalizeGameResults` |
 | `UNFINALIZE_RESULTS` | Owner, editor or admin; the game is `FINALIZED` | `unfinalizeGameResults` |
-| `MANAGE_EDITORS` | Owner; any status | `addGameEditor`, `removeGameEditor`, `transferGameOwnership` |
+| `MANAGE_EDITORS` | Owner, or an admin of the game's group while nobody owns the game; any status | `addGameEditor`, `removeGameEditor`, `transferGameOwnership` |
 | `INVITE` | Owner or editor; the game is `SCHEDULED` or `IN_PROGRESS` | `sendGameInvitations` |
 | `ADD_PARTICIPANTS` | Owner, editor or admin; the game is not cancelled or forfeited. Stays `true` when the game is full | `addAthlete`, `moveAthlete` and `removeAthletes`, for other people and guests; `removeSide` |
 | `ADD_TEAM` | As `ADD_PARTICIPANTS`, and the game has room for another team. `false` on a singles game | `addSide` |
@@ -232,7 +234,9 @@ games(filter: { organizedByMe: true }) { ... }
 | `removeGameEditor(input)`      | Owner only   | `RemoveGameEditorResponse { id }`              | `RefusedError` |
 | `transferGameOwnership(input)` | Owner only   | `TransferGameOwnershipResponse { gameMember }` | `RefusedError` |
 
-**Transfer behavior:** The current owner becomes an EDITOR, and the target user becomes the new OWNER. If the target was already an EDITOR, they are promoted. If they had no role, a new OWNER membership is created.
+While nobody owns a game of a group, the group's admins may call all three.
+
+**Transfer behavior:** The current owner, if there is one, becomes an EDITOR, and the target user becomes the new OWNER. If the target was already an EDITOR, they are promoted. If they had no role, a new OWNER membership is created.
 
 **Service-layer restrictions** (not expressible in Cerbos policy alone):
 
@@ -256,7 +260,7 @@ games(filter: { organizedByMe: true }) { ... }
 
 The `visibility` and `statEntryMode` properties are orthogonal — visibility controls who can be in the game, while `statEntryMode` controls what participants can do once they're in.
 
-The game owner is the user whose `GameMember` record has role `OWNER`. Ownership can be transferred via `transferGameOwnership` — the previous owner becomes an EDITOR and the target user becomes the new OWNER. Game management roles (`OWNER`, `EDITOR`) are independent from game participation: a user can be an editor without playing in the game, and vice versa.
+The game owner is the user whose `GameMember` record has role `OWNER`. A game may have none: nobody has the owner's rights then, and `game_owner_id` is left out of the permission check. Ownership can be transferred via `transferGameOwnership` — the previous owner becomes an EDITOR and the target user becomes the new OWNER. Game management roles (`OWNER`, `EDITOR`) are independent from game participation: a user can be an editor without playing in the game, and vice versa.
 
 ---
 

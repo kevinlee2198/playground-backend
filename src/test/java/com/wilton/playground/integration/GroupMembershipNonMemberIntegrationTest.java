@@ -2,7 +2,6 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -80,9 +79,8 @@ class GroupMembershipNonMemberIntegrationTest extends AbstractIntegrationTest {
     void stranger_writes_leaveTheGroupAndItsArchiveCascadeUntouched() {
         Long invitationId = sendGroupInvitation(outsiderId);
         Long linkId = createGroupInviteLink();
-        Long seriesId = Long.parseLong(fixtures.createGameSeries(groupId));
-        Long gameId = createScheduledGame(seriesId);
-        List<Map<String, Object>> before = groupAndCascadeState(invitationId, linkId, seriesId, gameId);
+        Long gameId = Long.valueOf(fixtures.firstGame(fixtures.createGameSeries(groupId)));
+        List<Map<String, Object>> before = groupAndCascadeState(invitationId, linkId, gameId);
 
         writeAnswer(stranger, "updateGroup", groupId);
         writeAnswer(stranger, "archiveGroup", groupId);
@@ -90,9 +88,8 @@ class GroupMembershipNonMemberIntegrationTest extends AbstractIntegrationTest {
         assertThat(before.get(0)).containsEntry("name", "Members Only").containsEntry("archived_at", null);
         assertThat(before.get(1)).containsEntry("status", "SENT");
         assertThat(before.get(2)).containsEntry("revoked_at", null);
-        assertThat(before.get(3)).containsEntry("status", "ACTIVE");
-        assertThat(before.get(4)).containsEntry("game_status", "SCHEDULED");
-        assertThat(groupAndCascadeState(invitationId, linkId, seriesId, gameId)).isEqualTo(before);
+        assertThat(before.get(3)).containsEntry("game_status", "SCHEDULED");
+        assertThat(groupAndCascadeState(invitationId, linkId, gameId)).isEqualTo(before);
     }
 
     private void archiveAsAdmin() {
@@ -138,26 +135,11 @@ class GroupMembershipNonMemberIntegrationTest extends AbstractIntegrationTest {
                 .get());
     }
 
-    private Long createScheduledGame(Long seriesId) {
-        LocalDate occurrence = jdbcTemplate.queryForObject(
-                "select dtstart::date from game_series where id = ?", LocalDate.class, seriesId);
-        return Long.parseLong(admin.document("""
-                        mutation { createGameFromSeriesOccurrence(input: { seriesId: %d, occurrenceDate: "%s" }) {
-                          ... on CreateGameFromSeriesOccurrenceResponse { game { id } }
-                        } }
-                        """.formatted(seriesId, occurrence))
-                .execute()
-                .path("createGameFromSeriesOccurrence.game.id")
-                .entity(String.class)
-                .get());
-    }
-
-    private List<Map<String, Object>> groupAndCascadeState(Long invitationId, Long linkId, Long seriesId, Long gameId) {
+    private List<Map<String, Object>> groupAndCascadeState(Long invitationId, Long linkId, Long gameId) {
         return List.of(
                 groupRow(),
                 jdbcTemplate.queryForMap("select status from invitation where id = ?", invitationId),
                 jdbcTemplate.queryForMap("select expires_at, revoked_at from invite_link where id = ?", linkId),
-                jdbcTemplate.queryForMap("select status from game_series where id = ?", seriesId),
                 jdbcTemplate.queryForMap("select game_status from game where id = ?", gameId));
     }
 

@@ -176,21 +176,7 @@ class ParentScopedLookupIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String createSeries(String groupId) {
-        return admin.document("""
-                        mutation {
-                          createGameSeries(input: {
-                            groupId: %s, name: "Weekly Run", recurrence: {}, dtstart: "2030-01-08T19:00",
-                            durationMinutes: 90, place: { own: { name: "Rec Center" } },
-                            gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
-                          }) {
-                            ... on CreateGameSeriesResponse { series { id } }
-                          }
-                        }
-                        """.formatted(groupId))
-                .execute()
-                .path("createGameSeries.series.id")
-                .entity(String.class)
-                .get();
+        return new GroupTestFixtures(admin).createGameSeries(groupId);
     }
 
     private HttpGraphQlTester provisionedTester(String keycloakSub) {

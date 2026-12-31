@@ -585,7 +585,7 @@ class AnswerGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
             String groupId = groups.createGroup("Answering Group");
             groups.addMember(groupId, ann.tester(), ann.id());
             groups.addMember(groupId, ben.tester(), ben.id());
-            String gameId = gameFromSeries(owner, groups.createGameSeries(groupId));
+            String gameId = groups.firstGameOwnedBy(owner.id(), groups.createGameSeries(groupId));
             moveStart(gameId, Instant.now().plus(IN_A_WEEK));
             answers(ann, sayIn(gameId));
 
@@ -795,7 +795,7 @@ class AnswerGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
         GroupTestFixtures groups = new GroupTestFixtures(owner.tester());
         String groupId = groups.createGroup("Blocking Group");
         groups.addMember(groupId, ann.tester(), ann.id());
-        String gameId = gameFromSeries(owner, groups.createGameSeries(groupId));
+        String gameId = groups.firstGameOwnedBy(owner.id(), groups.createGameSeries(groupId));
         moveStart(gameId, Instant.now().plus(IN_A_WEEK));
         setVisibility(gameId, "PUBLIC");
         block(owner, ann);
@@ -923,7 +923,7 @@ class AnswerGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
         GroupTestFixtures groups = new GroupTestFixtures(owner.tester());
         String groupId = groups.createGroup("Expecting Group");
         groups.addMember(groupId, ann.tester(), ann.id());
-        String gameId = gameFromSeries(owner, groups.createGameSeries(groupId));
+        String gameId = groups.firstGameOwnedBy(owner.id(), groups.createGameSeries(groupId));
         moveStart(gameId, Instant.now().plus(IN_A_WEEK));
         setVisibility(gameId, "PUBLIC");
         return gameId;

@@ -172,12 +172,7 @@ class UserRosterCommandsImplTest {
         }
 
         @Test
-        void aGameThatIsGone_orWhoseOwnerIsGone_isMissing() {
-            when(gameOwnershipResolver.resolve(GAME_ID)).thenReturn(new GameOwnership(null, List.of()));
-            for (ThrowingCallable call : bothWithTheOther()) {
-                assertMissing(call, "game");
-            }
-
+        void aGameThatIsGone_isMissing() {
             when(gameRepository.findAuthRowsByIdIn(List.of(GAME_ID))).thenReturn(List.of());
             for (ThrowingCallable call : bothWithTheOther()) {
                 assertMissing(call, "game");

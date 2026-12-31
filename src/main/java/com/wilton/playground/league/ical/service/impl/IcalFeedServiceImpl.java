@@ -21,7 +21,7 @@ import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.repository.GameSeriesRepository;
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.casual.service.GameSeriesService;
-import com.wilton.playground.league.casual.service.dto.GameSeriesOccurrence;
+import com.wilton.playground.league.casual.service.dto.SeriesDate;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
@@ -224,14 +224,14 @@ class IcalFeedServiceImpl implements IcalFeedService {
                         location));
             }
         }
-        List<GameSeriesOccurrence> occurrences =
-                gameSeriesService.expandAllSeriesInWindow(group.getId(), now, now.plus(WINDOW));
-        Map<Place, PlaceDetails> seriesPlaces = venues.detailsOf(occurrences.stream()
-                .map(occurrence -> occurrence.series().getPlace())
-                .toList());
-        for (GameSeriesOccurrence occurrence : occurrences) {
-            String location = formatPlace(seriesPlaces.get(occurrence.series().getPlace()));
-            events.add(occurrenceEvent(occurrence, group, location));
+        List<SeriesDate> datesWithoutAGame = group.isArchived()
+                ? List.of()
+                : gameSeriesService.findComingDatesWithoutAGame(group.getId(), now.plus(WINDOW));
+        Map<Place, PlaceDetails> seriesPlaces = venues.detailsOf(
+                datesWithoutAGame.stream().map(date -> date.series().getPlace()).toList());
+        for (SeriesDate date : datesWithoutAGame) {
+            String location = formatPlace(seriesPlaces.get(date.series().getPlace()));
+            events.add(seriesDateEvent(date, group, location));
         }
         events.sort(Comparator.comparing(IcalEvent::start).thenComparing(IcalEvent::uid));
         return new IcalCalendar(group.getName(), group.getTimezone(), events);
@@ -334,21 +334,21 @@ class IcalFeedServiceImpl implements IcalFeedService {
                 status == GameStatus.CANCELLED || status == GameStatus.FORFEITED);
     }
 
-    private IcalEvent occurrenceEvent(GameSeriesOccurrence occurrence, Group group, String location) {
-        GameSeries series = occurrence.series();
+    private IcalEvent seriesDateEvent(SeriesDate date, Group group, String location) {
+        GameSeries series = date.series();
         String url = webBaseUrl + "/group/" + group.getId();
         return new IcalEvent(
-                seriesUid(series, occurrence.localOccurrenceDate()),
-                occurrence.startInstant(),
-                occurrence.startInstant().plus(Duration.ofMinutes(series.getDurationMinutes())),
-                (occurrence.skipped() ? "Cancelled: " : "")
+                seriesUid(series, date.date()),
+                date.start(),
+                date.start().plus(Duration.ofMinutes(series.getDurationMinutes())),
+                (date.skipped() ? "Cancelled: " : "")
                         + seriesTitle(series, group)
                         + " — "
                         + sportName(series.getSportType()),
                 description(group.getName(), url),
                 location,
                 url,
-                occurrence.skipped());
+                date.skipped());
     }
 
     private static String description(String context, String url) {
@@ -363,7 +363,6 @@ class IcalFeedServiceImpl implements IcalFeedService {
         return "game-" + game.getId() + UID_DOMAIN;
     }
 
-    /** Shared by a virtual occurrence and the game materialized from it, so the event updates in place. */
     private static String seriesUid(GameSeries series, LocalDate date) {
         return "series-" + series.getId() + "-" + date + UID_DOMAIN;
     }

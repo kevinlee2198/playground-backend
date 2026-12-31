@@ -13,15 +13,17 @@ public class GameSeriesToGameSeriesGraphQLDto implements Converter<GameSeries, G
         destination.setId(source.getId());
         destination.setGroupId(source.getGroupId());
         destination.setName(source.getName());
-        destination.setRrule(source.getRrule());
-        destination.setDtstart(source.getDtstart());
+        destination.setEveryWeeks(source.getEveryWeeks());
+        destination.setDays(List.of(source.getDays()));
+        destination.setFirstDay(source.getFirstDay());
+        destination.setLastDay(source.getLastDay());
+        destination.setStartTime(source.getStartTime());
         destination.setDurationMinutes(source.getDurationMinutes());
+        destination.setPlaces(source.getPlaces());
         destination.setPlace(source.getPlace());
         destination.setSportType(source.getSportType());
         destination.setGameDefaults(source.getGameDefaults());
         destination.setSkipDates(List.of(source.getSkipDates()));
-        destination.setMaxParticipants(source.getMaxParticipants());
-        destination.setStatus(source.getStatus());
         return destination;
     }
 }

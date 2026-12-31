@@ -1,8 +1,6 @@
 extend type Game {
-  """The casual Group this Game was materialized for. Null for non-group Games and for non-members."""
+  """The casual Group this Game belongs to. Null for non-group Games and for non-members."""
   group: Group
-  """The GameSeries this Game was materialized from. Resolves for ENDED series too."""
+  """The GameSeries this Game was made from. Resolves for ended series too. Null for non-members."""
   sourceSeries: GameSeries
-  """The series occurrence this Game was materialized from."""
-  sourceOccurrence: GameSeriesOccurrence
 }

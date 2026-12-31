@@ -1,6 +1,7 @@
 package com.wilton.playground.league.casual.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
 import com.wilton.playground.common.repository.CommunityRows;
@@ -8,16 +9,18 @@ import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
 import com.wilton.playground.league.casual.domain.GameSeries;
-import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceException;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.util.List;
-import java.util.Optional;
+import java.time.LocalTime;
 import java.util.TimeZone;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -44,115 +47,103 @@ class GameSeriesRepositoryTest extends AbstractDataJpaTest {
         entityManager.clear();
     }
 
-    @Nested
-    class SkipDatesRoundTrip {
+    @Test
+    void theDaysAndTheSkippedDates_areReadBack() {
+        GameSeries series = buildSeries();
+        series.setDays(new DayOfWeek[] {DayOfWeek.MONDAY, DayOfWeek.THURSDAY});
+        series.setSkipDates(new LocalDate[] {LocalDate.of(2026, 5, 1), LocalDate.of(2026, 6, 15)});
+        stored(series);
 
-        @Test
-        void withMultipleSkipDates_persistsAndReloadsArray() {
-            GameSeries series = buildSeries();
-            series.setSkipDates(new LocalDate[] {LocalDate.of(2026, 5, 1), LocalDate.of(2026, 6, 15)});
-            gameSeriesRepository.save(series);
-
-            entityManager.flush();
-            entityManager.clear();
-
-            GameSeries reloaded = gameSeriesRepository.findById(series.getId()).orElseThrow();
-            assertThat(reloaded.getSkipDates()).containsExactly(LocalDate.of(2026, 5, 1), LocalDate.of(2026, 6, 15));
-        }
-
-        @Test
-        void withEmptySkipDates_persistsEmptyArray() {
-            GameSeries series = buildSeries();
-            gameSeriesRepository.save(series);
-
-            entityManager.flush();
-            entityManager.clear();
-
-            GameSeries reloaded = gameSeriesRepository.findById(series.getId()).orElseThrow();
-            assertThat(reloaded.getSkipDates()).isEmpty();
-        }
+        GameSeries reloaded = gameSeriesRepository.findById(series.getId()).orElseThrow();
+        assertThat(reloaded.getDays()).containsExactly(DayOfWeek.MONDAY, DayOfWeek.THURSDAY);
+        assertThat(reloaded.getSkipDates()).containsExactly(LocalDate.of(2026, 5, 1), LocalDate.of(2026, 6, 15));
+        assertThat(jdbc.queryForObject("SELECT days::text FROM game_series WHERE id = ?", String.class, series.getId()))
+                .isEqualTo("{MONDAY,THURSDAY}");
     }
 
     @Test
-    void clockTimeInAnHourTheServersOwnZoneSkips_isStoredAsTyped() {
+    void aSeriesWithoutSkippedDates_hasNone() {
+        GameSeries series = stored(buildSeries());
+
+        assertThat(gameSeriesRepository.findById(series.getId()).orElseThrow().getSkipDates())
+                .isEmpty();
+    }
+
+    @Test
+    void theClockTime_isStoredAsTyped_whereverTheServerStands() {
         TimeZone before = TimeZone.getDefault();
         TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"));
         try {
             GameSeries series = buildSeries();
-            series.setDtstart(LocalDateTime.parse("2027-03-14T02:30"));
-            gameSeriesRepository.save(series);
-            entityManager.flush();
-            entityManager.clear();
+            series.setStartTime(LocalTime.of(2, 30));
+            stored(series);
 
             assertThat(gameSeriesRepository
                             .findById(series.getId())
                             .orElseThrow()
-                            .getDtstart())
-                    .isEqualTo(LocalDateTime.parse("2027-03-14T02:30"));
-            assertThat(entityManager
-                            .createNativeQuery("SELECT dtstart::text FROM game_series WHERE id = :id")
-                            .setParameter("id", series.getId())
-                            .getSingleResult())
-                    .isEqualTo("2027-03-14 02:30:00");
+                            .getStartTime())
+                    .isEqualTo(LocalTime.of(2, 30));
+            assertThat(jdbc.queryForObject(
+                            "SELECT start_time::text FROM game_series WHERE id = ?", String.class, series.getId()))
+                    .isEqualTo("02:30:00");
         } finally {
             TimeZone.setDefault(before);
         }
     }
 
-    @Nested
-    class FindByGroupIdAndStatus {
+    @Test
+    void oneRequest_makesOneSeriesInAGroup() {
+        GameSeries first = stored(buildSeries());
+        GameSeries again = buildSeries();
+        again.setRequestId(first.getRequestId());
 
-        @Test
-        void returnsOnlyMatchingStatus() {
-            GameSeries active = gameSeriesRepository.save(buildSeries());
-            GameSeries ended = buildSeries();
-            ended.setStatus(GameSeriesStatus.ENDED);
-            gameSeriesRepository.save(ended);
-
-            entityManager.flush();
-            entityManager.clear();
-
-            List<GameSeries> activeResults =
-                    gameSeriesRepository.findByGroupIdAndStatus(groupId, GameSeriesStatus.ACTIVE);
-            assertThat(activeResults).extracting(GameSeries::getId).containsExactly(active.getId());
-        }
+        assertThat(gameSeriesRepository.findByGroupIdAndRequestId(groupId, first.getRequestId()))
+                .hasValueSatisfying(found -> assertThat(found.getId()).isEqualTo(first.getId()));
+        assertThatThrownBy(() -> stored(again))
+                .isInstanceOf(PersistenceException.class)
+                .hasStackTraceContaining("game_series_request_key");
     }
 
-    @Nested
-    class FindByGroupIdAndStatusOrderByIdAsc {
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{Monday}"})
+    void aSeriesWithoutDays_orWithADayNobodyKnows_isRefusedByTheDatabase(String days) {
+        GameSeries series = stored(buildSeries());
 
-        @Test
-        void locksActiveSeriesInAscendingIdOrder() {
-            GameSeries second = gameSeriesRepository.save(buildSeries());
-            GameSeries first = gameSeriesRepository.save(buildSeries());
-            GameSeries ended = buildSeries();
-            ended.setStatus(GameSeriesStatus.ENDED);
-            gameSeriesRepository.save(ended);
-            entityManager.flush();
-            entityManager.clear();
-
-            List<GameSeries> locked =
-                    gameSeriesRepository.findByGroupIdAndStatusOrderByIdAsc(groupId, GameSeriesStatus.ACTIVE);
-
-            List<Long> expected =
-                    List.of(second.getId(), first.getId()).stream().sorted().toList();
-            assertThat(locked).extracting(GameSeries::getId).containsExactlyElementsOf(expected);
-        }
+        assertThatThrownBy(
+                        () -> jdbc.update("UPDATE game_series SET days = ?::text[] WHERE id = ?", days, series.getId()))
+                .hasStackTraceContaining("game_series_days");
     }
 
-    @Nested
-    class FindByIdForUpdate {
+    @Test
+    void theRunningSeries_areThoseWithoutALastDay_orWithOneFromTheGivenDayOn() {
+        LocalDate day = LocalDate.of(2026, 5, 11);
+        GameSeries endless = stored(buildSeries());
+        GameSeries endsThatDay = stored(endingOn(day));
+        stored(endingOn(day.minusDays(1)));
 
-        @Test
-        void returnsEntityWithPessimisticLock() {
-            GameSeries series = gameSeriesRepository.save(buildSeries());
-            entityManager.flush();
-            entityManager.clear();
+        assertThat(gameSeriesRepository.findIdsWithoutALastDayBefore(day))
+                .containsExactly(endless.getId(), endsThatDay.getId());
+    }
 
-            Optional<GameSeries> locked = gameSeriesRepository.findByIdForUpdate(series.getId());
-            assertThat(locked).isPresent();
-            assertThat(locked.get().getId()).isEqualTo(series.getId());
-        }
+    @Test
+    void findByGroupIdOrderByIdAsc_returnsThatGroupsSeries_endedOnesToo() {
+        GameSeries first = stored(buildSeries());
+        GameSeries ended = stored(endingOn(LocalDate.of(2026, 4, 20)));
+        GameSeries ofAnotherGroup = buildSeries();
+        ofAnotherGroup.setGroupId(new CommunityRows(jdbc).group(CREATOR_ID, "Other Group"));
+        stored(ofAnotherGroup);
+
+        assertThat(gameSeriesRepository.findByGroupIdOrderByIdAsc(groupId))
+                .extracting(GameSeries::getId)
+                .containsExactly(first.getId(), ended.getId());
+    }
+
+    @Test
+    void findByIdForUpdate_returnsTheSeries() {
+        GameSeries series = stored(buildSeries());
+
+        assertThat(gameSeriesRepository.findByIdForUpdate(series.getId()))
+                .hasValueSatisfying(locked -> assertThat(locked.getId()).isEqualTo(series.getId()));
     }
 
     @Nested
@@ -160,9 +151,7 @@ class GameSeriesRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void returnsTheGroupIdWithoutManagingTheEntity() {
-            GameSeries series = gameSeriesRepository.save(buildSeries());
-            entityManager.flush();
-            entityManager.clear();
+            GameSeries series = stored(buildSeries());
 
             assertThat(gameSeriesRepository.findGroupIdById(series.getId())).contains(groupId);
             assertThat(entityManager.contains(series)).isFalse();
@@ -174,38 +163,38 @@ class GameSeriesRepositoryTest extends AbstractDataJpaTest {
         }
     }
 
-    @Nested
-    class FindByIdAndGroupId {
+    @Test
+    void findByIdAndGroupId_returnsTheSeriesOfThatGroupOnly() {
+        GameSeries series = stored(buildSeries());
+        Long otherGroupId = new CommunityRows(jdbc).group(CREATOR_ID, "Other Group");
 
-        @Test
-        void returnsSeriesOfThatGroup() {
-            GameSeries series = gameSeriesRepository.save(buildSeries());
-            entityManager.flush();
-            entityManager.clear();
+        assertThat(gameSeriesRepository.findByIdAndGroupId(series.getId(), groupId))
+                .hasValueSatisfying(found -> assertThat(found.getId()).isEqualTo(series.getId()));
+        assertThat(gameSeriesRepository.findByIdAndGroupId(series.getId(), otherGroupId))
+                .isEmpty();
+    }
 
-            assertThat(gameSeriesRepository.findByIdAndGroupId(series.getId(), groupId))
-                    .hasValueSatisfying(found -> assertThat(found.getId()).isEqualTo(series.getId()));
-        }
+    private GameSeries stored(GameSeries series) {
+        entityManager.persist(series);
+        entityManager.flush();
+        entityManager.clear();
+        return series;
+    }
 
-        @Test
-        void returnsEmptyForAnotherGroupsSeries() {
-            Long otherGroupId = new CommunityRows(jdbc).group(CREATOR_ID, "Other Group");
-            GameSeries series = buildSeries();
-            series.setGroupId(otherGroupId);
-            gameSeriesRepository.save(series);
-            entityManager.flush();
-            entityManager.clear();
-
-            assertThat(gameSeriesRepository.findByIdAndGroupId(series.getId(), groupId))
-                    .isEmpty();
-        }
+    private GameSeries endingOn(LocalDate lastDay) {
+        GameSeries series = buildSeries();
+        series.setLastDay(lastDay);
+        return series;
     }
 
     private GameSeries buildSeries() {
         GameSeries series = new GameSeries();
+        series.setRequestId(UUID.randomUUID());
         series.setGroupId(groupId);
-        series.setRrule("FREQ=WEEKLY;BYDAY=MO");
-        series.setDtstart(LocalDateTime.parse("2026-04-20T18:00"));
+        series.setEveryWeeks(1);
+        series.setDays(new DayOfWeek[] {DayOfWeek.MONDAY});
+        series.setFirstDay(LocalDate.of(2026, 4, 20));
+        series.setStartTime(LocalTime.of(18, 0));
         series.setDurationMinutes(90);
         series.setSportType(SportType.BASKETBALL);
         series.setGameDefaults(new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4));

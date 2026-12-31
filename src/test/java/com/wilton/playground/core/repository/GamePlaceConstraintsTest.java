@@ -37,9 +37,8 @@ class GamePlaceConstraintsTest extends AbstractDataJpaTest {
         Long personId = jdbc.queryForObject("""
                 INSERT INTO playground_user (keycloak_sub, username, first_name, last_name, locale)
                 VALUES ('place-sub', 'placeuser', 'Test', 'User', 'en') RETURNING id""", Long.class);
-        jdbc.update("""
-                INSERT INTO game_series (group_id, rrule, dtstart, duration_minutes, sport_type, game_defaults)
-                VALUES (?, 'FREQ=WEEKLY', now(), 90, 'TENNIS', '{}')""", new CommunityRows(jdbc).group(personId, "Place Group"));
+        CommunityRows communities = new CommunityRows(jdbc);
+        communities.gameSeries(communities.group(personId, "Place Group"), "TENNIS");
     }
 
     private static Stream<Arguments> placesTheDatabaseRefuses() {

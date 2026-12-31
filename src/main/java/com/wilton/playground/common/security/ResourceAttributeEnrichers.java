@@ -149,31 +149,40 @@ public final class ResourceAttributeEnrichers {
         PermissionAttribute places = toUserIdList(placeUserIds);
         PermissionAttribute pendingInvitees = toUserIdList(pendingInviteeUserIds);
         PermissionAttribute acceptedInvitees = toUserIdList(acceptedInviteeUserIds);
-        return () -> Map.of(
-                GAME_OWNER_ID,
-                toUserIdAttribute(ownerUserId),
-                GAME_EDITOR_IDS,
-                editors,
-                GAME_VISIBILITY,
-                PermissionAttribute.stringValue(audience.name()),
-                GAME_PLACE_USER_IDS,
-                places,
-                GAME_PENDING_INVITEE_IDS,
-                pendingInvitees,
-                GAME_ACCEPTED_INVITEE_IDS,
-                acceptedInvitees);
+        return () -> withOwner(
+                ownerUserId,
+                Map.of(
+                        GAME_EDITOR_IDS,
+                        editors,
+                        GAME_VISIBILITY,
+                        PermissionAttribute.stringValue(audience.name()),
+                        GAME_PLACE_USER_IDS,
+                        places,
+                        GAME_PENDING_INVITEE_IDS,
+                        pendingInvitees,
+                        GAME_ACCEPTED_INVITEE_IDS,
+                        acceptedInvitees));
+    }
+
+    private static Map<String, PermissionAttribute> withOwner(
+            Long ownerUserId, Map<String, PermissionAttribute> others) {
+        Map<String, PermissionAttribute> attrs = new HashMap<>(others);
+        if (ownerUserId != null) {
+            attrs.put(GAME_OWNER_ID, toUserIdAttribute(ownerUserId));
+        }
+        return attrs;
     }
 
     /**
      * Enricher that sets game_owner_id and game_editor_ids attributes.
      * Use on the game resource itself for authorization checks.
      *
-     * @param ownerUserId  user ID of the game owner
+     * @param ownerUserId  user ID of the game owner, or null if nobody owns the game
      * @param editorUserIds user IDs of game editors
      */
     public static ResourceAttributeEnricher gameOwnership(Long ownerUserId, List<Long> editorUserIds) {
         PermissionAttribute editors = toUserIdList(editorUserIds);
-        return () -> Map.of(GAME_OWNER_ID, toUserIdAttribute(ownerUserId), GAME_EDITOR_IDS, editors);
+        return () -> withOwner(ownerUserId, Map.of(GAME_EDITOR_IDS, editors));
     }
 
     /**
@@ -207,9 +216,7 @@ public final class ResourceAttributeEnrichers {
         PermissionAttribute pendingInvitees = toUserIdList(pendingInviteeUserIds);
         PermissionAttribute acceptedInvitees = toUserIdList(acceptedInviteeUserIds);
         return () -> {
-            Map<String, PermissionAttribute> attrs = new HashMap<>();
-            attrs.put(GAME_OWNER_ID, toUserIdAttribute(ownerUserId));
-            attrs.put(GAME_EDITOR_IDS, editors);
+            Map<String, PermissionAttribute> attrs = withOwner(ownerUserId, Map.of(GAME_EDITOR_IDS, editors));
             attrs.put(GAME_VISIBILITY, PermissionAttribute.stringValue(audience.name()));
             if (memberUserIds != null) {
                 attrs.put(SIDE_MEMBER_IDS, toUserIdList(memberUserIds));
@@ -237,10 +244,7 @@ public final class ResourceAttributeEnrichers {
             Long ownerUserId, List<Long> editorUserIds, List<Long> participantUserIds) {
         PermissionAttribute editors = toUserIdList(editorUserIds);
         PermissionAttribute participantList = toUserIdList(participantUserIds);
-        return () -> Map.of(
-                GAME_OWNER_ID, toUserIdAttribute(ownerUserId),
-                GAME_EDITOR_IDS, editors,
-                GAME_PARTICIPANT_IDS, participantList);
+        return () -> withOwner(ownerUserId, Map.of(GAME_EDITOR_IDS, editors, GAME_PARTICIPANT_IDS, participantList));
     }
 
     public static ResourceAttributeEnricher chatRoomMembership(
@@ -294,9 +298,6 @@ public final class ResourceAttributeEnrichers {
                 case EDITOR -> editorIds.add(uid);
             }
         }
-        if (ownerId == null) {
-            throw new IllegalStateException("gameMemberList: no OWNER found in member list");
-        }
         return gameOwnership(ownerId, editorIds);
     }
 
@@ -324,15 +325,15 @@ public final class ResourceAttributeEnrichers {
             Long creatorUserId, Long ownerUserId, List<Long> editorUserIds, List<Long> participantUserIds) {
         PermissionAttribute editors = toUserIdList(editorUserIds);
         PermissionAttribute participants = toUserIdList(participantUserIds);
-        return () -> Map.of(
-                "game_media_creator_id",
-                toUserIdAttribute(creatorUserId),
-                GAME_OWNER_ID,
-                toUserIdAttribute(ownerUserId),
-                GAME_EDITOR_IDS,
-                editors,
-                GAME_PARTICIPANT_IDS,
-                participants);
+        return () -> withOwner(
+                ownerUserId,
+                Map.of(
+                        "game_media_creator_id",
+                        toUserIdAttribute(creatorUserId),
+                        GAME_EDITOR_IDS,
+                        editors,
+                        GAME_PARTICIPANT_IDS,
+                        participants));
     }
 
     /**
@@ -359,10 +360,8 @@ public final class ResourceAttributeEnrichers {
         PermissionAttribute editors = toUserIdList(editorUserIds);
         PermissionAttribute participants = toUserIdList(participantUserIds);
         return () -> {
-            Map<String, PermissionAttribute> attrs = new HashMap<>();
-            attrs.put(GAME_OWNER_ID, toUserIdAttribute(ownerUserId));
-            attrs.put(GAME_EDITOR_IDS, editors);
-            attrs.put(GAME_PARTICIPANT_IDS, participants);
+            Map<String, PermissionAttribute> attrs =
+                    withOwner(ownerUserId, Map.of(GAME_EDITOR_IDS, editors, GAME_PARTICIPANT_IDS, participants));
             attrs.put(GAME_STATUS, PermissionAttribute.stringValue(gameStatus));
             attrs.put(RESULT_REPORTED, PermissionAttribute.boolValue(resultReported));
             attrs.put(STAT_ENTRY_MODE, PermissionAttribute.stringValue(statEntryMode));

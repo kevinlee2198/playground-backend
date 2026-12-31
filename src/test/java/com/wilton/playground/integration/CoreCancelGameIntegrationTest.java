@@ -4,9 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.core.repository.GameRepository;
 import java.time.Duration;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
@@ -27,8 +25,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import reactor.test.StepVerifier;
 
 class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
-
-    private static final ZoneId NEW_YORK = ZoneId.of("America/New_York");
 
     private static final Duration VERIFY_TIMEOUT = Duration.ofSeconds(10);
 
@@ -89,13 +85,13 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void groupAdmin_cancelsOccurrenceGame_andTheOtherPlayerHears() {
+    void groupAdmin_cancelsAGameOfTheGroup_andTheOtherPlayerHears() {
         HttpGraphQlTester groupAdmin = provisionedTester("ccg-group-admin");
         HttpGraphQlTester member = provisionedTester("ccg-group-member");
         String groupId = createGroup(groupAdmin);
-        new GroupTestFixtures(groupAdmin).addMember(groupId, member, getCurrentUserId(member));
-        String seriesId = createSeries(groupAdmin, groupId);
-        String gameId = materializeToday(member, seriesId);
+        GroupTestFixtures groups = new GroupTestFixtures(groupAdmin);
+        groups.addMember(groupId, member, getCurrentUserId(member));
+        String gameId = groups.firstGameOwnedBy(getCurrentUserId(member), groups.createGameSeries(groupId));
         addTeam(member, gameId, groupAdmin, member);
 
         cancel(groupAdmin, gameId)
@@ -323,33 +319,6 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
 
     private String createGroup(HttpGraphQlTester admin) {
         return new GroupTestFixtures(admin).createGroup("Weekly Hoops");
-    }
-
-    private String createSeries(HttpGraphQlTester admin, String groupId) {
-        LocalDateTime dtstart = LocalDate.now(NEW_YORK).minusWeeks(2).atTime(18, 0);
-        return admin.document("""
-                        mutation { createGameSeries(input: {
-                          groupId: %s, name: "Weekly Run", recurrence: {}, dtstart: "%s",
-                          durationMinutes: 90, place: { own: { name: "Rec Center" } },
-                          gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
-                        }) { ... on CreateGameSeriesResponse { series { id } } } }
-                        """.formatted(groupId, dtstart))
-                .execute()
-                .path("createGameSeries.series.id")
-                .entity(String.class)
-                .get();
-    }
-
-    private String materializeToday(HttpGraphQlTester member, String seriesId) {
-        return member.document("""
-                        mutation { createGameFromSeriesOccurrence(input: { seriesId: %s, occurrenceDate: "%s" }) {
-                          ... on CreateGameFromSeriesOccurrenceResponse { game { id } }
-                        } }
-                        """.formatted(seriesId, LocalDate.now(NEW_YORK)))
-                .execute()
-                .path("createGameFromSeriesOccurrence.game.id")
-                .entity(String.class)
-                .get();
     }
 
     @SuppressWarnings("unchecked")

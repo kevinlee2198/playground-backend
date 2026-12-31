@@ -71,11 +71,7 @@ class GameRepositoryTest extends AbstractDataJpaTest {
                 .setParameter("id", USER_ID)
                 .executeUpdate();
         groupId = insertGroup("game-repo");
-        seriesId = id(entityManager
-                .createNativeQuery("INSERT INTO game_series (group_id, rrule, dtstart, duration_minutes,"
-                        + " sport_type, game_defaults) VALUES (:groupId, 'FREQ=WEEKLY;BYDAY=MO',"
-                        + " NOW(), 90, 'BASKETBALL', '{}'::jsonb) RETURNING id")
-                .setParameter("groupId", groupId));
+        seriesId = new CommunityRows(jdbc).gameSeries(groupId, "BASKETBALL");
         orgId = new CommunityRows(jdbc).organization(USER_ID, "Org");
         leagueId = insertLeague("game-repo-league");
         seasonId = new CommunityRows(jdbc).season(leagueId, "Season");

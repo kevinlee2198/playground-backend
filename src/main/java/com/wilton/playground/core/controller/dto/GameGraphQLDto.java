@@ -33,7 +33,6 @@ public class GameGraphQLDto {
     private GameKind kind;
     private Long groupId;
     private Long sourceSeriesId;
-    private LocalDate sourceOccurrenceDate;
     private GameOrigin origin;
     private LocalDate startDay;
     private GameRecordingGraphQLDto recording;
@@ -204,14 +203,6 @@ public class GameGraphQLDto {
 
     public void setSourceSeriesId(Long sourceSeriesId) {
         this.sourceSeriesId = sourceSeriesId;
-    }
-
-    public LocalDate getSourceOccurrenceDate() {
-        return sourceOccurrenceDate;
-    }
-
-    public void setSourceOccurrenceDate(LocalDate sourceOccurrenceDate) {
-        this.sourceOccurrenceDate = sourceOccurrenceDate;
     }
 
     public GameOrigin getOrigin() {
