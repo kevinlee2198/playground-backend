@@ -295,7 +295,7 @@ class LeagueNotificationFanoutListenerTest {
         }
 
         @Test
-        void aResultThatOnlyAPersonEnds_goesToTheOtherCaptainAndTheAdmins() {
+        void aResultSentAfterAnObjection_goesToTheOtherCaptainAndTheAdmins() {
             when(recipients.otherSideCaptains(GAME_ID, SIDE_ID)).thenReturn(Set.of(8L));
             when(recipients.communityAdmins(LEAGUE_ID)).thenReturn(Set.of(1L));
 

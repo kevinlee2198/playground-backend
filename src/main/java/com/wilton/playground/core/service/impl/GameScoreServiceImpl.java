@@ -39,7 +39,6 @@ import com.wilton.playground.core.service.dto.SideScoreRequest.Tennis;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
@@ -128,20 +127,12 @@ class GameScoreServiceImpl implements GameScoreService {
         write(kind, scores, stored);
 
         result.clearStated();
-        if (game.getGameStatus() == GameStatus.SCHEDULED) {
-            gameResultWriter.over(game, result);
-        } else {
-            gameResultWriter.save(result);
-        }
+        gameResultWriter.overIfScheduled(game, result);
         Map<Long, Integer> totalsAfter = scores.stream().collect(Collectors.toMap(NewScore::sideId, NewScore::total));
         if (game.getGameStatus() != GameStatus.IN_PROGRESS && !totalsBefore.equals(totalsAfter)) {
-            List<Long> bySideNumber = lockedSides.stream()
-                    .sorted(Comparator.comparing(GameSide::getSideNumber))
-                    .map(GameSide::getId)
-                    .toList();
             gameChanges.record(new GameChange(gameId, GameChangeAction.SCORE_SET, principal.id(), Instant.now())
-                    .fromScore(bySideNumber.stream().map(totalsBefore::get).toList())
-                    .toScore(bySideNumber.stream().map(totalsAfter::get).toList()));
+                    .fromScore(lockedSides, totalsBefore)
+                    .toScore(lockedSides, totalsAfter));
         }
         gameEventPublisher.pushGameChanged(gameId);
         return game;

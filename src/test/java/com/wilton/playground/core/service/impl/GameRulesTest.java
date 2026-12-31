@@ -263,7 +263,7 @@ class GameRulesTest {
                     Set.of(TEAM_ID),
                     Map.of(),
                     List.of(athlete(TEAM_ID, VIEWER_ID)),
-                    null,
+                    noResult(),
                     VIEWER_ID);
 
             assertThat(possible(GameAction.LEAVE, state)).isEqualTo(expected);
@@ -446,7 +446,7 @@ class GameRulesTest {
                         case COMPLETE -> reported();
                         case FINALIZED -> confirmed();
                         case FORFEITED -> forfeited();
-                        default -> null;
+                        default -> noResult();
                     };
             GameState game = withResult(ofALeague(teamGame(status, false, null, Map.of(TEAM_ID, Set.of()))), result);
 
@@ -638,7 +638,7 @@ class GameRulesTest {
             assertThat(listAttribute(confirmation, "side_league_team_ids")).containsExactly("60");
             assertThat(attribute(confirmation, "reporting_league_team_id")).isEqualTo("60");
             assertThat(attribute(confirmation, "reported_by_id")).isEqualTo(OTHER_ATHLETE_ID.toString());
-            assertThat(attribute(ask(confirming, withResult(leagueGame, null)), "reported_by_id"))
+            assertThat(attribute(ask(confirming, withResult(leagueGame, noResult())), "reported_by_id"))
                     .isNull();
         }
 
@@ -696,7 +696,7 @@ class GameRulesTest {
                     Set.of(TEAM_ID),
                     Map.of(TEAM_ID, 60L),
                     List.of(athlete),
-                    null,
+                    noResult(),
                     VIEWER_ID);
         }
 
@@ -943,7 +943,7 @@ class GameRulesTest {
                 sideIds,
                 Map.of(),
                 athletes,
-                null,
+                noResult(),
                 VIEWER_ID);
     }
 
@@ -994,8 +994,12 @@ class GameRulesTest {
         };
     }
 
+    private static GameResult noResult() {
+        return new GameResult(GAME_ID);
+    }
+
     private static GameResult reported() {
-        GameResult result = new GameResult(GAME_ID);
+        GameResult result = noResult();
         result.report(OTHER_ATHLETE_ID, TEAM_ID, Instant.EPOCH);
         return result;
     }

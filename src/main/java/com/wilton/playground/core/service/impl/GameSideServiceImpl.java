@@ -9,6 +9,7 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameAnswer;
 import com.wilton.playground.core.domain.GameAthlete;
+import com.wilton.playground.core.domain.GameResult;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.repository.GameAthleteRepository;
 import com.wilton.playground.core.repository.GameResultRepository;
@@ -380,8 +381,10 @@ class GameSideServiceImpl implements GameSideService {
 
     private void requireNoLeagueResult(Game game) {
         if (game.getLeagueId() != null
-                && gameResultRepository.findAllByIdIn(List.of(game.getId())).stream()
-                        .anyMatch(result -> result.isWaiting() || result.isConfirmed())) {
+                && gameResultRepository
+                        .findById(game.getId())
+                        .filter(GameResult::isWaitingOrConfirmed)
+                        .isPresent()) {
             throw new WrongStateException();
         }
     }

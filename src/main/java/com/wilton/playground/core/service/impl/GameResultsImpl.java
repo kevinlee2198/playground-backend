@@ -10,7 +10,6 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameChange;
 import com.wilton.playground.core.domain.GameChangeAction;
-import com.wilton.playground.core.domain.GameOrigin;
 import com.wilton.playground.core.domain.GameResult;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.domain.StatedResult;
@@ -110,12 +109,12 @@ class GameResultsImpl implements GameResults {
             return sides.stream().map(GameSide::getId).collect(Collectors.toSet());
         }
 
-        List<Integer> bySideNumber(Map<Long, Integer> totalsBySideId) {
-            return sides.stream().map(side -> totalsBySideId.get(side.getId())).toList();
-        }
-
         GameChange change(GameChangeAction action) {
             return new GameChange(game().getId(), action, actorId, Instant.now());
+        }
+
+        GameChange changeOfTheScore(GameChangeAction action) {
+            return change(action).fromScore(sides, totals);
         }
     }
 
@@ -143,11 +142,7 @@ class GameResultsImpl implements GameResults {
         }
         gameScoreService.saveTotals(act.game(), totals);
         result.clearReport();
-        return settle(
-                act,
-                act.change(GameChangeAction.SCORE_SET)
-                        .fromScore(act.bySideNumber(act.totals()))
-                        .toScore(act.bySideNumber(totals)));
+        return settle(act, act.changeOfTheScore(GameChangeAction.SCORE_SET).toScore(act.sides(), totals));
     }
 
     private Game send(Act act, Map<Long, Integer> totals, Long sideId, boolean mayConfirm) {
@@ -165,12 +160,9 @@ class GameResultsImpl implements GameResults {
         }
         result.report(act.actorId(), sideId, now);
         Game over = gameResultWriter.over(game, result);
-        gameChanges.record(act.change(GameChangeAction.RESULT_SENT)
-                .fromScore(act.bySideNumber(act.totals()))
-                .toScore(act.bySideNumber(totals)));
-        boolean onlyAPersonEndsIt = result.getObjectedAt() != null || game.getOrigin() == GameOrigin.LOGGED;
+        gameChanges.record(act.changeOfTheScore(GameChangeAction.RESULT_SENT).toScore(act.sides(), totals));
         eventPublisher.publishEvent(new GameResultReportedEvent(
-                game.getId(), game.getLeagueId(), act.actorId(), sideId, onlyAPersonEndsIt));
+                game.getId(), game.getLeagueId(), act.actorId(), sideId, result.wasObjectedTo()));
         return done(over, "sent");
     }
 
@@ -185,7 +177,7 @@ class GameResultsImpl implements GameResults {
     }
 
     private Game confirmWhatWaits(Act act) {
-        return settle(act, act.change(GameChangeAction.RESULT_CONFIRMED).toScore(act.bySideNumber(act.totals())));
+        return settle(act, act.change(GameChangeAction.RESULT_CONFIRMED).toScore(act.sides(), act.totals()));
     }
 
     private Game settle(Act act, GameChange change) {
@@ -211,14 +203,15 @@ class GameResultsImpl implements GameResults {
                 result.getReportedSideId(),
                 givenNote));
         result.object(Instant.now());
-        return takeAway(act, act.change(GameChangeAction.RESULT_OBJECTED).withNote(givenNote), "objected to");
+        return takeAway(
+                act, act.changeOfTheScore(GameChangeAction.RESULT_OBJECTED).withNote(givenNote), "objected to");
     }
 
     @Override
     @Transactional
     public Game withdraw(Long gameId, PlaygroundPrincipal principal) {
         Act act = begin(GameAction.WITHDRAW_RESULT, gameId, principal);
-        return takeAway(act, act.change(GameChangeAction.RESULT_TAKEN_BACK), "taken back");
+        return takeAway(act, act.changeOfTheScore(GameChangeAction.RESULT_TAKEN_BACK), "taken back");
     }
 
     @Override
@@ -230,7 +223,8 @@ class GameResultsImpl implements GameResults {
         act.result().clearStated();
         eventPublisher.publishEvent(
                 new GameResultReopenedEvent(gameId, act.game().getLeagueId(), act.actorId(), reason));
-        Game back = takeAway(act, act.change(GameChangeAction.RESULT_REOPENED).withNote(reason), "reopened");
+        Game back = takeAway(
+                act, act.changeOfTheScore(GameChangeAction.RESULT_REOPENED).withNote(reason), "reopened");
         if (settledAt != null) {
             lineUps.openAgain(act.locked(), settledAt);
         }
@@ -241,7 +235,7 @@ class GameResultsImpl implements GameResults {
         gameScoreService.deleteScores(act.game(), act.sideIds());
         act.result().clearReport();
         Game back = gameResultWriter.back(act.game(), act.result());
-        gameChanges.record(change.fromScore(act.bySideNumber(act.totals())));
+        gameChanges.record(change);
         return done(back, what);
     }
 
@@ -254,9 +248,7 @@ class GameResultsImpl implements GameResults {
         act.result().clearReport();
         act.result().state(StatedResult.FORFEIT, winnerSideId);
         Game settled = gameResultWriter.settle(act.game(), act.result(), act.actorId());
-        gameChanges.record(act.change(GameChangeAction.GAME_FORFEITED)
-                .stating(winnerSideId)
-                .fromScore(act.bySideNumber(act.totals())));
+        gameChanges.record(act.changeOfTheScore(GameChangeAction.GAME_FORFEITED).stating(winnerSideId));
         eventPublisher.publishEvent(new GameForfeitedEvent(gameId, settled.getLeagueId(), act.actorId()));
         return done(settled, "forfeited");
     }
@@ -272,15 +264,10 @@ class GameResultsImpl implements GameResults {
         boolean changes = !act.totals().isEmpty() || !Objects.equals(result.getStatedWinnerSideId(), winnerSideId);
         gameScoreService.deleteScores(game, act.sideIds());
         result.state(winnerSideId == null ? null : StatedResult.WON_NOT_COUNTED, winnerSideId);
-        if (game.getGameStatus() == GameStatus.SCHEDULED) {
-            gameResultWriter.over(game, result);
-        } else {
-            gameResultWriter.save(result);
-        }
+        gameResultWriter.overIfScheduled(game, result);
         if (changes && !isLive) {
-            gameChanges.record(act.change(GameChangeAction.WINNER_STATED)
-                    .stating(winnerSideId)
-                    .fromScore(act.bySideNumber(act.totals())));
+            gameChanges.record(
+                    act.changeOfTheScore(GameChangeAction.WINNER_STATED).stating(winnerSideId));
         }
         return done(game, "recorded without a score");
     }
@@ -300,7 +287,7 @@ class GameResultsImpl implements GameResults {
         Map<Long, GameResult> results = resultsOf(gameIds);
         Set<Long> scored = new HashSet<>(gameIds);
         Map<Long, Long> winners = new HashMap<>();
-        results.values().stream().filter(result -> result.getStated() != null).forEach(result -> {
+        results.values().stream().filter(GameResult::isStated).forEach(result -> {
             scored.remove(result.getId());
             if (result.getStatedWinnerSideId() != null) {
                 winners.put(result.getId(), result.getStatedWinnerSideId());

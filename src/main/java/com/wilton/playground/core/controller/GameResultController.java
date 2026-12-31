@@ -146,7 +146,7 @@ class GameResultController {
     }
 
     private static GameResultGraphQLDto resultOf(GameGraphQLDto game, GameResult row) {
-        boolean isStated = row != null && row.getStated() != null;
+        boolean isStated = row != null && row.isStated();
         if (row != null && row.isForfeit()) {
             return new GameResultGraphQLDto(GameResultState.FORFEIT, isStated);
         }

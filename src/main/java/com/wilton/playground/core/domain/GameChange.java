@@ -10,7 +10,9 @@ import jakarta.persistence.Id;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -65,13 +67,13 @@ public class GameChange {
         return this;
     }
 
-    public GameChange fromScore(List<Integer> totalsBySideNumber) {
-        this.scoreBefore = orNullWhenNone(totalsBySideNumber);
+    public GameChange fromScore(List<GameSide> sides, Map<Long, Integer> totalsBySideId) {
+        this.scoreBefore = bySideNumber(sides, totalsBySideId);
         return this;
     }
 
-    public GameChange toScore(List<Integer> totalsBySideNumber) {
-        this.scoreAfter = orNullWhenNone(totalsBySideNumber);
+    public GameChange toScore(List<GameSide> sides, Map<Long, Integer> totalsBySideId) {
+        this.scoreAfter = bySideNumber(sides, totalsBySideId);
         return this;
     }
 
@@ -80,7 +82,13 @@ public class GameChange {
         return this;
     }
 
-    private static Integer[] orNullWhenNone(List<Integer> totals) {
-        return totals.stream().allMatch(total -> total == null) ? null : totals.toArray(Integer[]::new);
+    private static Integer[] bySideNumber(List<GameSide> sides, Map<Long, Integer> totalsBySideId) {
+        if (totalsBySideId.isEmpty()) {
+            return null;
+        }
+        return sides.stream()
+                .sorted(Comparator.comparing(GameSide::getSideNumber))
+                .map(side -> totalsBySideId.get(side.getId()))
+                .toArray(Integer[]::new);
     }
 }

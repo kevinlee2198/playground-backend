@@ -85,12 +85,24 @@ public class GameResult extends AbstractAuditingEntity<Long> implements Persista
         return reportedAt != null && confirmedAt == null;
     }
 
+    public boolean isWaitingOrConfirmed() {
+        return isWaiting() || isConfirmed();
+    }
+
+    public boolean isStated() {
+        return stated != null;
+    }
+
     public boolean isForfeit() {
         return stated == StatedResult.FORFEIT;
     }
 
+    public boolean wasObjectedTo() {
+        return objectedAt != null;
+    }
+
     public boolean saysNothing() {
-        return reportedAt == null && objectedAt == null && confirmedAt == null && stated == null;
+        return !isWaitingOrConfirmed() && !isStated() && !wasObjectedTo();
     }
 
     public void report(Long userId, Long sideId, Instant now) {
@@ -135,24 +147,8 @@ public class GameResult extends AbstractAuditingEntity<Long> implements Persista
         return reportedSideId;
     }
 
-    public Instant getReportedAt() {
-        return reportedAt;
-    }
-
-    public Instant getObjectedAt() {
-        return objectedAt;
-    }
-
-    public Long getConfirmedById() {
-        return confirmedById;
-    }
-
     public Instant getConfirmedAt() {
         return confirmedAt;
-    }
-
-    public StatedResult getStated() {
-        return stated;
     }
 
     public Long getStatedWinnerSideId() {

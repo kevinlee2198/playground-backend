@@ -30,32 +30,8 @@ record GameState(
 
     private static final int GUESTS_OF_ONE_PERSON = 2;
 
-    enum ResultState {
-        NONE,
-        WAITING,
-        CONFIRMED,
-        FORFEIT
-    }
-
-    ResultState resultState() {
-        if (result == null) {
-            return ResultState.NONE;
-        }
-        if (result.isForfeit()) {
-            return ResultState.FORFEIT;
-        }
-        if (result.isConfirmed()) {
-            return ResultState.CONFIRMED;
-        }
-        return result.isWaiting() ? ResultState.WAITING : ResultState.NONE;
-    }
-
     boolean hasASettledLeagueResult() {
-        return inLeague && isSettled();
-    }
-
-    private boolean isSettled() {
-        return resultState() == ResultState.CONFIRMED || resultState() == ResultState.FORFEIT;
+        return inLeague && result.isConfirmed();
     }
 
     boolean takesAScore() {
@@ -67,19 +43,19 @@ record GameState(
     }
 
     boolean takesAReport() {
-        return hasBeenPlayed() && inLeague && resultState() != ResultState.FORFEIT;
+        return hasBeenPlayed() && inLeague && !result.isForfeit();
     }
 
     boolean hasAWaitingResult() {
-        return inLeague && resultState() == ResultState.WAITING;
+        return inLeague && result.isWaiting();
     }
 
     boolean hasAResultToReopen() {
-        return inLeague && resultState() != ResultState.NONE;
+        return inLeague && result.isWaitingOrConfirmed();
     }
 
     boolean canBeForfeited() {
-        return inLeague && status != GameStatus.CANCELLED && !isSettled();
+        return inLeague && status != GameStatus.CANCELLED && !result.isConfirmed();
     }
 
     private boolean hasBeenPlayed() {

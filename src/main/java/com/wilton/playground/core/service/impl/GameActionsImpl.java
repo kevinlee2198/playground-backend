@@ -211,7 +211,7 @@ class GameActionsImpl implements GameActions {
                                 game,
                                 sides.getOrDefault(game.getId(), List.of()),
                                 athletes.getOrDefault(game.getId(), List.of()),
-                                results.get(game.getId()),
+                                results.getOrDefault(game.getId(), new GameResult(game.getId())),
                                 viewerId,
                                 now)));
     }

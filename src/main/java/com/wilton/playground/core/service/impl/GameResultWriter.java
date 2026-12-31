@@ -36,12 +36,19 @@ class GameResultWriter {
         return close(game, result, GameStatus.COMPLETE);
     }
 
-    Game back(Game game, GameResult result) {
-        boolean stays = game.getEndedAt() != null || game.isRecorded();
-        return save(game, result, stays ? GameStatus.COMPLETE : GameStatus.SCHEDULED);
+    void overIfScheduled(Game game, GameResult result) {
+        if (game.getGameStatus() == GameStatus.SCHEDULED) {
+            over(game, result);
+        } else {
+            save(result);
+        }
     }
 
-    void save(GameResult result) {
+    Game back(Game game, GameResult result) {
+        return save(game, result, game.getEndedAt() == null ? GameStatus.SCHEDULED : GameStatus.COMPLETE);
+    }
+
+    private void save(GameResult result) {
         if (!result.saysNothing()) {
             gameResultRepository.save(result);
         } else if (!result.isNew()) {
