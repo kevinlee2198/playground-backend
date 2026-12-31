@@ -1,7 +1,6 @@
 package com.wilton.playground.core.service.impl;
 
 import com.wilton.playground.common.exception.WrongStateException;
-import com.wilton.playground.common.shared.GameLifecycleEvent;
 import com.wilton.playground.core.domain.ComingGames;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameAthlete;
@@ -95,7 +94,7 @@ class GameCommandsImpl implements GameCommands {
             if (!ComingGames.isComing(game, archivedAt)) {
                 continue;
             }
-            game.setGameStatus(game.getGameStatus().next(GameLifecycleEvent.CANCEL));
+            game.cancel(null);
             gameRepository.save(game);
             gameEventPublisher.pushGameChanged(game.getId());
             ids.add(game.getId());

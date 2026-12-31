@@ -92,6 +92,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
     private static final String DELETE = "deleteGame(input: { id: %1$s })";
     private static final String START = "startGame(input: { id: %1$s })";
     private static final String END = "endGame(input: { id: %1$s })";
+    private static final String CANCEL = "cancelGame(input: { gameId: %1$s, note: \"Rain\" })";
     private static final String FINALIZE = "finalizeGameResults(input: { id: %1$s })";
     private static final String UNFINALIZE = "unfinalizeGameResults(input: { id: %1$s })";
     private static final String ADD_EDITOR = "addGameEditor(input: { gameId: %1$s, userId: %2$d })";
@@ -235,6 +236,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
     @MethodSource({
         "changingTheGame",
         "playingTheGame",
+        "callingTheGameOff",
         "theResults",
         "theEditors",
         "invitations",
@@ -346,6 +348,20 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 row(END, GameAction.END, PLAYER, PICKUP, IN_PROGRESS, REFUSED),
                 row(END, GameAction.END, OWNER, PICKUP, SCHEDULED, REFUSED),
                 row(END, GameAction.END, OWNER, ARCHIVED_LEAGUE, IN_PROGRESS, REFUSED));
+    }
+
+    private static Stream<Row> callingTheGameOff() {
+        return Stream.of(
+                row(CANCEL, GameAction.CANCEL, OWNER, PICKUP, SCHEDULED, ALLOWED),
+                row(CANCEL, GameAction.CANCEL, EDITOR, PICKUP, SCHEDULED, ALLOWED),
+                row(CANCEL, GameAction.CANCEL, LEAGUE_ADMIN, LEAGUE, SCHEDULED, ALLOWED),
+                row(CANCEL, GameAction.CANCEL, GROUP_ADMIN, GROUP, SCHEDULED, ALLOWED),
+                row(CANCEL, GameAction.CANCEL, PLAYER, PICKUP, SCHEDULED, REFUSED),
+                row(CANCEL, GameAction.CANCEL, GROUP_MEMBER, GROUP, SCHEDULED, REFUSED),
+                row(CANCEL, GameAction.CANCEL, OWNER, PICKUP, IN_PROGRESS, REFUSED),
+                row(CANCEL, GameAction.CANCEL, OWNER, PICKUP, CANCELLED, REFUSED),
+                row(CANCEL, GameAction.CANCEL, OWNER, ARCHIVED_LEAGUE, SCHEDULED, REFUSED),
+                row(CANCEL, GameAction.CANCEL, GROUP_ADMIN, ARCHIVED_GROUP, SCHEDULED, REFUSED));
     }
 
     private static Stream<Row> theResults() {

@@ -229,7 +229,7 @@ tests:
     input:
       principals: [leagueMember]
       resources: [publicLeagueGame, privateLeagueGame]
-      actions: [read, read_whole_place, read_answers, answer, update, start, end, cancel, send_invitation]
+      actions: [read, read_whole_place, read_answers, answer, update, start, end, send_invitation]
     expected:
       - principal: leagueMember
         resources: [publicLeagueGame, privateLeagueGame]

@@ -214,11 +214,11 @@ tests:
           manage_editors: EFFECT_DENY
           delete: EFFECT_DENY
 
-  - name: a game nobody owns is read, answered, started and cancelled as any game of the group
+  - name: a game nobody owns is read, answered, started and changed as any game of the group
     input:
       principals: [groupMember, groupAdmin, stranger]
       resources: [groupsWithoutAnOwner]
-      actions: [read, answer, start, cancel]
+      actions: [read, answer, start, update]
     expected:
       - principal: groupMember
         resource: groupsWithoutAnOwner
@@ -226,21 +226,21 @@ tests:
           read: EFFECT_ALLOW
           answer: EFFECT_ALLOW
           start: EFFECT_DENY
-          cancel: EFFECT_DENY
+          update: EFFECT_DENY
       - principal: groupAdmin
         resource: groupsWithoutAnOwner
         actions:
           read: EFFECT_ALLOW
           answer: EFFECT_ALLOW
           start: EFFECT_ALLOW
-          cancel: EFFECT_ALLOW
+          update: EFFECT_ALLOW
       - principal: stranger
         resource: groupsWithoutAnOwner
         actions:
           read: EFFECT_DENY
           answer: EFFECT_DENY
           start: EFFECT_DENY
-          cancel: EFFECT_DENY
+          update: EFFECT_DENY
 
   - name: who plays brings a guest, outside a league
     input:

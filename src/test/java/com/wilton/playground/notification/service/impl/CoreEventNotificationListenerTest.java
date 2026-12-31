@@ -79,7 +79,7 @@ class CoreEventNotificationListenerTest {
         @Test
         void tellsEachPlayerButTheCanceller() {
             when(athletes.resolveAthleteUserIds(5L)).thenReturn(Set.of(2L, 9L));
-            var event = new GameCancelledEvent(5L, 9L, "rain");
+            var event = new GameCancelledEvent(5L, 9L);
 
             listener.onGameCancelled(event);
 

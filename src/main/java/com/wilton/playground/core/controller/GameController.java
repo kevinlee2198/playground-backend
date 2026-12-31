@@ -347,7 +347,7 @@ class GameController {
     @MutationMapping
     public Object cancelGame(
             @Argument @Valid CancelGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        Game game = gameLifecycleService.cancelGame(input.gameId(), input.reason(), principal);
+        Game game = gameLifecycleService.cancelGame(input.gameId(), input.note(), principal);
         return new CancelGameResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
     }
 }

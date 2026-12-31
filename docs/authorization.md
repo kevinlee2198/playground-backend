@@ -160,6 +160,7 @@ A DM that exists still opens when `SEND_MESSAGE` is `false`.
 | `DELETE` | Owner; any status | `deleteGame` |
 | `START` | Owner, editor or admin; the game is `SCHEDULED` | `startGame` |
 | `END` | Owner, editor or admin; the game is `IN_PROGRESS` | `endGame` |
+| `CANCEL` | Whoever may `UPDATE`, by the same policy action; the game is `SCHEDULED` | `cancelGame` |
 | `FINALIZE_RESULTS` | Owner, editor or admin; the game is `COMPLETE` and was not logged after it was played | `finalizeGameResults` |
 | `UNFINALIZE_RESULTS` | Owner, editor or admin; the game is `FINALIZED` | `unfinalizeGameResults` |
 | `MANAGE_EDITORS` | Owner, or an admin of the game's group while nobody owns the game; any status | `addGameEditor`, `removeGameEditor`, `transferGameOwnership` |
@@ -178,7 +179,7 @@ A DM that exists still opens when `SEND_MESSAGE` is `false`.
 | `ADD_PARTICIPANTS` on `GameSide` | Owner, editor or admin, and in a league game the captain of this side's team; the game is still ahead. Stays `true` when the side is full | `addAthlete` for somebody of the side who has not answered; `removeAthletes` for the people of the side |
 | `LEAVE` | The viewer plays, and the game has begun or was cancelled; before the start the viewer answers `OUT`. The game is not finalized, unless the viewer is owner, editor or admin. In a league game, for everybody, only once it is cancelled | `removeAthletes`, for oneself |
 
-Every rule is also refused when the game's league or group is archived, except `MANAGE_EDITORS`, `ADD_MEDIA` and `MODERATE_MEDIA`, and except `DELETE` of a cancelled game. A team's room counts everybody on it, guests included. How many sides a game has room for is decided in `ParticipationRule`. The rules are in `GameRules`. `cancelGame` and the league result mutations have no action and keep their own checks.
+Every rule is also refused when the game's league or group is archived, except `MANAGE_EDITORS`, `ADD_MEDIA` and `MODERATE_MEDIA`, and except `DELETE` of a cancelled game. A team's room counts everybody on it, guests included. How many sides a game has room for is decided in `ParticipationRule`. The rules are in `GameRules`. The league result mutations have no action and keep their own checks.
 
 **To add an action:**
 

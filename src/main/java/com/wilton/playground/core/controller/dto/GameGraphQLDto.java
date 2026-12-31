@@ -24,6 +24,7 @@ public class GameGraphQLDto {
     private SportType sportType;
     private ParticipationType participationType;
     private GameStatus gameStatus;
+    private String cancelNote;
     private GameVisibility visibility;
     private StatEntryMode statEntryMode;
     private Integer places;
@@ -121,6 +122,14 @@ public class GameGraphQLDto {
 
     public void setGameStatus(GameStatus gameStatus) {
         this.gameStatus = gameStatus;
+    }
+
+    public String getCancelNote() {
+        return cancelNote;
+    }
+
+    public void setCancelNote(String cancelNote) {
+        this.cancelNote = cancelNote;
     }
 
     public GameVisibility getVisibility() {

@@ -4,7 +4,6 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.domain.geo.PlaceDetails;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.shared.GameLifecycleEvent;
 import com.wilton.playground.core.domain.ComingGames;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameAnswer;
@@ -208,9 +207,9 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
     }
 
     private void cancel(Game game, Long actorId) {
-        game.setGameStatus(game.getGameStatus().next(GameLifecycleEvent.CANCEL));
+        game.cancel(null);
         gameRepository.save(game);
-        applicationEventPublisher.publishEvent(new GameCancelledEvent(game.getId(), actorId, null));
+        applicationEventPublisher.publishEvent(new GameCancelledEvent(game.getId(), actorId));
         gameEventPublisher.pushGameChanged(game.getId());
     }
 

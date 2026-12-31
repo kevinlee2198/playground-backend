@@ -5,6 +5,7 @@ public enum GameAction {
     DELETE,
     START,
     END,
+    CANCEL,
     FINALIZE_RESULTS,
     UNFINALIZE_RESULTS,
     MANAGE_EDITORS,

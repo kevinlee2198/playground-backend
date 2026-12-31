@@ -34,5 +34,5 @@ public interface GameLifecycleService {
      */
     Game unfinalizeForVoidedResult(Long gameId, Long actorId);
 
-    Game cancelGame(Long gameId, String reason, PlaygroundPrincipal principal);
+    Game cancelGame(Long gameId, String note, PlaygroundPrincipal principal);
 }

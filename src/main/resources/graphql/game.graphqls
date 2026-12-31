@@ -455,6 +455,11 @@ type Game implements Node {
   endedAt: DateTime
   sportType: SportType!
   gameStatus: GameStatus!
+  """
+  What whoever cancelled the game wrote for the others, such as "The field is under water". Null when nothing was
+  written, and on a game that is not CANCELLED.
+  """
+  cancelNote: String
   metadata: GameMetadata!
   """
   Where the game is played. Once the game is over, and at the latest a day after its planned end or its real start,
@@ -576,6 +581,8 @@ enum GameAction {
   DELETE
   START
   END
+  """Call off a game that is planned, with cancelGame. For whoever may move it."""
+  CANCEL
   FINALIZE_RESULTS
   UNFINALIZE_RESULTS
   MANAGE_EDITORS
@@ -1142,8 +1149,8 @@ type UnfinalizeGameResultsResponse {
 
 input CancelGameInput {
   gameId: ID!
-  """Optional, at most 1000 characters."""
-  reason: String
+  """Shown on the cancelled game to everybody who can view it. Optional, at most 1,000 characters."""
+  note: String
 }
 
 type CancelGameResponse {

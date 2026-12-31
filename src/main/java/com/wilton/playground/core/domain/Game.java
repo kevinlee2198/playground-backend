@@ -2,6 +2,7 @@ package com.wilton.playground.core.domain;
 
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
 import com.wilton.playground.common.domain.geo.Place;
+import com.wilton.playground.common.shared.GameLifecycleEvent;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
@@ -26,6 +27,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.Formula;
+import org.springframework.util.StringUtils;
 
 /**
  * Table Containing Information about a game
@@ -72,6 +74,9 @@ public class Game extends AbstractAuditingEntity<Long> {
     @Column(name = "game_status")
     @Enumerated(value = EnumType.STRING)
     private GameStatus gameStatus = GameStatus.SCHEDULED;
+
+    @Column(name = "cancel_note")
+    private String cancelNote;
 
     @NotNull
     @Column(name = "visibility")
@@ -234,6 +239,15 @@ public class Game extends AbstractAuditingEntity<Long> {
 
     public void setGameStatus(GameStatus gameStatus) {
         this.gameStatus = gameStatus;
+    }
+
+    public String getCancelNote() {
+        return cancelNote;
+    }
+
+    public void cancel(String note) {
+        gameStatus = gameStatus.next(GameLifecycleEvent.CANCEL);
+        cancelNote = StringUtils.hasText(note) ? note.strip() : null;
     }
 
     public Set<GameMedia> getGameMediaItems() {
