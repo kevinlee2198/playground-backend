@@ -2,6 +2,7 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import jakarta.persistence.EntityManager;
 import java.time.Duration;
@@ -72,7 +73,10 @@ class FirstRequestsIntegrationTest extends AbstractIntegrationTest {
         try (ExecutorService requests = Executors.newVirtualThreadPerTaskExecutor();
                 creation) {
             creation.hold();
-            List<Future<Long>> answers = Stream.generate(() -> requests.submit(() -> getCurrentUserId(person)))
+            List<Future<Long>> answers = Stream.generate(() -> requests.submit(() -> {
+                        openAccount(person);
+                        return getCurrentUserId(person);
+                    }))
                     .limit(requestCount)
                     .toList();
             creation.awaitWaiters(requestCount);
@@ -97,12 +101,14 @@ class FirstRequestsIntegrationTest extends AbstractIntegrationTest {
     }
 
     private void createNewPerson() {
-        playgroundUserService.createUserIfMissing(Jwt.withTokenValue("token")
-                .header("alg", "none")
-                .subject(NEW_PERSON)
-                .claim("preferred_username", NEW_PERSON)
-                .issuedAt(Instant.now())
-                .build());
+        playgroundUserService.openAccount(
+                Jwt.withTokenValue("token")
+                        .header("alg", "none")
+                        .subject(NEW_PERSON)
+                        .claim("preferred_username", NEW_PERSON)
+                        .issuedAt(Instant.now())
+                        .build(),
+                TestConstants.BIRTH_DATE);
         entityManager.flush();
     }
 }

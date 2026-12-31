@@ -85,7 +85,11 @@ abstract class AbstractErrorIntegrationTest extends AbstractIntegrationTest {
 
     protected Answer postSignedIn(String document) {
         authenticatedTester(SIGNED_IN);
-        return send(request(document, Map.of()).header("Authorization", "Bearer test-token-" + SIGNED_IN));
+        return postAs(SIGNED_IN, document);
+    }
+
+    protected Answer postAs(String userId, String document) {
+        return send(request(document, Map.of()).header("Authorization", "Bearer test-token-" + userId));
     }
 
     private HttpRequest.Builder request(String document, Map<String, Object> variables) {
@@ -127,6 +131,14 @@ abstract class AbstractErrorIntegrationTest extends AbstractIntegrationTest {
     }
 
     protected GraphQlSocket connect() {
-        return GraphQlSocket.connect(client, URI.create("ws://localhost:" + serverPort + "/graphql"), json, Map.of());
+        return connect(Map.of());
+    }
+
+    protected GraphQlSocket connectAs(String userId) {
+        return connect(Map.of("Authorization", "Bearer test-token-" + userId));
+    }
+
+    private GraphQlSocket connect(Map<String, Object> payload) {
+        return GraphQlSocket.connect(client, URI.create("ws://localhost:" + serverPort + "/graphql"), json, payload);
     }
 }

@@ -101,31 +101,6 @@ class AthleticProfileVisibilityIntegrationTest extends AbstractIntegrationTest {
             assertAthleticFields(profile(graphQlTester, target), false);
             assertAthleticFields(profile(target.tester(), target), true);
         }
-
-        @Test
-        void visibleWithoutABirthDate_ageIsNull_heightAndWeightShown() {
-            Account noBirthDate = account("apv-no-birth-date");
-            noBirthDate
-                    .tester()
-                    .document("""
-                            mutation {
-                              updateAthleticProfile(input: {
-                                height: %s, weight: %s, athleticProfileVisibility: PUBLIC
-                              }) { __typename }
-                            }
-                            """.formatted(HEIGHT, WEIGHT))
-                    .execute()
-                    .path("updateAthleticProfile.__typename")
-                    .entity(String.class)
-                    .isEqualTo("UpdateAthleticProfileResponse");
-
-            Map<String, Object> fields = profile(stranger.tester(), noBirthDate);
-
-            assertThat(fields.get("birthDate")).isNull();
-            assertThat(fields.get("age")).isNull();
-            assertThat(fields.get("height")).isEqualTo(HEIGHT);
-            assertThat(fields.get("weight")).isEqualTo(WEIGHT);
-        }
     }
 
     @Nested

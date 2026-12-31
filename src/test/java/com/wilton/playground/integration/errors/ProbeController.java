@@ -6,6 +6,7 @@ import com.wilton.playground.common.exception.InputException;
 import com.wilton.playground.common.exception.RateLimitedException;
 import com.wilton.playground.common.exception.RefusedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.util.List;
@@ -177,8 +178,6 @@ class ProbeController {
     }
 
     private static PlaygroundUser markedUser() {
-        PlaygroundUser user = new PlaygroundUser();
-        user.setKeycloakSub(MARKER);
-        return user;
+        return TestConstants.playgroundUser(null, MARKER);
     }
 }

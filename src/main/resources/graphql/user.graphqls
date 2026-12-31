@@ -108,6 +108,28 @@ type Person {
     user: User
 }
 
+type MyAccount {
+    state: AccountState!
+}
+
+enum AccountState {
+    """There is no account yet: ask for the birth date and call openAccount."""
+    NEEDS_BIRTH_DATE
+    ACTIVE
+    """This sign-in has no account and can't open one. Sign the person out."""
+    SIGN_IN_ENDED
+}
+
+input OpenAccountInput {
+    birthDate: Date!
+}
+
+type OpenAccountResponse {
+    account: MyAccount!
+}
+
+union OpenAccountResult = OpenAccountResponse | InputError | RefusedError
+
 """
 The current authenticated user with private fields
 """

@@ -1,12 +1,14 @@
 package com.wilton.playground.user.service;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.InputNotAcceptedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.service.dto.UpdateAthleticProfileRequest;
 import com.wilton.playground.user.service.dto.UpdateUserRequest;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.Optional;
 import org.springframework.data.domain.Window;
@@ -29,12 +31,17 @@ public interface PlaygroundUserService {
     Window<PlaygroundUser> searchUsers(
             String query, Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext);
 
+    /** The state of the token's person, for whom {@link #getByKeycloakSub} finds no account. */
+    AccountState stateWithoutAccount(Jwt jwt);
+
     /**
-     * Creates the account of the token's person, or answers the one another request created in the meantime. Takes a
-     * lock, so look with {@link #getByKeycloakSub} first. Another account that holds the token's username loses it, as
-     * in {@link #syncWithToken}.
+     * The only way an account is made. The first answer of a sign-in counts: later ones change nothing and get the state
+     * it led to. Somebody too young gets no account, and their sign-in is removed. Another account that holds the
+     * token's username loses it, as in {@link #syncWithToken}.
+     *
+     * @throws InputNotAcceptedException if nobody can have been born on that date; it does not count as an answer
      */
-    PlaygroundUser createUserIfMissing(Jwt jwt);
+    AccountState openAccount(Jwt jwt, LocalDate birthDate);
 
     /**
      * Stores the username, verified email, first name and last name of the token where they differ from {@code user},

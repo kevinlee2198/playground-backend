@@ -199,6 +199,12 @@ type Query {
   """
   me: CurrentUser!
   """
+  Where the person who is signed in stands with their account. Ask this first after a sign-in: until the state is ACTIVE,
+  every other operation answers them as somebody who is not signed in. Null for somebody who is not signed in.
+  Ask over HTTP: a socket opened before there was an account answers null, also afterwards. Open a new one.
+  """
+  myAccount: MyAccount
+  """
   Search for users by name.
   """
   searchUsers(
@@ -452,6 +458,13 @@ Unless otherwise specified users must be authenticated before calling a mutation
 When performing an update, only fields specified in the input will be updated
 """
 type Mutation {
+  """
+  Open an account for the person who is signed in, who says when they were born. Over HTTP only.
+  Read the state in the response: somebody too young for an account gets SIGN_IN_ENDED. The first answer counts, and a
+  later one changes nothing and gets the state of the first.
+  A date in the future, or more than 120 years ago, is not accepted and can be corrected.
+  """
+  openAccount(input: OpenAccountInput!): OpenAccountResult!
   """
   Update your display name or biography. Refused when the display name is null.
   """

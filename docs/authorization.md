@@ -59,12 +59,23 @@ Some types have a field `can(action)`. It says whether the viewer may do that ri
 
 | Role        | Description                                           |
 | ----------- | ----------------------------------------------------- |
-| `anonymous` | Unauthenticated user. Limited read-only access.       |
+| `anonymous` | Not signed in, or signed in [without an account](#opening-an-account). Limited read-only access. |
 | `user`      | Any authenticated user.                               |
 | `system`    | Internal system operations. Not available to clients. |
 | `staff`     | Who runs the app. They decide [reports](#reports).    |
 
-`staff` is the only role read from the sign-in token, and only as a role of this app's own Keycloak client, which the setting `playground.security.client-id` names. Every signed-in person is a `user`, whatever the token says.
+`staff` is the only role read from the sign-in token, and only as a role of this app's own Keycloak client, which the setting `playground.security.client-id` names. Every signed-in person with an account is a `user`, whatever the token says.
+
+### Opening an Account
+
+Signing in makes no account. Somebody who is signed in and has none is `anonymous` everywhere, over HTTP and over a socket, and every mutation but `openAccount` answers them `UNAUTHORIZED`. Two operations know them, both over HTTP:
+
+- `myAccount` says where they stand: `NEEDS_BIRTH_DATE`, `ACTIVE` or `SIGN_IN_ENDED`. It is `null` for a visitor.
+- `openAccount` takes their birth date and answers the new state. A visitor gets `UNAUTHORIZED`.
+
+Somebody has to be 18 to have an account, counted in UTC. Who is younger gets `SIGN_IN_ENDED`, and that sign-in can no longer open an account, whatever date it sends later. Their birth date is not kept. A date in the future or more than 120 years ago is an `InputError` and can be corrected. For somebody who has an account, `openAccount` changes nothing.
+
+A socket keeps the person it was opened as. The client opens a new one after `openAccount`.
 
 ### Derived Roles (Contextual)
 

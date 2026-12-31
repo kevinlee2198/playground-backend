@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.repository.MembershipRows;
+import com.wilton.playground.common.test.TestConstants;
 import dev.cerbos.sdk.CerbosContainer;
 import jakarta.persistence.EntityManagerFactory;
 import java.io.IOException;
@@ -332,8 +333,18 @@ public abstract class AbstractIntegrationTest {
                 "select exists (select 1 from playground_user where keycloak_sub = ?)", Boolean.class, keycloakSub);
     }
 
-    private void openAccount(HttpGraphQlTester tester) {
-        provisionUser(tester);
+    protected void openAccount(HttpGraphQlTester tester) {
+        tester.document("""
+                        mutation {
+                          openAccount(input: { birthDate: "%s" }) {
+                            ... on OpenAccountResponse { account { state } }
+                          }
+                        }
+                        """.formatted(TestConstants.BIRTH_DATE))
+                .execute()
+                .path("openAccount.account.state")
+                .entity(String.class)
+                .isEqualTo("ACTIVE");
     }
 
     protected HttpGraphQlTester authenticatedTesterWithRoles(String userId, Map<String, List<String>> rolesByClient) {
