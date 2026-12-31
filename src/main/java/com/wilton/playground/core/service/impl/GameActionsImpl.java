@@ -1,5 +1,6 @@
 package com.wilton.playground.core.service.impl;
 
+import com.wilton.playground.common.exception.GameNotFoundException;
 import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -11,6 +12,7 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.core.domain.ComingGames;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameAnswer;
+import com.wilton.playground.core.domain.GameResult;
 import com.wilton.playground.core.repository.AthletePlaceRow;
 import com.wilton.playground.core.repository.GameAthleteRepository;
 import com.wilton.playground.core.repository.GameRepository;
@@ -32,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
@@ -126,8 +129,15 @@ class GameActionsImpl implements GameActions {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void require(Set<GameQuestion> anyOf, Game game, GameParentLock parentLock, PlaygroundPrincipal principal) {
-        requireOneOf(anyOf, game, parentLock.readOnlyGameIds(), principal, null);
+    public void requireEach(
+            Set<GameQuestion> questions, Game game, GameParentLock parentLock, PlaygroundPrincipal principal) {
+        requireEnough(
+                questions,
+                allowed -> allowed.containsAll(questions),
+                game,
+                parentLock.readOnlyGameIds(),
+                principal,
+                null);
     }
 
     @Override
@@ -139,8 +149,31 @@ class GameActionsImpl implements GameActions {
         requireOneOf(Set.of(question), game, Set.of(), principal, null);
     }
 
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireReporterBeforeTheLock(Long gameId, PlaygroundPrincipal principal) {
+        Long leagueId = gameRepository.findLeagueIdById(gameId).orElseThrow(GameNotFoundException::new);
+        PermissionActionsOnResource report =
+                GameRules.reportBeforeTheLock(gameId, leagueId, gameSideRepository.findLeagueTeamIdsByGameId(gameId));
+        Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> answers = permissionService.hasPermission(
+                gamePermissionPrincipals.buildWithLeagueTeams(principal), List.of(report));
+        if (!isPermitted(report, answers)) {
+            throw new AccessDeniedException("The caller may not report the result of the game");
+        }
+    }
+
     private void requireOneOf(
             Set<GameQuestion> anyOf,
+            Game game,
+            Set<Long> archivedGameIds,
+            PlaygroundPrincipal principal,
+            String token) {
+        requireEnough(anyOf, allowed -> !allowed.isEmpty(), game, archivedGameIds, principal, token);
+    }
+
+    private void requireEnough(
+            Set<GameQuestion> questions,
+            Predicate<Set<GameQuestion>> isEnough,
             Game game,
             Set<Long> archivedGameIds,
             PlaygroundPrincipal principal,
@@ -148,16 +181,16 @@ class GameActionsImpl implements GameActions {
         Map<Long, GameState> states = statesOf(List.of(game), principal.id());
         Map<Long, PolicyFacts> facts = policyFactsOf(List.of(game), _ -> token);
 
-        Set<GameQuestion> permitted = permitted(anyOf, facts, states, principal);
-        if (permitted.isEmpty()) {
+        Set<GameQuestion> permitted = permitted(questions, facts, states, principal);
+        if (!isEnough.test(permitted)) {
             throw new AccessDeniedException("The caller may not do this on the game");
         }
         Set<GameQuestion> writable = writable(permitted, states, archivedGameIds);
-        if (writable.isEmpty()) {
+        if (!isEnough.test(writable)) {
             throw new GameReadOnlyException();
         }
         Set<GameQuestion> possible = possibleNow(writable, states);
-        if (withoutWhatABlockStops(possible, facts, states, principal).isEmpty()) {
+        if (!isEnough.test(withoutWhatABlockStops(possible, facts, states, principal))) {
             throw new WrongStateException();
         }
     }
@@ -172,6 +205,8 @@ class GameActionsImpl implements GameActions {
                 .collect(Collectors.groupingBy(SideIdRow::gameId));
         Map<Long, List<AthletePlaceRow>> athletes = gameAthleteRepository.findPlaceRowsByGameIdIn(gameIds).stream()
                 .collect(Collectors.groupingBy(AthletePlaceRow::gameId));
+        Map<Long, GameResult> results = gameResultRepository.findAllByIdIn(gameIds).stream()
+                .collect(Collectors.toMap(GameResult::getId, Function.identity()));
         Instant now = Instant.now();
         return games.stream()
                 .collect(Collectors.toMap(
@@ -180,12 +215,18 @@ class GameActionsImpl implements GameActions {
                                 game,
                                 sides.getOrDefault(game.getId(), List.of()),
                                 athletes.getOrDefault(game.getId(), List.of()),
+                                results.get(game.getId()),
                                 viewerId,
                                 now)));
     }
 
     private GameState stateOf(
-            Game game, List<SideIdRow> sides, List<AthletePlaceRow> athletes, Long viewerId, Instant now) {
+            Game game,
+            List<SideIdRow> sides,
+            List<AthletePlaceRow> athletes,
+            GameResult result,
+            Long viewerId,
+            Instant now) {
         long playing = athletes.stream().filter(AthletePlaceRow::plays).count();
         long waiting = athletes.stream()
                 .filter(athlete -> athlete.answer() == GameAnswer.WAITING)
@@ -206,6 +247,7 @@ class GameActionsImpl implements GameActions {
                         .filter(side -> side.leagueTeamId() != null)
                         .collect(Collectors.toMap(SideIdRow::sideId, SideIdRow::leagueTeamId)),
                 athletes,
+                result,
                 viewerId);
     }
 
@@ -238,7 +280,7 @@ class GameActionsImpl implements GameActions {
             requests.put(question, GameRules.policiesFor(question, facts.get(gameId), states.get(gameId)));
         }
         boolean asksAboutALeagueTeam = questions.stream()
-                .anyMatch(question -> GameRules.leagueTeamAskedAbout(question, states.get(question.gameId())) != null);
+                .anyMatch(question -> GameRules.asksAboutALeagueTeam(question, states.get(question.gameId())));
         Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> answers = permissionService.hasPermission(
                 asksAboutALeagueTeam
                         ? gamePermissionPrincipals.buildWithLeagueTeams(principal)
@@ -267,8 +309,6 @@ class GameActionsImpl implements GameActions {
     }
 
     private Map<Long, PolicyFacts> policyFactsOf(List<Game> games, Function<Game, String> callersToken) {
-        Set<Long> gameIdsWithResult = gameResultRepository.findIdsByIdIn(
-                games.stream().map(Game::getId).collect(Collectors.toSet()));
         Map<Long, PolicyFacts> facts = new HashMap<>();
         for (Game game : games) {
             Long gameId = game.getId();
@@ -278,7 +318,6 @@ class GameActionsImpl implements GameActions {
                             GameAuthScope.of(game, callersToken.apply(game)),
                             gameOwnershipResolver.resolve(gameId),
                             gameInviteeResolver.resolve(gameId),
-                            gameIdsWithResult.contains(gameId),
                             game.getStatEntryMode()));
         }
         return facts;

@@ -6,6 +6,7 @@ import static com.wilton.playground.core.service.GameWriteKind.EDIT;
 import static com.wilton.playground.core.service.GameWriteKind.END;
 import static com.wilton.playground.core.service.GameWriteKind.FINALIZE;
 import static com.wilton.playground.core.service.GameWriteKind.INVITE;
+import static com.wilton.playground.core.service.GameWriteKind.RESULT;
 import static com.wilton.playground.core.service.GameWriteKind.ROSTER;
 import static com.wilton.playground.core.service.GameWriteKind.START;
 import static com.wilton.playground.core.service.GameWriteKind.STATS;
@@ -42,7 +43,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class GameWriteGate {
 
     static final Set<GameWriteKind> REFUSED_WHEN_PARENT_ARCHIVED = Collections.unmodifiableSet(
-            EnumSet.of(EDIT, DELETE, START, END, CANCEL, FINALIZE, UNFINALIZE, STATS, ROSTER, INVITE));
+            EnumSet.of(EDIT, DELETE, START, END, CANCEL, FINALIZE, UNFINALIZE, RESULT, STATS, ROSTER, INVITE));
 
     private final GameRepository gameRepository;
     private final GameParentArchiveLookup lookup;

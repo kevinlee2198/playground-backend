@@ -9,6 +9,7 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameAthlete;
 import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
+import com.wilton.playground.core.service.GameAthleteAction;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.GameSideService;
@@ -100,7 +101,7 @@ class StatisticSaver {
             return Optional.of(repeated(category, applied.get(), gameId, athletes.values(), principal));
         }
         parentLock.requireCovers(game);
-        requireMayEnter(isOnlyTheOwnRow(request, athletes, principal), game, parentLock, principal);
+        gameActions.requireEach(whetherMayEnter(request, athletes.keySet()), game, parentLock, principal);
 
         Map<Long, T> storedRows = storedRows(category, athletes.values()).stream()
                 .collect(Collectors.toMap(row -> row.getAthlete().getId(), Function.identity()));
@@ -166,12 +167,15 @@ class StatisticSaver {
                 .collect(Collectors.toMap(GameAthlete::getId, Function.identity()));
     }
 
-    private static boolean isOnlyTheOwnRow(
-            StatsSaveRequest request, Map<Long, GameAthlete> athletes, PlaygroundPrincipal principal) {
-        return request.changes().size() == 1
-                && athletes.values().stream()
-                        .anyMatch(athlete ->
-                                principal.id().equals(athlete.getPerson().getUserId()));
+    private static Set<GameQuestion> whetherMayEnter(StatsSaveRequest request, Set<Long> athleteIds) {
+        Long gameId = request.gameId();
+        boolean namesOnlyAthletesOfTheGame =
+                athleteIds.size() == request.changes().size();
+        return namesOnlyAthletesOfTheGame
+                ? athleteIds.stream()
+                        .map(athleteId -> GameQuestion.ofAthlete(gameId, athleteId, GameAthleteAction.ENTER_STATS))
+                        .collect(Collectors.toSet())
+                : Set.of(GameQuestion.ofGame(gameId, GameAction.ENTER_STATS));
     }
 
     private static <T extends AbstractStatistic> List<T> storedRows(
@@ -185,13 +189,6 @@ class StatisticSaver {
         return gameService.getGames(Set.of(gameId), Scrollable.unbounded(), principal).stream()
                 .findFirst()
                 .orElseThrow(() -> new ResourceNotFoundException("game", "id", gameId));
-    }
-
-    private void requireMayEnter(
-            boolean onlyTheOwnRow, Game game, GameParentLock parentLock, PlaygroundPrincipal principal) {
-        GameQuestion anyRow = GameQuestion.ofGame(game.getId(), GameAction.ENTER_STATS);
-        GameQuestion ownRow = GameQuestion.ofGame(game.getId(), GameAction.ENTER_OWN_STATS);
-        gameActions.require(onlyTheOwnRow ? Set.of(ownRow, anyRow) : Set.of(anyRow), game, parentLock, principal);
     }
 
     private static <T extends AbstractStatistic> T newRow(StatisticCategory<T> category, GameAthlete athlete) {

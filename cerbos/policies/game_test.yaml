@@ -41,6 +41,24 @@ principals:
     attr:
       groupMemberIds: ["10"]
       groupAdminIds: ["10"]
+  scorekeeper:
+    id: "11"
+    roles: [user]
+    attr:
+      leagueMemberIds: ["40"]
+      leagueScorekeeperIds: ["40"]
+  scorekeeperOfAnotherLeague:
+    id: "12"
+    roles: [user]
+    attr:
+      leagueMemberIds: ["41"]
+      leagueScorekeeperIds: ["41"]
+  leagueMember:
+    id: "13"
+    roles: [user]
+    attr:
+      leagueMemberIds: ["40"]
+      leagueScorekeeperIds: []
   stranger:
     id: "9"
     roles: [user]
@@ -207,6 +225,24 @@ tests:
           cancel_invitation: EFFECT_ALLOW
           set_visibility: EFFECT_ALLOW
           delete: EFFECT_ALLOW
+          manage_editors: EFFECT_DENY
+
+  - name: a league's scorekeeper starts and ends its games, and does nothing else to them
+    input:
+      principals: [scorekeeper, scorekeeperOfAnotherLeague, leagueMember]
+      resources: [leagues, pickup, groupsWithoutAnOwner]
+      actions: [update, start, end, send_invitation, cancel_invitation, set_visibility, delete, manage_editors]
+    expected:
+      - principal: scorekeeper
+        resource: leagues
+        actions:
+          update: EFFECT_DENY
+          start: EFFECT_ALLOW
+          end: EFFECT_ALLOW
+          send_invitation: EFFECT_DENY
+          cancel_invitation: EFFECT_DENY
+          set_visibility: EFFECT_DENY
+          delete: EFFECT_DENY
           manage_editors: EFFECT_DENY
 
   - name: owner and editors run a group's game while they are in the group, but only its admins choose who sees it

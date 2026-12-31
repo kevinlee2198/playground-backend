@@ -126,6 +126,13 @@ resourcePolicy:
         - game_league_admin
 
     - actions:
+        - start
+        - end
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_league_scorekeeper
+
+    - actions:
         - set_visibility
       effect: EFFECT_ALLOW
       derivedRoles:

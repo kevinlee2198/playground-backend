@@ -48,7 +48,7 @@ extend type Mutation {
   """
   Reports the result of a league game, a win or a tie, read from its score.
   With `totals` the score is saved first: sets already entered stay when the totals are the same, and are removed otherwise.
-  Any member of its League may report. Reporting again replaces a result that is not confirmed yet.
+  For whoever is on the roster of one of its two teams, and for the League's admins and scorekeepers. Reporting again replaces a result that is not confirmed yet.
   Refused when the game is gone, cancelled, forfeited or finalized, its result is confirmed, the caller may not report it,
   the totals are not of its two teams, no totals are given and a score is missing, or its League is archived.
   Not accepted when a total cannot be used.
@@ -56,9 +56,11 @@ extend type Mutation {
   reportGameResult(input: ReportGameResultInput!): ReportGameResultResult!
 
   """
-  Confirms a previously reported result, a win or a tie. Only the captain of the team that did not report it, or a league admin, may.
-  The reporter gets `SelfConfirmBlockedError`; anyone else who may not, the captain of the team that reported included,
-  gets `InsufficientLeagueRoleError`.
+  Confirms a previously reported result, a win or a tie. Only the captain of the team that did not report it, or a league
+  admin or scorekeeper who plays for neither team, may; such an admin or scorekeeper also confirms their own report,
+  unless they were on one of the teams, or stood in for it, when they sent it.
+  The reporter who may not gets `SelfConfirmBlockedError`; anyone else who may not, the captain of the team that reported
+  included, gets `InsufficientLeagueRoleError`.
   The result is read from the current scores, so a missing score returns `ScoreNotEnteredError`.
   Moves the game to FINALIZED.
   Returns LeagueArchivedError once the League is archived.
@@ -159,8 +161,8 @@ type GameResultAlreadyConfirmedError implements Error {
 }
 
 """
-The viewer reported the result and is not a league admin, so they cannot
-confirm it. The captain of the other team, or a league admin, must confirm.
+The viewer reported the result, so they cannot confirm it. The captain of the other team, or a league admin or
+scorekeeper who plays for neither team, must confirm.
 """
 type SelfConfirmBlockedError implements Error {
   message: String!

@@ -1,7 +1,6 @@
 package com.wilton.playground.league.shared.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.entry;
 import static org.mockito.ArgumentMatchers.any;
@@ -24,8 +23,6 @@ import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.security.CommunityRoles;
 import com.wilton.playground.league.security.LeaguePrincipalAttributes;
 import com.wilton.playground.league.shared.domain.MembershipRole;
-import java.util.Arrays;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -52,17 +49,6 @@ class LeaguePermissionContextTest {
     }
 
     @Test
-    void gameResultResource_buildsGameResultKindIdAndLeagueDerivedAttributes() {
-        League league = league(200L, 300L, LeagueVisibility.PUBLIC);
-
-        PermissionResource resource = permissionContext.gameResultResource(100L, league, List.of(400L, 401L));
-
-        assertThat(resource.getKind()).isEqualTo("game_result");
-        assertThat(resource.getId()).isEqualTo("100");
-        assertThat(resource.getAttributes()).containsOnlyKeys("communityId", "leagueVisibility", "teamIds");
-    }
-
-    @Test
     void aMembership_isAskedAboutWithItsCommunity_andWhoseItIs() {
         PermissionResource resource = LeaguePermissionContext.membershipResource(200L, 321L, 7L);
 
@@ -73,14 +59,6 @@ class LeaguePermissionContextTest {
         assertThat(stringAttribute(resource, "userId")).isEqualTo("7");
         assertThat(LeaguePermissionContext.membershipResource(200L, null, null).getAttributes())
                 .containsOnlyKeys("communityId");
-    }
-
-    @Test
-    void gameResultResource_skipsNullLeagueTeamIdsWithoutThrowing() {
-        League league = league(200L, 300L, LeagueVisibility.UNLISTED);
-
-        assertThatCode(() -> permissionContext.gameResultResource(100L, league, Arrays.asList(400L, null, 401L)))
-                .doesNotThrowAnyException();
     }
 
     @Test

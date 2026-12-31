@@ -165,13 +165,13 @@ class GameAthletePlaysTest extends AbstractDataJpaTest {
 
         @Test
         void isInTheStateOfTheGame_asSomebodyWhoDoesNotPlay() {
-            insertAthleteWithoutASide(ownGuest());
+            Long guestAthleteId = insertAthleteWithoutASide(ownGuest());
 
             assertThat(gameAthleteRepository.findPlaceRowsByGameIdIn(List.of(gameId)))
                     .containsExactlyInAnyOrder(
-                            new AthletePlaceRow(gameId, sideId, aliceId, GameAnswer.OUT, false, null),
-                            new AthletePlaceRow(gameId, sideId, bobId, null, true, null),
-                            new AthletePlaceRow(gameId, null, null, GameAnswer.IN, true, null));
+                            new AthletePlaceRow(aliceAthleteId, gameId, sideId, aliceId, GameAnswer.OUT, false, null),
+                            new AthletePlaceRow(bobAthleteId, gameId, sideId, bobId, null, true, null),
+                            new AthletePlaceRow(guestAthleteId, gameId, null, null, GameAnswer.IN, true, null));
         }
 
         @Test
@@ -287,8 +287,12 @@ class GameAthletePlaysTest extends AbstractDataJpaTest {
                 personId);
     }
 
-    private void insertAthleteWithoutASide(Long personId) {
-        jdbc.update("INSERT INTO game_athlete (game_id, person_id, answer) VALUES (?, ?, 'IN')", gameId, personId);
+    private Long insertAthleteWithoutASide(Long personId) {
+        return jdbc.queryForObject(
+                "INSERT INTO game_athlete (game_id, person_id, answer) VALUES (?, ?, 'IN') RETURNING id",
+                Long.class,
+                gameId,
+                personId);
     }
 
     private Long ownGuest() {

@@ -84,12 +84,15 @@ class WhoConfirmsAResultIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void reportedByASubstituteOfTheGame_thatTeamsCaptainIsRefused() {
+    void aSubstituteOfTheGame_doesNotReport() {
         addToTeamOfTheGame(member, gameId, redsSideId);
-        report(member);
 
-        assertThat(confirm(redsCaptain)).isEqualTo(NOT_ALLOWED);
-        assertThat(confirm(bluesCaptain)).isEqualTo(CONFIRMED);
+        String report = LeagueTestFixtures.report(gameId, redsSideId, 3, bluesSideId, 1);
+        member.document("mutation { " + report + " { __typename } }")
+                .execute()
+                .path("reportGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("RefusedError");
     }
 
     @Test
@@ -119,11 +122,37 @@ class WhoConfirmsAResultIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void anAdminWhoCaptainsTheReportingTeam_confirms() {
+    void anAdminWhoseTeamReported_isRefused() {
         fixtures.changeRole(leagueId, getCurrentUserId(redsCaptain), "ADMIN");
+        fixtures.changeRole(leagueId, getCurrentUserId(redsPlayer), "ADMIN");
         report(redsCaptain);
 
-        assertThat(confirm(redsCaptain)).isEqualTo(CONFIRMED);
+        assertThat(confirm(redsCaptain)).isEqualTo(REPORTER_NOT_ALLOWED);
+        assertThat(confirm(redsPlayer)).isEqualTo(NOT_ALLOWED);
+        assertThat(confirm(owner)).isEqualTo(CONFIRMED);
+    }
+
+    @Test
+    void anAdminOrAScorekeeperWhoReportedForTheirTeam_isRefused_evenOnceTheyHaveLeftIt() {
+        for (String role : new String[] {"ADMIN", "SCOREKEEPER"}) {
+            fixtures.changeRole(leagueId, getCurrentUserId(redsPlayer), role);
+            fixtures.addPlayerToTeam(redsId, playerId(redsPlayer));
+            report(redsPlayer);
+            fixtures.removePlayerFromTeam(redsId, playerId(redsPlayer));
+
+            assertThat(confirm(redsPlayer)).as(role).isEqualTo(REPORTER_NOT_ALLOWED);
+        }
+        assertThat(confirm(bluesCaptain)).isEqualTo(CONFIRMED);
+    }
+
+    @Test
+    void aScorekeeperWhoReportedAsASubstitute_isRefused() {
+        fixtures.changeRole(leagueId, getCurrentUserId(member), "SCOREKEEPER");
+        addToTeamOfTheGame(member, gameId, redsSideId);
+        report(member);
+
+        assertThat(confirm(member)).isEqualTo(REPORTER_NOT_ALLOWED);
+        assertThat(confirm(owner)).isEqualTo(CONFIRMED);
     }
 
     @Test
