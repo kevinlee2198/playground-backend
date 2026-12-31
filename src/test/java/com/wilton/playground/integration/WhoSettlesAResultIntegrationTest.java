@@ -3,6 +3,7 @@ package com.wilton.playground.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.integration.StatementCounter.Statements;
+import java.time.Duration;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.List;
@@ -73,7 +74,7 @@ class WhoSettlesAResultIntegrationTest extends AbstractGameRecordingIntegrationT
         playsFor(Person.BLUES_PLAYER, bluesId);
         playsFor(Person.PLAYER_OF_BOTH, redsId);
 
-        gameId = leagues.scheduleGame(seasonId, redsId, bluesId, "PUBLIC");
+        gameId = leagues.scheduleGameThatHasBegun(seasonId, redsId, bluesId, "PUBLIC");
         playsFor(Person.PLAYER_OF_BOTH, bluesId);
         redsSideId = leagues.sideId(gameId, "Reds");
         bluesSideId = leagues.sideId(gameId, "Blues");
@@ -164,9 +165,11 @@ class WhoSettlesAResultIntegrationTest extends AbstractGameRecordingIntegrationT
 
     @Test
     void aCaptainWhoCannotCome_reports_andConfirms() {
+        rosters.startIn(gameId, Duration.ofDays(1));
         for (Person captain : List.of(Person.REDS_CAPTAIN, Person.BLUES_CAPTAIN)) {
             change(of(captain), RosterMutations.sayCannot(gameId));
         }
+        rosters.letTheStartPass(gameId);
 
         assertAnswer(Person.REDS_CAPTAIN, REPORT, report(), true);
         assertAnswer(Person.BLUES_CAPTAIN, CONFIRM, confirm(), true);
@@ -223,7 +226,7 @@ class WhoSettlesAResultIntegrationTest extends AbstractGameRecordingIntegrationT
         assertCostsOneStatementMore(1, asked, withTheResult);
 
         for (int more = 0; more < 4; more++) {
-            leagues.scheduleGame(seasonId, redsId, bluesId, "PUBLIC");
+            leagues.scheduleGameThatHasBegun(seasonId, redsId, bluesId, "PUBLIC");
         }
         assertCostsOneStatementMore(5, asked, withTheResult);
     }

@@ -49,7 +49,7 @@ class WhoConfirmsAResultIntegrationTest extends AbstractIntegrationTest {
         fixtures.addPlayerToTeam(redsId, playerId(redsPlayer));
         fixtures.rosterAndCaptain(bluesId, playerId(bluesCaptain), getCurrentUserId(bluesCaptain));
         fixtures.addPlayerToTeam(bluesId, playerId(bluesPlayer));
-        gameId = fixtures.scheduleGame(seasonId, redsId, bluesId, "PUBLIC");
+        gameId = fixtures.scheduleGameThatHasBegun(seasonId, redsId, bluesId, "PUBLIC");
         redsSideId = fixtures.sideId(gameId, "Reds");
         bluesSideId = fixtures.sideId(gameId, "Blues");
     }

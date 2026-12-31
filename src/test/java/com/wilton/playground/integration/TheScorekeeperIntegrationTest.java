@@ -46,7 +46,7 @@ class TheScorekeeperIntegrationTest extends AbstractGameRecordingIntegrationTest
         playsFor(homePlayer, homeId);
         playsFor(awayPlayer, awayId);
         change(admin, "updateLeague(input: { leagueId: %s, statEntryMode: MANAGER_ONLY })".formatted(leagueId));
-        gameId = leagues.scheduleGame(seasonId, homeId, awayId, "PUBLIC");
+        gameId = leagues.scheduleGameThatHasBegun(seasonId, homeId, awayId, "PUBLIC");
         homeSideId = leagues.sideId(gameId, "Home");
         awaySideId = leagues.sideId(gameId, "Away");
     }

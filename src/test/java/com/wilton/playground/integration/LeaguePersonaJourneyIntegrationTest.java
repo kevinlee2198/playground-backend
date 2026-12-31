@@ -78,6 +78,7 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
         assertThat(vevent(afterMove, gameUid))
                 .contains("\r\nDTSTART:" + ICAL_UTC.format(movedStart) + "\r\n")
                 .doesNotContain(ICAL_UTC.format(firstStart));
+        rosters.letTheStartPass(gameId);
 
         List<Map<String, Object>> sides = maps(rick.document(RosterQueries.ofGame(gameId, "sides { id name }"))
                 .execute()

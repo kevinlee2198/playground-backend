@@ -106,6 +106,15 @@ final class LeagueTestFixtures {
                 Instant.now().plus(3, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS));
     }
 
+    String scheduleGameThatHasBegun(String seasonId, String homeTeamId, String awayTeamId, String visibility) {
+        return scheduleGame(
+                seasonId,
+                homeTeamId,
+                awayTeamId,
+                visibility,
+                Instant.now().minus(2, ChronoUnit.HOURS).truncatedTo(ChronoUnit.SECONDS));
+    }
+
     String scheduleGame(String seasonId, String homeTeamId, String awayTeamId, String visibility, Instant startDate) {
         return admin.document("""
                         mutation { createScheduledGame(input: {

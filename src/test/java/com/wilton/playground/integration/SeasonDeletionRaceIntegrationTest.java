@@ -140,7 +140,7 @@ class SeasonDeletionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     private Long plannedGame() {
-        String gameId = leagues.scheduleGame(seasonId.toString(), homeTeamId, awayTeamId, "PUBLIC");
+        String gameId = leagues.scheduleGameThatHasBegun(seasonId.toString(), homeTeamId, awayTeamId, "PUBLIC");
         homeSideId = leagues.sideId(gameId, "Home");
         awaySideId = leagues.sideId(gameId, "Away");
         return Long.valueOf(gameId);

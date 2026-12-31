@@ -89,7 +89,7 @@ class StatEntryTableIntegrationTest extends AbstractIntegrationTest {
         fixtures.addMember(leagueId, otherParticipant, otherParticipantId);
         fixtures.addPlayerToTeam(redsId, fixtures.memberId(leagueId, participantId));
         fixtures.addPlayerToTeam(bluesId, fixtures.memberId(leagueId, otherParticipantId));
-        gameId = fixtures.scheduleGame(seasonId, redsId, bluesId, "PUBLIC");
+        gameId = fixtures.scheduleGameThatHasBegun(seasonId, redsId, bluesId, "PUBLIC");
         GameRolesByHand.makeEditor(jdbcTemplate, gameId, getCurrentUserId(editor));
     }
 

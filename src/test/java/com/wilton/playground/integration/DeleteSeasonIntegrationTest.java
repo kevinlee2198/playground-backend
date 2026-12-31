@@ -246,6 +246,7 @@ class DeleteSeasonIntegrationTest extends AbstractFollowIntegrationTest {
 
     private String gameThatIs(GameIs state) {
         String game = scheduledGame();
+        rosters.letTheStartPass(game);
         List<String> calls = new ArrayList<>();
         switch (state) {
             case PLANNED -> {}

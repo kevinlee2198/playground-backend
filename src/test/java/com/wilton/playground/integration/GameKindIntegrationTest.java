@@ -111,6 +111,7 @@ class GameKindIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     private void redsWin(String gameId) {
+        rosters.letTheStartPass(gameId);
         fixtures.reportWithScore(captain.tester(), gameId, side(gameId, "Reds"), 3, side(gameId, "Blues"), 1);
         assertThat(mutationTypename(admin, "confirmGameResult(input: { gameId: %s })".formatted(gameId)))
                 .isEqualTo("ConfirmGameResultResponse");

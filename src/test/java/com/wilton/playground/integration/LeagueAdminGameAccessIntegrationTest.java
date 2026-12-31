@@ -272,7 +272,7 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void leagueAdmin_reportsResultOnPrivateLeagueGameTheyDidNotSchedule() {
-        String gameId = scheduleGame("PRIVATE");
+        String gameId = fixtures.scheduleGameThatHasBegun(seasonId, redsId, bluesId, "PRIVATE");
 
         fixtures.reportWithScore(
                 orgAdmin, gameId, fixtures.sideId(gameId, "Reds"), 90, fixtures.sideId(gameId, "Blues"), 80);
