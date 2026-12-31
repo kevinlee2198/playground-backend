@@ -56,7 +56,6 @@ public class NotificationRecipients {
         return membershipRepository.findUserIdsOfAdmins(communityId);
     }
 
-    /** Its captain, or whoever runs the league while it has none. */
     public Set<Long> whoeverRunsTeam(Long teamId, Long leagueId) {
         Set<Long> captains = teamPlayerRepository.findUserIdsOfCaptains(Set.of(teamId));
         return captains.isEmpty() ? whoeverRuns(leagueId) : captains;

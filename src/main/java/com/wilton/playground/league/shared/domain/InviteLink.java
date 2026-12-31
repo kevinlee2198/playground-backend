@@ -65,7 +65,6 @@ public class InviteLink extends AbstractAuditingEntity<Long> {
         return communityId;
     }
 
-    /** Null for the link of a league or a group itself. */
     public Long getTeamId() {
         return teamId;
     }
