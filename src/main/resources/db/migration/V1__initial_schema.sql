@@ -41,6 +41,7 @@ CREATE SEQUENCE resource_metadata_seq START WITH 1 INCREMENT BY 50;
 CREATE SEQUENCE community_seq START WITH 1 INCREMENT BY 50;
 CREATE SEQUENCE membership_seq START WITH 1 INCREMENT BY 50;
 CREATE SEQUENCE season_seq START WITH 1 INCREMENT BY 50;
+CREATE SEQUENCE division_seq START WITH 1 INCREMENT BY 50;
 CREATE SEQUENCE league_team_seq START WITH 1 INCREMENT BY 50;
 CREATE SEQUENCE league_team_roster_seq START WITH 1 INCREMENT BY 50;
 CREATE SEQUENCE game_series_seq START WITH 1 INCREMENT BY 50;
@@ -1515,9 +1516,26 @@ CREATE UNIQUE INDEX season_request_uidx ON season(created_by, request_id) WHERE 
 CREATE INDEX season_league_newest_idx ON season(league_id, created_date DESC, id DESC);
 CREATE INDEX season_end_date_idx ON season(end_date) WHERE status = 'ACTIVE';
 
+CREATE TABLE division (
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('division_seq'),
+    season_id          BIGINT NOT NULL REFERENCES season(id) ON DELETE CASCADE,
+    name               TEXT NOT NULL,
+    created_date       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
+    request_id         UUID,
+    CONSTRAINT division_name_not_empty CHECK (name ~ '\S'),
+    CONSTRAINT division_name_length CHECK (char_length(name) <= 60),
+    CONSTRAINT division_id_and_season UNIQUE (id, season_id)
+);
+CREATE UNIQUE INDEX division_name_uidx ON division(season_id, lower(name));
+CREATE UNIQUE INDEX division_request_uidx ON division(season_id, request_id) WHERE request_id IS NOT NULL;
+
 CREATE TABLE league_team (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('league_team_seq'),
     season_id          BIGINT NOT NULL REFERENCES season(id) ON DELETE CASCADE,
+    division_id        BIGINT,
     name               TEXT NOT NULL,
     color              TEXT,
     captain_user_id    BIGINT REFERENCES playground_user(id),
@@ -1526,9 +1544,11 @@ CREATE TABLE league_team (
     last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     created_by         BIGINT,
     last_modified_by   BIGINT,
-    version            BIGINT NOT NULL DEFAULT 0
+    version            BIGINT NOT NULL DEFAULT 0,
+    CONSTRAINT league_team_division_of_its_season FOREIGN KEY (division_id, season_id) REFERENCES division(id, season_id)
 );
 CREATE INDEX league_team_season_idx ON league_team(season_id);
+CREATE INDEX league_team_division_idx ON league_team(division_id) WHERE division_id IS NOT NULL;
 CREATE INDEX league_team_captain_idx ON league_team(captain_user_id) WHERE captain_user_id IS NOT NULL;
 
 CREATE TABLE league_team_roster (

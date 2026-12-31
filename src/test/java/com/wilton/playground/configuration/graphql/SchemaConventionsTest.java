@@ -1060,6 +1060,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                             "CreateGroupInput",
                             "CreateOrganizationInput",
                             "CreateSeasonInput",
+                            "CreateDivisionInput",
                             "CreateGameInput",
                             "LogGameInput",
                             "AddSideInput",
