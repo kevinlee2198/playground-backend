@@ -201,7 +201,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
 
         gameRepository.flush();
         entityManager.refresh(game);
-        groupGames.requireMayShowOthers(game, principal);
+        groupGames.requireMayOpenToOthers(game, principal);
         log.info("Game {} logged", game.getId());
         return game;
     }

@@ -422,7 +422,7 @@ class GameServiceImpl implements GameService {
 
         groupGames.requireMayAddTo(request.getGroupId(), principal);
         Game savedGame = gameCreation.create(request, principal.id());
-        groupGames.requireMayShowOthers(savedGame, principal);
+        groupGames.requireMayOpenToOthers(savedGame, principal);
         if (savedGame.getSeasonId() == null && savedGame.getGroupId() == null) {
             gameAnswers.putMakerIn(savedGame, principal.id());
         }
@@ -432,10 +432,8 @@ class GameServiceImpl implements GameService {
     @Override
     @Transactional
     public Game updateGame(UpdateGameRequest request, PlaygroundPrincipal principal) {
-        LockedGame locked = request.getGroupId()
-                .asOptional()
-                .map(newGroupId -> gameWriteGate.lockForWrite(request.getId(), newGroupId))
-                .orElseGet(() -> gameWriteGate.lockForWrite(request.getId()))
+        LockedGame locked = gameWriteGate
+                .lockForWrite(request.getId(), request.getGroupId().value())
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", request.getId()));
         Game game = locked.game();
         requireReadable(game, principal);

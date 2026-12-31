@@ -35,7 +35,7 @@ class GroupGames {
         }
     }
 
-    void requireMayShowOthers(Game newGame, PlaygroundPrincipal principal) {
+    void requireMayOpenToOthers(Game newGame, PlaygroundPrincipal principal) {
         if (newGame.getGroupId() != null && newGame.getVisibility() != GameVisibility.PRIVATE) {
             LockedGame locked = gameWriteGate.lockForWrite(newGame.getId()).orElseThrow();
             gameActions.require(

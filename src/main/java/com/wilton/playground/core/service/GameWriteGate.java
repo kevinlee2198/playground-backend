@@ -61,8 +61,7 @@ public class GameWriteGate {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<LockedGame> lockForWrite(Long gameId) {
-        GameParentLock parentLock = lockParentsOf(List.of(gameId));
-        return gameRepository.findWithLockById(gameId).map(game -> new LockedGame(game, parentLock));
+        return lockForWrite(gameId, null);
     }
 
     /**
@@ -71,7 +70,7 @@ public class GameWriteGate {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<LockedGame> lockForWrite(Long gameId, Long newGroupId) {
-        GameParentLock parentLock = lockParentsOf(List.of(gameId), Set.of(newGroupId));
+        GameParentLock parentLock = lockParentsOf(List.of(gameId), newGroupId);
         return gameRepository.findWithLockById(gameId).map(game -> new LockedGame(game, parentLock));
     }
 
@@ -95,16 +94,18 @@ public class GameWriteGate {
         if (gameIds.isEmpty()) {
             return new GameParentLock(Map.of(), Set.of());
         }
-        return lockParentsOf(gameIds, Set.of());
+        return lockParentsOf(gameIds, null);
     }
 
-    private GameParentLock lockParentsOf(Collection<Long> gameIds, Set<Long> newGroupIds) {
+    private GameParentLock lockParentsOf(Collection<Long> gameIds, Long newGroupId) {
         Map<Long, GameParent> parentsByGameId = new HashMap<>();
         for (GameParentRow row : gameRepository.findParentsByIdIn(gameIds)) {
             parentsByGameId.put(row.getId(), new GameParent(row.getLeagueId(), row.getGroupId()));
         }
         Set<Long> groupIds = new HashSet<>(groupIds(parentsByGameId.values()));
-        groupIds.addAll(newGroupIds);
+        if (newGroupId != null) {
+            groupIds.add(newGroupId);
+        }
         ArchivedParents archived = lookup.lockArchived(leagueIds(parentsByGameId.values()), groupIds);
         return new GameParentLock(parentsByGameId, readOnly(parentsByGameId, archived));
     }

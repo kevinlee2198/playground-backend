@@ -15,6 +15,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.clearInvocations;
@@ -656,7 +657,7 @@ class GameServiceImplTest {
 
         @BeforeEach
         void lockedLoadSeesTheSameGameAsFindById() {
-            when(gameWriteGate.lockForWrite(anyLong()))
+            when(gameWriteGate.lockForWrite(anyLong(), isNull()))
                     .thenAnswer(inv ->
                             gameRepository.findById(inv.<Long>getArgument(0)).map(GameParentLocks::locked));
         }
@@ -664,7 +665,7 @@ class GameServiceImplTest {
         @Test
         void updateGame_locksBeforeReadCheck_thenRequiresUpdateOfTheLockedGame() {
             LockedGame locked = locked(createGame(1L, 1L));
-            doReturn(Optional.of(locked)).when(gameWriteGate).lockForWrite(1L);
+            doReturn(Optional.of(locked)).when(gameWriteGate).lockForWrite(1L, null);
             stubOwnershipResolve(1L, 1L);
             stubPermissionAllowed(PlaygroundResourceAction.READ);
             when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -672,7 +673,7 @@ class GameServiceImplTest {
             gameService.updateGame(createOmittedUpdateRequest(1L), TestConstants.principal(1L));
 
             InOrder order = inOrder(gameWriteGate, gameRepository, permissionService, gameActions);
-            order.verify(gameWriteGate).lockForWrite(1L);
+            order.verify(gameWriteGate).lockForWrite(1L, null);
             order.verify(permissionService).hasPermission(any(), any(PermissionActionsOnResource.class));
             verifyRequired(order, GameAction.UPDATE, locked);
             order.verify(gameRepository).save(any());
@@ -723,7 +724,7 @@ class GameServiceImplTest {
         @Test
         void notFound_throwsResourceNotFound() {
             // doReturn: when(...) would invoke the delegating stub and record a findById call.
-            doReturn(Optional.empty()).when(gameWriteGate).lockForWrite(999L);
+            doReturn(Optional.empty()).when(gameWriteGate).lockForWrite(999L, null);
 
             UpdateGameRequest request = createOmittedUpdateRequest(999L);
 
@@ -976,7 +977,7 @@ class GameServiceImplTest {
         @Test
         void onlyAChangeOfWhoSeesTheGame_isAskedFor() {
             LockedGame locked = locked(createGame(1L, 1L));
-            doReturn(Optional.of(locked)).when(gameWriteGate).lockForWrite(1L);
+            doReturn(Optional.of(locked)).when(gameWriteGate).lockForWrite(1L, null);
             stubOwnershipResolve(1L, 1L);
             stubPermissionAllowed(PlaygroundResourceAction.READ);
             when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -1343,6 +1344,7 @@ class GameServiceImplTest {
         when(gameRepository.findById(id)).thenReturn(Optional.of(game));
         LockedGame locked = lockedReadOnly(game);
         doReturn(Optional.of(locked)).when(gameWriteGate).lockForWrite(id);
+        doReturn(Optional.of(locked)).when(gameWriteGate).lockForWrite(id, null);
         doThrow(new GameReadOnlyException()).when(gameActions).require(any(), same(locked), any());
         return game;
     }
