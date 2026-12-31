@@ -100,8 +100,9 @@ class GameActionsImpl implements GameActions {
             return answers(questions, Set.of());
         }
         FactsByGame<PolicyFacts> knownFacts = known(POLICY_FACTS_ATTRIBUTE, principal);
-        Map<Long, PolicyFacts> facts =
-                knownFacts.of(gameIdsOf(writable).stream().map(games::get).toList(), this::policyFactsOf);
+        Map<Long, PolicyFacts> facts = knownFacts.of(
+                gameIdsOf(writable).stream().map(games::get).toList(),
+                missing -> policyFactsOf(missing, Game::getShareToken));
         Set<GameQuestion> permitted = permitted(writable, facts, states, principal);
         return answers(questions, withoutWhatABlockStops(permitted, facts, states, principal));
     }
@@ -113,13 +114,20 @@ class GameActionsImpl implements GameActions {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void require(Set<GameQuestion> anyOf, LockedGame lockedGame, PlaygroundPrincipal principal) {
-        requireOneOf(anyOf, lockedGame.game(), lockedGame.parentLock().readOnlyGameIds(), principal);
+        requireOneOf(anyOf, lockedGame.game(), lockedGame.parentLock().readOnlyGameIds(), principal, null);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireWithLink(
+            Set<GameQuestion> anyOf, LockedGame lockedGame, String token, PlaygroundPrincipal principal) {
+        requireOneOf(anyOf, lockedGame.game(), lockedGame.parentLock().readOnlyGameIds(), principal, token);
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void require(Set<GameQuestion> anyOf, Game game, GameParentLock parentLock, PlaygroundPrincipal principal) {
-        requireOneOf(anyOf, game, parentLock.readOnlyGameIds(), principal);
+        requireOneOf(anyOf, game, parentLock.readOnlyGameIds(), principal, null);
     }
 
     @Override
@@ -128,14 +136,17 @@ class GameActionsImpl implements GameActions {
         if (GameWriteGate.isRefusedWhenArchived(GameRules.ruleFor(question).write(), game.getGameStatus())) {
             throw new IllegalArgumentException("An archive refuses this action, so it needs the parent lock");
         }
-        requireOneOf(Set.of(question), game, Set.of(), principal);
+        requireOneOf(Set.of(question), game, Set.of(), principal, null);
     }
 
     private void requireOneOf(
-            Set<GameQuestion> anyOf, Game game, Set<Long> archivedGameIds, PlaygroundPrincipal principal) {
-        Long gameId = game.getId();
+            Set<GameQuestion> anyOf,
+            Game game,
+            Set<Long> archivedGameIds,
+            PlaygroundPrincipal principal,
+            String token) {
         Map<Long, GameState> states = statesOf(List.of(game), principal.id());
-        Map<Long, PolicyFacts> facts = policyFactsOf(List.of(game));
+        Map<Long, PolicyFacts> facts = policyFactsOf(List.of(game), _ -> token);
 
         Set<GameQuestion> permitted = permitted(anyOf, facts, states, principal);
         if (permitted.isEmpty()) {
@@ -254,7 +265,7 @@ class GameActionsImpl implements GameActions {
                 .collect(Collectors.toSet());
     }
 
-    private Map<Long, PolicyFacts> policyFactsOf(List<Game> games) {
+    private Map<Long, PolicyFacts> policyFactsOf(List<Game> games, Function<Game, String> callersToken) {
         Set<Long> gameIdsWithResult = gameResultRepository.findIdsByIdIn(
                 games.stream().map(Game::getId).collect(Collectors.toSet()));
         Map<Long, PolicyFacts> facts = new HashMap<>();
@@ -263,7 +274,7 @@ class GameActionsImpl implements GameActions {
             facts.put(
                     gameId,
                     new PolicyFacts(
-                            GameAuthScope.of(game),
+                            GameAuthScope.of(game, callersToken.apply(game)),
                             gameOwnershipResolver.resolve(gameId),
                             gameInviteeResolver.resolve(gameId),
                             gameIdsWithResult.contains(gameId),

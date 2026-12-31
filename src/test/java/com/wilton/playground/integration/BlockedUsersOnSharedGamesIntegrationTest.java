@@ -367,7 +367,7 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
     }
 
     private String loggedTeamGame() {
-        return loggedPublic(owner, BASKETBALL, named("Hoopers", me()), named("Rivals", guest("Ann")));
+        return loggedForTheLink(owner, BASKETBALL, named("Hoopers", me()), named("Rivals", guest("Ann")));
     }
 
     private String hoopersOf(String gameId) {

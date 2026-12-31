@@ -111,7 +111,8 @@ class GameSideController {
                 input.sideId(),
                 input.athlete().userId(),
                 input.athlete().guestName(),
-                input.athlete().guestId());
+                input.athlete().guestId(),
+                input.token());
         GameSide side = userRosterCommands.addAthlete(request, principal);
         return new AddAthleteResponseGraphQLDto(side == null ? null : GameSideGraphQLDto.of(side));
     }
@@ -120,8 +121,8 @@ class GameSideController {
     @MutationMapping
     public Object moveAthlete(
             @Argument MoveAthleteInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        return new MoveAthleteResponseGraphQLDto(
-                GameSideGraphQLDto.of(gameSideService.moveAthlete(input.athleteId(), input.sideId(), principal)));
+        return new MoveAthleteResponseGraphQLDto(GameSideGraphQLDto.of(
+                gameSideService.moveAthlete(input.athleteId(), input.sideId(), input.token(), principal)));
     }
 
     @PreAuthorize("isAuthenticated()")

@@ -22,17 +22,19 @@ import org.springframework.graphql.data.query.ScrollSubrange;
 public interface GameService {
     Optional<Game> getGame(Long id, PlaygroundPrincipal principal);
 
+    Optional<Game> getGame(Long id, PlaygroundPrincipal principal, String token);
+
     Game getGameStrict(Long id, PlaygroundPrincipal principal) throws ResourceNotFoundException;
 
     Game getGameStrict(Long id, PlaygroundPrincipal principal, String token) throws ResourceNotFoundException;
 
     boolean isReadable(Game game, PlaygroundPrincipal principal);
 
-    boolean isReadable(Game game, PlaygroundPrincipal principal, boolean linkAccess);
+    boolean isReadable(Game game, PlaygroundPrincipal principal, String token);
 
     /**
      * Get games from IDs, applying visibility-based authorization filtering.
-     * PRIVATE games are excluded unless the viewer is a manager, participant, or invitee, and so are LOGGED games,
+     * PRIVATE games are excluded unless the viewer is a manager, participant, or invitee, and so are LINK games,
      * because this form grants no link.
      *
      * @param ids game IDs
@@ -65,6 +67,8 @@ public interface GameService {
     List<Game> getGamesOfSeasons(Collection<Long> seasonIds, Instant from, Instant to, PlaygroundPrincipal principal);
 
     Set<Long> findLinkedGameIds(Collection<String> tokens);
+
+    Set<Long> findGamesWithoutNamesAmong(Collection<Long> gameIds, PlaygroundPrincipal viewer);
 
     boolean isLinkScoped(QueryGameRequest request, PlaygroundPrincipal principal);
 

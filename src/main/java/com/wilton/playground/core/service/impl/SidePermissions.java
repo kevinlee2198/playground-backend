@@ -52,9 +52,13 @@ class SidePermissions {
     }
 
     Optional<GameAccess> beforeTheLock(Long gameId) {
+        return beforeTheLock(gameId, null);
+    }
+
+    Optional<GameAccess> beforeTheLock(Long gameId, String token) {
         return gameRepository.findAuthRowsByIdIn(List.of(gameId)).stream()
                 .findFirst()
-                .map(row -> accessTo(GameAuthScope.of(row)));
+                .map(row -> accessTo(GameAuthScope.of(row, token)));
     }
 
     GameAccess behindTheLock(LockedGame locked) {

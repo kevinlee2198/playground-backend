@@ -22,7 +22,6 @@ import org.junit.jupiter.api.Test;
 class GameVisibilityAttributeMapsTest {
 
     private static final String LINK_ACCESS = "request.resource.attr.link_access";
-    private static final String GAME_ORIGIN = "request.resource.attr.game_origin";
 
     private static final String[] EXPECTED_KEYS = {
         "request.resource.attr.game_visibility",
@@ -33,7 +32,6 @@ class GameVisibilityAttributeMapsTest {
         "request.resource.attr.game_accepted_invitee_ids",
         "request.resource.attr.game_group_id",
         "request.resource.attr.game_league_id",
-        GAME_ORIGIN,
         LINK_ACCESS
     };
 
@@ -92,7 +90,7 @@ class GameVisibilityAttributeMapsTest {
     }
 
     @Nested
-    class LinkAndOrigin {
+    class LinkAccess {
 
         @SuppressWarnings("unchecked")
         private final Root<Game> root = mock(Root.class);
@@ -129,22 +127,6 @@ class GameVisibilityAttributeMapsTest {
                 assertThatThrownBy(() -> linkAccess(grant).create(cb, root, "in", true))
                         .isInstanceOf(IllegalArgumentException.class);
             }
-        }
-
-        @Test
-        void gameOrigin_mapsToTheOriginPath() {
-            @SuppressWarnings("unchecked")
-            Path<Object> originPath = mock(Path.class);
-            when(root.get("origin")).thenReturn(originPath);
-
-            AttributeMapping<Game> mapping = GameVisibilityAttributeMaps.<Game>forJpa(root -> root, Set.of())
-                    .get(GAME_ORIGIN);
-
-            assertThat(mapping).isInstanceOf(AttributeMapping.PathMapping.class);
-            assertThat(((AttributeMapping.PathMapping<Game>) mapping)
-                            .pathExtractor()
-                            .apply(root))
-                    .isSameAs(originPath);
         }
 
         private PredicateFactory<Game> linkAccess(Set<Long> grant) {

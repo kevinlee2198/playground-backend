@@ -252,16 +252,6 @@ class GameRecordingServiceImplTest {
         }
 
         @Test
-        void logGame_setsAShareToken() {
-            service.logGame(request(SINGLES, side(null, me()), side(null, guest("Dave"))), caller);
-
-            ArgumentCaptor<Game> saved = ArgumentCaptor.forClass(Game.class);
-            verify(gameRepository).saveAndFlush(saved.capture());
-            String token = saved.getValue().getShareToken();
-            assertThat(token != null && token.matches("^[A-Za-z0-9_-]{22}$")).isTrue();
-        }
-
-        @Test
         void withoutScores_noScoreIsSaved() {
             service.logGame(request(SINGLES, side(null, me()), side(null, guest("Dave"))), caller);
 
@@ -394,12 +384,14 @@ class GameRecordingServiceImplTest {
         }
 
         @Test
-        void logGame_public_isAccepted_protected_isRefused() {
+        void logGame_forTheLink_hasALink_protectedAndPublic_areRefused() {
             assertRefused(singles(null, GameVisibility.PROTECTED), InputNotAcceptedException.class);
+            assertRefused(singles(null, GameVisibility.PUBLIC), InputNotAcceptedException.class);
 
-            Game game = service.logGame(singles(null, GameVisibility.PUBLIC), caller);
+            Game game = service.logGame(singles(null, GameVisibility.LINK), caller);
 
-            assertThat(game.getVisibility()).isEqualTo(GameVisibility.PUBLIC);
+            assertThat(game.getVisibility()).isEqualTo(GameVisibility.LINK);
+            assertThat(game.getShareToken().matches("^[A-Za-z0-9_-]{22}$")).isTrue();
             verify(gameRepository).saveAndFlush(game);
         }
 

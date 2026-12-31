@@ -4,7 +4,6 @@ import static com.wilton.playground.integration.ArchiveRaceSupport.GAME_INSERT;
 import static com.wilton.playground.integration.ArchiveRaceSupport.WAITER_SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.wilton.playground.core.security.ShareTokens;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -87,13 +86,12 @@ class GameRecordingConcurrencyIntegrationTest extends AbstractIntegrationTest {
         return jdbcTemplate.queryForObject(
                 "INSERT INTO game (sport_type, game_status, start_date, visibility, stat_entry_mode, origin,"
                         + " result_recorded_at, result_recorded_by_id, record_request_id,"
-                        + " share_token, time_zone)"
+                        + " time_zone)"
                         + " VALUES ('TENNIS', 'COMPLETE', now() - interval '1 day', 'PRIVATE', 'SELF_REPORT', 'LOGGED',"
-                        + " now(), ?, ?, ?, 'UTC') RETURNING id",
+                        + " now(), ?, ?, 'UTC') RETURNING id",
                 Long.class,
                 recorderId,
-                requestId,
-                ShareTokens.newToken());
+                requestId);
     }
 
     private List<Long> gameIds(Long recorderId, UUID requestId) {

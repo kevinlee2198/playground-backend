@@ -37,7 +37,7 @@ public class GameGraphQLDto {
     private GameOrigin origin;
     private LocalDate startDay;
     private GameRecordingGraphQLDto recording;
-    private boolean linkAuthorized;
+    private String shareToken;
     private long revision;
 
     public Long getId() {
@@ -238,12 +238,16 @@ public class GameGraphQLDto {
         this.recording = recording;
     }
 
-    public boolean isLinkAuthorized() {
-        return linkAuthorized;
+    public String getShareToken() {
+        return shareToken;
     }
 
-    public void setLinkAuthorized(boolean linkAuthorized) {
-        this.linkAuthorized = linkAuthorized;
+    public void setShareToken(String shareToken) {
+        this.shareToken = shareToken;
+    }
+
+    public boolean isPlannedForTheLink() {
+        return origin == GameOrigin.PLANNED && visibility == GameVisibility.LINK;
     }
 
     public long getRevision() {

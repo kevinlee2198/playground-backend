@@ -69,7 +69,6 @@ resources:
       game_place_user_ids: ["5", "13"]
       game_pending_invitee_ids: ["3"]
       game_accepted_invitee_ids: ["4"]
-      game_origin: PLANNED
       link_access: false
   protectedGame:
     kind: game
@@ -83,12 +82,12 @@ resources:
     attr:
       <<: *game
       game_visibility: PRIVATE
-  loggedGameWithItsLink:
+  gameOpenedByItsLink:
     kind: game
-    id: loggedGameWithItsLink
+    id: gameOpenedByItsLink
     attr:
       <<: *game
-      game_origin: LOGGED
+      game_visibility: LINK
       link_access: true
   groupGame:
     kind: game
@@ -244,7 +243,7 @@ tests:
   - name: somebody else reads the game but not its whole place
     input:
       principals: [stranger, anonymous]
-      resources: [publicGame, protectedGame, loggedGameWithItsLink]
+      resources: [publicGame, protectedGame, gameOpenedByItsLink]
       actions: [read, read_whole_place]
     expected:
       - principal: stranger
@@ -258,7 +257,7 @@ tests:
           read: EFFECT_ALLOW
           read_whole_place: EFFECT_DENY
       - principal: stranger
-        resource: loggedGameWithItsLink
+        resource: gameOpenedByItsLink
         actions:
           read: EFFECT_ALLOW
           read_whole_place: EFFECT_DENY
@@ -273,7 +272,7 @@ tests:
           read: EFFECT_ALLOW
           read_whole_place: EFFECT_DENY
       - principal: anonymous
-        resource: loggedGameWithItsLink
+        resource: gameOpenedByItsLink
         actions:
           read: EFFECT_ALLOW
           read_whole_place: EFFECT_DENY

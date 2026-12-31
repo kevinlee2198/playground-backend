@@ -3,6 +3,7 @@ package com.wilton.playground.core.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -60,7 +61,8 @@ class GameSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
     @BeforeEach
     void setUp() {
         setAuthentication(TestConstants.principal(1L));
-        when(gameService.getGame(eq(1L), any(PlaygroundPrincipal.class))).thenReturn(Optional.of(game));
+        when(gameService.getGame(eq(1L), any(PlaygroundPrincipal.class), isNull()))
+                .thenReturn(Optional.of(game));
         whenTheGameOfAnEventIsRead().thenReturn(windowOf(game));
         when(gameGraphQLDtoFactory.create(game)).thenReturn(new GameGraphQLDto());
     }
@@ -126,7 +128,8 @@ class GameSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void gameEvents_unreadableGame_isRefusedWithoutAnyEvent() {
-        when(gameService.getGame(eq(1L), any(PlaygroundPrincipal.class))).thenReturn(Optional.empty());
+        when(gameService.getGame(eq(1L), any(PlaygroundPrincipal.class), isNull()))
+                .thenReturn(Optional.empty());
 
         StepVerifier.create(gameEventTypes())
                 .expectErrorSatisfies(GameSubscriptionControllerGraphQlTest::assertForbidden)
@@ -143,7 +146,8 @@ class GameSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     private OngoingStubbing<Window<Game>> whenTheGameOfAnEventIsRead() {
-        return when(gameService.getGames(eq(Set.of(1L)), any(Scrollable.class), any(PlaygroundPrincipal.class)));
+        return when(gameService.getGames(
+                eq(Set.of(1L)), any(Scrollable.class), any(PlaygroundPrincipal.class), eq(Set.of())));
     }
 
     private static void assertForbidden(Throwable error) {

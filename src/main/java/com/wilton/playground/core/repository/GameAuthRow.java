@@ -17,4 +17,6 @@ public interface GameAuthRow {
     Long getGroupId();
 
     Instant getResultRecordedAt();
+
+    String getShareToken();
 }

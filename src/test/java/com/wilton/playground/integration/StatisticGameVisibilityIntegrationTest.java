@@ -208,7 +208,7 @@ class StatisticGameVisibilityIntegrationTest extends AbstractGameRecordingIntegr
     class LoggedGames {
 
         private String loggedWithOwnStats(Account logger) {
-            String gameId = loggedPublic(logger, BASKETBALL, named("Hoopers", me()), named("Rivals", guest("Ann")));
+            String gameId = loggedForTheLink(logger, BASKETBALL, named("Hoopers", me()), named("Rivals", guest("Ann")));
             saveStats(logger.tester(), gameId, logger.id().toString());
             return gameId;
         }
@@ -306,10 +306,12 @@ class StatisticGameVisibilityIntegrationTest extends AbstractGameRecordingIntegr
         void stranger_privateLoggedGameToken_noRows() {
             Account logger = account("stat-link-priv-logger");
             Account stranger = account("stat-link-priv-stranger");
-            String gameId = logBasketball(logger, named("Hoopers", me()), named("Rivals", guest("Ann")), false);
-            saveStats(logger.tester(), gameId, logger.id().toString());
+            String gameId = loggedWithOwnStats(logger);
+            String token = tokenOf(logger, gameId);
+            assertThat(mutationTypename(logger, "updateGame(input: { id: %s, visibility: PRIVATE })".formatted(gameId)))
+                    .isEqualTo("UpdateGameResponse");
 
-            assertThat(statGameIds(stranger.tester(), STATS, List.of(gameId), null, List.of(storedTokenOf(gameId))))
+            assertThat(statGameIds(stranger.tester(), STATS, List.of(gameId), null, List.of(token)))
                     .isEmpty();
         }
 

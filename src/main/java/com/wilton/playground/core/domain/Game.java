@@ -6,6 +6,7 @@ import com.wilton.playground.common.shared.GameLifecycleEvent;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.core.security.ShareTokens;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
@@ -140,7 +141,7 @@ public class Game extends AbstractAuditingEntity<Long> {
     @Column(name = "create_request_id", updatable = false)
     private UUID createRequestId;
 
-    @Column(name = "share_token", updatable = false)
+    @Column(name = "share_token")
     private String shareToken;
 
     @Formula("coalesce((select r.revision from game_revision r where r.game_id = id), 0)")
@@ -274,6 +275,9 @@ public class Game extends AbstractAuditingEntity<Long> {
     }
 
     public void setVisibility(GameVisibility visibility) {
+        if (visibility != this.visibility) {
+            shareToken = visibility == GameVisibility.LINK ? ShareTokens.newToken() : null;
+        }
         this.visibility = visibility;
     }
 
@@ -411,10 +415,6 @@ public class Game extends AbstractAuditingEntity<Long> {
 
     public String getShareToken() {
         return shareToken;
-    }
-
-    public void setShareToken(String shareToken) {
-        this.shareToken = shareToken;
     }
 
     /**

@@ -3,12 +3,12 @@ package com.wilton.playground.core.controller;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityUtil;
-import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameChangedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameStatsChangedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameSubscriptionEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameSubscriptionStartedEventGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
+import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.dto.event.GameAudienceChangedEvent;
@@ -51,33 +51,40 @@ class GameSubscriptionController {
 
     @SubscriptionMapping
     public Flux<GameSubscriptionEventGraphQLDto> gameEvents(
-            @Argument Long gameId, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        gameService.getGame(gameId, principal).orElseThrow(GameSubscriptionController::notAccessible);
+            @Argument Long gameId, @Argument String token, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        gameService.getGame(gameId, principal, token).orElseThrow(GameSubscriptionController::notAccessible);
         return gameEventPublisher
                 .subscribe(gameId, SecurityUtil.signedInId(principal))
                 .concatMap(
-                        event -> Mono.fromCallable(() -> forSubscriber(principal, event))
+                        event -> Mono.fromCallable(() -> forSubscriber(principal, token, event))
                                 .subscribeOn(UNINTERRUPTED),
                         0);
     }
 
-    private GameSubscriptionEventGraphQLDto forSubscriber(PlaygroundPrincipal subscriber, GameSubscriptionEvent event) {
+    private GameSubscriptionEventGraphQLDto forSubscriber(
+            PlaygroundPrincipal subscriber, String token, GameSubscriptionEvent event) {
         return switch (event) {
             case GameSubscriptionStartedEvent started ->
-                new GameSubscriptionStartedEventGraphQLDto(gameFor(subscriber, started.gameId()));
+                new GameSubscriptionStartedEventGraphQLDto(
+                        gameGraphQLDtoFactory.create(readableGame(subscriber, token, started.gameId())));
             case GameChangedEvent _, GameSubscriberRoleLostEvent _, GameAudienceChangedEvent _ ->
-                new GameChangedEventGraphQLDto(gameFor(subscriber, event.gameId()));
-            case GameStatsChangedEvent changed ->
-                new GameStatsChangedEventGraphQLDto(
+                new GameChangedEventGraphQLDto(
+                        gameGraphQLDtoFactory.create(readableGame(subscriber, token, event.gameId())));
+            case GameStatsChangedEvent changed -> {
+                if (token != null) {
+                    readableGame(subscriber, token, changed.gameId());
+                }
+                yield new GameStatsChangedEventGraphQLDto(
                         changed.category(), changed.rows().get());
+            }
         };
     }
 
-    private GameGraphQLDto gameFor(PlaygroundPrincipal subscriber, Long gameId) {
+    private Game readableGame(PlaygroundPrincipal subscriber, String token, Long gameId) {
         PlaygroundPrincipal viewer = subscriber == null ? null : subscriber.withEmptyAttributes();
-        return gameService.getGames(Set.of(gameId), Scrollable.ofSize(1), viewer).stream()
+        Set<Long> openedByTheLink = token == null ? Set.of() : gameService.findLinkedGameIds(Set.of(token));
+        return gameService.getGames(Set.of(gameId), Scrollable.ofSize(1), viewer, openedByTheLink).stream()
                 .findFirst()
-                .map(gameGraphQLDtoFactory::create)
                 .orElseThrow(GameSubscriptionController::notAccessible);
     }
 

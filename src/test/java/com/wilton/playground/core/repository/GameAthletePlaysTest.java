@@ -190,13 +190,6 @@ class GameAthletePlaysTest extends AbstractDataJpaTest {
         }
 
         @Test
-        void doesNotGetTheLinkAsAPlayer() {
-            assertThat(gameRepository.findMemberGameIds(List.of(gameId), aliceId))
-                    .isEmpty();
-            assertThat(gameRepository.findMemberGameIds(List.of(gameId), bobId)).containsExactly(gameId);
-        }
-
-        @Test
         void hasNoGameCountedOnTheirCard() {
             assertThat(gameAthleteRepository.countGamesInCommunities(
                             List.of(alicePersonId, bobPersonId), List.of(groupId)))

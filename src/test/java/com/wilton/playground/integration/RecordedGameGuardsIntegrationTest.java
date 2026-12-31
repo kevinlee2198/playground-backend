@@ -139,9 +139,10 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
     @Test
     void stranger_selfJoin_onAPublicLoggedGame_isRefused() {
         Account stranger = account("rgg-public-stranger");
-        String basketballId = loggedPublic(owner, BASKETBALL, named("Hoopers", me()), named("Rivals", guest("Ann")));
+        String basketballId =
+                loggedForTheLink(owner, BASKETBALL, named("Hoopers", me()), named("Rivals", guest("Ann")));
         Map<String, String> teams = teams(basketballId);
-        String singlesId = loggedPublic(owner, TENNIS_SINGLES, me(), guest("Dave"));
+        String singlesId = loggedForTheLink(owner, TENNIS_SINGLES, me(), guest("Dave"));
 
         assertRefused(stranger, addUserCall(teams.get("Rivals"), stranger));
         assertRefused(stranger, selfJoinSinglesCall(singlesId, stranger));
@@ -152,7 +153,7 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
     @Test
     void stranger_withToken_cannotJoin_cannotAddMedia_cannotSaveStats() {
         Account stranger = account("rgg-token-stranger");
-        String gameId = loggedPublic(owner, TENNIS_SINGLES, me(), guest("Dave"));
+        String gameId = loggedForTheLink(owner, TENNIS_SINGLES, me(), guest("Dave"));
         assertThat(readsWithToken(stranger, gameId, tokenOf(owner, gameId))).isTrue();
 
         assertRefused(stranger, selfJoinSinglesCall(gameId, stranger));

@@ -13,7 +13,6 @@ import com.wilton.playground.core.repository.GameAthleteRepository;
 import com.wilton.playground.core.repository.GameMediaRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
-import com.wilton.playground.core.security.ShareTokens;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GamePlaces;
 import com.wilton.playground.core.service.GameService;
@@ -63,7 +62,7 @@ class ReportableGamesImpl implements ReportableGames {
     public Optional<ReportedThing> lockGameForReport(Long gameId, String shareToken, PlaygroundPrincipal reader) {
         return gameRepository.findWithShareLockByIdInOrderByIdAsc(List.of(gameId)).stream()
                 .findFirst()
-                .filter(game -> isReadable(game, shareToken, reader))
+                .filter(game -> gameService.isReadable(game, reader, shareToken))
                 .map(game -> new ReportedThing(
                         gameOwnershipResolver.resolve(gameId).ownerId(), linesOf(game, reader), null));
     }
@@ -75,12 +74,8 @@ class ReportableGamesImpl implements ReportableGames {
         return gameMediaRepository
                 .findWithShareLockById(gameMediaId)
                 .filter(media -> !PersonDisplay.hides(media.getAddedBy().getId(), readersBlocks))
-                .filter(media -> isReadable(media.getGame(), shareToken, reader))
+                .filter(media -> gameService.isReadable(media.getGame(), reader, shareToken))
                 .map(media -> new ReportedThing(media.getAddedBy().getId(), linesOf(media), fileOf(media)));
-    }
-
-    private boolean isReadable(Game game, String shareToken, PlaygroundPrincipal reader) {
-        return gameService.isReadable(game, reader, ShareTokens.matches(game.getShareToken(), shareToken));
     }
 
     private List<ReportedLine> linesOf(Game game, PlaygroundPrincipal reader) {

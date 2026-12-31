@@ -1,6 +1,5 @@
 package com.wilton.playground.core.controller;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.verify;
@@ -94,7 +93,7 @@ class FeedControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void feedDtos_areMarked() {
+    void feed_keepsTheOrderOfTheService() {
         setAuthentication(TestConstants.principal(1L));
         Game first = new Game();
         first.setId(10L);
@@ -114,9 +113,6 @@ class FeedControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("followingActivityFeed.edges[*].node.id")
                 .entityList(String.class)
                 .containsExactly("10", "11");
-
-        assertThat(firstDto.isLinkAuthorized()).isTrue();
-        assertThat(secondDto.isLinkAuthorized()).isTrue();
     }
 
     @Test

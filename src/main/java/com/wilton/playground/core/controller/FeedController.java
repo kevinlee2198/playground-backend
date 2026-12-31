@@ -46,10 +46,6 @@ class FeedController {
         Window<Game> games = feedService.getFollowingActivityFeed(
                 new Scrollable(position, limit, Sort.unsorted()), principal, blockedUserContext);
         Map<Long, GameGraphQLDto> dtosById = gameGraphQLDtoFactory.createMap(games.getContent());
-        return games.map(game -> {
-            GameGraphQLDto dto = dtosById.get(game.getId());
-            dto.setLinkAuthorized(true);
-            return dto;
-        });
+        return games.map(game -> dtosById.get(game.getId()));
     }
 }

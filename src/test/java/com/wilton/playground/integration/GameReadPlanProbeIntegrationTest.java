@@ -16,7 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 class GameReadPlanProbeIntegrationTest extends AbstractIntegrationTest {
 
-    private static final String GAME_ORIGIN = "request.resource.attr.game_origin";
+    private static final String GAME_VISIBILITY = "request.resource.attr.game_visibility";
     private static final String LINK_ACCESS = "request.resource.attr.link_access";
 
     @Autowired
@@ -25,7 +25,7 @@ class GameReadPlanProbeIntegrationTest extends AbstractIntegrationTest {
     private record Leaf(String operator, String variable, Value value) {}
 
     @Test
-    void readPlan_carriesOriginUnderEqPlanned_andLinkAccessUnderEqTrue() {
+    void readPlan_carriesTheAudienceUnderNe_andLinkAccessUnderEqTrue() {
         PermissionPrincipal signedIn =
                 PermissionPrincipal.builder().id("42").roles(Set.of("user")).build();
 
@@ -36,12 +36,17 @@ class GameReadPlanProbeIntegrationTest extends AbstractIntegrationTest {
         collectLeaves(condition, leaves);
         String shape = shapeOf(condition);
 
-        assertThat(leaves.stream().filter(leaf -> leaf.variable().equals(GAME_ORIGIN)))
+        assertThat(leaves.stream().filter(leaf -> leaf.variable().equals(GAME_VISIBILITY)))
                 .as(shape)
-                .containsExactly(new Leaf(
-                        "eq",
-                        GAME_ORIGIN,
-                        Value.newBuilder().setStringValue("PLANNED").build()));
+                .containsExactlyInAnyOrder(
+                        new Leaf(
+                                "ne",
+                                GAME_VISIBILITY,
+                                Value.newBuilder().setStringValue("PRIVATE").build()),
+                        new Leaf(
+                                "ne",
+                                GAME_VISIBILITY,
+                                Value.newBuilder().setStringValue("LINK").build()));
         assertThat(leaves.stream().filter(leaf -> leaf.variable().equals(LINK_ACCESS)))
                 .as(shape)
                 .containsExactly(new Leaf(

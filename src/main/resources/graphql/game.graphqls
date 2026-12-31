@@ -54,6 +54,12 @@ enum GameVisibility {
   """
   PROTECTED
   """
+  The people of the game can view it, as for PRIVATE, and whoever holds its link (Game.shareToken), who can also join it.
+  It is in no list of games for everybody. A PLANNED game is in no list of another person's games and in no Activity Feed
+  for anybody but its own people; a LOGGED game is. Not for a League's game.
+  """
+  LINK
+  """
   Only the people of the game can view it: who runs it, who has a place in it or an invitation to it, and the members of
   its League or Group. It is not in a list of games for everybody.
   """
@@ -101,7 +107,7 @@ enum GameKind {
 enum GameOrigin {
   """Created with createGame: planned, then possibly started and ended."""
   PLANNED
-  """Created with logGame after it was played. Never listed in Discover; while PUBLIC, someone not in it opens it only with its link."""
+  """Created with logGame after it was played. Never listed in Discover: its visibility is LINK or PRIVATE."""
   LOGGED
 }
 
@@ -395,6 +401,7 @@ enum GameSideAction {
 type GameAthlete {
   """The place's id, not the person's. It means nothing outside this game."""
   id: ID!
+  """Without a name for a visitor to a planned game with the visibility LINK."""
   person: Person!
   """
   Null when they have not answered, and when it is not for the viewer (see GameAnswers). The viewer always gets their own,
@@ -466,6 +473,8 @@ type Game implements Node {
   Where the game is played. Once the game is over, and at the latest a day after its planned end or its real start,
   whichever is later, people who are not in it get only the city, the state and the country of a place of its own, and
   null when that place has no address. A venue and the court there stay visible to everybody who can read the game.
+  Of a planned game with the visibility LINK a visitor gets only the city, the state and the country at any time, also
+  when it is at a venue.
   """
   place: Place
   """Where at the place, such as "Court 3". Null together with the place, and for whom the place is only a city."""
@@ -503,10 +512,10 @@ type Game implements Node {
   """
   selfRemovedUsers: [User!]!
   """
-  The secret part of this LOGGED game's link: pass it to game(id, token). Returned while the game is PUBLIC to its owner,
-  editors and players, and to viewers who reached it through its link, the Activity Feed or a player's game list; null
-  otherwise, while the game is PRIVATE, and on every other game. Anyone who has it can view the game while it is PUBLIC.
-  Making the game PRIVATE replaces it: links shared before stop working, also after the game is PUBLIC again.
+  The secret part of the game's link: pass it to game(id, token). Set while the visibility is LINK, for everybody who can
+  view the game, and null otherwise. Never log it: anyone who has it can view the game and join it.
+  It is made when LINK is chosen and gone when another visibility is: the link then stops working, also after LINK is
+  chosen again, which makes a new one.
   """
   shareToken: String
   participationType: ParticipationType!
@@ -521,7 +530,7 @@ type Game implements Node {
   viewerAthlete: GameAthlete
   answers: GameAnswers!
   """
-  Media (images, videos, links) attached to this game.
+  Media (images, videos, links) attached to this game. Empty for a visitor to a planned game with the visibility LINK.
   """
   media(
     first: Int
@@ -537,6 +546,7 @@ type Game implements Node {
   viewerFollowingUsers: ViewerFollowingUsers!
   """
   Management members of this game (its owner, if it has one, and its editors). For the editor management screen.
+  Empty for a visitor to a planned game with the visibility LINK.
   """
   members(
     first: Int
@@ -782,6 +792,12 @@ input AddAthleteInput {
   """
   sideId: ID
   athlete: NewAthleteInput!
+  """
+  Game.shareToken, for who adds themselves to a game with the visibility LINK, also when they can view it without its
+  link: as a member of its Group, or with an invitation they have not accepted yet. Not needed with an accepted
+  invitation, nor by the people who run the game.
+  """
+  token: String
 }
 
 """Who is added to a game."""
@@ -808,6 +824,8 @@ input AnswerGameInput {
   is on no team.
   """
   sideId: ID
+  """Game.shareToken, for who answers a game that its link opened for them."""
+  token: String
 }
 
 type AnswerGameResponse {
@@ -820,6 +838,11 @@ input MoveAthleteInput {
   athleteId: ID!
   """The team they move to."""
   sideId: ID!
+  """
+  Game.shareToken, for who changes teams themselves in a game with the visibility LINK. Not needed with an accepted
+  invitation, nor by the people who run the game.
+  """
+  token: String
 }
 
 type MoveAthleteResponse {
@@ -1003,7 +1026,7 @@ input LogGameInput {
   place: PlaceInput
   """Where at the place, such as "Court 3". At most 50 characters, and only together with a place."""
   court: String
-  """PUBLIC ("Anyone with the link") or PRIVATE ("Only people in this game"). PROTECTED returns an InputError."""
+  """LINK or PRIVATE; any other returns an InputError."""
   visibility: GameVisibility!
 }
 
@@ -1042,8 +1065,10 @@ input UpdateGameInput {
   metadata: GameMetadataInput
   """
   Omit to leave unchanged. Null is refused. Sending it, also unchanged, needs can(action: SET_VISIBILITY).
-  A LOGGED game and a game of a League or a Group accept only PUBLIC or PRIVATE; PROTECTED returns an InputError.
-  Changing a LOGGED game from PUBLIC to PRIVATE replaces its link (Game.shareToken), so links shared before stop working.
+  A LOGGED game accepts LINK or PRIVATE, a League's game PUBLIC or PRIVATE, a Group's game PUBLIC, LINK or PRIVATE, and
+  any other game each of them; anything else returns an InputError.
+  Leaving LINK ends the game's link (Game.shareToken) for good, and choosing LINK makes a new one. LINK for a game that
+  has it already changes nothing.
   """
   visibility: GameVisibility
   """

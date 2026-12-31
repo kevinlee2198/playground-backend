@@ -5,7 +5,6 @@ import static com.wilton.playground.common.util.ArgumentValueUtil.convertIfPrese
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.controller.dto.CancelGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.CancelGameResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.CreateGameInputGraphQLDto;
@@ -38,7 +37,6 @@ import com.wilton.playground.core.controller.dto.sport.tennis.TennisGameMetadata
 import com.wilton.playground.core.controller.dto.sport.volleyball.VolleyballGameMetadataGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.GameOrigin;
 import com.wilton.playground.core.domain.sport.BaseballGameMetadata;
 import com.wilton.playground.core.domain.sport.BasketballGameMetadata;
 import com.wilton.playground.core.domain.sport.FootballGameMetadata;
@@ -47,9 +45,6 @@ import com.wilton.playground.core.domain.sport.PickleballGameMetadata;
 import com.wilton.playground.core.domain.sport.SoccerGameMetadata;
 import com.wilton.playground.core.domain.sport.TennisGameMetadata;
 import com.wilton.playground.core.domain.sport.VolleyballGameMetadata;
-import com.wilton.playground.core.repository.GameRepository;
-import com.wilton.playground.core.repository.GameShareTokenRow;
-import com.wilton.playground.core.security.ShareTokens;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameMetadataService;
@@ -96,7 +91,6 @@ class GameController {
     private final MapPlaces mapPlaces;
     private final ConversionService conversionService;
     private final GameGraphQLDtoFactory gameGraphQLDtoFactory;
-    private final GameRepository gameRepository;
 
     @Autowired
     GameController(
@@ -106,8 +100,7 @@ class GameController {
             FollowingActivityFeedService followingActivityFeedService,
             MapPlaces mapPlaces,
             ConversionService conversionService,
-            GameGraphQLDtoFactory gameGraphQLDtoFactory,
-            GameRepository gameRepository) {
+            GameGraphQLDtoFactory gameGraphQLDtoFactory) {
         this.gameService = gameService;
         this.gameLifecycleService = gameLifecycleService;
         this.gameMetadataService = gameMetadataService;
@@ -115,16 +108,12 @@ class GameController {
         this.mapPlaces = mapPlaces;
         this.conversionService = conversionService;
         this.gameGraphQLDtoFactory = gameGraphQLDtoFactory;
-        this.gameRepository = gameRepository;
     }
 
     @QueryMapping
     public GameGraphQLDto game(
             @Argument Long id, @Argument String token, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        Game game = gameService.getGameStrict(id, principal, token);
-        GameGraphQLDto dto = gameGraphQLDtoFactory.create(game);
-        dto.setLinkAuthorized(ShareTokens.matches(game.getShareToken(), token));
-        return dto;
+        return gameGraphQLDtoFactory.create(gameService.getGameStrict(id, principal, token));
     }
 
     @QueryMapping
@@ -146,15 +135,19 @@ class GameController {
         }
 
         QueryGameRequest request = conversionService.convert(input, QueryGameRequest.class);
-        boolean linkScoped = gameService.isLinkScoped(request, principal);
         Window<GameSearchResult> searchWindow =
                 gameService.getGames(request, sort, subrange, principal, blockedUserContext);
 
         Set<Long> gameIds = searchWindow.stream().map(GameSearchResult::id).collect(Collectors.toUnmodifiableSet());
-        Map<Long, Game> gameById = gameService
-                .getGames(gameIds, Scrollable.ofSize(gameIds.size()), principal, linkScoped ? gameIds : Set.of())
-                .stream()
-                .collect(Collectors.toMap(Game::getId, Function.identity()));
+        Set<Long> openedByTheirLink = gameService.isLinkScoped(request, principal)
+                ? searchWindow.stream()
+                        .filter(GameSearchResult::logged)
+                        .map(GameSearchResult::id)
+                        .collect(Collectors.toUnmodifiableSet())
+                : Set.of();
+        Map<Long, Game> gameById =
+                gameService.getGames(gameIds, Scrollable.ofSize(gameIds.size()), principal, openedByTheirLink).stream()
+                        .collect(Collectors.toMap(Game::getId, Function.identity()));
 
         Map<Long, GameGraphQLDto> dtoById = gameGraphQLDtoFactory.createMap(gameById.values());
 
@@ -168,7 +161,6 @@ class GameController {
                 continue;
             }
             dto.setDistance(result.distance());
-            dto.setLinkAuthorized(linkScoped);
             orderedDtos.add(dto);
             keptIndices.add(i);
         }
@@ -234,41 +226,6 @@ class GameController {
                     }
                 });
         return result;
-    }
-
-    @BatchMapping(typeName = "Game", field = "shareToken")
-    public Map<GameGraphQLDto, String> shareToken(
-            List<GameGraphQLDto> games, @ContextValue(required = false) PlaygroundPrincipal principal) {
-        List<GameGraphQLDto> publicLogged =
-                games.stream().filter(GameController::isPublicLogged).toList();
-        Set<Long> candidateIds = principal != null
-                ? publicLogged.stream()
-                        .filter(game -> !game.isLinkAuthorized())
-                        .map(GameGraphQLDto::getId)
-                        .collect(Collectors.toSet())
-                : Set.of();
-        Set<Long> memberIds = candidateIds.isEmpty()
-                ? Set.of()
-                : Set.copyOf(gameRepository.findMemberGameIds(candidateIds, principal.id()));
-        List<GameGraphQLDto> eligible = publicLogged.stream()
-                .filter(game -> game.isLinkAuthorized() || memberIds.contains(game.getId()))
-                .toList();
-        if (eligible.isEmpty()) {
-            return Map.of();
-        }
-
-        Set<Long> eligibleIds = eligible.stream().map(GameGraphQLDto::getId).collect(Collectors.toSet());
-        Map<Long, String> tokenById = gameRepository.findPublicShareTokenRowsByIdIn(eligibleIds).stream()
-                .collect(Collectors.toMap(GameShareTokenRow::getId, GameShareTokenRow::getShareToken));
-        Map<GameGraphQLDto, String> result = new HashMap<>();
-        for (GameGraphQLDto game : eligible) {
-            result.put(game, tokenById.get(game.getId()));
-        }
-        return result;
-    }
-
-    private static boolean isPublicLogged(GameGraphQLDto game) {
-        return game.getOrigin() == GameOrigin.LOGGED && game.getVisibility() == GameVisibility.PUBLIC;
     }
 
     @BatchMapping(typeName = "Game", field = "viewerFollowingUsers")

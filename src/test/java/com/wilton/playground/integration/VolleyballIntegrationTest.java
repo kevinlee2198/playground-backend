@@ -206,7 +206,7 @@ class VolleyballIntegrationTest extends AbstractGameRecordingIntegrationTest {
     void byGameId_withToken() {
         Account logger = account("vb-link-logger");
         Account stranger = account("vb-link-stranger");
-        String gameId = loggedPublic(
+        String gameId = loggedForTheLink(
                 logger, "{ volleyball: { format: INDOOR } }", named("Spikers", me()), named("Diggers", guest("Ann")));
         saveOwnStats(logger, StatsMutation.VOLLEYBALL, gameId, "kills: 4");
 

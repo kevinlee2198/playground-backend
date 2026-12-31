@@ -88,7 +88,7 @@ class PlaceAfterTheGameIntegrationTest extends AbstractGameRecordingIntegrationT
                 organizer,
                 input(
                         UUID.randomUUID(),
-                        GameVisibility.PUBLIC,
+                        GameVisibility.LINK,
                         TENNIS_SINGLES,
                         yesterdayInChicago(),
                         side(organizer, me(), null),

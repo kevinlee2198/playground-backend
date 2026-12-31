@@ -2,6 +2,7 @@ package com.wilton.playground.core.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.repository.keyset.KeysetWindows;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.AddGameEditorInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.AddGameEditorResponseGraphQLDto;
@@ -36,7 +37,11 @@ class GameMemberController {
     }
 
     @SchemaMapping(typeName = "Game", field = "members")
-    public Window<GameMemberGraphQLDto> members(GameGraphQLDto game, ScrollSubrange subrange) {
+    public Window<GameMemberGraphQLDto> members(
+            GameGraphQLDto game, ScrollSubrange subrange, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        if (principal == null && game.isPlannedForTheLink()) {
+            return KeysetWindows.empty();
+        }
         ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
         Sort sort = Sort.by("id").ascending();

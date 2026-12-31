@@ -59,6 +59,11 @@ class GamePlacesImpl implements GamePlaces {
                 }
             }
         }
+        if (viewer == null && !places.isEmpty()) {
+            for (Long gameId : gameRepository.findIdsPlannedForTheLinkAmong(places.keySet())) {
+                places.computeIfPresent(gameId, (_, place) -> onlyCityOf(place));
+            }
+        }
         Map<Place, PlaceDetails> details = venues.detailsOf(places.values());
         return places.entrySet().stream()
                 .collect(Collectors.toMap(Map.Entry::getKey, entry -> details.get(entry.getValue())));

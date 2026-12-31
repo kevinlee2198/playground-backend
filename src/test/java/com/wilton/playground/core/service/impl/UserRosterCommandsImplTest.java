@@ -285,7 +285,7 @@ class UserRosterCommandsImplTest {
 
         @Test
         void aGuest_joinsWithoutAnAccount() {
-            AddAthleteRequest guest = new AddAthleteRequest(REQUEST_ID, GAME_ID, SIDE_ID, null, "Dave", null);
+            AddAthleteRequest guest = new AddAthleteRequest(REQUEST_ID, GAME_ID, SIDE_ID, null, "Dave", null, null);
 
             commands.addAthlete(guest, principal);
 
@@ -311,7 +311,7 @@ class UserRosterCommandsImplTest {
     }
 
     private static AddAthleteRequest athlete(Long userId) {
-        return new AddAthleteRequest(REQUEST_ID, GAME_ID, SIDE_ID, userId, null, null);
+        return new AddAthleteRequest(REQUEST_ID, GAME_ID, SIDE_ID, userId, null, null, null);
     }
 
     private static AddSideRequest side(Long... userIds) {
@@ -342,11 +342,12 @@ class UserRosterCommandsImplTest {
             GameVisibility getAudience,
             Long getLeagueId,
             Long getGroupId,
-            Instant getResultRecordedAt)
+            Instant getResultRecordedAt,
+            String getShareToken)
             implements GameAuthRow {
 
         AuthRow(Long id) {
-            this(id, GameStatus.SCHEDULED, GameVisibility.PUBLIC, null, null, null);
+            this(id, GameStatus.SCHEDULED, GameVisibility.PUBLIC, null, null, null, null);
         }
     }
 }

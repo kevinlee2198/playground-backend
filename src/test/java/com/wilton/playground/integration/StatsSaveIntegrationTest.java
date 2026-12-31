@@ -331,8 +331,8 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
             Account owner = account("ssi-all-owner");
             Account friend = account("ssi-all-friend");
             makeMutualFollows(owner.tester(), owner.id(), friend.tester(), friend.id());
-            String gameId =
-                    loggedPublic(owner, BASKETBALL, named("Reds", me(), player(friend)), named("Blues", guest("Ann")));
+            String gameId = loggedForTheLink(
+                    owner, BASKETBALL, named("Reds", me(), player(friend)), named("Blues", guest("Ann")));
 
             assertRefusedError(save(
                     owner.tester(),
@@ -521,7 +521,7 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private String loggedGame(Account owner, String sport) {
         boolean singles = sport.contains("SINGLES");
-        return loggedPublic(
+        return loggedForTheLink(
                 owner,
                 sport,
                 singles ? me() : named("Reds", me()),

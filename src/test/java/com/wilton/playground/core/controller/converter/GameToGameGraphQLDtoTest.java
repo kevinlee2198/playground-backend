@@ -105,6 +105,23 @@ class GameToGameGraphQLDtoTest {
     }
 
     @Test
+    void convert_onlyAPlannedGameForTheLink_keepsNamesFromAVisitor() {
+        Game planned = createGame();
+        planned.setVisibility(GameVisibility.LINK);
+        AudienceOfGame.setAudience(planned, GameVisibility.LINK);
+        Game logged = createGame();
+        logged.setOrigin(GameOrigin.LOGGED);
+        AudienceOfGame.setAudience(logged, GameVisibility.LINK);
+
+        GameGraphQLDto result = converter.convert(planned);
+
+        assertEquals(true, result.getShareToken().equals(planned.getShareToken()));
+        assertEquals(true, result.isPlannedForTheLink());
+        assertEquals(false, converter.convert(logged).isPlannedForTheLink());
+        assertEquals(false, converter.convert(createGame()).isPlannedForTheLink());
+    }
+
+    @Test
     void convert_loggedGame_mapsOriginStartDayAndRecording() {
         Game game = createGame();
         game.setOrigin(GameOrigin.LOGGED);

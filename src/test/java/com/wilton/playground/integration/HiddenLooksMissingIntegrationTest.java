@@ -172,7 +172,7 @@ class HiddenLooksMissingIntegrationTest extends AbstractGameRecordingIntegration
     }
 
     private String gameByLink() {
-        return logTennisSingles(owner, me(), guest("Dave"), false, GameVisibility.PUBLIC);
+        return logTennisSingles(owner, me(), guest("Dave"), false, GameVisibility.LINK);
     }
 
     private String publicGameOfAClosedLeague() {

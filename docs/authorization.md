@@ -147,6 +147,7 @@ Every check about a game sends `game_belongs_to` (`NOTHING`, `GROUP` or `SEASON`
 | ----------------------- | --------------------------- | ------------------------ |
 | Create                  | Any authenticated user      | `createGame`             |
 | Read (PUBLIC/PROTECTED) | Any user or anonymous       | `game(id)`, `games(...)` |
+| Read (LINK)             | Whoever has its link, and involved people | `game(id, token)` |
 | Read (PRIVATE)          | Involved people only        | `game(id)`, `games(...)` |
 | Update                  | Game owner, editor or admin | `updateGame`             |
 | Choose who sees it      | Game owner or editor; in a group or a league only an admin (2) | `updateGame` with `visibility` |
@@ -220,17 +221,29 @@ Nothing connects an action to its mutation: when step 3 is forgotten, only the a
 | ------------- | ------------------------ | ------------------------------------------------- | --------------------------------- |
 | **PUBLIC**    | Anyone (incl. anonymous) | Any authenticated user                            | Appears in all feeds and searches |
 | **PROTECTED** | Anyone (incl. anonymous) | Owner, editors, admins and accepted invitees only | Appears in all feeds and searches |
+| **LINK**      | Whoever has the link, signed in or not, and involved people | Any authenticated user who has the link; without it as for PRIVATE | In no list, feed or search for uninvolved users; a logged game as below |
 | **PRIVATE**   | Involved people only     | Owner, editors, admins and accepted invitees only | Invisible to uninvolved users     |
 
 The tier that counts is the game's **audience** (`Game.audience`, `GameAudience`): the visibility chosen for the game, but `PRIVATE` for every game of an `UNLISTED` league. A closed league therefore closes its games everywhere, and they are as they were when it is `PUBLIC` again. The API shows the audience as `Game.visibility`, and the policy gets it as `game_visibility`. Whatever decides who sees a game asks the audience, never the stored visibility.
 
-Only a planned game that belongs to no league and no group can be `PROTECTED`. A league's game, a group's game and a game logged after it was played are `PUBLIC` or `PRIVATE`.
+Which tiers can be chosen depends on what the game is:
+
+| Game | Tiers |
+| --- | --- |
+| Planned, of no league and no group | `PUBLIC`, `PROTECTED`, `LINK`, `PRIVATE` |
+| Planned in a group | `PUBLIC`, `LINK`, `PRIVATE` |
+| Of a league | `PUBLIC`, `PRIVATE` |
+| Logged after it was played | `LINK`, `PRIVATE` |
+
+**The link of a game:** A `LINK` game has a token, `Game.shareToken`, and no other game has one. It is made in the save that chooses `LINK` and removed in the save that chooses another tier, so choosing `LINK` again makes a new link and the old one stays dead. Whoever may read the game sees the token and can pass it on. The token goes with every call that needs it: `game(id, token)`, `gameEvents(gameId, token)`, `answerGame`, `addAthlete`, `moveAthlete`, `report` (`shareToken`) and the statistics queries (`shareTokens`). A person who is involved needs none, except to put or move themselves onto a team or a singles side, where only an accepted invitation, or running the game, stands in for it. Every check compares it again with the token the game has at that moment. A wrong token, an old one and none are answered alike, and like a game that does not exist. `Game.can` tells whoever is shown the game what they may do with its link.
+
+**A planned game opened by its link while signed out** shows no names: the persons on its sides and in its answers come without a name or an account, `Game.members` and `Game.media` are empty, and of its place only the city, the state and the country are shown. Signing in shows them.
 
 The column "Self-Join" holds from the start of the game on; before that a person answers the game, see [Answers](#answers). In a league game only the league's admins can put themselves on a side, in every tier, see [Joining a game yourself](#athletes).
 
-"Involved" means the user is the owner, an editor, somebody with a place in the game (also one who waits or can't come), an invitee (PENDING or ACCEPTED), or a member of the game's league or group with any role, admins of the league's organization included. Being in the league lets a person read its games, but does not let them answer one or see who has answered. A stand-in, who has a place in a league's game but is not in the league, reads the game; when the league is `UNLISTED`, `Game.belongsTo` still says `SEASON`, but the season, the league and the league's team on each side (`GameSide.leagueTeam`) are null for them. A game that was logged after it was played is read by other people only through its link, and only when it is not `PRIVATE`.
+"Involved" means the user is the owner, an editor, somebody with a place in the game (also one who waits or can't come), an invitee (PENDING or ACCEPTED), or a member of the game's league or group with any role, admins of the league's organization included. Being in the league lets a person read its games, but does not let them answer one or see who has answered. A stand-in, who has a place in a league's game but is not in the league, reads the game; when the league is `UNLISTED`, `Game.belongsTo` still says `SEASON`, but the season, the league and the league's team on each side (`GameSide.leagueTeam`) are null for them.
 
-**PRIVATE game filtering:** PRIVATE games are excluded from all game queries (`game(id)`, `games(...)`, `followingActivityFeed`, `Season.games`) and from a league's calendar feed when the viewer is not involved. `games(...)` without a filter for a person (`userId`, `myGames`, `organizedByMe`, `invitedToMe`) or a venue is the list for everybody: it holds no PRIVATE game at all, not even for the people involved, who find it among their own games, in the feed and on the page of its league or group. A calendar feed read without a valid token is read as an anonymous user; the URL of a PUBLIC league's feed carries no token, so it never answers with a PRIVATE game. `Group.games` and a group's calendar feed are for the group's members only, who are involved in all of its games; somebody else gets nothing there, even a participant who can open the game itself. `followingActivityFeed` and the list of a person's games also show logged games that are not `PRIVATE`, because both hand out the game's link. For someone who may not read the game, `game(id)` answers `NOT_FOUND` and the `gameEvents` subscription is refused with `FORBIDDEN`, each the same as for a game that does not exist.
+**Hidden games in lists:** PRIVATE games are excluded from all game queries (`game(id)`, `games(...)`, `followingActivityFeed`, `Season.games`) and from a league's calendar feed when the viewer is not involved. `games(...)` without a filter for a person (`userId`, `myGames`, `organizedByMe`, `invitedToMe`) or a venue is the list for everybody: it holds no PRIVATE and no LINK game at all, not even for the people involved, who find it among their own games, in the feed and on the page of its league or group. A calendar feed read without a valid token is read as an anonymous user; the URL of a PUBLIC league's feed carries no token, so it never answers with a PRIVATE game. `Group.games` and a group's calendar feed are for the group's members only, who are involved in all of its games; somebody else gets nothing there, even a participant who can open the game itself. A planned LINK game is kept out of all of these like a PRIVATE one, so no list hands its link to somebody who is not involved. A logged LINK game stands in `followingActivityFeed` and in the list of a player's games, with its link, for the signed-in people who are shown that player's games. For someone who may not read the game, `game(id)` answers `NOT_FOUND` and the `gameEvents` subscription is refused with `FORBIDDEN`, each the same as for a game that does not exist.
 
 **One exception, by decision:** `Season.standings` counts every regular game of the season, PRIVATE ones included, but no play-off and no friendly, for everyone who may read the season, because a league has one table. From the totals a viewer can work out that a PRIVATE regular game took place, between which teams and who won or that it was a tie, but not its score, date or place.
 
@@ -238,9 +251,9 @@ The column "Self-Join" holds from the start of the game on; before that a person
 
 **Searching for a place:** `placeSearch` is open to visitors. It offers a venue by its name only if it has a game that the viewer may read without its link and that no block hides from them, so a venue with nothing but hidden games does not come up. Unlike on the venue's page, a game logged after it was played counts here for the people involved in it. Places used before come only from games the viewer owns, not from games they only played in or edit, and a visitor gets none. Whatever the map finds is shown to everybody; a place of the map that has a venue already is shown as that venue. The search never shows which games are there.
 
-**A venue's page:** `venue(id)` is open to visitors, because a venue is a public place of the map: its name, address and point say nothing about who plays there. Its games are `games(...)` with the filter `venueId`, so a private game is listed there only for the people involved. `Venue.sports` counts exactly the games of that list. A venue with nothing but hidden games therefore looks like one without games, and a game logged after it was played counts for nobody, not even for the people in it; they find it among their own games.
+**A venue's page:** `venue(id)` is open to visitors, because a venue is a public place of the map: its name, address and point say nothing about who plays there. Its games are `games(...)` with the filter `venueId`, so a PRIVATE or LINK game is listed there only for the people involved. `Venue.sports` counts exactly the games of that list. A venue with nothing but hidden games therefore looks like one without games, and a game logged after it was played counts for nobody, not even for the people in it; they find it among their own games.
 
-**Visibility changes:** When a game's visibility changes, existing participants and invitees retain access. No participants or invitations are removed. Visibility controls discovery and future access, not retroactive removal.
+**Visibility changes:** When a game's visibility changes, existing participants and invitees retain access. No participants or invitations are removed. Leaving `LINK` ends the link at once, also for a page that is open: its subscription ends at the next event. Visibility controls discovery and future access, not retroactive removal.
 
 ### Filtering Games by Management Role
 
@@ -272,8 +285,8 @@ While nobody owns a game of a group, the group's admins may call all three. In a
 
 | Field           | Type                                                                               | Description                                                                                                                                                                                                                                                                                                 |
 | --------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `visibility`    | `PUBLIC` / `PROTECTED` / `PRIVATE`                                                 | Controls who can discover, view, and join the game. `PUBLIC`: anyone can view and self-join. `PROTECTED`: anyone can view, only the owner, editors, admins and accepted invitees can join. `PRIVATE`: only involved people can view, and the same people as for `PROTECTED` can join. In a league's game the league fills the sides, whatever the visibility, and an `UNLISTED` league makes it `PRIVATE`. Defaults to `PUBLIC`. |
-| `gameStatus`    | `SCHEDULED` / `IN_PROGRESS` / `COMPLETE` / `FINALIZED` / `CANCELLED` / `FORFEITED` | The game's lifecycle state. In a `FINALIZED` game only the owner, editors and admins can change statistics, sides and athletes. They can unfinalize it (`FINALIZED` → `COMPLETE`). A `CANCELLED` game can be `SCHEDULED` again until its start (`resumeGame`). A `FORFEITED` game stays so.                                       |
+| `visibility`    | `PUBLIC` / `PROTECTED` / `LINK` / `PRIVATE`                                        | Controls who can discover, view, and join the game. `PUBLIC`: anyone can view and self-join. `PROTECTED`: anyone can view, only the owner, editors, admins and accepted invitees can join. `LINK`: whoever has the link can view and self-join. `PRIVATE`: only involved people can view, and the same people as for `PROTECTED` can join. In a league's game the league fills the sides, whatever the visibility, and an `UNLISTED` league makes it `PRIVATE`. Defaults to `PUBLIC`. |
+| `gameStatus`    | `SCHEDULED` / `IN_PROGRESS` / `COMPLETE` / `FINALIZED` / `CANCELLED` / `FORFEITED` | The game's lifecycle state. In a `FINALIZED` game only the owner, editors and admins can change statistics, sides and athletes. They can unfinalize it (`FINALIZED` → `COMPLETE`). A `CANCELLED` game can be `SCHEDULED` again until its start (`resumeGame`). A `FORFEITED` game stays so.                                                                              |
 | `statEntryMode` | `OPEN` / `SELF_REPORT` / `MANAGER_ONLY`                                            | Controls which athletes can enter statistics while the game is not finalized. Defaults to `OPEN`. In a league it is the league's choice, see below.                                                                                                                                                                                                     |
 
 **Stat entry modes:**
@@ -311,8 +324,8 @@ Nobody can add or remove a side, or add, move or remove an athlete, when the gam
 | Operation                       | Who Can Do It               | Condition                                                              | GraphQL          |
 | ------------------------------- | --------------------------- | ---------------------------------------------------------------------- | ---------------- |
 | Add somebody else, or a guest   | Game owner, editor or admin | Game is not cancelled or forfeited; there is room                      | `addAthlete`     |
-| Add oneself                     | Any authenticated user      | The game has begun; its visibility is `PUBLIC`; not a league game; there is room | `addAthlete` |
-| Add oneself                     | Accepted invitee            | The game has begun; its visibility is `PROTECTED` or `PRIVATE`; not a league game; there is room | `addAthlete` |
+| Add oneself                     | Any authenticated user      | The game has begun; its visibility is `PUBLIC`, or `LINK` and they have the link; not a league game; there is room | `addAthlete` |
+| Add oneself                     | Accepted invitee            | The game has begun; its visibility is `PROTECTED`, `LINK` or `PRIVATE`; not a league game; there is room | `addAthlete` |
 | Bring a guest                   | Whoever plays in the game   | Not a league game; it is still ahead; at most two each; a place is free and nobody waits | `addAthlete` |
 | Put in somebody of a side who has not answered | The captain of the side's league team, or an organizer | The game is still ahead | `addAthlete` |
 | Move anybody, guests included   | Game owner, editor or admin | A team game, not cancelled or forfeited; also into a full team         | `moveAthlete`    |
@@ -345,7 +358,7 @@ Until a game starts, a person answers it with `answerGame`: `IN` or `OUT`. A pla
 
 | Operation | Who Can Do It | GraphQL |
 | --- | --- | --- |
-| Answer a game without a league | Anybody signed in when it is `PUBLIC`; otherwise the owner, editors, members and admins of its group, invitees, and whoever has a place in it | `answerGame` |
+| Answer a game without a league | Anybody signed in when it is `PUBLIC`, or `LINK` and they have the link; otherwise the owner, editors, members and admins of its group, invitees, and whoever has a place in it | `answerGame` |
 | Answer a league game | Whoever has a place in it, and invitees | `answerGame` |
 | See how many are in and how many wait | Whoever may read the game | `Game.answers`, `GameSide.answers` |
 | See who waits, who can't come and who has not answered, with their numbers | Owner, editors, members and admins of its group, admins of its league | `Game.answers` |
@@ -401,7 +414,7 @@ A row belongs to a place in the game (`GameAthlete`), and a save names the place
 
 The query and the save mutation of a category are named after it: `basketballStats(...)` and `saveBasketballStats`, `baseballPitchingStats(...)` and `saveBaseballPitchingStats`.
 
-All statistics queries support filtering by `gameIds` and/or `userIds`, with cursor-based pagination. Statistics queries also enforce **game visibility** — statistics for PRIVATE games are excluded for uninvolved viewers, using the same Cerbos-based filtering as game queries.
+All statistics queries support filtering by `gameIds` and/or `userIds`, with cursor-based pagination. Statistics queries also enforce **game visibility** — statistics for PRIVATE and LINK games are excluded for uninvolved viewers, using the same Cerbos-based filtering as game queries. `shareTokens` lets in the LINK games whose links the viewer has.
 
 ### Results Finalization
 
@@ -478,7 +491,7 @@ Game media items (images, videos, link previews) are attached to games. The `Gam
 
 For image/video **uploads**, the two-phase upload flow in [Resources](#resources-file-uploads) applies. The `gameMedia` upload context restricts `requestUpload` to game owners, editors, admins and participants. A `GameMedia` record is created when `confirmGameMediaUpload` is called for the uploaded resource.
 
-**Blocking on reads:** The `Game.media` resolver uses Cerbos PlanResources to filter out media uploaded by blocked users. Anonymous users see all media. `addGameMediaLink` follows the same rule: a link that is already in the game is a success, and `gameMedia` is null when the caller and the person who added it are in a block.
+**Blocking on reads:** The `Game.media` resolver uses Cerbos PlanResources to filter out media uploaded by blocked users. Anonymous users see all media, except in a planned game opened by its link, where they see none. `addGameMediaLink` follows the same rule: a link that is already in the game is a success, and `gameMedia` is null when the caller and the person who added it are in a block.
 
 ---
 
@@ -1017,7 +1030,7 @@ Only `staff` read and decide reports: `report_case:decide` covers both, and `Cur
 
 ## Game Invitations
 
-Whoever runs a game ([Who runs a game](#who-runs-a-game)) can invite users to join it. Invitations grant access to PROTECTED and PRIVATE games.
+Whoever runs a game ([Who runs a game](#who-runs-a-game)) can invite users to join it. Invitations grant access to PROTECTED, LINK and PRIVATE games.
 
 ### Invitation Lifecycle
 
@@ -1029,9 +1042,9 @@ Whoever runs a game ([Who runs a game](#who-runs-a-game)) can invite users to jo
 
 There is no `DECLINED` status — declining deletes the invitation row entirely (to avoid social awkwardness in a friends app). There is no expiry mechanism.
 
-**An answer to the game answers the invitation.** `answerGame` with `IN` accepts the open invitation, with `OUT` it deletes the invitation. After `OUT` a PRIVATE game stays readable only for who keeps a place in it or has a role, see [Answers](#answers).
+**An answer to the game answers the invitation.** `answerGame` with `IN` accepts the open invitation, with `OUT` it deletes the invitation. After `OUT` a PRIVATE game, or a LINK game without its link, stays readable only for who keeps a place in it or has a role, see [Answers](#answers).
 
-**Accept does not auto-join.** Accepting grants permission to join (and view access for PRIVATE games). The invitee then answers the game, or joins it once it has begun. In a league game accepting gives no way onto a side: an admin puts the invitee on one.
+**Accept does not auto-join.** Accepting grants permission to join (and view access for LINK and PRIVATE games). The invitee then answers the game, or joins it once it has begun. In a league game accepting gives no way onto a side: an admin puts the invitee on one.
 
 ### Invitation Operations
 
@@ -1107,14 +1120,15 @@ An administrator of an organization is one of each of its leagues too. An organi
 
 | Operation | Who Can Do It                    | GraphQL              |
 | --------- | -------------------------------- | -------------------- |
-| Subscribe | Anyone who can **read** the game | `gameEvents(gameId)` |
+| Subscribe | Anyone who can **read** the game | `gameEvents(gameId, token)` |
 
 The `gameEvents` subscription performs a Cerbos READ check on the game at subscription time and again before every event about the game. This means:
 
-- **Planned PUBLIC/PROTECTED games:** Any user (including anonymous) can subscribe
-- **PRIVATE games and all LOGGED games:** Only managers, participants, invitees and members of the game's league or group can subscribe, and a share token does not help. Everybody else is refused with `FORBIDDEN`, as for a game that does not exist
+- **PUBLIC and PROTECTED games:** Any user (including anonymous) can subscribe
+- **LINK games:** Whoever sends the game's token can subscribe, too. It is compared again before every event, so the subscription ends when the link does
+- **PRIVATE games, and LINK games without the token:** Only managers, participants, invitees and members of the game's league or group can subscribe. Everybody else is refused with `FORBIDDEN`, as for a game that does not exist
 
-Someone who may subscribe gets a `GameSubscriptionStartedEvent` with the game first; someone who may not gets the refusal and no event. The game is read for each subscriber before every event about it, with their roles of that moment. Someone who may no longer see it is ended with `FORBIDDEN`. Blocks do not decide today who may see a game, but the people in an event are shown by the subscriber's blocks of that moment. No check of whether someone may see a game is asked with their blocks, whether it is one game, a list, the activity feed, the games of a season or a league, or a live event: the game policy has no rule that reads them. All of these checks get their principal from `GamePermissionPrincipals`, so blocks added there would reach all of them. `Group.games` and a group's calendar feed ask only whether the viewer may see the group; the answer is the same, because the game policy lets every member of a group read all of its games. `followingActivityFeed` asks the game policy inside its query, as a reader who has the link of every logged game. That it also leaves games out because of a block is a rule of its query, not of the policy; `games(...)` shares the part about the owner. A `GameStatsChangedEvent` asks no permission: whoever may see the game may see its statistics, every row of them, with the persons shown as on the sides of the game. Losing a role in a group, a league or an organization changes no game, but the game is read again at once for that person alone: their subscription ends if they may no longer see it, and otherwise they are sent the game as it is for them now. The same happens for every subscriber of a league's games, signed in or not, when the visibility of the league changes.
+Someone who may subscribe gets a `GameSubscriptionStartedEvent` with the game first; someone who may not gets the refusal and no event. The game is read for each subscriber before every event about it, with their roles of that moment. Someone who may no longer see it is ended with `FORBIDDEN`. Blocks do not decide today who may see a game, but the people in an event are shown by the subscriber's blocks of that moment. No check of whether someone may see a game is asked with their blocks, whether it is one game, a list, the activity feed, the games of a season or a league, or a live event: the game policy has no rule that reads them. All of these checks get their principal from `GamePermissionPrincipals`, so blocks added there would reach all of them. `Group.games` and a group's calendar feed ask only whether the viewer may see the group; the answer is the same, because the game policy lets every member of a group read all of its games. `followingActivityFeed` asks the game policy inside its query, as a reader who has the link of every logged game. That it also leaves games out because of a block is a rule of its query, not of the policy; `games(...)` shares the part about the owner. A `GameStatsChangedEvent` asks no permission, except of a subscriber who sent a token, for whom the game is read again: whoever may see the game may see its statistics, every row of them, with the persons shown as on the sides of the game. Losing a role in a group, a league or an organization changes no game, but the game is read again at once for that person alone: their subscription ends if they may no longer see it, and otherwise they are sent the game as it is for them now. The same happens for every subscriber of a league's games, signed in or not, when the visibility of the league changes.
 
 ### Chat Events
 
@@ -1197,7 +1211,8 @@ An admin of the game's league or group may do what an editor may do here, and ma
 | Action                                  | Anonymous | Authenticated | Owner | Editor | Participant | Accepted Invitee | Pending Invitee |
 | --------------------------------------- | --------- | ------------- | ----- | ------ | ----------- | ---------------- | --------------- |
 | View game (PUBLIC/PROTECTED)            | Yes       | Yes           | Yes   | Yes    | Yes         | Yes              | Yes             |
-| View game (PRIVATE)                     |           |               | Yes   | Yes    | Yes         | Yes              | Yes             |
+| View game (LINK, with the link)         | Yes       | Yes           | Yes   | Yes    | Yes         | Yes              | Yes             |
+| View game (LINK without it, PRIVATE)    |           |               | Yes   | Yes    | Yes         | Yes              | Yes             |
 | View game (FINALIZED)                   | Yes       | Yes           | Yes   | Yes    | Yes         | Yes              | Yes             |
 | Create game                             |           | Yes           |       |        |             |                  |                 |
 | Update game                             |           |               | Yes   | Yes    |             |                  |                 |
@@ -1207,10 +1222,10 @@ An admin of the game's league or group may do what an editor may do here, and ma
 | Add/Remove editor                       |           |               | Yes   |        |             |                  |                 |
 | Transfer ownership                      |           |               | Yes   |        |             |                  |                 |
 | Add other people                        |           |               | Yes   | Yes    |             |                  |                 |
-| Self-join (PUBLIC)                      |           | Yes           | Yes   | Yes    |             | Yes              | Yes             |
-| Self-join (PROTECTED/PRIVATE)           |           |               | Yes   | Yes    |             | Yes              |                 |
-| Answer (PUBLIC)                         |           | Yes           | Yes   | Yes    | Yes         | Yes              | Yes             |
-| Answer (PROTECTED/PRIVATE)              |           |               | Yes   | Yes    | Yes         | Yes              | Yes             |
+| Self-join (PUBLIC, or LINK with the link) |         | Yes           | Yes   | Yes    |             | Yes              | Yes             |
+| Self-join (PROTECTED, LINK without it, PRIVATE) |   |               | Yes   | Yes    |             | Yes              |                 |
+| Answer (PUBLIC, or LINK with the link)  |           | Yes           | Yes   | Yes    | Yes         | Yes              | Yes             |
+| Answer (PROTECTED, LINK without it, PRIVATE) |      |           |               | Yes   | Yes    | Yes         | Yes              | Yes             |
 | Bring a guest (not in a league game)    |           |               | Yes   | Yes    | Yes         |                  |                 |
 | Self-remove from game                   |           |               |       |        | Yes         |                  |                 |
 | Finalize results (requires COMPLETE)    |           |               | Yes   | Yes    |             |                  |                 |

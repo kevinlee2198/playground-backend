@@ -44,7 +44,6 @@ public final class ResourceAttributeEnrichers {
     static final String GAME_RECORDED = "game_recorded";
     static final String GAME_BELONGS_TO = "game_belongs_to";
     static final String GAME_GROUP_ID = "game_group_id";
-    static final String GAME_ORIGIN = "game_origin";
     static final String LINK_ACCESS = "link_access";
 
     public static final String GAME_LEAGUE_ID = "game_league_id";
@@ -92,9 +91,8 @@ public final class ResourceAttributeEnrichers {
 
     /**
      * Enricher that sets game_owner_id, game_editor_ids, game_visibility, game_place_user_ids,
-     * game_pending_invitee_ids, game_accepted_invitee_ids, game_origin and link_access attributes.
-     * Used for game READ checks where Cerbos needs to evaluate PRIVATE visibility conditions,
-     * invitee-based access, and whether someone not in a LOGGED game presented its link.
+     * game_pending_invitee_ids, game_accepted_invitee_ids and link_access attributes.
+     * Used to ask who may read the game and who may answer whether they come.
      *
      * @param ownerUserId             user ID of the game owner
      * @param editorUserIds           user IDs of game editors
@@ -102,8 +100,7 @@ public final class ResourceAttributeEnrichers {
      * @param placeUserIds            user IDs of everybody with a place in the game, whatever they answered
      * @param pendingInviteeUserIds   user IDs of users with PENDING invitations
      * @param acceptedInviteeUserIds  user IDs of users with ACCEPTED invitations
-     * @param origin                  the name of the game's origin ("PLANNED" or "LOGGED")
-     * @param linkAccess              true only when the caller presented the game's own share token
+     * @param linkAccess              true only when the caller holds the game's link
      */
     public static ResourceAttributeEnricher gameReadContext(
             Long ownerUserId,
@@ -112,36 +109,7 @@ public final class ResourceAttributeEnrichers {
             List<Long> placeUserIds,
             List<Long> pendingInviteeUserIds,
             List<Long> acceptedInviteeUserIds,
-            String origin,
             boolean linkAccess) {
-        ResourceAttributeEnricher involved = gameAnswerContext(
-                ownerUserId, editorUserIds, audience, placeUserIds, pendingInviteeUserIds, acceptedInviteeUserIds);
-        return () -> {
-            Map<String, PermissionAttribute> attrs = new HashMap<>(involved.enrich());
-            attrs.put(GAME_ORIGIN, PermissionAttribute.stringValue(origin));
-            attrs.put(LINK_ACCESS, PermissionAttribute.boolValue(linkAccess));
-            return attrs;
-        };
-    }
-
-    /**
-     * Enricher that sets game_owner_id, game_editor_ids, game_visibility, game_place_user_ids,
-     * game_pending_invitee_ids and game_accepted_invitee_ids attributes. Used to ask who may answer whether they come.
-     *
-     * @param ownerUserId            user ID of the game owner
-     * @param editorUserIds          user IDs of game editors
-     * @param audience               who sees the game, which its league can narrow
-     * @param placeUserIds           user IDs of everybody with a place in the game, whatever they answered
-     * @param pendingInviteeUserIds  user IDs of users with PENDING invitations
-     * @param acceptedInviteeUserIds user IDs of users with ACCEPTED invitations
-     */
-    public static ResourceAttributeEnricher gameAnswerContext(
-            Long ownerUserId,
-            List<Long> editorUserIds,
-            GameVisibility audience,
-            List<Long> placeUserIds,
-            List<Long> pendingInviteeUserIds,
-            List<Long> acceptedInviteeUserIds) {
         PermissionAttribute editors = toUserIdList(editorUserIds);
         PermissionAttribute places = toUserIdList(placeUserIds);
         PermissionAttribute pendingInvitees = toUserIdList(pendingInviteeUserIds);
@@ -158,7 +126,9 @@ public final class ResourceAttributeEnrichers {
                         GAME_PENDING_INVITEE_IDS,
                         pendingInvitees,
                         GAME_ACCEPTED_INVITEE_IDS,
-                        acceptedInvitees));
+                        acceptedInvitees,
+                        LINK_ACCESS,
+                        PermissionAttribute.boolValue(linkAccess)));
     }
 
     private static Map<String, PermissionAttribute> withOwner(
@@ -184,7 +154,8 @@ public final class ResourceAttributeEnrichers {
 
     /**
      * Enricher that sets game_owner_id, game_editor_ids, game_visibility, side_member_ids,
-     * game_pending_invitee_ids, game_accepted_invitee_ids, game_status, target_user_id, and game_recorded attributes.
+     * game_pending_invitee_ids, game_accepted_invitee_ids, game_status, target_user_id, game_recorded and link_access
+     * attributes.
      * Used for a side of a game, a team or a single athlete, where authorization may depend on whether
      * the acting user is on that side or an invitee, and on whether the account being
      * added or removed is the acting user.
@@ -198,6 +169,7 @@ public final class ResourceAttributeEnrichers {
      * @param gameStatus             the game's status name (e.g. "SCHEDULED", "IN_PROGRESS", "FINALIZED")
      * @param targetUserId           the account being added or removed, or null
      * @param gameRecorded           whether the game's result was entered after it was played
+     * @param linkAccess             true only when the caller holds the game's link
      */
     public static ResourceAttributeEnricher gameSideContext(
             Long ownerUserId,
@@ -208,7 +180,8 @@ public final class ResourceAttributeEnrichers {
             List<Long> acceptedInviteeUserIds,
             String gameStatus,
             Long targetUserId,
-            boolean gameRecorded) {
+            boolean gameRecorded,
+            boolean linkAccess) {
         PermissionAttribute editors = toUserIdList(editorUserIds);
         PermissionAttribute pendingInvitees = toUserIdList(pendingInviteeUserIds);
         PermissionAttribute acceptedInvitees = toUserIdList(acceptedInviteeUserIds);
@@ -225,6 +198,7 @@ public final class ResourceAttributeEnrichers {
                 attrs.put(TARGET_USER_ID, toUserIdAttribute(targetUserId));
             }
             attrs.put(GAME_RECORDED, PermissionAttribute.boolValue(gameRecorded));
+            attrs.put(LINK_ACCESS, PermissionAttribute.boolValue(linkAccess));
             return attrs;
         };
     }

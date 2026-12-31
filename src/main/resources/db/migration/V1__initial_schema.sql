@@ -201,7 +201,7 @@ CREATE TABLE game
     CONSTRAINT game_start_day_matches_date CHECK (start_day IS NULL OR start_date BETWEEN
           (start_day::timestamp AT TIME ZONE 'UTC') - interval '14 hours'
       AND (start_day::timestamp AT TIME ZONE 'UTC') + interval '12 hours'),
-    CONSTRAINT game_share_token_iff_logged CHECK ((origin = 'LOGGED') = (share_token IS NOT NULL)),
+    CONSTRAINT game_share_token_iff_link CHECK ((visibility = 'LINK') = (share_token IS NOT NULL)),
     CONSTRAINT game_share_token_format CHECK (share_token IS NULL OR share_token ~ '^[A-Za-z0-9_-]{22}$'),
     CONSTRAINT fk_game_result_recorded_by FOREIGN KEY (result_recorded_by_id)
         REFERENCES playground_user (id) ON DELETE SET NULL
@@ -1742,9 +1742,9 @@ ALTER TABLE game ADD CONSTRAINT game_stat_entry_mode_outside_seasons
 ALTER TABLE game ADD CONSTRAINT game_season_visibility
     CHECK (season_id IS NULL OR visibility IN ('PUBLIC', 'PRIVATE'));
 ALTER TABLE game ADD CONSTRAINT game_group_visibility
-    CHECK (group_id IS NULL OR visibility IN ('PUBLIC', 'PRIVATE'));
+    CHECK (group_id IS NULL OR visibility IN ('PUBLIC', 'LINK', 'PRIVATE'));
 ALTER TABLE game ADD CONSTRAINT game_logged_shape CHECK (origin = 'PLANNED' OR (
-    visibility IN ('PUBLIC', 'PRIVATE') AND season_id IS NULL AND group_id IS NULL AND source_series_id IS NULL));
+    visibility IN ('LINK', 'PRIVATE') AND season_id IS NULL AND group_id IS NULL AND source_series_id IS NULL));
 ALTER TABLE game ADD CONSTRAINT game_recorded_standalone CHECK (result_recorded_at IS NULL OR (
     season_id IS NULL AND group_id IS NULL AND source_series_id IS NULL));
 ALTER TABLE game ADD CONSTRAINT game_season_without_places CHECK (season_id IS NULL OR places IS NULL);
