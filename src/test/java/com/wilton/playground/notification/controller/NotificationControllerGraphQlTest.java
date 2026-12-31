@@ -13,7 +13,6 @@ import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.service.GameInvitationService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.notification.controller.dto.AddedToGameNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.FollowRequestApprovedNotificationGraphQLDto;
@@ -72,9 +71,6 @@ class NotificationControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private GameGraphQLDtoFactory gameGraphQLDtoFactory;
-
-    @MockitoBean
-    private GameInvitationService gameInvitationService;
 
     @MockitoBean
     private ConversionService conversionService;

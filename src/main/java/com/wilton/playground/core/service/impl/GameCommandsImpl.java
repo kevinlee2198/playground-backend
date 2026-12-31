@@ -7,7 +7,6 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameAthlete;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.repository.GameAthleteRepository;
-import com.wilton.playground.core.repository.GameInvitationRepository;
 import com.wilton.playground.core.repository.GameMediaRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameResultRepository;
@@ -47,7 +46,6 @@ class GameCommandsImpl implements GameCommands {
     private final GameCreation gameCreation;
     private final GameRepository gameRepository;
     private final GameSideRepository gameSideRepository;
-    private final GameInvitationRepository gameInvitationRepository;
     private final GameMediaRepository gameMediaRepository;
     private final GameAthleteRepository gameAthleteRepository;
     private final GameAthleteAdder gameAthleteAdder;
@@ -65,7 +63,6 @@ class GameCommandsImpl implements GameCommands {
             GameCreation gameCreation,
             GameRepository gameRepository,
             GameSideRepository gameSideRepository,
-            GameInvitationRepository gameInvitationRepository,
             GameMediaRepository gameMediaRepository,
             GameAthleteRepository gameAthleteRepository,
             GameAthleteAdder gameAthleteAdder,
@@ -80,7 +77,6 @@ class GameCommandsImpl implements GameCommands {
         this.gameCreation = gameCreation;
         this.gameRepository = gameRepository;
         this.gameSideRepository = gameSideRepository;
-        this.gameInvitationRepository = gameInvitationRepository;
         this.gameMediaRepository = gameMediaRepository;
         this.gameAthleteRepository = gameAthleteRepository;
         this.gameAthleteAdder = gameAthleteAdder;
@@ -216,7 +212,6 @@ class GameCommandsImpl implements GameCommands {
         }
         List<Long> ids = locked.stream().map(game -> game.game().getId()).toList();
         gameSideRepository.findWithLockByGame_IdInOrderByIdAsc(ids);
-        gameInvitationRepository.findWithLockByGame_IdInOrderByIdAsc(ids);
         gameMediaRepository.findWithLockByGame_IdInOrderByIdAsc(ids);
         gameRepository.deleteAllByIdInBatch(ids);
         fileRemoval.removeAllOf(UploadPurpose.GAME_MEDIA, ids);

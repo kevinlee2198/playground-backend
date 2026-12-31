@@ -18,7 +18,6 @@ import com.wilton.playground.core.domain.GameAthlete;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.domain.LeagueOfGame;
 import com.wilton.playground.core.repository.GameAthleteRepository;
-import com.wilton.playground.core.repository.GameInvitationRepository;
 import com.wilton.playground.core.repository.GameMediaRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameResultRepository;
@@ -59,9 +58,6 @@ class GameCommandsImplTest {
 
     @Mock
     private GameSideRepository gameSideRepository;
-
-    @Mock
-    private GameInvitationRepository gameInvitationRepository;
 
     @Mock
     private GameMediaRepository gameMediaRepository;
@@ -105,7 +101,6 @@ class GameCommandsImplTest {
                 gameCreation,
                 gameRepository,
                 gameSideRepository,
-                gameInvitationRepository,
                 gameMediaRepository,
                 gameAthleteRepository,
                 gameAthleteAdder,
@@ -124,10 +119,8 @@ class GameCommandsImplTest {
         gameCommands.deleteGames(List.of(lockedGame(1L), lockedGame(2L)));
 
         List<Long> ids = List.of(1L, 2L);
-        InOrder order =
-                inOrder(gameSideRepository, gameInvitationRepository, gameMediaRepository, gameRepository, fileRemoval);
+        InOrder order = inOrder(gameSideRepository, gameMediaRepository, gameRepository, fileRemoval);
         order.verify(gameSideRepository).findWithLockByGame_IdInOrderByIdAsc(ids);
-        order.verify(gameInvitationRepository).findWithLockByGame_IdInOrderByIdAsc(ids);
         order.verify(gameMediaRepository).findWithLockByGame_IdInOrderByIdAsc(ids);
         order.verify(gameRepository).deleteAllByIdInBatch(ids);
         order.verify(fileRemoval).removeAllOf(UploadPurpose.GAME_MEDIA, ids);

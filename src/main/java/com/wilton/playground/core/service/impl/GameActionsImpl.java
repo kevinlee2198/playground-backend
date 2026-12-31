@@ -21,7 +21,6 @@ import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.repository.SideIdRow;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameActions;
-import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameWriteGate;
@@ -53,7 +52,6 @@ class GameActionsImpl implements GameActions {
     private final GameAthleteRepository gameAthleteRepository;
     private final GameSides gameSides;
     private final GameOwnershipResolver gameOwnershipResolver;
-    private final GameInviteeResolver gameInviteeResolver;
     private final GameResultRepository gameResultRepository;
     private final GameWriteGate gameWriteGate;
     private final GamePermissionPrincipals gamePermissionPrincipals;
@@ -67,7 +65,6 @@ class GameActionsImpl implements GameActions {
             GameAthleteRepository gameAthleteRepository,
             GameSides gameSides,
             GameOwnershipResolver gameOwnershipResolver,
-            GameInviteeResolver gameInviteeResolver,
             GameResultRepository gameResultRepository,
             GameWriteGate gameWriteGate,
             GamePermissionPrincipals gamePermissionPrincipals,
@@ -78,7 +75,6 @@ class GameActionsImpl implements GameActions {
         this.gameAthleteRepository = gameAthleteRepository;
         this.gameSides = gameSides;
         this.gameOwnershipResolver = gameOwnershipResolver;
-        this.gameInviteeResolver = gameInviteeResolver;
         this.gameResultRepository = gameResultRepository;
         this.gameWriteGate = gameWriteGate;
         this.gamePermissionPrincipals = gamePermissionPrincipals;
@@ -316,7 +312,6 @@ class GameActionsImpl implements GameActions {
                     new PolicyFacts(
                             GameAuthScope.of(game, callersToken.apply(game)),
                             gameOwnershipResolver.resolve(gameId),
-                            gameInviteeResolver.resolve(gameId),
                             game.getStatEntryMode()));
         }
         return facts;

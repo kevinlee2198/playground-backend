@@ -68,7 +68,6 @@ import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameAthleteUserIdResolver;
 import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameEventPublisher;
-import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParentLocks;
@@ -159,9 +158,6 @@ class GameServiceImplTest {
     private GameAthleteUserIdResolver gameAthleteUserIdResolver;
 
     @Mock
-    private GameInviteeResolver gameInviteeResolver;
-
-    @Mock
     private PlanResourcesResult plan;
 
     @Mock
@@ -206,7 +202,7 @@ class GameServiceImplTest {
                 gameMetadataService,
                 gameOwnershipResolver,
                 gameAthleteUserIdResolver,
-                gameInviteeResolver,
+                _ -> TestConstants.NO_COMMUNITIES,
                 gamePermissionPrincipals,
                 new GameAccessSql(permissionService, gamePermissionPrincipals, entityManager),
                 gameWriteGate,
@@ -221,7 +217,6 @@ class GameServiceImplTest {
         when(gameAnswers.isComing(any())).thenReturn(true);
         when(gameAnswers.settleAfterAChange(any(), anyBoolean())).thenReturn(Settled.withoutNews(1L));
         when(gameAthleteUserIdResolver.resolvePlaceUserIds(any())).thenReturn(Set.of());
-        when(gameInviteeResolver.resolve(any())).thenReturn(new GameInviteeResolver.GameInvitees(List.of(), List.of()));
     }
 
     @Nested

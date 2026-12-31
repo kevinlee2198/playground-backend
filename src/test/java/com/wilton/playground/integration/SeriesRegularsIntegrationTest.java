@@ -87,9 +87,7 @@ class SeriesRegularsIntegrationTest extends AbstractSeriesIntegrationTest {
 
         does(ann, alwaysIn(seriesId));
 
-        assertThat(jdbcTemplate.queryForList(
-                        "SELECT status FROM game_invitation WHERE game_id = ?", String.class, Long.valueOf(gameId)))
-                .containsExactly("ACCEPTED");
+        assertThat(answersOf(gameId)).isEqualTo(Map.of(ann.id(), "IN"));
     }
 
     @Test

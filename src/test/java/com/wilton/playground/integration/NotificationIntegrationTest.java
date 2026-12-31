@@ -172,31 +172,24 @@ class NotificationIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void invitationDeclined_listLoads_gameAndInvitationNull_otherNotificationWhole() {
+        void invitationTakenBack_listLoads_gameNull_otherNotificationWhole() {
             Long ownerId = getCurrentUserId(owner);
             String gameId = createPrivateGame();
-            String invitationId = invite(gameId);
+            invite(gameId);
             followUser(owner, playerId);
             awaitNotificationCount(player, 2);
 
-            player.document("""
-                            mutation {
-                              declineGameInvitation(input: { invitationId: %s }) {
-                                ... on DeclineGameInvitationResponse { id }
-                              }
-                            }
-                            """.formatted(invitationId))
+            owner.document("mutation { %s { __typename } }"
+                            .formatted(RosterMutations.withdrawInvitations(gameId, rosters.placeOf(gameId, playerId))))
                     .execute()
-                    .path("declineGameInvitation.id")
+                    .path("withdrawGameInvitations.__typename")
                     .entity(String.class)
-                    .isEqualTo(invitationId);
+                    .isEqualTo("WithdrawGameInvitationsResponse");
 
             List<Map<String, Object>> nodes = notifications();
 
             assertThat(nodes).hasSize(2);
-            assertThat(node(nodes, "GameInvitationReceivedNotification"))
-                    .containsEntry("game", null)
-                    .containsEntry("invitation", null);
+            assertThat(node(nodes, "GameInvitationReceivedNotification")).containsEntry("game", null);
             assertThat(node(nodes, "NewFollowerNotification"))
                     .containsEntry("follower", Map.of("id", String.valueOf(ownerId)));
         }
@@ -241,9 +234,7 @@ class NotificationIntegrationTest extends AbstractIntegrationTest {
             List<Map<String, Object>> nodes = notifications();
 
             assertThat(node(nodes, "GameStartedNotification")).containsEntry("game", null);
-            assertThat(node(nodes, "GameInvitationReceivedNotification"))
-                    .containsEntry("game", null)
-                    .containsEntry("invitation", null);
+            assertThat(node(nodes, "GameInvitationReceivedNotification")).containsEntry("game", null);
         }
 
         private String createPrivateGame() {
@@ -263,18 +254,18 @@ class NotificationIntegrationTest extends AbstractIntegrationTest {
                     .get();
         }
 
-        private String invite(String gameId) {
-            return owner.document("""
+        private void invite(String gameId) {
+            owner.document("""
                             mutation {
                               sendGameInvitations(input: { gameId: %s, userIds: [%d] }) {
-                                ... on SendGameInvitationsResponse { invitations { id } }
+                                ... on SendGameInvitationsResponse { notInvited }
                               }
                             }
                             """.formatted(gameId, playerId))
                     .execute()
-                    .path("sendGameInvitations.invitations[0].id")
-                    .entity(String.class)
-                    .get();
+                    .path("sendGameInvitations.notInvited")
+                    .entityList(String.class)
+                    .hasSize(0);
         }
 
         private String addAthlete(String gameId) {
@@ -302,7 +293,7 @@ class NotificationIntegrationTest extends AbstractIntegrationTest {
                                   node {
                                     __typename
                                     ... on GameStartedNotification { game { id } }
-                                    ... on GameInvitationReceivedNotification { game { id } invitation { id } }
+                                    ... on GameInvitationReceivedNotification { game { id } }
                                     ... on NewFollowerNotification { follower { id } }
                                   }
                                 }

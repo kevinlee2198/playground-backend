@@ -75,8 +75,6 @@ resources:
       game_editor_ids: []
       game_visibility: PUBLIC
       game_place_user_ids: ["5"]
-      game_pending_invitee_ids: []
-      game_accepted_invitee_ids: []
       link_access: false
   linkGame:
     kind: game
@@ -86,8 +84,6 @@ resources:
       game_editor_ids: []
       game_visibility: LINK
       game_place_user_ids: ["5"]
-      game_pending_invitee_ids: []
-      game_accepted_invitee_ids: []
       link_access: false
   linkGameOpenedByItsLink:
     kind: game
@@ -110,8 +106,6 @@ resources:
       game_editor_ids: []
       game_visibility: LINK
       game_place_user_ids: ["5"]
-      game_pending_invitee_ids: []
-      game_accepted_invitee_ids: []
   privateGame:
     kind: game
     id: privateGame
@@ -184,7 +178,7 @@ tests:
     input:
       principals: [owner, editor, leagueAdmin, groupAdmin, stranger, anonymous]
       resources: [pickup]
-      actions: [update, start, end, send_invitation, cancel_invitation, set_visibility, delete, manage_editors]
+      actions: [update, start, end, send_invitation, set_visibility, delete, manage_editors]
     expected:
       - principal: owner
         resource: pickup
@@ -193,7 +187,6 @@ tests:
           start: EFFECT_ALLOW
           end: EFFECT_ALLOW
           send_invitation: EFFECT_ALLOW
-          cancel_invitation: EFFECT_ALLOW
           set_visibility: EFFECT_ALLOW
           delete: EFFECT_ALLOW
           manage_editors: EFFECT_ALLOW
@@ -204,16 +197,15 @@ tests:
           start: EFFECT_ALLOW
           end: EFFECT_ALLOW
           send_invitation: EFFECT_ALLOW
-          cancel_invitation: EFFECT_ALLOW
           set_visibility: EFFECT_ALLOW
           delete: EFFECT_DENY
           manage_editors: EFFECT_DENY
 
-  - name: a league's admins run its game, and its owner and editors do not
+  - name: a league's admins run its game but invite nobody to it, and its owner and editors do nothing
     input:
       principals: [owner, editor, leagueAdmin, groupAdmin, stranger, anonymous]
       resources: [leagues]
-      actions: [update, start, end, send_invitation, cancel_invitation, set_visibility, delete, manage_editors]
+      actions: [update, start, end, send_invitation, set_visibility, delete, manage_editors]
     expected:
       - principal: leagueAdmin
         resource: leagues
@@ -221,8 +213,7 @@ tests:
           update: EFFECT_ALLOW
           start: EFFECT_ALLOW
           end: EFFECT_ALLOW
-          send_invitation: EFFECT_ALLOW
-          cancel_invitation: EFFECT_ALLOW
+          send_invitation: EFFECT_DENY
           set_visibility: EFFECT_ALLOW
           delete: EFFECT_ALLOW
           manage_editors: EFFECT_DENY
@@ -231,7 +222,7 @@ tests:
     input:
       principals: [scorekeeper, scorekeeperOfAnotherLeague, leagueMember]
       resources: [leagues, pickup, groupsWithoutAnOwner]
-      actions: [update, start, end, send_invitation, cancel_invitation, set_visibility, delete, manage_editors]
+      actions: [update, start, end, send_invitation, set_visibility, delete, manage_editors]
     expected:
       - principal: scorekeeper
         resource: leagues
@@ -240,7 +231,6 @@ tests:
           start: EFFECT_ALLOW
           end: EFFECT_ALLOW
           send_invitation: EFFECT_DENY
-          cancel_invitation: EFFECT_DENY
           set_visibility: EFFECT_DENY
           delete: EFFECT_DENY
           manage_editors: EFFECT_DENY
@@ -280,7 +270,7 @@ tests:
     input:
       principals: [owner, ownerInTheGroup, editor, editorInTheGroup]
       resources: [withoutSayingWhatItBelongsTo]
-      actions: [update, start, end, send_invitation, cancel_invitation, set_visibility, delete, manage_editors]
+      actions: [update, start, end, send_invitation, set_visibility, delete, manage_editors]
     expected:
       - principal: ownerInTheGroup
         resource: withoutSayingWhatItBelongsTo

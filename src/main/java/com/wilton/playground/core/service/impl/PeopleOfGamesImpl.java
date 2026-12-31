@@ -37,7 +37,6 @@ class PeopleOfGamesImpl implements PeopleOfGames {
 
     private final GameRepository gameRepository;
     private final GameAthleteRepository gameAthleteRepository;
-    private final StandingInvitations standingInvitations;
     private final GameGroupMembers gameGroupMembers;
     private final GameService gameService;
     private final GameOwnershipResolver gameOwnershipResolver;
@@ -49,7 +48,6 @@ class PeopleOfGamesImpl implements PeopleOfGames {
     PeopleOfGamesImpl(
             GameRepository gameRepository,
             GameAthleteRepository gameAthleteRepository,
-            StandingInvitations standingInvitations,
             GameGroupMembers gameGroupMembers,
             GameService gameService,
             GameOwnershipResolver gameOwnershipResolver,
@@ -58,7 +56,6 @@ class PeopleOfGamesImpl implements PeopleOfGames {
             GameActions gameActions) {
         this.gameRepository = gameRepository;
         this.gameAthleteRepository = gameAthleteRepository;
-        this.standingInvitations = standingInvitations;
         this.gameGroupMembers = gameGroupMembers;
         this.gameService = gameService;
         this.gameOwnershipResolver = gameOwnershipResolver;
@@ -74,10 +71,6 @@ class PeopleOfGamesImpl implements PeopleOfGames {
         groupMembersByGameId(gameIds)
                 .forEach((gameId, members) -> members.forEach(
                         member -> gameIdsOf(member, gameIdsByAccount).add(gameId)));
-        standingInvitations
-                .inviteeIdsByGameId(gameIds)
-                .forEach((gameId, invitees) -> invitees.forEach(
-                        invitee -> gameIdsOf(invitee, gameIdsByAccount).add(gameId)));
         for (AthletePlaceRow place : gameAthleteRepository.findPlaceRowsByGameIdIn(gameIds)) {
             if (place.userId() == null) {
                 continue;
@@ -109,7 +102,7 @@ class PeopleOfGamesImpl implements PeopleOfGames {
                 accounts.remove(place.userId());
             }
         }
-        accounts.removeAll(standingInvitations.inviteeIdsByGameId(gameIds).getOrDefault(gameId, Set.of()));
+        accounts.removeAll(gameAthleteRepository.findInvitedUserIdsWithoutAnAnswer(gameId));
         return accounts;
     }
 

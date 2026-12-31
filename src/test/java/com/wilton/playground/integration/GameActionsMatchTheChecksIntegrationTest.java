@@ -452,7 +452,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
         return Stream.of(
                 row(INVITE, GameAction.INVITE, EDITOR, PICKUP, SCHEDULED, ALLOWED),
                 row(INVITE, GameAction.INVITE, EDITOR, PICKUP, IN_PROGRESS, ALLOWED),
-                row(INVITE, GameAction.INVITE, LEAGUE_ADMIN, LEAGUE, SCHEDULED, ALLOWED),
+                row(INVITE, GameAction.INVITE, LEAGUE_ADMIN, LEAGUE, SCHEDULED, REFUSED),
                 row(INVITE, GameAction.INVITE, GROUP_ADMIN, GROUP, SCHEDULED, ALLOWED),
                 row(INVITE, GameAction.INVITE, EDITOR, LEAGUE, SCHEDULED, REFUSED),
                 row(INVITE, GameAction.INVITE, GROUP_MEMBER, GROUP, SCHEDULED, REFUSED),
@@ -508,14 +508,15 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 row(JOIN_TEAM, JOINING, STRANGER, STARTED_YESTERDAY, IN_PROGRESS, REFUSED),
                 row(JOIN_TEAM, JOINING, STRANGER, PUBLIC_GROUP, COMPLETE, REFUSED),
                 row(JOIN_TEAM, JOINING, GROUP_MEMBER, PUBLIC_GROUP, COMPLETE, ALLOWED),
-                row(JOIN_TEAM, JOINING, INVITED, PICKUP, COMPLETE, ALLOWED),
-                row(JOIN_TEAM, JOINING, INVITED, PICKUP, FINALIZED, REFUSED),
-                row(JOIN_TEAM, JOINING, INVITED, PROTECTED, COMPLETE, ALLOWED),
-                row(JOIN_TEAM, JOINING, INVITED, TWO_DAYS_AGO, SCHEDULED, ALLOWED),
+                row(JOIN_TEAM, JOINING, INVITED, PICKUP, COMPLETE, REFUSED),
+                row(JOIN_TEAM, JOINING, INVITED, PICKUP, IN_PROGRESS, ALLOWED),
+                row(JOIN_TEAM, JOINING, INVITED, PROTECTED, COMPLETE, REFUSED),
+                row(JOIN_TEAM, JOINING, INVITED, PROTECTED, IN_PROGRESS, ALLOWED),
+                row(JOIN_TEAM, JOINING, INVITED, TWO_DAYS_AGO, SCHEDULED, REFUSED),
                 row(JOIN_TEAM, JOINING, EDITOR, PICKUP, COMPLETE, ALLOWED),
                 row(JOIN_SINGLES, JOINING, STRANGER, SINGLES, COMPLETE, REFUSED),
                 row(JOIN_SINGLES, JOINING, STRANGER, TWO_DAYS_AGO_SINGLES, SCHEDULED, REFUSED),
-                row(JOIN_SINGLES, JOINING, INVITED, SINGLES, COMPLETE, ALLOWED),
+                row(JOIN_SINGLES, JOINING, INVITED, SINGLES, COMPLETE, REFUSED),
                 row(ADD_TO_TEAM, GameAction.ADD_PARTICIPANTS, EDITOR, PICKUP, COMPLETE, ALLOWED),
                 row(ADD_TO_TEAM, GameAction.ADD_PARTICIPANTS, EDITOR, TWO_DAYS_AGO, SCHEDULED, ALLOWED),
                 row(ADD_TO_SINGLES, GameAction.ADD_PARTICIPANTS, OWNER, SINGLES, COMPLETE, ALLOWED));
@@ -572,7 +573,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 row(MOVE_ONESELF, JOINING, ON_THE_OTHER_TEAM, PICKUP, FINALIZED, REFUSED),
                 row(MOVE_ONESELF, JOINING, ON_THE_OTHER_TEAM, PICKUP, CANCELLED, REFUSED),
                 row(MOVE_ONESELF, JOINING, ON_THE_OTHER_TEAM, FULL_TEAM, SCHEDULED, REFUSED),
-                row(MOVE_ONESELF, JOINING, ON_THE_OTHER_TEAM, PROTECTED, SCHEDULED, REFUSED),
+                row(MOVE_ONESELF, JOINING, ON_THE_OTHER_TEAM, PROTECTED, SCHEDULED, ALLOWED),
                 row(MOVE_ONESELF, JOINING, ON_THE_OTHER_TEAM, LEAGUE, SCHEDULED, REFUSED),
                 row(MOVE_ONESELF, JOINING, ON_THE_OTHER_TEAM, PUBLIC_GROUP, SCHEDULED, ALLOWED),
                 row(MOVE_ONESELF, JOINING, ON_THE_OTHER_TEAM, ARCHIVED_GROUP, SCHEDULED, REFUSED));
@@ -616,12 +617,10 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
         Stream<Row> onlyTheGame = Stream.of(
                 row(SAY_IN, GameAction.ANSWER, STRANGER, PROTECTED, SCHEDULED, REFUSED),
                 row(SAY_IN, GameAction.ANSWER, STRANGER, FULL_TEAM, SCHEDULED, ALLOWED),
-                row(SAY_IN, GameAction.ANSWER, INVITED, LEAGUE, SCHEDULED, ALLOWED),
                 row(SAY_IN, GameAction.ANSWER, LEAGUE_ADMIN, LEAGUE, SCHEDULED, REFUSED),
                 row(SAY_IN, GameAction.ANSWER, STRANGER, SINGLES, SCHEDULED, ALLOWED),
                 row(SAY_IN_ON_THE_TEAM, GameAction.ANSWER, STRANGER, FULL_TEAM, SCHEDULED, REFUSED),
-                row(SAY_IN_ON_THE_TEAM, GameAction.ANSWER, ON_THE_OTHER_TEAM, PICKUP, SCHEDULED, ALLOWED),
-                row(SAY_IN_ON_THE_TEAM, GameAction.ANSWER, INVITED, LEAGUE, SCHEDULED, REFUSED));
+                row(SAY_IN_ON_THE_TEAM, GameAction.ANSWER, ON_THE_OTHER_TEAM, PICKUP, SCHEDULED, ALLOWED));
         return Stream.concat(
                 onlyTheGame,
                 Stream.of(SAY_IN, SAY_IN_ON_THE_TEAM)
@@ -737,7 +736,6 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                         "SELECT * FROM game WHERE id = ?",
                         "SELECT to_jsonb(result)::text AS result FROM game_result result WHERE id = ?",
                         "SELECT * FROM game_member WHERE game_id = ? ORDER BY id",
-                        "SELECT * FROM game_invitation WHERE game_id = ? ORDER BY id",
                         "SELECT * FROM stats_save_request WHERE game_id = ? ORDER BY id",
                         "SELECT * FROM game_media WHERE game_id = ? ORDER BY id",
                         "SELECT * FROM resource_metadata WHERE purpose = 'GAME_MEDIA' AND owner_entity_id = ? ORDER BY id")
@@ -931,12 +929,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 }
             }
             case ON_THE_OTHER_TEAM -> change(owner, addTo(otherTeamOf(gameId), arrived));
-            case INVITED -> {
-                change(owner, INVITE.formatted(gameId, arrived.id()));
-                change(
-                        arrived,
-                        "acceptGameInvitation(input: { invitationId: %d })".formatted(invitationOf(arrived, gameId)));
-            }
+            case INVITED -> change(owner, INVITE.formatted(gameId, arrived.id()));
             case BLOCKED_THE_OWNER -> block(arrived, owner);
             case BLOCKED_BY_AN_EDITOR -> block(people.get(EDITOR), arrived);
             case EDITOR_BLOCKED_BY_AN_EDITOR -> {
@@ -1020,14 +1013,6 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
 
     private static Long firstOrNull(List<Long> ids) {
         return ids.isEmpty() ? null : ids.getFirst();
-    }
-
-    private Long invitationOf(Account person, String gameId) {
-        return jdbcTemplate.queryForObject(
-                "SELECT id FROM game_invitation WHERE game_id = ? AND invitee_id = ?",
-                Long.class,
-                Long.parseLong(gameId),
-                person.id());
     }
 
     private void storeLinkOf(Account adder, String gameId) {

@@ -159,9 +159,6 @@ public class Game extends AbstractAuditingEntity<Long> {
     @OneToMany(mappedBy = "game", cascade = CascadeType.REMOVE, orphanRemoval = true)
     private Set<GameMember> gameMembers = new HashSet<>();
 
-    @OneToMany(mappedBy = "game", cascade = CascadeType.REMOVE, orphanRemoval = true)
-    private Set<GameInvitation> gameInvitations = new HashSet<>();
-
     public Game() {}
 
     public Game(Long id) {
@@ -435,13 +432,5 @@ public class Game extends AbstractAuditingEntity<Long> {
 
     public void setGameMembers(Set<GameMember> gameMembers) {
         this.gameMembers = gameMembers;
-    }
-
-    public Set<GameInvitation> getGameInvitations() {
-        return gameInvitations;
-    }
-
-    public void setGameInvitations(Set<GameInvitation> gameInvitations) {
-        this.gameInvitations = gameInvitations;
     }
 }

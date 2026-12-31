@@ -195,12 +195,12 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
     }
 
     @Test
-    void acceptedInviteeOfAProtectedGame_inABlockWithTheOwner_refused() {
+    void somebodyInvitedToAProtectedGame_inABlockWithTheOwner_refused() {
         String gameId = plannedGame("basketball", "FIVE_ON_FIVE", "PROTECTED");
         String teamId = addTeam(gameId, "Away");
         Account invitee = account("sjb-invitee");
-        acceptInvitation(joiner, sendInvitation(gameId, joiner));
-        acceptInvitation(invitee, sendInvitation(gameId, invitee));
+        invite(gameId, joiner);
+        invite(gameId, invitee);
         block(joiner, owner);
 
         assertRefused(selfJoin(joiner, teamId), ADD_ATHLETE);
@@ -425,19 +425,11 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
                 .isEqualTo("AddGameEditorResponse");
     }
 
-    private String sendInvitation(String gameId, Account invitee) {
-        Map<String, Object> sent = mutation(
-                owner,
-                "sendGameInvitations(input: { gameId: %s, userIds: [%s] })".formatted(gameId, invitee.id()),
-                "... on SendGameInvitationsResponse { invitations { id } }");
-        assertThat(sent.get("__typename")).isEqualTo("SendGameInvitationsResponse");
-        return (String) map(((List<?>) sent.get("invitations")).getFirst()).get("id");
-    }
-
-    private static void acceptInvitation(Account invitee, String invitationId) {
+    private void invite(String gameId, Account invitee) {
         assertThat(mutationTypename(
-                        invitee, "acceptGameInvitation(input: { invitationId: %s })".formatted(invitationId)))
-                .isEqualTo("AcceptGameInvitationResponse");
+                        owner,
+                        "sendGameInvitations(input: { gameId: %s, userIds: [%s] })".formatted(gameId, invitee.id())))
+                .isEqualTo("SendGameInvitationsResponse");
     }
 
     private void assertJoined(Account caller, String teamId) {

@@ -43,8 +43,6 @@ resourcePolicy:
       derivedRoles:
         - game_owner
         - game_editor
-        - game_pending_invitee
-        - game_accepted_invitee
         - game_group_member
         - game_group_admin
         - game_league_admin
@@ -77,8 +75,6 @@ resourcePolicy:
       effect: EFFECT_ALLOW
       derivedRoles:
         - game_place_holder
-        - game_pending_invitee
-        - game_accepted_invitee
 
     - actions:
         - answer
@@ -117,13 +113,18 @@ resourcePolicy:
         - update
         - start
         - end
-        - send_invitation
-        - cancel_invitation
       effect: EFFECT_ALLOW
       derivedRoles:
         - game_organizer
         - game_group_admin
         - game_league_admin
+
+    - actions:
+        - send_invitation
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_organizer
+        - game_group_admin
 
     - actions:
         - start

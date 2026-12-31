@@ -65,9 +65,6 @@ class LeavingAGroupsGamesIntegrationTest extends AbstractSeriesIntegrationTest {
         groups.addMember(groupId, ann.tester(), ann.id());
 
         assertThat(games).allSatisfy(game -> assertThat(answersOf(game)).isEmpty());
-        assertThat(jdbcTemplate.queryForList(
-                        "SELECT id FROM game_invitation WHERE game_id = ?", Long.class, Long.valueOf(games.getLast())))
-                .isEmpty();
         assertThat(ann.tester()
                         .document("query { group(id: %s) { series(id: %s) { viewerAlwaysIn } } }"
                                 .formatted(groupId, seriesId))

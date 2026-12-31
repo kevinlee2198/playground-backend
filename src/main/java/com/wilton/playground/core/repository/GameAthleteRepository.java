@@ -26,6 +26,10 @@ public interface GameAthleteRepository extends JpaRepository<GameAthlete, Long> 
     @Query("select p.person.userId from GameAthlete p where p.game.id = :gameId and p.person.userId is not null")
     Set<Long> findPlaceUserIdsByGameId(@Param("gameId") Long gameId);
 
+    @Query("select p.person.userId from GameAthlete p where p.game.id = :gameId"
+            + " and p.answer is null and p.invitedBy is not null and p.person.userId is not null")
+    Set<Long> findInvitedUserIdsWithoutAnAnswer(@Param("gameId") Long gameId);
+
     @Query("select p.person.userId from GameAthlete p"
             + " where p.game.id = :gameId and p.plays and p.side is not null and p.person.userId in :userIds")
     Set<Long> findUserIdsOnASide(@Param("gameId") Long gameId, @Param("userIds") Set<Long> userIds);

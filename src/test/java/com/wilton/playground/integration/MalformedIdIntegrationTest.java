@@ -135,9 +135,9 @@ class MalformedIdIntegrationTest extends AbstractIntegrationTest {
 
         assertRejectedWithoutTheValue(response, "sendGameInvitations", "$.userIds[1]", id, output, logStart);
         response.path("sendGameInvitations").pathDoesNotExist();
-        user.document("query { game(id: %s) { invitations(first: 10) { edges { node { id } } } } }".formatted(gameId))
+        user.document("query { game(id: %s) { answers { asked { id } } } }".formatted(gameId))
                 .execute()
-                .path("game.invitations.edges")
+                .path("game.answers.asked")
                 .entityList(Object.class)
                 .hasSize(0);
     }

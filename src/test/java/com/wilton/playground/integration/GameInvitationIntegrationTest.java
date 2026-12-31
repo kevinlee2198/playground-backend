@@ -1,875 +1,609 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.RosterMutations.ANSWERED;
+import static com.wilton.playground.integration.RosterMutations.ATHLETES_REMOVED;
+import static com.wilton.playground.integration.RosterMutations.ATHLETE_ADDED;
+import static com.wilton.playground.integration.RosterMutations.addToSingles;
+import static com.wilton.playground.integration.RosterMutations.removeAthletes;
+import static com.wilton.playground.integration.RosterMutations.sayCannot;
+import static com.wilton.playground.integration.RosterMutations.sayIn;
+import static com.wilton.playground.integration.RosterMutations.withdrawInvitations;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.sql.Timestamp;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
+import java.util.Objects;
 import java.util.stream.Stream;
-import org.awaitility.Awaitility;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
 class GameInvitationIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static final long UNKNOWN_USER_ID = 999_999_999L;
+    private static final String THREES = "{ basketball: { format: THREE_ON_THREE } }";
+    private static final Duration IN_A_WEEK = Duration.ofDays(7);
+    private static final String INVITED = "SendGameInvitationsResponse";
+    private static final String WITHDRAWN = "WithdrawGameInvitationsResponse";
 
-    @Test
-    void aBatchWithEveryKindOfPerson_invitesSomeAndNamesTheOthers() {
-        Account owner = account("inv-batch-owner");
-        Account newcomer = account("inv-batch-newcomer");
-        Account invited = account("inv-batch-invited");
-        Account blocked = account("inv-batch-blocked");
-        Account player = account("inv-batch-player");
-        Account editor = account("inv-batch-editor");
-        String gameId = createTennisSinglesGameAndGetId(owner.tester());
-        String openInvitationId = sendInvitation(owner.tester(), gameId, invited.id());
-        block(blocked, owner);
-        assertThat(mutationTypename(player, RosterMutations.addToSingles(gameId, player.id())))
-                .isEqualTo(RosterMutations.ATHLETE_ADDED);
-        assertThat(mutationTypename(
-                        owner, "addGameEditor(input: { gameId: %s, userId: %d })".formatted(gameId, editor.id())))
-                .isEqualTo("AddGameEditorResponse");
-        awaitNotificationCount(invited.tester(), 1);
-        long before = gameRevision(owner.tester(), gameId);
+    private Account owner;
+    private Account ann;
+    private Account ben;
 
-        Map<String, Object> answer = sendInvitations(
-                owner,
-                gameId,
-                blocked.id(),
-                newcomer.id(),
-                UNKNOWN_USER_ID,
-                invited.id(),
-                player.id(),
-                owner.id(),
-                newcomer.id(),
-                editor.id(),
-                UNKNOWN_USER_ID);
+    @BeforeEach
+    void setUpPeople() {
+        owner = account("inv-owner");
+        ann = account("inv-ann");
+        ben = account("inv-ben");
+    }
 
-        assertThat(answer)
-                .containsEntry("__typename", "SendGameInvitationsResponse")
-                .containsEntry("notInvited", asIds(blocked.id(), UNKNOWN_USER_ID, player.id(), owner.id(), editor.id()))
-                .containsEntry(
-                        "invitations",
-                        List.of(
-                                openInvitation(openInvitationIdOf(gameId, newcomer), newcomer),
-                                openInvitation(openInvitationId, invited)));
-        assertThat(invitationRows(gameId)).isEqualTo(2);
-        assertThat(gameRevision(owner.tester(), gameId)).isEqualTo(before + 1);
-        awaitEventPublicationsCompleted();
-        assertThat(jdbcTemplate.queryForList(
-                        "SELECT user_id FROM notification WHERE template = 'GAME_INVITATION_RECEIVED'", Long.class))
-                .containsExactlyInAnyOrder(invited.id(), newcomer.id());
+    @Nested
+    class Inviting {
+
+        @Test
+        void aBatchWithEveryKindOfPerson_invitesSomeAndNamesTheOthers() {
+            Account newcomer = account("inv-newcomer");
+            Account blocked = account("inv-blocked");
+            Account player = account("inv-player");
+            Account editor = account("inv-editor");
+            String gameId = privateGame();
+            invite(gameId, ann, player);
+            answers(player, sayIn(gameId));
+            block(blocked, owner);
+            assertThat(mutationTypename(
+                            owner, "addGameEditor(input: { gameId: %s, userId: %d })".formatted(gameId, editor.id())))
+                    .isEqualTo("AddGameEditorResponse");
+            long before = gameRevision(owner.tester(), gameId);
+
+            List<Object> notInvited = notInvited(
+                    gameId,
+                    blocked.id(),
+                    newcomer.id(),
+                    UNKNOWN_USER_ID,
+                    ann.id(),
+                    player.id(),
+                    owner.id(),
+                    newcomer.id(),
+                    editor.id(),
+                    UNKNOWN_USER_ID);
+
+            assertThat(notInvited)
+                    .containsExactlyElementsOf(
+                            asIds(blocked.id(), UNKNOWN_USER_ID, player.id(), owner.id(), editor.id()));
+            assertThat(answersOf(gameId)).isEqualTo(answeredBy(newcomer, null, ann, null, player, "IN"));
+            assertThat(gameRevision(owner.tester(), gameId)).isEqualTo(before + 1);
+            assertThat(toldOfAnInvitation()).containsExactlyInAnyOrder(ann.id(), player.id(), newcomer.id());
+        }
+
+        @Test
+        void aBlockedPersonWhoWasInvitedBefore_isAnsweredLikeAnyoneElseWhoWas() {
+            String gameId = privateGame();
+            invite(gameId, ann);
+            block(ann, owner);
+
+            assertThat(notInvited(gameId, ann.id())).isEmpty();
+        }
+
+        @Test
+        void isAPlaceWithoutAnAnswer_thatSaysWhoAsked_toTheInvitedPersonOnly() {
+            String gameId = privateGame();
+            invite(gameId, ann, ben);
+
+            assertThat(ownPlace(ann, gameId))
+                    .containsEntry("answer", null)
+                    .containsEntry("invitedBy", Map.of("user", Map.of("id", asId(owner))));
+            Map<String, Object> asOwner = game(owner, gameId, """
+                    answers { count { in notAnswered } asked { invitedBy { user { id } } person { user { id } } } }
+                    """);
+            Map<String, Object> answers = map(asOwner.get("answers"));
+            assertThat(map(answers.get("count"))).containsEntry("in", 0).containsEntry("notAnswered", 2);
+            assertThat(listOf(answers.get("asked")))
+                    .extracting(place -> map(place.get("person")))
+                    .containsExactly(personOf(ann), personOf(ben));
+            assertThat(listOf(answers.get("asked")))
+                    .allSatisfy(place -> assertThat(place).containsEntry("invitedBy", null));
+            assertThat(map(game(ann, gameId, "answers { asked { id } }").get("answers")))
+                    .containsEntry("asked", null);
+        }
+
+        @Test
+        void somebodyInABlockWithWhoAsked_seesNoName() {
+            String gameId = privateGame();
+            invite(gameId, ann);
+            block(owner, ann);
+
+            Map<String, Object> inviter = map(ownPlace(ann, gameId).get("invitedBy"));
+
+            assertThat(inviter).containsEntry("user", null);
+        }
+
+        @Test
+        void somebodyWhoSaidTheyCannot_changesNothing_andTellsNobody() {
+            String gameId = privateGame();
+            invite(gameId, ann);
+            answers(ann, sayCannot(gameId));
+            long before = gameRevision(owner.tester(), gameId);
+
+            assertThat(notInvited(gameId, ann.id())).containsExactlyElementsOf(asIds(ann.id()));
+
+            assertThat(answersOf(gameId)).isEqualTo(answeredBy(ann, "OUT"));
+            assertThat(gameRevision(owner.tester(), gameId)).isEqualTo(before);
+            assertThat(toldOfAnInvitation()).containsExactly(ann.id());
+        }
+
+        @Test
+        void toAGameThatIsOver_isRefused() {
+            String gameId = createTennisSinglesGameAndGetId(owner.tester());
+            invite(gameId, ben);
+            assertThat(mutationTypename(owner, "startGame(input: { id: %s })".formatted(gameId)))
+                    .isEqualTo("StartGameResponse");
+            invite(gameId, account("inv-late"));
+            assertThat(mutationTypename(owner, "endGame(input: { id: %s })".formatted(gameId)))
+                    .isEqualTo("EndGameResponse");
+
+            assertRefused(owner, sendInvitations(gameId, ann.id()));
+            assertRefused(owner, withdrawInvitations(gameId, placeOf(gameId, ben)));
+            assertThat(mutationTypename(owner, "finalizeGameResults(input: { id: %s })".formatted(gameId)))
+                    .isEqualTo("FinalizeGameResultsResponse");
+            assertRefused(owner, sendInvitations(gameId, ann.id()));
+        }
+
+        @Test
+        void isToldWithTheGameAndWhoAsked_whileTheyMaySeeTheGame() {
+            String gameId = privateGame();
+            invite(gameId, ann);
+            awaitNotificationCount(ann.tester(), 1);
+
+            assertThat(onlyNotice(ann))
+                    .isEqualTo(Map.of(
+                            "__typename",
+                            "GameInvitationReceivedNotification",
+                            "isRead",
+                            false,
+                            "inviter",
+                            Map.of("id", asId(owner)),
+                            "game",
+                            Map.of("id", gameId)));
+
+            withdraws(owner, gameId, ann);
+            assertThat(onlyNotice(ann)).containsEntry("game", null);
+        }
+    }
+
+    @Nested
+    class Answering {
+
+        @Test
+        void withIn_putsThemIn_andWhoAskedHearsNothing() {
+            String gameId = privateGame();
+            invite(gameId, ann);
+
+            answers(ann, sayIn(gameId));
+
+            assertThat(answersOf(gameId)).isEqualTo(answeredBy(ann, "IN"));
+            assertThat(toldThatSomebodyCannotCome()).isEmpty();
+        }
+
+        @Test
+        void withCannot_isKept_andWhoAskedHearsIt() {
+            String gameId = privateGame();
+            invite(gameId, ann);
+
+            answers(ann, sayCannot(gameId));
+
+            assertThat(answersOf(gameId)).isEqualTo(answeredBy(ann, "OUT"));
+            assertThat(toldThatSomebodyCannotCome()).containsExactly(owner.id());
+        }
+
+        @Test
+        void byTakingThemselvesOffBeforeTheStart_isTheSameAsSayingTheyCannot() {
+            String gameId = privateGame();
+            invite(gameId, ann);
+
+            assertThat(mutationTypename(ann, removeAthletes(gameId, placeOf(gameId, ann))))
+                    .isEqualTo(ATHLETES_REMOVED);
+
+            assertThat(answersOf(gameId)).isEqualTo(answeredBy(ann, "OUT"));
+            assertThat(toldThatSomebodyCannotCome()).containsExactly(owner.id());
+        }
+    }
+
+    @Nested
+    class TakingAnInvitationBack {
+
+        @Test
+        void closesThePrivateGame_tellsNobody_andTheyCanBeInvitedAgain() {
+            String gameId = privateGame();
+            invite(gameId, ann, ben);
+            answers(ben, sayCannot(gameId));
+
+            withdraws(owner, gameId, ann, ben);
+
+            assertThat(answersOf(gameId)).isEmpty();
+            assertClosed(ann, gameId);
+            assertClosed(ben, gameId);
+            assertRefused(ann, sayIn(gameId));
+            assertThat(toldOfAnInvitation()).containsExactlyInAnyOrder(ann.id(), ben.id());
+            assertThat(allNoticesOf(ann)).isEqualTo(1);
+
+            invite(gameId, ann);
+            assertThat(reads(ann, gameId)).isTrue();
+            assertThat(toldOfAnInvitation()).containsExactlyInAnyOrder(ann.id(), ann.id(), ben.id());
+        }
+
+        @Test
+        void ofSomebodyWhoIsInOrWaits_isRefused_andNobodyLosesTheirPlace() {
+            String gameId = comingGame(owner, THREES, "PRIVATE", IN_A_WEEK, 1);
+            Account cat = account("inv-cat");
+            invite(gameId, ann, ben, cat);
+            answers(ann, sayIn(gameId));
+            answers(ben, sayIn(gameId));
+            Map<Long, String> before = answeredBy(ann, "IN", ben, "WAITING", cat, null);
+            assertThat(answersOf(gameId)).isEqualTo(before);
+
+            assertRefused(owner, withdrawInvitations(gameId, placeOf(gameId, ann)));
+            assertRefused(owner, withdrawInvitations(gameId, placeOf(gameId, ben)));
+            assertRefused(owner, withdrawInvitations(gameId, placeOf(gameId, cat), placeOf(gameId, ann)));
+
+            assertThat(answersOf(gameId)).isEqualTo(before);
+        }
+
+        @Test
+        void again_isASuccess_andChangesNothing() {
+            String gameId = privateGame();
+            invite(gameId, ann);
+            Object placeId = placeOf(gameId, ann);
+            withdraws(owner, gameId, ann);
+            long before = gameRevision(owner.tester(), gameId);
+
+            assertThat(mutationTypename(owner, withdrawInvitations(gameId, placeId)))
+                    .isEqualTo(WITHDRAWN);
+
+            assertThat(gameRevision(owner.tester(), gameId)).isEqualTo(before);
+        }
+
+        @Test
+        void leavesAPlaceInAnotherGameAlone() {
+            String gameId = privateGame();
+            String another = privateGame();
+            invite(another, ann);
+
+            assertThat(mutationTypename(owner, withdrawInvitations(gameId, placeOf(another, ann))))
+                    .isEqualTo(WITHDRAWN);
+
+            assertThat(answersOf(another)).isEqualTo(answeredBy(ann, null));
+        }
+
+        @Test
+        void isOnlyForWhoRunsTheGame() {
+            String gameId = comingGame(owner, THREES, "PUBLIC", IN_A_WEEK, null);
+            invite(gameId, ann);
+
+            assertRefused(ann, withdrawInvitations(gameId, placeOf(gameId, ann)));
+            assertRefused(ben, withdrawInvitations(gameId, placeOf(gameId, ann)));
+            assertRefused(ann, sendInvitations(gameId, ben.id()));
+
+            assertThat(answersOf(gameId)).isEqualTo(answeredBy(ann, null));
+        }
+    }
+
+    @Nested
+    class InAGroupsGame {
+
+        private GroupTestFixtures groups;
+        private String groupId;
+        private String gameId;
+        private Account member;
+
+        @BeforeEach
+        void setUpGame() {
+            groups = new GroupTestFixtures(owner.tester());
+            groupId = groups.createGroup("Inviting Group");
+            member = account("inv-member");
+            groups.addMember(groupId, member.tester(), member.id());
+            gameId = groups.firstGame(groups.createGameSeries(groupId));
+        }
+
+        @Test
+        void anAdministratorInvites_andAMemberDoesNot() {
+            assertThat(mayInvite(member, gameId)).isFalse();
+            assertRefused(member, sendInvitations(gameId, ann.id()));
+
+            groups.changeRole(groupId, member.id(), "ADMIN");
+            assertThat(mayInvite(member, gameId)).isTrue();
+            assertThat(mutationTypename(member, sendInvitations(gameId, ann.id())))
+                    .isEqualTo(INVITED);
+            assertThat(reads(ann, gameId)).isTrue();
+
+            withdraws(member, gameId, ann);
+            assertClosed(ann, gameId);
+        }
+
+        @Test
+        void aMembersCannot_staysTheirAnswer_butTheirInvitationCanBeTakenBack() {
+            invite(gameId, member);
+            withdraws(owner, gameId, member);
+            assertThat(reads(member, gameId)).isTrue();
+            assertThat(notAnsweredBy(member)).contains(gameId);
+
+            answers(member, sayCannot(gameId));
+
+            assertRefused(owner, withdrawInvitations(gameId, placeOf(gameId, member)));
+            assertThat(answersOf(gameId)).containsEntry(member.id(), "OUT");
+        }
+
+        @Test
+        void aMemberTakenOff_stillOpensIt_andSomebodyInvitedDoesNot() {
+            invite(gameId, member, ann);
+
+            takesOff(gameId, member);
+            takesOff(gameId, ann);
+
+            assertThat(reads(member, gameId)).isTrue();
+            assertClosed(ann, gameId);
+        }
     }
 
     @Test
-    void aBlockedPersonWithAnOpenInvitation_isAnsweredLikeAnyoneElseWhoHasOne() {
-        Account owner = account("inv-open-owner");
-        Account blocked = account("inv-open-blocked");
-        String gameId = createTennisSinglesGameAndGetId(owner.tester());
-        String invitationId = sendInvitation(owner.tester(), gameId, blocked.id());
-        block(blocked, owner);
+    void aLeaguesGame_takesNoInvitations_andNoneBack() {
+        LeagueTestFixtures leagues = new LeagueTestFixtures(owner.tester());
+        String leagueId = leagues.createLeague(leagues.createOrganization("Inviting Org"), "Inviting League", "PUBLIC");
+        String seasonId = leagues.createSeason(leagueId);
+        String home = leagues.createTeam(seasonId, "Home");
+        leagues.addMember(leagueId, ann.tester(), ann.id());
+        leagues.addPlayerToTeam(home, leagues.memberId(leagueId, ann.id()));
+        String gameId = leagues.scheduleGame(seasonId, home, leagues.createTeam(seasonId, "Away"), "PUBLIC");
 
-        assertThat(sendInvitation(owner.tester(), gameId, blocked.id())).isEqualTo(invitationId);
-        assertThat(sendInvitations(owner, gameId, blocked.id()))
-                .containsEntry("notInvited", List.of())
-                .containsEntry("invitations", List.of(openInvitation(invitationId, blocked)));
+        assertThat(mayInvite(owner, gameId)).isFalse();
+        assertRefused(owner, sendInvitations(gameId, ben.id()));
+        assertRefused(owner, withdrawInvitations(gameId, placeOf(gameId, ann)));
+
+        assertThat(answersOf(gameId)).isEqualTo(answeredBy(ann, null));
+        assertThat(toldOfAnInvitation()).isEmpty();
     }
 
-    @Test
-    void acceptingTwice_worksOnce() {
-        Account owner = account("inv-twice-owner");
-        Account invitee = account("inv-twice-invitee");
-        String gameId = createTennisSinglesGameAndGetId(owner.tester());
-        String invitationId = sendInvitation(owner.tester(), gameId, invitee.id());
-        long before = gameRevision(owner.tester(), gameId);
+    @Nested
+    class WhoOpensAPrivateGame {
 
-        Map<String, Object> first = accept(invitee, invitationId);
-        Map<String, Object> second = accept(invitee, invitationId);
+        private String gameId;
 
-        assertThat(first).containsEntry("__typename", "AcceptGameInvitationResponse");
-        assertThat(second).isEqualTo(first);
-        assertThat(gameRevision(owner.tester(), gameId)).isEqualTo(before + 1);
+        @BeforeEach
+        void setUpGame() {
+            gameId = privateGame();
+            invite(gameId, ann);
+        }
+
+        @Test
+        void whoWasInvited_whateverTheyAnswer_andNobodyElse() {
+            assertThat(reads(ann, gameId)).isTrue();
+
+            answers(ann, sayIn(gameId));
+            assertThat(reads(ann, gameId)).isTrue();
+
+            answers(ann, sayCannot(gameId));
+            assertThat(reads(ann, gameId)).isTrue();
+            answers(ann, sayIn(gameId));
+
+            assertClosed(ben, gameId);
+            assertRefused(ben, sayIn(gameId));
+        }
+
+        @Test
+        void whoWasInvitedAndPlayed_butNotAfterTheyTookThemselvesOffAStartedGame() {
+            answers(ann, sayIn(gameId));
+            starts(gameId);
+            assertThat(reads(ann, gameId)).isTrue();
+
+            assertThat(mutationTypename(ann, removeAthletes(gameId, placeOf(gameId, ann))))
+                    .isEqualTo(ATHLETES_REMOVED);
+
+            assertThat(answersOf(gameId)).isEmpty();
+            assertClosed(ann, gameId);
+        }
+
+        @Test
+        void notWhoWasTakenOffByAnOrganizer() {
+            answers(ann, sayIn(gameId));
+
+            takesOff(gameId, ann);
+
+            assertClosed(ann, gameId);
+        }
+
+        @Test
+        void whoWasInvited_joinsAStartedGame() {
+            String singles = comingGame(owner, TENNIS_SINGLES, "PRIVATE", IN_A_WEEK, null);
+            invite(singles, ann);
+            starts(singles);
+
+            assertThat(mutationTypename(ann, addToSingles(singles, ann.id()))).isEqualTo(ATHLETE_ADDED);
+            assertRefused(ben, addToSingles(singles, ben.id()));
+            assertThat(answersOf(singles)).isEqualTo(answeredBy(ann, "IN"));
+        }
     }
 
-    private static Map<String, Object> accept(Account invitee, String invitationId) {
-        return mutation(
-                invitee,
-                "acceptGameInvitation(input: { invitationId: %s })".formatted(invitationId),
-                "... on AcceptGameInvitationResponse { invitation { id status } }");
+    @Nested
+    class Lists {
+
+        @Test
+        void notAnsweredByMe_hasAnInvitationUntilItIsAnswered_andWhileTheGameIsAhead() {
+            String answered = privateGame();
+            String open = privateGame();
+            String past = privateGame();
+            Stream.of(answered, open, past).forEach(gameId -> invite(gameId, ann));
+            answers(ann, sayCannot(answered));
+            moveStart(past, Instant.now().minusSeconds(60));
+
+            assertThat(notAnsweredBy(ann)).containsExactly(open);
+            assertThat(notAnsweredBy(owner)).isEmpty();
+            assertThat(notAnsweredBy(ben)).isEmpty();
+        }
+
+        @Test
+        void notAnsweredByMe_hasTheGamesOfTheViewersGroups_untilTheyAnswer() {
+            GroupTestFixtures groups = new GroupTestFixtures(owner.tester());
+            String groupId = groups.createGroup("Silent Group");
+            groups.addMember(groupId, ann.tester(), ann.id());
+            String gameId = groups.firstGame(groups.createSeriesOfOneGame(groupId));
+
+            assertThat(notAnsweredBy(ann)).containsExactly(gameId);
+            assertThat(notAnsweredBy(ben)).isEmpty();
+
+            answers(ann, sayIn(gameId));
+            assertThat(notAnsweredBy(ann)).isEmpty();
+        }
+
+        @Test
+        void myGames_hasAnInvitation_untilTheySayTheyCannot() {
+            String gameId = privateGame();
+            invite(gameId, ann);
+
+            assertThat(listed(ann, "myGames")).containsExactly(gameId);
+            assertThat(listed(owner, "myGames")).containsExactly(gameId);
+
+            answers(ann, sayCannot(gameId));
+            assertThat(listed(ann, "myGames")).isEmpty();
+        }
     }
 
-    private static Map<String, Object> sendInvitations(Account sender, String gameId, Long... userIds) {
-        return mutation(
-                sender,
-                "sendGameInvitations(input: { gameId: %s, userIds: [%s] })"
-                        .formatted(gameId, String.join(", ", asIds(userIds))),
-                "... on SendGameInvitationsResponse { invitations { id status invitee { id } } notInvited }");
+    private String privateGame() {
+        return comingGame(owner, THREES, "PRIVATE", IN_A_WEEK, null);
+    }
+
+    private void invite(String gameId, Account... people) {
+        assertThat(notInvited(gameId, Arrays.stream(people).map(Account::id).toArray(Long[]::new)))
+                .isEmpty();
+    }
+
+    private List<Object> notInvited(String gameId, Long... userIds) {
+        Map<String, Object> sent =
+                mutation(owner, sendInvitations(gameId, userIds), "... on %s { notInvited }".formatted(INVITED));
+        assertThat(sent).containsEntry("__typename", INVITED);
+        return List.copyOf((List<?>) sent.get("notInvited"));
+    }
+
+    private static String sendInvitations(String gameId, Long... userIds) {
+        return "sendGameInvitations(input: { gameId: %s, userIds: [%s] })"
+                .formatted(gameId, String.join(", ", asIds(userIds)));
+    }
+
+    private void withdraws(Account organizer, String gameId, Account... people) {
+        Object[] placeIds =
+                Arrays.stream(people).map(person -> placeOf(gameId, person)).toArray();
+        assertThat(mutationTypename(organizer, withdrawInvitations(gameId, placeIds)))
+                .isEqualTo(WITHDRAWN);
+    }
+
+    private void takesOff(String gameId, Account person) {
+        assertThat(mutationTypename(owner, removeAthletes(gameId, placeOf(gameId, person))))
+                .isEqualTo(ATHLETES_REMOVED);
+    }
+
+    private static void answers(Account person, String call) {
+        assertThat(mutationTypename(person, call)).isEqualTo(ANSWERED);
+    }
+
+    private static Map<Long, String> answeredBy(Object... accountsAndAnswers) {
+        Map<Long, String> answers = new HashMap<>();
+        for (int i = 0; i < accountsAndAnswers.length; i += 2) {
+            answers.put(((Account) accountsAndAnswers[i]).id(), (String) accountsAndAnswers[i + 1]);
+        }
+        return answers;
+    }
+
+    private Long placeOf(String gameId, Account person) {
+        return rosters.placeOf(gameId, person.id());
+    }
+
+    private void starts(String gameId) {
+        moveStart(gameId, Instant.now().minusSeconds(60));
+        assertThat(mutationTypename(owner, "startGame(input: { id: %s })".formatted(gameId)))
+                .isEqualTo("StartGameResponse");
+    }
+
+    private void moveStart(String gameId, Instant start) {
+        jdbcTemplate.update("UPDATE game SET start_date = ? WHERE id = ?", Timestamp.from(start), Long.valueOf(gameId));
+    }
+
+    private static Map<String, Object> game(Account viewer, String gameId, String selection) {
+        return field(body(viewer, RosterQueries.ofGame(gameId, selection)), "game");
+    }
+
+    private static Map<String, Object> ownPlace(Account viewer, String gameId) {
+        return map(game(viewer, gameId, "viewerAthlete { answer invitedBy { user { id } } }")
+                .get("viewerAthlete"));
+    }
+
+    private static boolean mayInvite(Account viewer, String gameId) {
+        return (boolean) game(viewer, gameId, "can(action: INVITE)").get("can");
+    }
+
+    private static boolean reads(Account viewer, String gameId) {
+        Map<String, Object> data =
+                map(body(viewer, RosterQueries.ofGame(gameId, "")).get("data"));
+        return data != null && data.get("game") != null;
+    }
+
+    private void assertClosed(Account viewer, String gameId) {
+        assertThat(refusal(body(viewer, RosterQueries.ofGame(gameId, "")), "game"))
+                .as("the answer for a game that never existed")
+                .isEqualTo(refusal(body(viewer, RosterQueries.ofGame("999999999", "")), "game"));
+        assertThat(listed(viewer, "myGames")).doesNotContain(gameId);
+        assertThat(notAnsweredBy(viewer)).doesNotContain(gameId);
+    }
+
+    private static List<String> notAnsweredBy(Account viewer) {
+        return listed(viewer, "notAnsweredByMe");
+    }
+
+    private static List<String> listed(Account viewer, String filter) {
+        return viewer.tester()
+                .document("query { games(input: { %s: true }, first: 50) { edges { node { id } } } }".formatted(filter))
+                .execute()
+                .path("games.edges[*].node.id")
+                .entityList(String.class)
+                .get();
+    }
+
+    private static Map<String, Object> onlyNotice(Account viewer) {
+        List<Map<String, Object>> edges =
+                listOf(field(body(viewer, """
+                        { notifications(first: 10) { edges { node {
+                          __typename isRead
+                          ... on GameInvitationReceivedNotification { inviter { id } game { id } }
+                        } } } }
+                        """), "notifications").get("edges"));
+        assertThat(edges).hasSize(1);
+        return map(edges.getFirst().get("node"));
+    }
+
+    private List<Long> toldOfAnInvitation() {
+        return toldWith("GAME_INVITATION_RECEIVED");
+    }
+
+    private List<Long> toldThatSomebodyCannotCome() {
+        return toldWith("ATHLETE_CANNOT_COME");
+    }
+
+    private int allNoticesOf(Account person) {
+        return Objects.requireNonNull(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM notification WHERE user_id = ?", Integer.class, person.id()));
+    }
+
+    private static Map<String, Object> personOf(Account account) {
+        return Map.of("user", Map.of("id", asId(account)));
+    }
+
+    private static String asId(Account account) {
+        return account.id().toString();
     }
 
     private static List<String> asIds(Long... userIds) {
         return Stream.of(userIds).map(String::valueOf).toList();
-    }
-
-    private static Map<String, Object> openInvitation(String id, Account invitee) {
-        return Map.of(
-                "id",
-                id,
-                "status",
-                "PENDING",
-                "invitee",
-                Map.of("id", invitee.id().toString()));
-    }
-
-    private void awaitEventPublicationsCompleted() {
-        Awaitility.await()
-                .atMost(Duration.ofSeconds(5))
-                .pollInterval(Duration.ofMillis(50))
-                .until(() -> jdbcTemplate.queryForObject(
-                                "SELECT count(*) FROM event_publication WHERE completion_date IS NULL", Long.class)
-                        == 0L);
-    }
-
-    private String openInvitationIdOf(String gameId, Account invitee) {
-        return jdbcTemplate.queryForObject(
-                "SELECT id FROM game_invitation WHERE game_id = ? AND invitee_id = ? AND status = 'PENDING'",
-                String.class,
-                Long.parseLong(gameId),
-                invitee.id());
-    }
-
-    private int invitationRows(String gameId) {
-        return jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM game_invitation WHERE game_id = ?", Integer.class, Long.parseLong(gameId));
-    }
-
-    private String createPrivateGame(HttpGraphQlTester tester) {
-        return tester.document("""
-                        mutation {
-                          createGame(input: {
-                            requestId: "%s", sport: { tennis: { format: SINGLES } },
-                            localStart: "2026-04-01T18:00", timeZone: "UTC",
-                            visibility: PRIVATE
-                          }) {
-                            ... on CreateGameResponse {
-                              game { id }
-                            }
-                          }
-                        }
-                        """.formatted(UUID.randomUUID()))
-                .execute()
-                .path("createGame.game.id")
-                .entity(String.class)
-                .get();
-    }
-
-    private String sendInvitation(HttpGraphQlTester tester, String gameId, Long userId) {
-        return tester.document("""
-                        mutation {
-                          sendGameInvitations(input: { gameId: %s, userIds: [%d] }) {
-                            ... on SendGameInvitationsResponse {
-                              invitations { id }
-                            }
-                          }
-                        }
-                        """.formatted(gameId, userId))
-                .execute()
-                .path("sendGameInvitations.invitations[0].id")
-                .entity(String.class)
-                .get();
-    }
-
-    private void acceptInvitation(HttpGraphQlTester tester, String invitationId) {
-        tester.document("""
-                        mutation {
-                          acceptGameInvitation(input: { invitationId: %s }) {
-                            ... on AcceptGameInvitationResponse {
-                              invitation { id status }
-                            }
-                          }
-                        }
-                        """.formatted(invitationId))
-                .execute()
-                .path("acceptGameInvitation.invitation.status")
-                .entity(String.class)
-                .isEqualTo("ACCEPTED");
-    }
-
-    private void declineInvitation(HttpGraphQlTester tester, String invitationId) {
-        tester.document("""
-                        mutation {
-                          declineGameInvitation(input: { invitationId: %s }) {
-                            ... on DeclineGameInvitationResponse {
-                              id
-                            }
-                          }
-                        }
-                        """.formatted(invitationId))
-                .execute()
-                .path("declineGameInvitation.id")
-                .entity(String.class)
-                .isEqualTo(invitationId);
-    }
-
-    private void cancelInvitation(HttpGraphQlTester tester, String invitationId) {
-        tester.document("""
-                        mutation {
-                          cancelGameInvitation(input: { invitationId: %s }) {
-                            ... on CancelGameInvitationResponse {
-                              invitation { id status }
-                            }
-                          }
-                        }
-                        """.formatted(invitationId))
-                .execute()
-                .path("cancelGameInvitation.invitation.status")
-                .entity(String.class)
-                .isEqualTo("CANCELLED");
-    }
-
-    private void finalizeGame(HttpGraphQlTester tester, String gameId) {
-        tester.document("""
-                        mutation {
-                          finalizeGameResults(input: { id: %s }) {
-                            ... on FinalizeGameResultsResponse { game { id } }
-                          }
-                        }
-                        """.formatted(gameId))
-                .execute()
-                .path("finalizeGameResults.game.id")
-                .hasValue();
-    }
-
-    private void completeGame(HttpGraphQlTester tester, String gameId) {
-        tester.document("""
-                        mutation {
-                          startGame(input: { id: %s }) {
-                            ... on StartGameResponse { game { id } }
-                          }
-                        }
-                        """.formatted(gameId))
-                .execute()
-                .path("startGame.game.id")
-                .hasValue();
-
-        tester.document("""
-                        mutation {
-                          endGame(input: { id: %s }) {
-                            ... on EndGameResponse { game { id } }
-                          }
-                        }
-                        """.formatted(gameId)).execute().path("endGame.game.id").hasValue();
-    }
-
-    @Nested
-    class SendInvitation {
-
-        private static final String OWNER_SUB = "inv-send-owner";
-        private static final String INVITEE_SUB = "inv-send-invitee";
-
-        @Test
-        void sendInvitationToCompleteGame_isRefused() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB + "-cmp");
-            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB + "-cmp");
-            provisionUser(inviteeTester);
-            Long inviteeId = getCurrentUserId(inviteeTester);
-
-            String gameId = createTennisSinglesGameAndGetId(ownerTester);
-            completeGame(ownerTester, gameId);
-
-            ownerTester
-                    .document("""
-                            mutation {
-                              sendGameInvitations(input: { gameId: %s, userIds: [%d] }) {
-                                __typename
-                              }
-                            }
-                            """.formatted(gameId, inviteeId))
-                    .execute()
-                    .path("sendGameInvitations.__typename")
-                    .entity(String.class)
-                    .isEqualTo("RefusedError");
-        }
-
-        @Test
-        void sendInvitationToFinalizedGame_isRefused() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB + "-fin");
-            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB + "-fin");
-            provisionUser(inviteeTester);
-            Long inviteeId = getCurrentUserId(inviteeTester);
-
-            String gameId = createTennisSinglesGameAndGetId(ownerTester);
-            completeGame(ownerTester, gameId);
-            finalizeGame(ownerTester, gameId);
-
-            ownerTester
-                    .document("""
-                            mutation {
-                              sendGameInvitations(input: { gameId: %s, userIds: [%d] }) {
-                                __typename
-                              }
-                            }
-                            """.formatted(gameId, inviteeId))
-                    .execute()
-                    .path("sendGameInvitations.__typename")
-                    .entity(String.class)
-                    .isEqualTo("RefusedError");
-        }
-
-        @Test
-        void sendDuplicateInvitation_answersWithTheSameInvitation() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB + "-dup");
-            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB + "-dup");
-            provisionUser(inviteeTester);
-            Long inviteeId = getCurrentUserId(inviteeTester);
-
-            String gameId = createTennisSinglesGameAndGetId(ownerTester);
-            String invitationId = sendInvitation(ownerTester, gameId, inviteeId);
-
-            assertThat(sendInvitation(ownerTester, gameId, inviteeId)).isEqualTo(invitationId);
-        }
-    }
-
-    @Nested
-    class AcceptInvitation {
-
-        private static final String OWNER_SUB = "inv-accept-owner";
-        private static final String INVITEE_SUB = "inv-accept-invitee";
-
-        @Test
-        void inviteeAcceptsInvitation_statusChangesToAccepted() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB);
-            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB);
-            provisionUser(inviteeTester);
-            Long inviteeId = getCurrentUserId(inviteeTester);
-
-            String gameId = createTennisSinglesGameAndGetId(ownerTester);
-            String invitationId = sendInvitation(ownerTester, gameId, inviteeId);
-
-            inviteeTester
-                    .document("""
-                            mutation {
-                              acceptGameInvitation(input: { invitationId: %s }) {
-                                __typename
-                                ... on AcceptGameInvitationResponse {
-                                  invitation {
-                                    id
-                                    status
-                                  }
-                                }
-                              }
-                            }
-                            """.formatted(invitationId))
-                    .execute()
-                    .path("acceptGameInvitation.__typename")
-                    .entity(String.class)
-                    .isEqualTo("AcceptGameInvitationResponse")
-                    .path("acceptGameInvitation.invitation.status")
-                    .entity(String.class)
-                    .isEqualTo("ACCEPTED");
-        }
-
-        @Test
-        void acceptCancelledInvitation_isRefused() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB + "-np");
-            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB + "-np");
-            provisionUser(inviteeTester);
-            Long inviteeId = getCurrentUserId(inviteeTester);
-
-            String gameId = createTennisSinglesGameAndGetId(ownerTester);
-            String invitationId = sendInvitation(ownerTester, gameId, inviteeId);
-
-            cancelInvitation(ownerTester, invitationId);
-
-            inviteeTester
-                    .document("""
-                            mutation {
-                              acceptGameInvitation(input: { invitationId: %s }) {
-                                __typename
-                              }
-                            }
-                            """.formatted(invitationId))
-                    .execute()
-                    .path("acceptGameInvitation.__typename")
-                    .entity(String.class)
-                    .isEqualTo("RefusedError");
-        }
-    }
-
-    @Nested
-    class DeclineInvitation {
-
-        private static final String OWNER_SUB = "inv-decline-owner";
-        private static final String INVITEE_SUB = "inv-decline-invitee";
-
-        @Test
-        void inviteeDeclines_invitationIsDeleted() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB);
-            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB);
-            provisionUser(inviteeTester);
-            Long inviteeId = getCurrentUserId(inviteeTester);
-
-            String gameId = createTennisSinglesGameAndGetId(ownerTester);
-            String invitationId = sendInvitation(ownerTester, gameId, inviteeId);
-
-            declineInvitation(inviteeTester, invitationId);
-
-            inviteeTester
-                    .document("""
-                            mutation {
-                              acceptGameInvitation(input: { invitationId: %s }) {
-                                __typename
-                              }
-                            }
-                            """.formatted(invitationId))
-                    .execute()
-                    .path("acceptGameInvitation.__typename")
-                    .entity(String.class)
-                    .isEqualTo("RefusedError");
-        }
-
-        @Test
-        void canReInviteAfterDecline_newInvitationCreated() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB + "-ri");
-            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB + "-ri");
-            provisionUser(inviteeTester);
-            Long inviteeId = getCurrentUserId(inviteeTester);
-
-            String gameId = createTennisSinglesGameAndGetId(ownerTester);
-            String firstInvitationId = sendInvitation(ownerTester, gameId, inviteeId);
-
-            declineInvitation(inviteeTester, firstInvitationId);
-
-            ownerTester
-                    .document("""
-                            mutation {
-                              sendGameInvitations(input: { gameId: %s, userIds: [%d] }) {
-                                __typename
-                                ... on SendGameInvitationsResponse {
-                                  invitations {
-                                    id
-                                    status
-                                  }
-                                }
-                              }
-                            }
-                            """.formatted(gameId, inviteeId))
-                    .execute()
-                    .path("sendGameInvitations.__typename")
-                    .entity(String.class)
-                    .isEqualTo("SendGameInvitationsResponse")
-                    .path("sendGameInvitations.invitations[0].status")
-                    .entity(String.class)
-                    .isEqualTo("PENDING");
-        }
-    }
-
-    @Nested
-    class CancelInvitation {
-
-        private static final String OWNER_SUB = "inv-cancel-owner";
-        private static final String INVITEE_SUB = "inv-cancel-invitee";
-
-        @Test
-        void ownerCancels_statusChangesToCancelled() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB);
-            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB);
-            provisionUser(inviteeTester);
-            Long inviteeId = getCurrentUserId(inviteeTester);
-
-            String gameId = createTennisSinglesGameAndGetId(ownerTester);
-            String invitationId = sendInvitation(ownerTester, gameId, inviteeId);
-
-            ownerTester
-                    .document("""
-                            mutation {
-                              cancelGameInvitation(input: { invitationId: %s }) {
-                                __typename
-                                ... on CancelGameInvitationResponse {
-                                  invitation {
-                                    id
-                                    status
-                                  }
-                                }
-                              }
-                            }
-                            """.formatted(invitationId))
-                    .execute()
-                    .path("cancelGameInvitation.__typename")
-                    .entity(String.class)
-                    .isEqualTo("CancelGameInvitationResponse")
-                    .path("cancelGameInvitation.invitation.status")
-                    .entity(String.class)
-                    .isEqualTo("CANCELLED");
-        }
-
-        @Test
-        void canReInviteAfterCancel_existingRecordReusedWithPendingStatus() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB + "-ri");
-            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB + "-ri");
-            provisionUser(inviteeTester);
-            Long inviteeId = getCurrentUserId(inviteeTester);
-
-            String gameId = createTennisSinglesGameAndGetId(ownerTester);
-            String firstInvitationId = sendInvitation(ownerTester, gameId, inviteeId);
-            cancelInvitation(ownerTester, firstInvitationId);
-
-            String secondInvitationId = sendInvitation(ownerTester, gameId, inviteeId);
-
-            ownerTester
-                    .document("""
-                            query {
-                              game(id: %s) {
-                                invitations(first: 10) {
-                                  edges {
-                                    node { id status }
-                                  }
-                                }
-                              }
-                            }
-                            """.formatted(gameId))
-                    .execute()
-                    .path("game.invitations.edges")
-                    .entityList(Object.class)
-                    .hasSize(1)
-                    .path("game.invitations.edges[0].node.id")
-                    .entity(String.class)
-                    .isEqualTo(secondInvitationId);
-        }
-    }
-
-    @Nested
-    class PrivateGameVisibility {
-
-        private static final String OWNER_SUB = "inv-priv-owner";
-        private static final String UNINVITED_SUB = "inv-priv-uninvited";
-        private static final String INVITEE_SUB = "inv-priv-invitee";
-
-        @Test
-        void uninvitedUserCannotSeePrivateGame() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB);
-            HttpGraphQlTester uninvitedTester = authenticatedTester(UNINVITED_SUB);
-            provisionUser(uninvitedTester);
-
-            String gameId = createPrivateGame(ownerTester);
-
-            uninvitedTester
-                    .document("""
-                            query {
-                              game(id: %s) {
-                                id
-                              }
-                            }
-                            """.formatted(gameId))
-                    .execute()
-                    .errors()
-                    .expect(error -> "NOT_FOUND".equals(error.getExtensions().get("classification")))
-                    .verify()
-                    .path("game")
-                    .valueIsNull();
-        }
-
-        @Test
-        void invitedUserWithPendingInvitationCanSeePrivateGame() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB + "-p");
-            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB + "-p");
-            provisionUser(inviteeTester);
-            Long inviteeId = getCurrentUserId(inviteeTester);
-
-            String gameId = createPrivateGame(ownerTester);
-            sendInvitation(ownerTester, gameId, inviteeId);
-
-            inviteeTester
-                    .document("""
-                            query {
-                              game(id: %s) {
-                                id
-                                visibility
-                              }
-                            }
-                            """.formatted(gameId))
-                    .execute()
-                    .path("game.id")
-                    .entity(String.class)
-                    .isEqualTo(gameId)
-                    .path("game.visibility")
-                    .entity(String.class)
-                    .isEqualTo("PRIVATE");
-        }
-
-        @Test
-        void invitedUserWithAcceptedInvitationCanSelfJoinPrivateGame() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB + "-a");
-            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB + "-a");
-            provisionUser(inviteeTester);
-            Long inviteeId = getCurrentUserId(inviteeTester);
-
-            String gameId = createPrivateGame(ownerTester);
-            String invitationId = sendInvitation(ownerTester, gameId, inviteeId);
-            acceptInvitation(inviteeTester, invitationId);
-
-            String userId = getCurrentUserId(inviteeTester).toString();
-
-            inviteeTester
-                    .document("mutation { %s { __typename } }".formatted(RosterMutations.addToSingles(gameId, userId)))
-                    .execute()
-                    .path("addAthlete.__typename")
-                    .entity(String.class)
-                    .isEqualTo(RosterMutations.ATHLETE_ADDED);
-        }
-    }
-
-    @Nested
-    class SearchFilters {
-
-        private static final String OWNER_SUB = "inv-filter-owner";
-        private static final String INVITEE_SUB = "inv-filter-invitee";
-
-        @Test
-        void invitedToMe_returnsOnlyGamesWithPendingInvitations() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB);
-            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB);
-            provisionUser(inviteeTester);
-            Long inviteeId = getCurrentUserId(inviteeTester);
-
-            String gameId = createTennisSinglesGameAndGetId(ownerTester);
-            sendInvitation(ownerTester, gameId, inviteeId);
-
-            inviteeTester
-                    .document("""
-                            query {
-                              games(input: { invitedToMe: true }, first: 10) {
-                                edges {
-                                  node { id }
-                                }
-                              }
-                            }
-                            """)
-                    .execute()
-                    .path("games.edges")
-                    .entityList(Object.class)
-                    .hasSize(1)
-                    .path("games.edges[0].node.id")
-                    .entity(String.class)
-                    .isEqualTo(gameId);
-        }
-
-        @Test
-        void myGames_returnsGamesWhereViewerIsParticipantManagerOrInvitee() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB + "-mg");
-            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB + "-mg");
-            provisionUser(inviteeTester);
-            Long inviteeId = getCurrentUserId(inviteeTester);
-
-            String gameId = createTennisSinglesGameAndGetId(ownerTester);
-            sendInvitation(ownerTester, gameId, inviteeId);
-
-            inviteeTester
-                    .document("""
-                            query {
-                              games(input: { myGames: true }, first: 10) {
-                                edges {
-                                  node { id }
-                                }
-                              }
-                            }
-                            """)
-                    .execute()
-                    .path("games.edges")
-                    .entityList(Object.class)
-                    .hasSize(1)
-                    .path("games.edges[0].node.id")
-                    .entity(String.class)
-                    .isEqualTo(gameId);
-
-            ownerTester
-                    .document("""
-                            query {
-                              games(input: { myGames: true }, first: 10) {
-                                edges {
-                                  node { id }
-                                }
-                              }
-                            }
-                            """)
-                    .execute()
-                    .path("games.edges")
-                    .entityList(Object.class)
-                    .hasSize(1)
-                    .path("games.edges[0].node.id")
-                    .entity(String.class)
-                    .isEqualTo(gameId);
-        }
-    }
-
-    @Nested
-    class InvitationNotification {
-
-        private static final String OWNER_SUB = "inv-notif-owner";
-        private static final String INVITEE_SUB = "inv-notif-invitee";
-
-        @Test
-        void sendingInvitation_createsGameInvitationReceivedNotificationForInvitee() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB);
-            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB);
-            provisionUser(inviteeTester);
-            Long ownerId = getCurrentUserId(ownerTester);
-            Long inviteeId = getCurrentUserId(inviteeTester);
-
-            String gameId = createTennisSinglesGameAndGetId(ownerTester);
-            sendInvitation(ownerTester, gameId, inviteeId);
-
-            awaitNotificationCount(inviteeTester, 1);
-
-            inviteeTester
-                    .document("""
-                            query {
-                              notifications(first: 10) {
-                                edges {
-                                  node {
-                                    __typename
-                                    isRead
-                                    ... on GameInvitationReceivedNotification {
-                                      inviter { id }
-                                      game { id }
-                                    }
-                                  }
-                                }
-                              }
-                            }
-                            """)
-                    .execute()
-                    .path("notifications.edges")
-                    .entityList(Object.class)
-                    .hasSize(1)
-                    .path("notifications.edges[0].node.__typename")
-                    .entity(String.class)
-                    .isEqualTo("GameInvitationReceivedNotification")
-                    .path("notifications.edges[0].node.isRead")
-                    .entity(Boolean.class)
-                    .isEqualTo(false)
-                    .path("notifications.edges[0].node.inviter.id")
-                    .entity(String.class)
-                    .isEqualTo(String.valueOf(ownerId))
-                    .path("notifications.edges[0].node.game.id")
-                    .entity(String.class)
-                    .isEqualTo(gameId);
-        }
-
-        @Test
-        void invitationToPrivateGame_reachedFromNotification_gameShownUntilCancelled() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB + "-c");
-            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB + "-c");
-            provisionUser(inviteeTester);
-            Long inviteeId = getCurrentUserId(inviteeTester);
-            String notifications = """
-                    query {
-                      notifications(first: 10) {
-                        edges {
-                          node {
-                            ... on GameInvitationReceivedNotification {
-                              game { id }
-                              invitation { id status game { id } }
-                            }
-                          }
-                        }
-                      }
-                    }
-                    """;
-
-            String gameId = createPrivateGame(ownerTester);
-            String invitationId = sendInvitation(ownerTester, gameId, inviteeId);
-            awaitNotificationCount(inviteeTester, 1);
-            inviteeTester
-                    .document(notifications)
-                    .execute()
-                    .path("notifications.edges[0].node.game.id")
-                    .entity(String.class)
-                    .isEqualTo(gameId)
-                    .path("notifications.edges[0].node.invitation.game.id")
-                    .entity(String.class)
-                    .isEqualTo(gameId);
-            cancelInvitation(ownerTester, invitationId);
-
-            inviteeTester
-                    .document(notifications)
-                    .execute()
-                    .path("notifications.edges[0].node.game")
-                    .valueIsNull()
-                    .path("notifications.edges[0].node.invitation.id")
-                    .entity(String.class)
-                    .isEqualTo(invitationId)
-                    .path("notifications.edges[0].node.invitation.status")
-                    .entity(String.class)
-                    .isEqualTo("CANCELLED")
-                    .path("notifications.edges[0].node.invitation.game")
-                    .valueIsNull();
-        }
-    }
-
-    @Nested
-    class ViewerInvitation {
-
-        private static final String OWNER_SUB = "inv-viewer-inv-owner";
-        private static final String INVITEE_SUB = "inv-viewer-inv-invitee";
-
-        @Test
-        void viewerInvitation_returnsViewersInvitationWhenQueryingGame() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB);
-            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB);
-            provisionUser(inviteeTester);
-            Long inviteeId = getCurrentUserId(inviteeTester);
-
-            String gameId = createTennisSinglesGameAndGetId(ownerTester);
-            String invitationId = sendInvitation(ownerTester, gameId, inviteeId);
-
-            inviteeTester
-                    .document("""
-                            query {
-                              game(id: %s) {
-                                viewerInvitation {
-                                  id
-                                  status
-                                  invitee { id }
-                                }
-                              }
-                            }
-                            """.formatted(gameId))
-                    .execute()
-                    .path("game.viewerInvitation.id")
-                    .entity(String.class)
-                    .isEqualTo(invitationId)
-                    .path("game.viewerInvitation.status")
-                    .entity(String.class)
-                    .isEqualTo("PENDING")
-                    .path("game.viewerInvitation.invitee.id")
-                    .entity(String.class)
-                    .isEqualTo(String.valueOf(inviteeId));
-        }
-
-        @Test
-        void viewerInvitation_returnsNullWhenNoInvitation() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB + "-n");
-            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB + "-n");
-            provisionUser(inviteeTester);
-
-            String gameId = createTennisSinglesGameAndGetId(ownerTester);
-
-            inviteeTester
-                    .document("""
-                            query {
-                              game(id: %s) {
-                                viewerInvitation {
-                                  id
-                                }
-                              }
-                            }
-                            """.formatted(gameId))
-                    .execute()
-                    .path("game.viewerInvitation")
-                    .valueIsNull();
-        }
     }
 }

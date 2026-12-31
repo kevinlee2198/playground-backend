@@ -1,29 +1,16 @@
 package com.wilton.playground.core.service;
 
-import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.core.domain.GameInvitation;
-import com.wilton.playground.core.domain.GameInvitationStatus;
-import com.wilton.playground.core.service.dto.SentGameInvitations;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
-import org.springframework.data.domain.Window;
 
 public interface GameInvitationService {
 
-    SentGameInvitations sendInvitations(Long gameId, List<Long> inviteeUserIds, PlaygroundPrincipal principal);
+    /**
+     * @return the ids among these that were not invited, in the order given. Somebody who was asked before and has not
+     *     answered yet is not among them.
+     */
+    List<Long> sendInvitations(Long gameId, List<Long> userIds, PlaygroundPrincipal principal);
 
-    GameInvitation acceptInvitation(Long invitationId, PlaygroundPrincipal principal);
-
-    void declineInvitation(Long invitationId, PlaygroundPrincipal principal);
-
-    GameInvitation cancelInvitation(Long invitationId, PlaygroundPrincipal principal);
-
-    Window<GameInvitation> getGameInvitations(
-            Long gameId, GameInvitationStatus status, Scrollable scrollable, PlaygroundPrincipal principal);
-
-    Map<Long, GameInvitation> getViewerInvitationsByGameIds(Set<Long> gameIds, Long userId);
-
-    List<GameInvitation> getInvitationsByIds(Set<Long> ids);
+    void withdrawInvitations(Long gameId, Set<Long> athleteIds, PlaygroundPrincipal principal);
 }

@@ -9,11 +9,8 @@ principals:
   editor:
     id: "2"
     roles: [user]
-  pendingInvitee:
+  invited:
     id: "3"
-    roles: [user]
-  acceptedInvitee:
-    id: "4"
     roles: [user]
   standIn:
     id: "5"
@@ -70,13 +67,12 @@ principals:
 
 principalGroups:
   itsOwnPeople:
-    principals: [owner, editor, pendingInvitee, acceptedInvitee, standIn, whoCannotCome]
+    principals: [owner, editor, invited, standIn, whoCannotCome]
   everybody:
     principals:
       - owner
       - editor
-      - pendingInvitee
-      - acceptedInvitee
+      - invited
       - standIn
       - whoCannotCome
       - groupMember
@@ -96,9 +92,7 @@ resources:
       game_editor_ids: ["2"]
       game_visibility: PUBLIC
       game_participant_ids: ["5"]
-      game_place_user_ids: ["5", "6"]
-      game_pending_invitee_ids: ["3"]
-      game_accepted_invitee_ids: ["4"]
+      game_place_user_ids: ["3", "5", "6"]
       link_access: false
       game_belongs_to: SEASON
       game_league_id: "20"
@@ -116,9 +110,7 @@ resources:
       game_editor_ids: ["2"]
       game_visibility: PUBLIC
       game_participant_ids: ["5"]
-      game_place_user_ids: ["5", "6"]
-      game_pending_invitee_ids: ["3"]
-      game_accepted_invitee_ids: ["4"]
+      game_place_user_ids: ["3", "5", "6"]
       link_access: false
       game_belongs_to: GROUP
       game_group_id: "10"
@@ -142,9 +134,7 @@ resources:
       game_editor_ids: ["2"]
       game_visibility: PUBLIC
       game_participant_ids: ["5"]
-      game_place_user_ids: ["5", "6"]
-      game_pending_invitee_ids: ["3"]
-      game_accepted_invitee_ids: ["4"]
+      game_place_user_ids: ["3", "5", "6"]
       link_access: false
       game_belongs_to: NOTHING
   protectedGame:
@@ -180,8 +170,6 @@ resources:
       game_visibility: PRIVATE
       game_participant_ids: []
       game_place_user_ids: []
-      game_pending_invitee_ids: []
-      game_accepted_invitee_ids: []
       link_access: false
       game_belongs_to: SEASON
       game_league_id: "20"

@@ -274,8 +274,6 @@ type GameInvitationReceivedNotification implements Notification & Node {
     inviter: User!
     """The game the invitation is for. Null if it was deleted or you can no longer view it."""
     game: Game
-    """The invitation itself. Null if it was declined or its game was deleted."""
-    invitation: GameInvitation
 }
 
 type FollowRequestReceivedNotification implements Notification & Node {

@@ -190,7 +190,7 @@ class GameAnswers {
         if (athlete != null) {
             return takeOff(locked, List.of(athlete), userId);
         }
-        if (!accountsExpectedIn(game).test(userId)) {
+        if (!isExpectedIn(game, userId)) {
             return false;
         }
         GameAthlete absent = new GameAthlete(game, ownPerson(userId), null);
@@ -312,6 +312,10 @@ class GameAnswers {
         }
         deleteSides(sidesWithoutTheirAthlete);
         return settle(game, clock.instant(), aPlayerGoes);
+    }
+
+    boolean isExpectedIn(Game game, Long userId) {
+        return accountsExpectedIn(game).test(userId);
     }
 
     private Predicate<Long> accountsExpectedIn(Game game) {
