@@ -129,12 +129,12 @@ class MembershipServiceImpl implements MembershipService {
             return added.get();
         }
         Communities.requireNotArchived(community);
-        return createTypedName(communityId, name, requestId, principal.id());
+        return createTypedNameUnchecked(communityId, name, requestId, principal.id());
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public Membership createTypedName(Long communityId, String name, UUID requestId, Long actorUserId) {
+    public Membership createTypedNameUnchecked(Long communityId, String name, UUID requestId, Long actorUserId) {
         Person person = personService.addMember(name, actorUserId);
         return membershipRepository.save(Membership.ofTypedName(communityId, person, Instant.now(), requestId));
     }

@@ -21,11 +21,7 @@ public interface MembershipService {
     Membership addTypedName(
             CommunityKind kind, Long communityId, String name, UUID requestId, PlaygroundPrincipal principal);
 
-    /**
-     * Makes a member known by a name only. The caller holds the lock on the community, and has checked that the actor may
-     * do this and that the request is new.
-     */
-    Membership createTypedName(Long communityId, String name, UUID requestId, Long actorUserId);
+    Membership createTypedNameUnchecked(Long communityId, String name, UUID requestId, Long actorUserId);
 
     Membership rename(Long membershipId, String name, PlaygroundPrincipal principal);
 

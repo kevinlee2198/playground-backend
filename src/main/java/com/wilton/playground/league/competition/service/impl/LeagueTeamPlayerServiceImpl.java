@@ -78,8 +78,8 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
                     .orElseThrow(WrongStateException::new);
         }
         team.requireOpen();
-        Membership member =
-                membershipService.createTypedName(leagueId, request.name(), request.requestId(), principal.id());
+        Membership member = membershipService.createTypedNameUnchecked(
+                leagueId, request.name(), request.requestId(), principal.id());
         return join(team, member.getPerson());
     }
 

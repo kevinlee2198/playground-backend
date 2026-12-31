@@ -122,7 +122,6 @@ public class LeaguePermissionContext {
         return permissionService.hasPermission(buildPrincipal(principal), actionsOnResources);
     }
 
-    /** The answer to every question. A question without a request is about something not possible now: false. */
     public <Q> Map<Q, Boolean> answer(
             Set<Q> questions, Map<Q, PermissionActionsOnResource> requests, PlaygroundPrincipal principal) {
         Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> answers =
@@ -187,7 +186,6 @@ public class LeaguePermissionContext {
                 .build();
     }
 
-    /** A member together with the teams they are on, so that a captain of one of them is known. */
     public static PermissionResource membershipResource(Membership membership, Set<Long> leagueTeamIds) {
         PermissionResource member = membershipResource(membership);
         Map<String, PermissionAttribute> attributes = new HashMap<>(member.getAttributes());

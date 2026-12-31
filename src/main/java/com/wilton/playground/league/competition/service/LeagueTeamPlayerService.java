@@ -21,7 +21,6 @@ public interface LeagueTeamPlayerService {
 
     Map<LeagueTeamPlayerQuestion, Boolean> can(Set<LeagueTeamPlayerQuestion> questions, PlaygroundPrincipal principal);
 
-    /** Who is on each team now, in the order in which they came. A team without a player is left out. */
     Map<Long, List<LeagueTeamPlayer>> findPlayers(Collection<Long> teamIds);
 
     Map<Long, LeagueTeamPlayer> findCaptains(Collection<Long> teamIds);
