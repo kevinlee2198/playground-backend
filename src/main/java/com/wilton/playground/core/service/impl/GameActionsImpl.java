@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
@@ -128,8 +129,15 @@ class GameActionsImpl implements GameActions {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void require(Set<GameQuestion> anyOf, Game game, GameParentLock parentLock, PlaygroundPrincipal principal) {
-        requireOneOf(anyOf, game, parentLock.readOnlyGameIds(), principal, null);
+    public void requireEach(
+            Set<GameQuestion> questions, Game game, GameParentLock parentLock, PlaygroundPrincipal principal) {
+        requireEnough(
+                questions,
+                allowed -> allowed.containsAll(questions),
+                game,
+                parentLock.readOnlyGameIds(),
+                principal,
+                null);
     }
 
     @Override
@@ -161,19 +169,29 @@ class GameActionsImpl implements GameActions {
             Set<Long> archivedGameIds,
             PlaygroundPrincipal principal,
             String token) {
+        requireEnough(anyOf, allowed -> !allowed.isEmpty(), game, archivedGameIds, principal, token);
+    }
+
+    private void requireEnough(
+            Set<GameQuestion> questions,
+            Predicate<Set<GameQuestion>> isEnough,
+            Game game,
+            Set<Long> archivedGameIds,
+            PlaygroundPrincipal principal,
+            String token) {
         Map<Long, GameState> states = statesOf(List.of(game), principal.id());
         Map<Long, PolicyFacts> facts = policyFactsOf(List.of(game), _ -> token);
 
-        Set<GameQuestion> permitted = permitted(anyOf, facts, states, principal);
-        if (permitted.isEmpty()) {
+        Set<GameQuestion> permitted = permitted(questions, facts, states, principal);
+        if (!isEnough.test(permitted)) {
             throw new AccessDeniedException("The caller may not do this on the game");
         }
         Set<GameQuestion> writable = writable(permitted, states, archivedGameIds);
-        if (writable.isEmpty()) {
+        if (!isEnough.test(writable)) {
             throw new GameReadOnlyException();
         }
         Set<GameQuestion> possible = possibleNow(writable, states);
-        if (withoutWhatABlockStops(possible, facts, states, principal).isEmpty()) {
+        if (!isEnough.test(withoutWhatABlockStops(possible, facts, states, principal))) {
             throw new WrongStateException();
         }
     }

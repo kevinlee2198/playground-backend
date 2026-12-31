@@ -61,6 +61,20 @@ resourcePolicy:
               - expr: request.resource.attr.target_user_id == request.principal.id
 
     - actions:
+        - create
+        - update
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_side_captain
+      condition:
+        match:
+          all:
+            of:
+              - expr: V.athlete_may_enter
+              - expr: request.resource.attr.stat_entry_mode in ["OPEN", "SELF_REPORT"]
+              - expr: "!has(request.resource.attr.target_user_id)"
+
+    - actions:
         - "*"
       effect: EFFECT_ALLOW
       roles:

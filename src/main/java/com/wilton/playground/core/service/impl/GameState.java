@@ -60,7 +60,14 @@ record GameState(
     }
 
     boolean viewerPlaysOnASide() {
-        return viewerIs(athlete -> athlete.plays() && athlete.sideId() != null);
+        return viewerIs(AthletePlaceRow::playsOnASide);
+    }
+
+    AthletePlaceRow athleteOnASide(Long athleteId) {
+        return athletes.stream()
+                .filter(athlete -> athlete.playsOnASide() && athlete.id().equals(athleteId))
+                .findFirst()
+                .orElse(null);
     }
 
     boolean viewerPlaysOn(Long sideId) {

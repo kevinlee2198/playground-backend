@@ -175,9 +175,10 @@ When each operation is possible is in the table of actions below.
 | -------------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Game.can(action)`         | `Boolean!`             | Whether the current viewer may do this now. `false` for anonymous users, except `ANSWER`: they get what somebody who signs in and has no place would get. The mutation checks again. |
 | `GameSide.can(action)`     | `Boolean!`             | The same for one side. Ask it on the page of one game, not in a list.                                                                                    |
+| `GameAthlete.can(action)`  | `Boolean!`             | The same for one person's place in the game. Asking it for a whole line-up is answered together. |
 | `Game.members(...)`        | `GameMemberConnection` | Paginated list of management members (owner + editors). Use for the editor management screen. Each `GameMember` has `user: User!` and `role: GameRole!`. |
 
-**The actions** (`GameAction`, and `GameSideAction` for a side). Show a button when its action is `true`. "Owner", "editor" and "admin" are the people of [Who runs a game](#who-runs-a-game).
+**The actions** (`GameAction`, `GameSideAction` for a side, and `GameAthleteAction` for an athlete). Show a button when its action is `true`. "Owner", "editor" and "admin" are the people of [Who runs a game](#who-runs-a-game).
 
 | Action | Who, and when | Mutation |
 | --- | --- | --- |
@@ -201,6 +202,7 @@ When each operation is possible is in the table of actions below.
 | `ADD_TEAM` | As `ADD_PARTICIPANTS`, and the game has room for another team. `false` on a singles game | `addSide` |
 | `ENTER_STATS` | Whoever may save statistics for anyone in the game, see [Sport-Specific Statistics](#sport-specific-statistics) | The `save…Stats` mutations |
 | `ENTER_OWN_STATS` | The viewer plays on a side and may save their own statistics, see the same section | The `save…Stats` mutations, own row |
+| `ENTER_STATS` on `GameAthlete` | The athlete plays on a side, and the viewer may save this athlete's statistics, see the same section | The `save…Stats` mutations, this athlete's row |
 | `ADD_MEDIA` | Owner, editor, admin or participant; the game is `IN_PROGRESS`, `COMPLETE` or `FINALIZED` | `resolveUrl`, `addGameMediaLink`, `requestUpload`, `confirmGameMediaUpload` |
 | `MODERATE_MEDIA` | Owner, editor or admin, for media that other people added | `deleteGameMedia`, which checks each item |
 | `JOIN` on `Game` | A singles game that has begun; before that, `ANSWER`. Whoever may add themselves, see [Game Participants](#game-participants); a side is free and the viewer does not play yet. `false` on a team game | `addAthlete`, for oneself |
@@ -215,8 +217,8 @@ Every rule is also refused when the game's league or group is archived, except `
 
 **To add an action:**
 
-1. Add the value to the enum `GameAction`, or `GameSideAction` for an action on a side, in Java and in `game.graphqls`. If another kind of thing already has a word for it, use that word.
-2. Add its row to `GameRules.GAME_RULES`, or to `SIDE_RULES`: the policy it asks, the kind of write, and when it is possible. If an archive does not refuse the action, use a kind of write outside `GameWriteGate.REFUSED_WHEN_PARENT_ARCHIVED`.
+1. Add the value to the enum `GameAction`, or `GameSideAction` or `GameAthleteAction` for an action on a side or an athlete, in Java and in `game.graphqls`. If another kind of thing already has a word for it, use that word.
+2. Add its row to `GameRules.GAME_RULES`, `SIDE_RULES` or `ATHLETE_RULES`: the policy it asks, the kind of write, and when it is possible. If an archive does not refuse the action, use a kind of write outside `GameWriteGate.REFUSED_WHEN_PARENT_ARCHIVED`.
 3. In the mutation, take the locks, load the game, then call `gameActions.require` before anything is decided or written.
 4. In `GameRulesTest`, add an action on a game to `POSSIBLE_WHEN` and `thePolicyOfEveryAction`, and to `ALSO_WHEN_ARCHIVED` if an archive does not refuse it; an action on a side gets tests of its own there. Add its rows to `GameActionsMatchTheChecksIntegrationTest`: one allowed, one refused by the policy, one by the game's state if a state refuses it, and one in an archived league or group.
 5. Add its row to the table above.
@@ -300,7 +302,7 @@ While nobody owns a game of a group, the group's admins may call all three. In a
 **Stat entry modes:**
 
 - **`OPEN`**: Any game participant can enter or edit statistics for anyone. Suitable for casual, trust-based games.
-- **`SELF_REPORT`**: Participants can only enter their own statistics. Suitable for individual sports or accountability-focused games.
+- **`SELF_REPORT`**: Participants can only enter their own statistics; the captain of a league team also those of its players who have no account. Suitable for individual sports or accountability-focused games.
 - **`MANAGER_ONLY`**: Participants cannot enter statistics. The owner, editors, admins and the league's scorekeepers can. Suitable for organized games with a dedicated scorekeeper.
 
 **In a league the league chooses, for all of its games together.** `League.statEntryMode` is `SELF_REPORT` in a new league, and its admins change it with `updateLeague`. A change counts at once in every game of the league, published and played ones included. `Game.statEntryMode` of a league's game reads the league's choice, and `updateGame` with a `statEntryMode` answers `InputError` there. A group's game keeps a choice of its own, like a game that belongs to nothing.
@@ -414,9 +416,10 @@ Who may create or update statistics, and when:
 | Game owner or editor, group admin, league admin or scorekeeper | No                     | Yes                          | Yes           | Yes        | Yes         | No          | No          |
 | Game participant, `OPEN`                          | No                     | Yes                          | Yes           | Yes        | No          | No          | No          |
 | Game participant, `SELF_REPORT`, own row only     | No                     | Yes                          | Yes           | Yes        | No          | No          | No          |
+| Captain of a league team, not in `MANAGER_ONLY`, only for athletes of that team's side who have no account | No | Yes | Yes | Yes | No | No | No |
 | Anyone else                                       | No                     | No                           | No            | No         | No          | No          | No          |
 
-A result counts as reported from the moment it is reported, confirmed or not. Disputing it takes the report away: a `SCHEDULED` game closes for entry again, and the statistics already saved stay. The status conditions are the two variables at the top of that policy. `Game.can` with `ENTER_STATS` or `ENTER_OWN_STATS` answers from the same policy. Nobody can enter statistics when the game's league or group is archived.
+A result counts as reported from the moment it is reported, confirmed or not. Disputing it takes the report away: a `SCHEDULED` game closes for entry again, and the statistics already saved stay. The status conditions are the two variables at the top of that policy. `GameAthlete.can` with `ENTER_STATS` says whether the viewer may enter for that one athlete, for whatever reason; `Game.can` whether they may for everybody (`ENTER_STATS`) and for themselves (`ENTER_OWN_STATS`). All three answer from the same policy, and a save asks it for every athlete it names: one refusal refuses the whole save. The captain's right does not depend on playing in the game, and ends when the athlete gets an account. Nobody can enter statistics when the game's league or group is archived.
 
 A row belongs to a place in the game (`GameAthlete`), and a save names the place, so statistics can be entered for a guest too. A participant's own row is the row of a place their account holds. Blocks change nothing about who may enter for whom. A place that is not in the game, or whose person waits, can't come or is on no side, refuses the whole save, and the answer does not say which place it was or why.
 
@@ -1265,7 +1268,7 @@ An admin of the game's league or group may do what an editor may do here, and ma
 | Save statistics         | Yes             | Yes                | Own only                  | No                         | No                      |
 | Add/remove others       | Yes             | No                 | No                        | No                         | No                      |
 
-Saving statistics also depends on the game's status and on whether a result is reported: see [Sport-Specific Statistics](#sport-specific-statistics).
+Saving statistics also depends on the game's status and on whether a result is reported, and in a league its scorekeepers and the teams' captains save some too: see [Sport-Specific Statistics](#sport-specific-statistics).
 
 ### Chat Operations
 

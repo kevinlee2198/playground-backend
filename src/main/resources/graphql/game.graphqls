@@ -85,12 +85,18 @@ A save is checked in this order. It is refused at the first check that fails, wi
    nobody who waits, can't come or is on no side yet.
 A refused save leaves every value as it was.
 
-Game.can says beforehand whether the viewer may save: ENTER_STATS for anyone in the Game, ENTER_OWN_STATS for themself.
+A save of several athletes needs the right for each of them.
+
+GameAthlete.can says beforehand whether the viewer may save for that person, and Game.can whether they may save for
+everybody in the Game (ENTER_STATS) and for themself (ENTER_OWN_STATS).
 """
 enum StatEntryMode {
   """A participant can enter the statistics of anyone in the Game."""
   OPEN
-  """A participant can enter only their own statistics."""
+  """
+  A participant can enter only their own statistics; the captain of a League team also those of its players who have no
+  account.
+  """
   SELF_REPORT
   """No participant can enter statistics, unless they run the Game or are a scorekeeper of its League."""
   MANAGER_ONLY
@@ -415,6 +421,18 @@ type GameAthlete {
   was brought by nobody.
   """
   broughtByViewer: Boolean!
+  """Whether the viewer may do this for this person right now. False for a visitor."""
+  can(action: GameAthleteAction!): Boolean!
+}
+
+"""What a person may do about a GameAthlete."""
+enum GameAthleteAction {
+  """
+  Save this person's statistics. True for whoever may ENTER_STATS for the whole game; for the person themselves where
+  StatEntryMode is SELF_REPORT; and, in a League's game whose StatEntryMode is not MANAGER_ONLY, for the captain of the
+  team this side was made from while the person has no account. False for somebody who does not play, or is on no side.
+  """
+  ENTER_STATS
 }
 
 """

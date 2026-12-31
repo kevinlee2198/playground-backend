@@ -45,6 +45,7 @@ import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.repository.SideIdRow;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameAction;
+import com.wilton.playground.core.service.GameAthleteAction;
 import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameInviteeResolver.GameInvitees;
 import com.wilton.playground.core.service.GameMetadataService;
@@ -548,19 +549,30 @@ class GameActionsImplTest {
         }
 
         @Test
-        void aGameLockedForSharing_isAnsweredFromTheGivenGameAndParentLock() {
-            game(GAME_ID, GameStatus.IN_PROGRESS);
+        void eachOfSeveral_isAnsweredFromTheGameLockedForSharing_andAllMustBeAllowed() {
+            game(GAME_ID, GameStatus.IN_PROGRESS, row(TEAM_ID, VIEWER_ID), row(TEAM_ID, OWNER_ID));
             Game started = gamesById.get(GAME_ID);
             GameParentLock writable = GameParentLocks.parentLock(Set.of(), started);
             GameParentLock readOnly = GameParentLocks.parentLock(Set.of(GAME_ID), started);
+            GameQuestion viewers = enterStatsFor(placeOf(VIEWER_ID));
+            GameQuestion owners = enterStatsFor(placeOf(OWNER_ID));
+            GameQuestion nobodys = enterStatsFor(1L);
 
-            assertThatCode(() -> gameActions.require(Set.of(update), started, writable, viewer))
+            assertThatCode(() -> gameActions.requireEach(Set.of(viewers, owners), started, writable, viewer))
                     .doesNotThrowAnyException();
-            assertThatThrownBy(() -> gameActions.require(Set.of(start), started, writable, viewer))
+            assertThatThrownBy(() -> gameActions.requireEach(Set.of(viewers, nobodys), started, writable, viewer))
                     .isInstanceOf(WrongStateException.class);
-            assertThatThrownBy(() -> gameActions.require(Set.of(update), started, readOnly, viewer))
+            assertThatThrownBy(() -> gameActions.requireEach(Set.of(viewers, owners), started, readOnly, viewer))
                     .isInstanceOf(GameReadOnlyException.class);
+
+            denied.add(PlaygroundResourceAction.UPDATE);
+            assertThatThrownBy(() -> gameActions.requireEach(Set.of(viewers, update), started, writable, viewer))
+                    .isInstanceOf(AccessDeniedException.class);
             verifyNoInteractions(gameRepository, gameWriteGate);
+        }
+
+        private static GameQuestion enterStatsFor(Long placeId) {
+            return GameQuestion.ofAthlete(GAME_ID, placeId, GameAthleteAction.ENTER_STATS);
         }
 
         @Test
@@ -701,7 +713,8 @@ class GameActionsImplTest {
                 id,
                 Stream.of(rosterRows)
                         .filter(row -> row.userId() != null)
-                        .map(row -> new AthletePlaceRow(id, row.sideId(), row.userId(), null, true, null))
+                        .map(row -> new AthletePlaceRow(
+                                placeOf(row.userId()), id, row.sideId(), row.userId(), null, true, null))
                         .toList());
     }
 
@@ -724,6 +737,10 @@ class GameActionsImplTest {
 
     private static GameQuestion joinTeam(Long teamId) {
         return GameQuestion.ofSide(GAME_ID, teamId, GameSideAction.JOIN);
+    }
+
+    private static Long placeOf(Long userId) {
+        return 1000 + userId;
     }
 
     private static RosterRow row(Long sideId, Long userId) {

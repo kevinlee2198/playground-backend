@@ -26,9 +26,12 @@ import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.GameResult;
+import com.wilton.playground.core.repository.AthletePlaceRow;
 import com.wilton.playground.core.service.GameAction;
+import com.wilton.playground.core.service.GameAthleteAction;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameQuestion.Declining;
+import com.wilton.playground.core.service.GameQuestion.OfAthlete;
 import com.wilton.playground.core.service.GameQuestion.OfGame;
 import com.wilton.playground.core.service.GameQuestion.OfSide;
 import com.wilton.playground.core.service.GameSideAction;
@@ -149,6 +152,12 @@ final class GameRules {
                     coming().and((question, state) ->
                             question instanceof OfSide side && state.sideIds().contains(side.sideId()))));
 
+    static final Map<GameAthleteAction, GameRule> ATHLETE_RULES = Map.ofEntries(rule(
+            GameAthleteAction.ENTER_STATS,
+            GameRules::enterStatsOfTheAthlete,
+            STATS,
+            (question, state) -> athleteAskedAbout(question, state) != null));
+
     private static final GameRule DECLINING = new GameRule(GameRules::answer, ROSTER, coming());
 
     private GameRules() {}
@@ -164,6 +173,7 @@ final class GameRules {
         return switch (question) {
             case OfGame ofGame -> GAME_RULES.get(ofGame.action());
             case OfSide ofSide -> SIDE_RULES.get(ofSide.action());
+            case OfAthlete ofAthlete -> ATHLETE_RULES.get(ofAthlete.action());
             case Declining _ -> DECLINING;
         };
     }
@@ -184,7 +194,7 @@ final class GameRules {
         return switch (question) {
             case OfGame ofGame -> ofGame.action() == gameAction;
             case OfSide ofSide -> ofSide.action() == sideAction;
-            case Declining _ -> false;
+            case OfAthlete _, Declining _ -> false;
         };
     }
 
@@ -299,10 +309,18 @@ final class GameRules {
     }
 
     private static Long leagueTeamAskedAbout(GameQuestion question, GameState state) {
-        return question instanceof OfSide(Long _, Long sideId, GameSideAction action)
-                        && action == GameSideAction.ADD_PARTICIPANTS
-                ? state.leagueTeamIdBySideId().get(sideId)
+        if (question instanceof OfSide(Long _, Long sideId, GameSideAction action)
+                && action == GameSideAction.ADD_PARTICIPANTS) {
+            return state.leagueTeamIdBySideId().get(sideId);
+        }
+        AthletePlaceRow athlete = athleteAskedAbout(question, state);
+        return athlete != null && athlete.userId() == null
+                ? state.leagueTeamIdBySideId().get(athlete.sideId())
                 : null;
+    }
+
+    private static AthletePlaceRow athleteAskedAbout(GameQuestion question, GameState state) {
+        return question instanceof OfAthlete ofAthlete ? state.athleteOnASide(ofAthlete.athleteId()) : null;
     }
 
     private static PolicyOf result(PlaygroundResourceAction action) {
@@ -378,22 +396,30 @@ final class GameRules {
         return enterStats(question, facts, state, state.viewerId());
     }
 
+    private static PermissionActionsOnResource enterStatsOfTheAthlete(
+            GameQuestion question, PolicyFacts facts, GameState state) {
+        AthletePlaceRow athlete = athleteAskedAbout(question, state);
+        return enterStats(question, facts, state, athlete == null ? null : athlete.userId());
+    }
+
     private static PermissionActionsOnResource enterStats(
             GameQuestion question, PolicyFacts facts, GameState state, Long targetUserId) {
+        ResourceAttributeEnricher ofTheGame = ResourceAttributeEnrichers.statisticContext(
+                facts.ownership().ownerId(),
+                facts.ownership().editorIds(),
+                state.athleteUserIds(),
+                state.status().name(),
+                state.result() != null,
+                facts.statEntryMode().name(),
+                targetUserId);
         return ask(
                 question,
                 ATHLETE_STATS,
                 PlaygroundResourceAction.CREATE,
                 scoped(
                         facts,
-                        ResourceAttributeEnrichers.statisticContext(
-                                facts.ownership().ownerId(),
-                                facts.ownership().editorIds(),
-                                state.athleteUserIds(),
-                                state.status().name(),
-                                state.result() != null,
-                                facts.statEntryMode().name(),
-                                targetUserId)));
+                        ResourceAttributeEnrichers.withSideLeagueTeam(
+                                ofTheGame, leagueTeamAskedAbout(question, state))));
     }
 
     private static ResourceAttributeEnricher scoped(PolicyFacts facts, ResourceAttributeEnricher base) {
@@ -416,6 +442,8 @@ final class GameRules {
             case OfGame(Long gameId, GameAction action) -> action + ":game-" + gameId;
             case OfSide(Long gameId, Long sideId, GameSideAction action) ->
                 action + ":game-" + gameId + ":side-" + sideId;
+            case OfAthlete(Long gameId, Long athleteId, GameAthleteAction action) ->
+                action + ":game-" + gameId + ":athlete-" + athleteId;
             case Declining(Long gameId) -> "DECLINE:game-" + gameId;
         };
     }

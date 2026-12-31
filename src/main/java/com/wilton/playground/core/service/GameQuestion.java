@@ -8,6 +8,8 @@ public sealed interface GameQuestion {
 
     record OfSide(Long gameId, Long sideId, GameSideAction action) implements GameQuestion {}
 
+    record OfAthlete(Long gameId, Long athleteId, GameAthleteAction action) implements GameQuestion {}
+
     record Declining(Long gameId) implements GameQuestion {}
 
     static GameQuestion ofGame(Long gameId, GameAction action) {
@@ -16,6 +18,10 @@ public sealed interface GameQuestion {
 
     static GameQuestion ofSide(Long gameId, Long sideId, GameSideAction action) {
         return new OfSide(gameId, sideId, action);
+    }
+
+    static GameQuestion ofAthlete(Long gameId, Long athleteId, GameAthleteAction action) {
+        return new OfAthlete(gameId, athleteId, action);
     }
 
     static GameQuestion declining(Long gameId) {
