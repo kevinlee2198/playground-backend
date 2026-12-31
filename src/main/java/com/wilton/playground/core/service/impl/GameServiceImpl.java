@@ -418,6 +418,10 @@ class GameServiceImpl implements GameService {
         Game game = locked.game();
         requireReadable(game, principal);
         gameActions.require(Set.of(GameQuestion.ofGame(request.getId(), GameAction.UPDATE)), locked, principal);
+        if (request.getVisibility().isPresent()) {
+            gameActions.require(
+                    Set.of(GameQuestion.ofGame(request.getId(), GameAction.SET_VISIBILITY)), locked, principal);
+        }
         if (game.isRecorded()) {
             requireRecordedGameEditable(request);
         }

@@ -6,9 +6,25 @@ principals:
   owner:
     id: "1"
     roles: [user]
+  ownerInTheGroup:
+    id: "1"
+    roles: [user]
+    attr:
+      groupMemberIds: ["30"]
   editor:
     id: "2"
     roles: [user]
+  leagueAdmin:
+    id: "3"
+    roles: [user]
+    attr:
+      leagueAdminIds: ["40"]
+  groupAdmin:
+    id: "4"
+    roles: [user]
+    attr:
+      groupMemberIds: ["30"]
+      groupAdminIds: ["30"]
   participant:
     id: "5"
     roles: [user]
@@ -29,6 +45,7 @@ resources:
     attr:
       game_owner_id: "1"
       game_editor_ids: ["2"]
+      game_belongs_to: NOTHING
       game_participant_ids: ["5"]
   oneItem:
     kind: game_media
@@ -36,10 +53,61 @@ resources:
     attr:
       game_owner_id: "1"
       game_editor_ids: ["2"]
+      game_belongs_to: NOTHING
       game_participant_ids: ["5"]
       game_media_creator_id: "6"
+  leagues:
+    kind: game_media
+    id: leagues
+    attr:
+      game_owner_id: "1"
+      game_editor_ids: ["2"]
+      game_belongs_to: SEASON
+      game_league_id: "40"
+      game_participant_ids: ["5"]
+  groups:
+    kind: game_media
+    id: groups
+    attr:
+      game_owner_id: "1"
+      game_editor_ids: ["2"]
+      game_belongs_to: GROUP
+      game_group_id: "30"
+      game_participant_ids: ["5"]
 
 tests:
+  - name: media of a league's or a group's game
+    input:
+      principals: [owner, ownerInTheGroup, editor, participant, leagueAdmin, groupAdmin, stranger, anonymous]
+      resources: [leagues, groups]
+      actions: [create, delete]
+    expected:
+      - principal: leagueAdmin
+        resource: leagues
+        actions:
+          create: EFFECT_ALLOW
+          delete: EFFECT_ALLOW
+      - principal: groupAdmin
+        resource: groups
+        actions:
+          create: EFFECT_ALLOW
+          delete: EFFECT_ALLOW
+      - principal: ownerInTheGroup
+        resource: groups
+        actions:
+          create: EFFECT_ALLOW
+          delete: EFFECT_ALLOW
+      - principal: participant
+        resource: leagues
+        actions:
+          create: EFFECT_ALLOW
+          delete: EFFECT_DENY
+      - principal: participant
+        resource: groups
+        actions:
+          create: EFFECT_ALLOW
+          delete: EFFECT_DENY
+
   - name: add media
     input:
       principals: [owner, editor, participant, creator, stranger, anonymous]

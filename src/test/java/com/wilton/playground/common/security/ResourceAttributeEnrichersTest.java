@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class ResourceAttributeEnrichersTest {
@@ -112,6 +113,18 @@ class ResourceAttributeEnrichersTest {
         assertTrue(attrs.containsKey("game_owner_id"));
     }
 
+    @ParameterizedTest
+    @CsvSource({", , NOTHING", "42, , GROUP", ", 7, SEASON"})
+    void withGameScope_alwaysSaysWhatTheGameBelongsTo(Long groupId, Long leagueId, String expected) {
+        Map<String, PermissionAttribute> attrs = ResourceAttributeEnrichers.withGameScope(
+                        ResourceAttributeEnrichers.gameOwnership(1L, List.of()), groupId, leagueId)
+                .enrich();
+
+        assertEquals(
+                expected,
+                attrs.get("game_belongs_to").getAttributeValue().toValue().getStringValue());
+    }
+
     @Test
     void withGameScope_nullGroup_omitsGroupKeepsLeague() {
         Map<String, PermissionAttribute> attrs = ResourceAttributeEnrichers.withGameScope(
@@ -130,15 +143,6 @@ class ResourceAttributeEnrichersTest {
 
         assertTrue(attrs.containsKey("game_group_id"));
         assertTrue(!attrs.containsKey("game_league_id"));
-    }
-
-    @Test
-    void withGameScope_bothNull_returnsBaseAttributesOnly() {
-        Map<String, PermissionAttribute> attrs = ResourceAttributeEnrichers.withGameScope(
-                        ResourceAttributeEnrichers.gameOwnership(1L, List.of()), null, null)
-                .enrich();
-
-        assertEquals(2, attrs.size());
     }
 
     @Test

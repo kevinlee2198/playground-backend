@@ -89,9 +89,7 @@ class StatEntryTableIntegrationTest extends AbstractIntegrationTest {
         fixtures.addPlayerToTeam(redsId, fixtures.memberId(leagueId, participantId));
         fixtures.addPlayerToTeam(bluesId, fixtures.memberId(leagueId, otherParticipantId));
         gameId = fixtures.scheduleGame(seasonId, redsId, bluesId, "PUBLIC");
-        mutate(
-                "addGameEditor(input: { gameId: %s, userId: %d })".formatted(gameId, getCurrentUserId(editor)),
-                "AddGameEditorResponse");
+        GameRolesByHand.makeEditor(jdbcTemplate, gameId, getCurrentUserId(editor));
     }
 
     @ParameterizedTest
@@ -197,7 +195,10 @@ class StatEntryTableIntegrationTest extends AbstractIntegrationTest {
     }
 
     private void moveToAGroupOf(HttpGraphQlTester admin) {
-        String groupId = new GroupTestFixtures(admin).createGroup("Table Group");
+        GroupTestFixtures groups = new GroupTestFixtures(admin);
+        String groupId = groups.createGroup("Table Group");
+        groups.addMember(groupId, owner, getCurrentUserId(owner));
+        groups.addMember(groupId, editor, getCurrentUserId(editor));
         jdbcTemplate.update(
                 "update game set season_id = null, kind = null, group_id = ? where id = ?",
                 Long.valueOf(groupId),

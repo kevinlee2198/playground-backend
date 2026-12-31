@@ -9,5 +9,7 @@ public final class GameAudience {
 
     static final String FORMULA = CLOSED_BY_THE_LEAGUE + "season_id) then 'PRIVATE' else visibility end";
 
+    static final String CLOSED_FORMULA = CLOSED_BY_THE_LEAGUE + "season_id) then true else false end";
+
     private GameAudience() {}
 }
