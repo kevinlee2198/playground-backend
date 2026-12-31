@@ -388,7 +388,6 @@ class GameActionsImplTest {
     void aReportedResult_isToldToThePolicy() {
         game(GAME_ID, GameStatus.SCHEDULED);
         game(OTHER_GAME_ID, GameStatus.SCHEDULED);
-        LeagueOfGame.setLeagueId(gamesById.get(OTHER_GAME_ID), 20L);
         when(gameResultRepository.findAllByIdIn(Set.of(OTHER_GAME_ID))).thenReturn(List.of(resultOf(OTHER_GAME_ID)));
 
         answers(GameAction.ENTER_STATS);
@@ -579,7 +578,6 @@ class GameActionsImplTest {
         @Test
         void aReportedResult_isToldToThePolicy() {
             game(GAME_ID, GameStatus.SCHEDULED);
-            LeagueOfGame.setLeagueId(gamesById.get(GAME_ID), 20L);
             when(gameResultRepository.findAllByIdIn(Set.of(GAME_ID))).thenReturn(List.of(resultOf(GAME_ID)));
 
             require(open(), GameQuestion.ofGame(GAME_ID, GameAction.ENTER_STATS));
