@@ -447,6 +447,8 @@ class GamesInAGroupIntegrationTest extends AbstractGameRecordingIntegrationTest 
                 "updateGame(input: { id: %s, localStart: \"%s\" })"
                         .formatted(askedAgain, LocalDate.now(ZoneOffset.UTC).plusDays(10) + "T18:00"));
         change(admin, sayIn(notAnswered));
+        pickupGame(admin, "PUBLIC");
+        new GroupTestFixtures(stranger.tester()).createGroup("Another one");
 
         if (blockedByTheOwner) {
             block(admin, otherMember);
