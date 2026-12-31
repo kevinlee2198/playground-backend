@@ -643,6 +643,7 @@ class GameRulesTest {
             return new GameState(
                     GameStatus.IN_PROGRESS,
                     false,
+                    false,
                     true,
                     false,
                     true,
@@ -938,6 +939,7 @@ class GameRulesTest {
         return new GameState(
                 state.status(),
                 state.recorded(),
+                state.ofSeries(),
                 state.inLeague(),
                 state.closedByItsLeague(),
                 state.begun(),
