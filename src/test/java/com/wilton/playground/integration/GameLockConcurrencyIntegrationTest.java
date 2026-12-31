@@ -233,7 +233,7 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
     @ParameterizedTest
     @CsvSource({
         "REPORT,ORGANIZATION_ADMIN,RefusedError",
-        "REPORT,MEMBER,RefusedError",
+        "REPORT,LEAGUE_ADMIN,RefusedError",
         "ROSTER_REFRESH,ORGANIZATION_ADMIN,InsufficientLeagueRoleError",
         "ROSTER_REFRESH,LEAGUE_ADMIN,InsufficientLeagueRoleError"
     })
@@ -245,7 +245,6 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
         Long callerId = getCurrentUserId(caller);
         switch (standing) {
             case ORGANIZATION_ADMIN -> fixtures.addOrgAdmin(orgId, caller, callerId);
-            case MEMBER -> fixtures.addMember(leagueId, caller, callerId);
             case LEAGUE_ADMIN -> {
                 fixtures.addMember(leagueId, caller, callerId);
                 fixtures.changeRole(leagueId, callerId, "ADMIN");
@@ -256,7 +255,6 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
         String takeTheRole =
                 switch (standing) {
                     case ORGANIZATION_ADMIN -> MemberTestFixtures.remove(fixtures.orgAdminId(orgId, callerId));
-                    case MEMBER -> MemberTestFixtures.remove(fixtures.memberId(leagueId, callerId));
                     case LEAGUE_ADMIN -> MemberTestFixtures.changeRole(fixtures.memberId(leagueId, callerId), "MEMBER");
                 };
         Callable<String> refused = () -> send(caller, write);
@@ -304,8 +302,7 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
 
     private enum LeagueStanding {
         ORGANIZATION_ADMIN,
-        LEAGUE_ADMIN,
-        MEMBER
+        LEAGUE_ADMIN
     }
 
     private List<String> race(TypenameCall first, TypenameCall second) throws Exception {

@@ -28,6 +28,7 @@ resourcePolicy:
         - game_organizer
         - game_group_admin
         - game_league_admin
+        - game_league_scorekeeper
       condition:
         match:
           expr: V.staff_may_enter
@@ -58,6 +59,20 @@ resourcePolicy:
               - expr: V.athlete_may_enter
               - expr: request.resource.attr.stat_entry_mode == "SELF_REPORT"
               - expr: request.resource.attr.target_user_id == request.principal.id
+
+    - actions:
+        - create
+        - update
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_side_captain
+      condition:
+        match:
+          all:
+            of:
+              - expr: V.athlete_may_enter
+              - expr: request.resource.attr.stat_entry_mode in ["OPEN", "SELF_REPORT"]
+              - expr: "!has(request.resource.attr.target_user_id)"
 
     - actions:
         - "*"

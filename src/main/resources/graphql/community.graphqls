@@ -63,7 +63,10 @@ enum MemberRole {
   Organization may do the same in each of its Leagues, whatever their role there is.
   """
   ADMIN
-  """In a League only. May do what a MEMBER may."""
+  """
+  In a League only. May do what a MEMBER may, and in every game of the League start and end it, enter anyone's statistics
+  and report its result; also confirm one, playing for neither team.
+  """
   SCOREKEEPER
   MEMBER
 }

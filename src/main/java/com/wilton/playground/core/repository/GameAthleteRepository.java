@@ -53,7 +53,7 @@ public interface GameAthleteRepository extends JpaRepository<GameAthlete, Long> 
 
     @Query("""
             select new com.wilton.playground.core.repository.AthletePlaceRow(
-                p.game.id, p.side.id, person.userId, p.answer, p.plays, host.userId)
+                p.id, p.game.id, p.side.id, person.userId, p.answer, p.plays, host.userId)
             from GameAthlete p join p.person person left join p.broughtBy broughtBy left join broughtBy.person host
             where p.game.id in :gameIds""")
     List<AthletePlaceRow> findPlaceRowsByGameIdIn(@Param("gameIds") Collection<Long> gameIds);

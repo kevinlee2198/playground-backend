@@ -3,7 +3,25 @@ apiVersion: api.cerbos.dev/v1
 resourcePolicy:
   version: "default"
   importDerivedRoles:
-    - league_roles
+    - game_roles
+  variables:
+    local:
+      plays_for_a_side: >-
+        request.resource.attr.side_league_team_ids.exists(
+          team, team in request.principal.attr.playsForLeagueTeamIds
+        )
+      captains_a_side: >-
+        request.resource.attr.side_league_team_ids.exists(
+          team, team in request.principal.attr.captainOfLeagueTeamIds
+        )
+      plays_for_the_reporting_team: >-
+        request.resource.attr.reported_by_league_team_ids.exists(
+          team, team in request.principal.attr.playsForLeagueTeamIds
+        )
+      reported_it_for_a_team: >-
+        has(request.resource.attr.reported_by_id)
+        && request.resource.attr.reported_by_id == request.principal.id
+        && size(request.resource.attr.reported_by_league_team_ids) > 0
   resource: "game_result"
   rules:
     - actions:
@@ -13,64 +31,60 @@ resourcePolicy:
         - system
 
     - actions:
-        - read
-        - list
-      effect: EFFECT_ALLOW
-      roles:
-        - user
-        - anonymous
-      condition:
-        match:
-          expr: |
-            has(request.resource.attr.leagueVisibility)
-            && request.resource.attr.leagueVisibility == "PUBLIC"
-
-    - actions:
-        - read
-        - list
+        - report
       effect: EFFECT_ALLOW
       derivedRoles:
-        - community_member
+        - game_league_admin
+        - game_league_scorekeeper
 
     - actions:
         - report
       effect: EFFECT_ALLOW
-      derivedRoles:
-        - community_member
-        - team_captain
+      roles:
+        - user
+      condition:
+        match:
+          expr: V.plays_for_a_side
 
     - actions:
         - confirm
       effect: EFFECT_ALLOW
       derivedRoles:
-        - community_admin
-
-    - actions:
-        - confirm
-      effect: EFFECT_ALLOW
-      derivedRoles:
-        - team_captain
+        - game_league_admin
+        - game_league_scorekeeper
       condition:
         match:
           all:
             of:
-              - expr: |
-                  !request.resource.attr.reportedByTeamIds.exists(
-                     t, t in request.principal.attr.captainOfLeagueTeamIds
-                   )
-              - expr: |
-                  !has(request.resource.attr.reportedById)
-                  || request.resource.attr.reportedById != request.principal.id
+              - expr: "!V.plays_for_a_side"
+              - expr: "!V.reported_it_for_a_team"
+
+    - actions:
+        - confirm
+      effect: EFFECT_ALLOW
+      roles:
+        - user
+      condition:
+        match:
+          all:
+            of:
+              - expr: V.captains_a_side
+              - expr: "!V.plays_for_the_reporting_team"
+              - expr: "!has(request.resource.attr.reported_by_id) || request.resource.attr.reported_by_id != request.principal.id"
 
     - actions:
         - dispute
       effect: EFFECT_ALLOW
-      derivedRoles:
-        - team_captain
-        - community_admin
+      roles:
+        - user
+      condition:
+        match:
+          expr: V.captains_a_side
 
     - actions:
-        - void
+        - dispute
+        - reopen
+        - forfeit
       effect: EFFECT_ALLOW
       derivedRoles:
-        - community_admin
+        - game_league_admin
