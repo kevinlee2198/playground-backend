@@ -134,6 +134,16 @@ class ClosedLeagueGamesIntegrationTest extends AbstractGameRecordingIntegrationT
     }
 
     @Test
+    void aStandIn_learnsNotWhichTeamsOfTheLeaguePlay_onceItCloses() {
+        assertThat(leagueTeamsReadBy(standIn)).containsExactlyInAnyOrder(homeId, awayId);
+
+        setLeague("UNLISTED");
+
+        assertThat(leagueTeamsReadBy(standIn)).hasSize(2).containsOnlyNulls();
+        assertThat(leagueTeamsReadBy(member)).containsExactlyInAnyOrder(homeId, awayId);
+    }
+
+    @Test
     void whoeverChangesTheVisibility_isAnsweredWithWhoSeesTheGameNow() {
         assertThat(visibilityAfter("PRIVATE")).isEqualTo("PRIVATE");
         assertThat(visibilityAfter("PUBLIC")).isEqualTo("PUBLIC");
@@ -179,6 +189,13 @@ class ClosedLeagueGamesIntegrationTest extends AbstractGameRecordingIntegrationT
 
     private void setLeague(String visibility) {
         change(admin, "updateLeague(input: { leagueId: %s, visibility: %s })".formatted(leagueId, visibility));
+    }
+
+    private List<Object> leagueTeamsReadBy(Account reader) {
+        return listOf(read(reader, gameId, "sides { leagueTeam { id } }").get("sides")).stream()
+                .map(side -> map(side.get("leagueTeam")))
+                .map(team -> team == null ? null : team.get("id"))
+                .toList();
     }
 
     private Object visibilityAfter(String chosen) {

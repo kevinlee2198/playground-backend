@@ -45,6 +45,7 @@ import com.wilton.playground.core.service.GameAthleteUserIdResolver;
 import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameInviteeResolver;
+import com.wilton.playground.core.service.GameLeagueTeams;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameQuestion;
@@ -105,6 +106,7 @@ class GameServiceImpl implements GameService {
     private final GameActions gameActions;
     private final GameMover gameMover;
     private final GameAnswers gameAnswers;
+    private final GameLeagueTeams gameLeagueTeams;
 
     @Autowired
     GameServiceImpl(
@@ -124,7 +126,8 @@ class GameServiceImpl implements GameService {
             GameCommands gameCommands,
             GameActions gameActions,
             GameMover gameMover,
-            GameAnswers gameAnswers) {
+            GameAnswers gameAnswers,
+            GameLeagueTeams gameLeagueTeams) {
         this.entityManager = entityManager;
         this.gameRepository = gameRepository;
         this.permissionService = permissionService;
@@ -142,6 +145,7 @@ class GameServiceImpl implements GameService {
         this.gameActions = gameActions;
         this.gameMover = gameMover;
         this.gameAnswers = gameAnswers;
+        this.gameLeagueTeams = gameLeagueTeams;
     }
 
     @Override
@@ -233,7 +237,12 @@ class GameServiceImpl implements GameService {
     @Transactional(readOnly = true)
     public Window<Game> getGamesOfSeason(
             Long seasonId, GamesOfFilter filter, Scrollable scrollable, PlaygroundPrincipal principal) {
-        return findPage(GameSpecifications.ofSeason(seasonId, filter).and(readableBy(principal, Set.of())), scrollable);
+        Specification<Game> games = GameSpecifications.ofSeason(seasonId, filter);
+        if (filter.divisionId() != null) {
+            games = games.and(
+                    GameSpecifications.playedByOneOf(gameLeagueTeams.leagueTeamIdsOfDivision(filter.divisionId())));
+        }
+        return findPage(games.and(readableBy(principal, Set.of())), scrollable);
     }
 
     @Override

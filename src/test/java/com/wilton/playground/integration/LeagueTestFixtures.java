@@ -6,6 +6,7 @@ import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 final class LeagueTestFixtures {
 
@@ -75,6 +76,23 @@ final class LeagueTestFixtures {
                 .path("createLeagueTeam.team.id")
                 .entity(String.class)
                 .get();
+    }
+
+    String createDivision(String seasonId, String name) {
+        return admin.document("""
+                        mutation { createDivision(input: { requestId: "%s", seasonId: "%s", name: "%s" }) {
+                          ... on CreateDivisionResponse { division { id } }
+                        } }
+                        """.formatted(UUID.randomUUID(), seasonId, name))
+                .execute()
+                .path("createDivision.division.id")
+                .entity(String.class)
+                .get();
+    }
+
+    static void putInDivision(JdbcTemplate jdbcTemplate, String teamId, String divisionId) {
+        jdbcTemplate.update(
+                "update league_team set division_id = ? where id = ?", Long.valueOf(divisionId), Long.valueOf(teamId));
     }
 
     String scheduleGame(String seasonId, String homeTeamId, String awayTeamId, String visibility) {

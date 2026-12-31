@@ -5,6 +5,7 @@ import java.time.Instant;
 public class LeagueTeamGraphQLDto {
     private Long id;
     private Long seasonId;
+    private Long divisionId;
     private String name;
     private String color;
     private Long captainUserId;
@@ -25,6 +26,14 @@ public class LeagueTeamGraphQLDto {
 
     public void setSeasonId(Long seasonId) {
         this.seasonId = seasonId;
+    }
+
+    public Long getDivisionId() {
+        return divisionId;
+    }
+
+    public void setDivisionId(Long divisionId) {
+        this.divisionId = divisionId;
     }
 
     public String getName() {

@@ -26,6 +26,9 @@ public class LeagueTeam extends AbstractAuditingEntity<Long> {
     @Column(name = "season_id")
     private Long seasonId;
 
+    @Column(name = "division_id")
+    private Long divisionId;
+
     @NotNull
     @Column(name = "name")
     private String name;
@@ -57,6 +60,14 @@ public class LeagueTeam extends AbstractAuditingEntity<Long> {
 
     public void setSeasonId(Long seasonId) {
         this.seasonId = seasonId;
+    }
+
+    public Long getDivisionId() {
+        return divisionId;
+    }
+
+    public void setDivisionId(Long divisionId) {
+        this.divisionId = divisionId;
     }
 
     public String getName() {
