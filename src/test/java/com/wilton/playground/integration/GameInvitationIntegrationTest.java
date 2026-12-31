@@ -469,6 +469,19 @@ class GameInvitationIntegrationTest extends AbstractGameRecordingIntegrationTest
             answers(ann, sayCannot(gameId));
             assertThat(listed(ann, "myGames")).isEmpty();
         }
+
+        @Test
+        void inABlockWithTheOwner_anOpenInvitationIsInNoList_andAGameTheyAreInStays() {
+            String open = privateGame();
+            String answered = privateGame();
+            Stream.of(open, answered).forEach(gameId -> invite(gameId, ann));
+            answers(ann, sayIn(answered));
+
+            block(ann, owner);
+
+            assertThat(notAnsweredBy(ann)).isEmpty();
+            assertThat(listed(ann, "myGames")).containsExactly(answered);
+        }
     }
 
     private String privateGame() {
