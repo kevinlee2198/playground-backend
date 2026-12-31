@@ -199,8 +199,7 @@ class GroupAndFeedGamesVisibilityIntegrationTest extends AbstractGameRecordingIn
         LEAGUE_MEMBER(FeedGame.PRIVATE_IN_A_LEAGUE),
         PARTICIPANT(FeedGame.PRIVATE),
         GAME_EDITOR(FeedGame.PRIVATE),
-        PENDING_INVITEE(FeedGame.PRIVATE),
-        ACCEPTED_INVITEE(FeedGame.PRIVATE),
+        INVITED(FeedGame.PRIVATE),
         GROUP_MEMBER(FeedGame.PRIVATE_IN_A_GROUP),
         GROUP_ADMIN(FeedGame.PRIVATE_IN_A_GROUP),
         LEAGUE_ADMIN(FeedGame.PRIVATE_IN_A_LEAGUE),
@@ -312,11 +311,7 @@ class GroupAndFeedGamesVisibilityIntegrationTest extends AbstractGameRecordingIn
                     change(
                             owner,
                             "addGameEditor(input: { gameId: %s, userId: %d })".formatted(privateGame, reader.id()));
-                case PENDING_INVITEE -> invite(reader, privateGame);
-                case ACCEPTED_INVITEE ->
-                    change(
-                            reader,
-                            "acceptGameInvitation(input: { invitationId: %s })".formatted(invite(reader, privateGame)));
+                case INVITED -> invite(reader, privateGame);
                 case GROUP_MEMBER -> groups.addMember(groupId, reader.tester(), reader.id());
                 case GROUP_ADMIN -> {
                     groups.addMember(groupId, reader.tester(), reader.id());
@@ -331,12 +326,8 @@ class GroupAndFeedGamesVisibilityIntegrationTest extends AbstractGameRecordingIn
             }
         }
 
-        private String invite(Account invitee, String gameId) {
-            Map<String, Object> sent = mutation(
-                    owner,
-                    "sendGameInvitations(input: { gameId: %s, userIds: [%d] })".formatted(gameId, invitee.id()),
-                    "... on SendGameInvitationsResponse { invitations { id } }");
-            return (String) map(((List<?>) sent.get("invitations")).getFirst()).get("id");
+        private void invite(Account invitee, String gameId) {
+            change(owner, "sendGameInvitations(input: { gameId: %s, userIds: [%d] })".formatted(gameId, invitee.id()));
         }
     }
 

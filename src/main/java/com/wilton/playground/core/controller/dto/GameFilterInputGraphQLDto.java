@@ -14,7 +14,7 @@ public record GameFilterInputGraphQLDto(
         SportType sportType,
         List<GameStatus> gameStatuses,
         Boolean organizedByMe,
-        Boolean invitedToMe,
+        Boolean notAnsweredByMe,
         Boolean myGames,
         @Valid NearLocationInputGraphQLDto nearLocation,
         Long venueId) {

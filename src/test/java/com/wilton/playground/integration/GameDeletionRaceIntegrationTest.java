@@ -93,12 +93,12 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
 
     @ParameterizedTest
     @EnumSource
-    void decliningAnInvitationWhileTheGameIsDeleted_answersNotFound(Parent parent) throws Exception {
+    void withdrawingAnInvitationWhileTheGameIsDeleted_answersNotFound(Parent parent) throws Exception {
         TeamGame game = teamGame(parent);
-        Long invitationId = invitation(game.id());
+        Set<Long> invited = Set.of(invited(game.id()));
 
         List<String> outcomes = whileTheGameDeleteWaitsForAMember(
-                game, () -> gameInvitationService.declineInvitation(invitationId, player));
+                game, () -> gameInvitationService.withdrawInvitations(game.id(), invited, admin));
 
         assertThat(outcomes).containsExactly(DONE, "ResourceNotFoundException");
         assertThat(gameRows(game.id())).isZero();
@@ -107,9 +107,8 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
     @Test
     void removingAnAthleteWhileTheirGameIsDeleted_answersNotFound() throws Exception {
         SinglesGame game = groupSinglesGame();
-        Long invitationId = invitation(game.id());
 
-        try (GameRowLockGate gate = holding("game_invitation", invitationId)) {
+        try (GameRowLockGate gate = holdingTheMediaOf(game.id())) {
             assertThat(gate.runSecondWhileFirstWaits(
                             () -> outcome(() -> gameService.deleteGame(game.id(), admin)), () -> removeAthlete(game)))
                     .containsExactly(DONE, "ResourceNotFoundException");
@@ -134,7 +133,7 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     private List<String> behindTheGameDelete(TeamGame game, Runnable rosterAction) throws Exception {
-        try (GameRowLockGate gate = holding("game_invitation", invitation(game.id()))) {
+        try (GameRowLockGate gate = holdingTheMediaOf(game.id())) {
             return gate.runInQueueOrder(
                     () -> outcome(() -> gameService.deleteGame(game.id(), admin)), () -> outcome(rosterAction));
         }
@@ -148,26 +147,28 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
-    private GameRowLockGate holding(String table, Long id) {
+    private GameRowLockGate holdingTheMediaOf(Long gameId) {
+        Long mediaId = video(gameId);
         return GameRowLockGate.holding(
                 transactionManager,
                 jdbc,
-                table,
-                () -> jdbc.queryForObject("SELECT id FROM " + table + " WHERE id = ? FOR UPDATE", Long.class, id));
+                "game media",
+                () -> jdbc.queryForObject("SELECT id FROM game_media WHERE id = ? FOR UPDATE", Long.class, mediaId));
     }
 
     private GameRowLockGate holdingSinglesSide(Long sideId) {
         return GameRowLockGate.holding(transactionManager, jdbc, "singles side", () -> rosters.lockSide(sideId));
     }
 
-    private Long invitation(Long gameId) {
+    private Long invited(Long gameId) {
+        Long newcomerId = getCurrentUserId(authenticatedTester("game-delete-invited"));
         return jdbc.queryForObject(
-                "INSERT INTO game_invitation (game_id, inviter_id, invitee_id, status)"
-                        + " VALUES (?, ?, ?, 'PENDING') RETURNING id",
+                "INSERT INTO game_athlete (game_id, person_id, invited_by_id)"
+                        + " SELECT ?, id, ? FROM person WHERE user_id = ? RETURNING id",
                 Long.class,
                 gameId,
                 admin.id(),
-                player.id());
+                newcomerId);
     }
 
     private Long video(Long gameId) {

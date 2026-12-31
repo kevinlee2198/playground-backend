@@ -34,7 +34,7 @@ public interface GameService {
 
     /**
      * Get games from IDs, applying visibility-based authorization filtering.
-     * PRIVATE games are excluded unless the viewer is a manager, participant, or invitee, and so are LINK games,
+     * PRIVATE games are excluded unless the viewer runs the game or has a place in it, and so are LINK games,
      * because this form grants no link.
      *
      * @param ids game IDs

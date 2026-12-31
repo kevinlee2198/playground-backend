@@ -28,8 +28,6 @@ class GameVisibilityAttributeMapsTest {
         "request.resource.attr.game_owner_id",
         "request.resource.attr.game_editor_ids",
         "request.resource.attr.game_place_user_ids",
-        "request.resource.attr.game_pending_invitee_ids",
-        "request.resource.attr.game_accepted_invitee_ids",
         "request.resource.attr.game_group_id",
         "request.resource.attr.game_league_id",
         LINK_ACCESS

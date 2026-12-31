@@ -105,9 +105,11 @@ class GameAnswers {
         return athlete.isPlays() && Attendance.isLastDay(athlete.getGame(), clock.instant());
     }
 
-    void tellOfADropOut(Long gameId, Long userId, boolean late, Long inviterId) {
+    void tellOfADropOut(GameAthlete athlete, boolean late) {
+        Long inviterId = athlete.getInvitedById();
         if (late || inviterId != null) {
-            applicationEventPublisher.publishEvent(new AthleteCannotComeEvent(gameId, userId, late, inviterId));
+            applicationEventPublisher.publishEvent(new AthleteCannotComeEvent(
+                    athlete.getGame().getId(), athlete.getPerson().getUserId(), late, inviterId));
         }
     }
 
@@ -190,7 +192,7 @@ class GameAnswers {
         if (athlete != null) {
             return takeOff(locked, List.of(athlete), userId);
         }
-        if (!accountsExpectedIn(game).test(userId)) {
+        if (!isExpectedIn(game, userId)) {
             return false;
         }
         GameAthlete absent = new GameAthlete(game, ownPerson(userId), null);
@@ -314,6 +316,10 @@ class GameAnswers {
         return settle(game, clock.instant(), aPlayerGoes);
     }
 
+    boolean isExpectedIn(Game game, Long userId) {
+        return accountsExpectedIn(game).test(userId);
+    }
+
     private Predicate<Long> accountsExpectedIn(Game game) {
         if (game.getLeagueId() != null) {
             return _ -> true;
@@ -328,7 +334,7 @@ class GameAnswers {
     void forgetMembersWhoCannotCome(Game gameOfAGroup) {
         Predicate<Long> isMember = accountsExpectedIn(gameOfAGroup);
         gameAthleteRepository.deleteAll(gameAthleteRepository.findByGame_IdOrderByIdAsc(gameOfAGroup.getId()).stream()
-                .filter(athlete -> athlete.getAnswer() == GameAnswer.OUT)
+                .filter(athlete -> athlete.getAnswer() == GameAnswer.OUT && athlete.getInvitedById() == null)
                 .filter(athlete -> athlete.getPerson().getUserId() != null
                         && isMember.test(athlete.getPerson().getUserId()))
                 .toList());

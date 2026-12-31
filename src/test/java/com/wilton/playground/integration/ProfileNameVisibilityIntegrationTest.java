@@ -191,11 +191,11 @@ class ProfileNameVisibilityIntegrationTest extends AbstractIntegrationTest {
             GraphQlTester.Response response =
                     reader.document("""
                             query {
-                              game(id: %s) { viewerInvitation { inviter { %s } } }
+                              game(id: %s) { viewerAthlete { invitedBy { user { %s } } } }
                             }
                             """.formatted(gameId, NAME_FIELDS)).execute();
             response.errors().verify();
-            return response.path("game.viewerInvitation.inviter")
+            return response.path("game.viewerAthlete.invitedBy.user")
                     .entity(USER_FIELDS)
                     .get();
         }

@@ -265,8 +265,6 @@ final class GameRules {
                                 facts.ownership().editorIds(),
                                 facts.scope().audience(),
                                 state.placeUserIds(),
-                                facts.invitees().pendingInviteeIds(),
-                                facts.invitees().acceptedInviteeIds(),
                                 facts.scope().linkAccess())));
     }
 
@@ -289,7 +287,8 @@ final class GameRules {
                 question,
                 GAME,
                 PlaygroundResourceAction.READ_WHOLE_PLACE,
-                RosterResources.side(facts.scope(), facts.ownership(), facts.invitees(), List.of(), state.viewerId()));
+                RosterResources.side(
+                        facts.scope(), facts.ownership(), state.placeUserIds(), List.of(), state.viewerId()));
     }
 
     private static PermissionActionsOnResource bringGuest(GameQuestion question, PolicyFacts facts, GameState state) {
@@ -306,7 +305,7 @@ final class GameRules {
                 RosterResources.GAME_SIDE,
                 PlaygroundResourceAction.ADD_USER,
                 RosterResources.sideOfLeagueTeam(
-                        facts.scope(), facts.ownership(), facts.invitees(), leagueTeamAskedAbout(question, state)));
+                        facts.scope(), facts.ownership(), state.placeUserIds(), leagueTeamAskedAbout(question, state)));
     }
 
     static boolean asksAboutALeagueTeam(GameQuestion question, GameState state) {
@@ -367,28 +366,36 @@ final class GameRules {
     }
 
     private static PermissionActionsOnResource createSide(GameQuestion question, PolicyFacts facts, GameState state) {
-        return side(question, PlaygroundResourceAction.CREATE, facts, List.of(), null);
+        return side(question, PlaygroundResourceAction.CREATE, facts, state, List.of(), null);
     }
 
     private static PermissionActionsOnResource join(GameQuestion question, PolicyFacts facts, GameState state) {
-        return side(question, PlaygroundResourceAction.ADD_USER, facts, List.of(), state.viewerId());
+        return side(question, PlaygroundResourceAction.ADD_USER, facts, state, List.of(), state.viewerId());
     }
 
     private static PermissionActionsOnResource leave(GameQuestion question, PolicyFacts facts, GameState state) {
-        return side(question, PlaygroundResourceAction.REMOVE_USER, facts, List.of(state.viewerId()), state.viewerId());
+        return side(
+                question,
+                PlaygroundResourceAction.REMOVE_USER,
+                facts,
+                state,
+                List.of(state.viewerId()),
+                state.viewerId());
     }
 
     private static PermissionActionsOnResource side(
             GameQuestion question,
             PlaygroundResourceAction action,
             PolicyFacts facts,
+            GameState state,
             List<Long> memberUserIds,
             Long targetUserId) {
         return ask(
                 question,
                 RosterResources.GAME_SIDE,
                 action,
-                RosterResources.side(facts.scope(), facts.ownership(), facts.invitees(), memberUserIds, targetUserId));
+                RosterResources.side(
+                        facts.scope(), facts.ownership(), state.placeUserIds(), memberUserIds, targetUserId));
     }
 
     private static PermissionActionsOnResource enterAnyStats(

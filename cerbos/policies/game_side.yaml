@@ -57,7 +57,7 @@ resourcePolicy:
         - add_user
       effect: EFFECT_ALLOW
       derivedRoles:
-        - game_accepted_invitee
+        - game_place_holder
       condition:
         match:
           all:

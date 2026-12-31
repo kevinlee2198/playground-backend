@@ -154,7 +154,7 @@ public abstract class AbstractIntegrationTest {
                                 + " chat_room_member, community, event_publication, follow, follow_request,"
                                 + " football_defensive_stats, football_game_metadata,"
                                 + " football_offensive_stats, football_special_teams_stats,"
-                                + " game, game_invitation, game_media,"
+                                + " game, game_media,"
                                 + " game_member,"
                                 + " invitation, invite_link,"
                                 + " league,"

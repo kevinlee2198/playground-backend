@@ -29,8 +29,6 @@ class SeasonGamesVisibilityIntegrationTest extends AbstractGameRecordingIntegrat
         PARTICIPANT(true),
         GAME_OWNER(true),
         GAME_EDITOR(true),
-        PENDING_INVITEE(true),
-        ACCEPTED_INVITEE(true),
         LEAGUE_ADMIN(true),
         ORGANIZATION_ADMIN(true);
 
@@ -360,12 +358,6 @@ class SeasonGamesVisibilityIntegrationTest extends AbstractGameRecordingIntegrat
             case ORGANIZATION_ADMIN -> leagues.addOrgAdmin(organizationId, reader.tester(), reader.id());
             case GAME_EDITOR ->
                 gameIds.forEach(gameId -> GameRolesByHand.makeEditor(jdbcTemplate, gameId, reader.id()));
-            case PENDING_INVITEE -> gameIds.forEach(gameId -> invite(creator, reader, gameId));
-            case ACCEPTED_INVITEE ->
-                gameIds.forEach(gameId -> change(
-                        reader,
-                        "acceptGameInvitation(input: { invitationId: %s })"
-                                .formatted(invite(creator, reader, gameId))));
             default -> {}
         }
         return reader.tester();
@@ -373,14 +365,6 @@ class SeasonGamesVisibilityIntegrationTest extends AbstractGameRecordingIntegrat
 
     private static void change(Account caller, String call) {
         assertThat(mutationTypename(caller, call)).endsWith("Response");
-    }
-
-    private static String invite(Account inviter, Account invitee, String gameId) {
-        Map<String, Object> sent = mutation(
-                inviter,
-                "sendGameInvitations(input: { gameId: %s, userIds: [%d] })".formatted(gameId, invitee.id()),
-                "... on SendGameInvitationsResponse { invitations { id } }");
-        return (String) map(((List<?>) sent.get("invitations")).getFirst()).get("id");
     }
 
     private String schedule(String visibility, int day) {

@@ -53,7 +53,7 @@ class PlaceAfterTheGameIntegrationTest extends AbstractGameRecordingIntegrationT
         INVITED,
         ORGANIZER;
 
-        private static final Set<Reader> INSIDE = EnumSet.of(PLAYER, EDITOR, INVITED, ORGANIZER);
+        private static final Set<Reader> INSIDE = EnumSet.of(PLAYER, EDITOR, ORGANIZER);
     }
 
     private Map<Reader, HttpGraphQlTester> readers;

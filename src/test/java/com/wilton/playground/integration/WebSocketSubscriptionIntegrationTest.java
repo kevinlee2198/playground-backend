@@ -293,7 +293,7 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
     class NotificationEvents {
 
         @Test
-        void eventForADeclinedPrivateGameInvitation_gameNull_streamGoesOn() throws InterruptedException {
+        void eventForAnInvitationTakenBackFromAPrivateGame_gameNull_streamGoesOn() throws InterruptedException {
             String inviteeSub = "ws-notif-missing-invitee";
             HttpGraphQlTester ownerHttp = authenticatedTester("ws-notif-missing-owner");
             HttpGraphQlTester inviteeHttp = authenticatedTester(inviteeSub);
@@ -336,34 +336,25 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
                     .subscribe(events::add, error -> ended.set("error: " + error), () -> ended.set("complete"));
             Thread.sleep(SUBSCRIPTION_SETUP_MILLIS);
 
-            String invitationId = ownerHttp
-                    .document("""
-                            mutation {
-                              sendGameInvitations(input: { gameId: %s, userIds: [%d] }) {
-                                ... on SendGameInvitationsResponse { invitations { id } }
-                              }
-                            }
-                            """.formatted(gameId, inviteeId))
+            ownerHttp
+                    .document("mutation { sendGameInvitations(input: { gameId: %s, userIds: [%d] }) { __typename } }"
+                            .formatted(gameId, inviteeId))
                     .execute()
-                    .path("sendGameInvitations.invitations[0].id")
+                    .path("sendGameInvitations.__typename")
                     .entity(String.class)
-                    .get();
+                    .isEqualTo("SendGameInvitationsResponse");
             Awaitility.await().atMost(VERIFY_TIMEOUT).until(() -> !events.isEmpty() || ended.get() != null);
             String notificationId = events.getFirst()
                     .path("notificationEvents.notification.id")
                     .entity(String.class)
                     .get();
-            inviteeHttp
-                    .document("""
-                            mutation {
-                              declineGameInvitation(input: { invitationId: %s }) {
-                                ... on DeclineGameInvitationResponse { id }
-                              }
-                            }
-                            """.formatted(invitationId))
+            ownerHttp
+                    .document("mutation { %s { __typename } }"
+                            .formatted(RosterMutations.withdrawInvitations(gameId, rosters.placeOf(gameId, inviteeId))))
                     .execute()
-                    .path("declineGameInvitation.id")
-                    .hasValue();
+                    .path("withdrawGameInvitations.__typename")
+                    .entity(String.class)
+                    .isEqualTo("WithdrawGameInvitationsResponse");
             notificationEventPublisher.publish(new NotificationEvent(inviteeId, Long.valueOf(notificationId)));
             followUser(ownerHttp, inviteeId);
             Awaitility.await().atMost(VERIFY_TIMEOUT).until(() -> events.size() >= 3 || ended.get() != null);

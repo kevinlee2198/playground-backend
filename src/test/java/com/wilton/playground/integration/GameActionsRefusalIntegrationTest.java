@@ -23,8 +23,12 @@ class GameActionsRefusalIntegrationTest extends AbstractGameRecordingIntegration
     }
 
     @ParameterizedTest
-    @MethodSource({"callsOfAScreen", "callsAboutAPerson", "callsAboutAnInvitation"})
-    @ValueSource(strings = "cancelGame(input: { gameId: %s })")
+    @MethodSource({"callsOfAScreen", "callsAboutAPerson"})
+    @ValueSource(
+            strings = {
+                "cancelGame(input: { gameId: %s })",
+                "withdrawGameInvitations(input: { gameId: %s, athleteIds: [1] })"
+            })
     void aGameThatDoesNotExist_isRefused(String call) {
         assertRefused(owner, call.formatted(999_999_999, owner.id()));
     }
@@ -93,9 +97,8 @@ class GameActionsRefusalIntegrationTest extends AbstractGameRecordingIntegration
                 .isIn("AddGameEditorResponse", "TransferGameOwnershipResponse");
     }
 
-    @ParameterizedTest
-    @MethodSource("callsAboutAnInvitation")
-    void anInvitationOfOtherPeople_isRefused_andStaysOpen(String call) {
+    @Test
+    void takingBackAnInvitationOfOtherPeople_isRefused_andItStays() {
         String gameId = createPublicBasketballGameAndGetId(owner.tester());
         Account invitee = account("game-refusal-invitee");
         change(
@@ -103,9 +106,10 @@ class GameActionsRefusalIntegrationTest extends AbstractGameRecordingIntegration
                 gameId,
                 "SendGameInvitationsResponse");
         List<Map<String, Object>> before = savedPeople(gameId);
-        Long invitationId = jdbcTemplate.queryForObject("SELECT id FROM game_invitation", Long.class);
 
-        assertRefused(account("game-refusal-stranger"), call.formatted(invitationId));
+        assertRefused(
+                account("game-refusal-stranger"),
+                RosterMutations.withdrawInvitations(gameId, rosters.placeOf(gameId, invitee.id())));
 
         assertThat(savedPeople(gameId)).isEqualTo(before);
     }
@@ -187,17 +191,11 @@ class GameActionsRefusalIntegrationTest extends AbstractGameRecordingIntegration
                 "transferGameOwnership(input: { gameId: %s, userId: %d })");
     }
 
-    private static Stream<String> callsAboutAnInvitation() {
-        return Stream.of(
-                "acceptGameInvitation(input: { invitationId: %s })",
-                "declineGameInvitation(input: { invitationId: %s })",
-                "cancelGameInvitation(input: { invitationId: %s })");
-    }
-
     private List<Map<String, Object>> savedPeople(String gameId) {
         return jdbcTemplate.queryForList("""
                 SELECT user_id, role FROM game_member WHERE game_id = ?
-                UNION ALL SELECT invitee_id, status FROM game_invitation WHERE game_id = ?
+                UNION ALL SELECT p.user_id, 'PLACE' FROM game_athlete a JOIN person p ON p.id = a.person_id
+                WHERE a.game_id = ?
                 ORDER BY 1, 2
                 """, Long.parseLong(gameId), Long.parseLong(gameId));
     }

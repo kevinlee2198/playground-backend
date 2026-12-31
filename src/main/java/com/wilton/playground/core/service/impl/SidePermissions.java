@@ -12,8 +12,7 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.core.repository.GameAthleteRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
-import com.wilton.playground.core.service.GameInviteeResolver;
-import com.wilton.playground.core.service.GameInviteeResolver.GameInvitees;
+import com.wilton.playground.core.service.GameAthleteUserIdResolver;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameOwnershipResolver.GameOwnership;
 import com.wilton.playground.core.service.LockedGame;
@@ -26,12 +25,12 @@ import org.springframework.stereotype.Component;
 @Component
 class SidePermissions {
 
-    record GameAccess(GameAuthScope scope, GameOwnership ownership, GameInvitees invitees) {}
+    record GameAccess(GameAuthScope scope, GameOwnership ownership, List<Long> placeUserIds) {}
 
     private final GameRepository gameRepository;
     private final GameAthleteRepository gameAthleteRepository;
     private final GameOwnershipResolver gameOwnershipResolver;
-    private final GameInviteeResolver gameInviteeResolver;
+    private final GameAthleteUserIdResolver gameAthleteUserIdResolver;
     private final GamePermissionPrincipals gamePermissionPrincipals;
     private final PermissionService permissionService;
 
@@ -40,13 +39,13 @@ class SidePermissions {
             GameRepository gameRepository,
             GameAthleteRepository gameAthleteRepository,
             GameOwnershipResolver gameOwnershipResolver,
-            GameInviteeResolver gameInviteeResolver,
+            GameAthleteUserIdResolver gameAthleteUserIdResolver,
             GamePermissionPrincipals gamePermissionPrincipals,
             PermissionService permissionService) {
         this.gameRepository = gameRepository;
         this.gameAthleteRepository = gameAthleteRepository;
         this.gameOwnershipResolver = gameOwnershipResolver;
-        this.gameInviteeResolver = gameInviteeResolver;
+        this.gameAthleteUserIdResolver = gameAthleteUserIdResolver;
         this.gamePermissionPrincipals = gamePermissionPrincipals;
         this.permissionService = permissionService;
     }
@@ -67,7 +66,9 @@ class SidePermissions {
 
     private GameAccess accessTo(GameAuthScope scope) {
         return new GameAccess(
-                scope, gameOwnershipResolver.resolve(scope.gameId()), gameInviteeResolver.resolve(scope.gameId()));
+                scope,
+                gameOwnershipResolver.resolve(scope.gameId()),
+                List.copyOf(gameAthleteUserIdResolver.resolvePlaceUserIds(scope.gameId())));
     }
 
     void requireOrganizer(PlaygroundResourceAction action, GameAccess game, PlaygroundPrincipal principal) {
@@ -87,7 +88,7 @@ class SidePermissions {
         require(
                 RosterResources.GAME_SIDE,
                 action,
-                RosterResources.sideOfLeagueTeam(game.scope(), game.ownership(), game.invitees(), leagueTeamId),
+                RosterResources.sideOfLeagueTeam(game.scope(), game.ownership(), game.placeUserIds(), leagueTeamId),
                 leagueTeamId == null
                         ? gamePermissionPrincipals.build(principal)
                         : gamePermissionPrincipals.buildWithLeagueTeams(principal));
@@ -120,7 +121,7 @@ class SidePermissions {
     }
 
     private static ResourceAttributeEnricher side(GameAccess game, List<Long> memberUserIds, Long targetUserId) {
-        return RosterResources.side(game.scope(), game.ownership(), game.invitees(), memberUserIds, targetUserId);
+        return RosterResources.side(game.scope(), game.ownership(), game.placeUserIds(), memberUserIds, targetUserId);
     }
 
     private void require(

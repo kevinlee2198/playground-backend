@@ -1,6 +1,6 @@
 package com.wilton.playground.notification.service.impl;
 
-import com.wilton.playground.core.service.GameInvitationService;
+import com.wilton.playground.core.service.GameAthleteUserIdResolver;
 import com.wilton.playground.notification.domain.Notification;
 import com.wilton.playground.notification.domain.NotificationTemplate;
 import com.wilton.playground.notification.repository.NotificationRepository;
@@ -27,7 +27,7 @@ class NotificationPublisherImpl implements NotificationPublisher {
     private final PlaygroundUserRepository playgroundUserRepository;
     private final FollowRepository followRepository;
     private final FollowRequestRepository followRequestRepository;
-    private final GameInvitationService gameInvitationService;
+    private final GameAthleteUserIdResolver athletes;
 
     @Autowired
     NotificationPublisherImpl(
@@ -36,13 +36,13 @@ class NotificationPublisherImpl implements NotificationPublisher {
             PlaygroundUserRepository playgroundUserRepository,
             FollowRepository followRepository,
             FollowRequestRepository followRequestRepository,
-            GameInvitationService gameInvitationService) {
+            GameAthleteUserIdResolver athletes) {
         this.notificationRepository = notificationRepository;
         this.notificationEventPublisher = notificationEventPublisher;
         this.playgroundUserRepository = playgroundUserRepository;
         this.followRepository = followRepository;
         this.followRequestRepository = followRequestRepository;
-        this.gameInvitationService = gameInvitationService;
+        this.athletes = athletes;
     }
 
     @Override
@@ -79,9 +79,7 @@ class NotificationPublisherImpl implements NotificationPublisher {
                 followRepository.existsByFollower_IdAndFollowing_Id(recipientId, idToken(request, "approverId"));
             case FOLLOW_REQUEST_RECEIVED -> followRequestRepository.existsById(idToken(request, "requestId"));
             case GAME_INVITATION_RECEIVED ->
-                !gameInvitationService
-                        .getInvitationsByIds(Set.of(idToken(request, "invitationId")))
-                        .isEmpty();
+                athletes.resolvePlaceUserIds(idToken(request, "gameId")).contains(recipientId);
             default -> true;
         };
     }

@@ -16,7 +16,6 @@ import static com.wilton.playground.integration.RosterMutations.removeSide;
 import static com.wilton.playground.integration.RosterMutations.sayCannot;
 import static com.wilton.playground.integration.RosterMutations.sayIn;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.tuple;
 
 import com.wilton.playground.integration.StatementCounter.Statements;
 import java.sql.Timestamp;
@@ -410,7 +409,7 @@ class AnswerGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
         }
 
         @Test
-        void anInvitation_isNotSentToThem_andTellsThemNothing() {
+        void whoIsInvitedNow_isNamedAsNotInvited_andHearsNothing() {
             String gameId = comingGame(owner, THREES, "PUBLIC", IN_A_WEEK, null);
             saysInAndThenCannot(ann, gameId);
 
@@ -418,10 +417,9 @@ class AnswerGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
                     owner,
                     "sendGameInvitations(input: { gameId: %s, userIds: [%d, %d] })"
                             .formatted(gameId, ann.id(), ben.id()),
-                    "... on SendGameInvitationsResponse { invitations { invitee { id } } }");
+                    "... on SendGameInvitationsResponse { notInvited }");
 
-            assertThat(listOf(sent.get("invitations")))
-                    .containsExactly(Map.of("invitee", Map.of("id", ben.id().toString())));
+            assertThat(sent.get("notInvited")).isEqualTo(List.of(ann.id().toString()));
             awaitNotificationCount(ben.tester(), 1);
             awaitEventPublicationsDrained();
             assertThat(jdbcTemplate.queryForObject(
@@ -837,12 +835,10 @@ class AnswerGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
         answers(ann, sayIn(gameId));
         answers(ben, sayCannot(gameId));
 
-        assertThat(jdbcTemplate.queryForList(
-                        "SELECT invitee_id, status FROM game_invitation WHERE game_id = ?", Long.valueOf(gameId)))
-                .extracting(row -> row.get("invitee_id"), row -> row.get("status"))
-                .containsExactly(tuple(ann.id(), "ACCEPTED"));
+        assertThat(answerOf(ann, gameId)).isEqualTo("IN");
+        assertThat(answerOf(ben, gameId)).isEqualTo("OUT");
         assertThat(reads(ann, gameId)).isTrue();
-        assertThat(reads(ben, gameId)).isFalse();
+        assertThat(reads(ben, gameId)).isTrue();
     }
 
     @Test

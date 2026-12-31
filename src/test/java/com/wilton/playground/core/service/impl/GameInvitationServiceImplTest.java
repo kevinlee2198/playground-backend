@@ -2,65 +2,47 @@ package com.wilton.playground.core.service.impl;
 
 import static com.wilton.playground.core.service.GameParentLocks.lockOf;
 import static com.wilton.playground.core.service.GameParentLocks.locked;
-import static com.wilton.playground.core.service.GameParentLocks.lockedReadOnly;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.service.PermissionService;
-import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
-import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
-import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.common.shared.GameStatus;
-import com.wilton.playground.common.shared.GameVisibility;
-import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.GameInvitation;
-import com.wilton.playground.core.domain.GameInvitationStatus;
-import com.wilton.playground.core.domain.LeagueOfGame;
-import com.wilton.playground.core.domain.StatEntryMode;
-import com.wilton.playground.core.repository.GameInvitationRepository;
-import com.wilton.playground.core.repository.GameRepository;
-import com.wilton.playground.core.security.GamePermissionPrincipals;
+import com.wilton.playground.core.domain.GameAthlete;
+import com.wilton.playground.core.domain.GameSide;
+import com.wilton.playground.core.repository.GameAthleteRepository;
 import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
-import com.wilton.playground.core.service.GameAthleteUserIdResolver;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameInvitationService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
+import com.wilton.playground.core.service.GameOwnershipResolver.GameOwnership;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameWriteGate;
-import com.wilton.playground.core.service.LockedGame;
-import com.wilton.playground.core.service.dto.SentGameInvitations;
-import com.wilton.playground.core.service.dto.event.AthleteCannotComeEvent;
 import com.wilton.playground.core.service.dto.event.GameInvitationNotificationEvent;
-import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.domain.Person;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
-import java.time.Duration;
-import java.time.Instant;
-import java.util.Arrays;
+import com.wilton.playground.user.service.PersonService;
+import java.util.Collection;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -69,31 +51,25 @@ import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.data.domain.ScrollPosition;
-import org.springframework.data.domain.Window;
 
 class GameInvitationServiceImplTest {
 
-    private GameInvitationService gameInvitationService;
+    private static final Long GAME_ID = 10L;
+    private static final Long OWNER_ID = 1L;
+    private static final Long ANN_ID = 2L;
+    private static final Long BEN_ID = 3L;
 
     @Mock
-    private GameInvitationRepository gameInvitationRepository;
-
-    @Mock
-    private GameRepository gameRepository;
+    private GameAthleteRepository gameAthleteRepository;
 
     @Mock
     private PlaygroundUserRepository playgroundUserRepository;
 
     @Mock
-    private PermissionService permissionService;
+    private PersonService personService;
 
     @Mock
     private GameOwnershipResolver gameOwnershipResolver;
-
-    @Mock
-    private GameAthleteUserIdResolver gameAthleteUserIdResolver;
 
     @Mock
     private FollowService followService;
@@ -110,854 +86,141 @@ class GameInvitationServiceImplTest {
     @Mock
     private GameActions gameActions;
 
+    @Mock
+    private GameAnswers gameAnswers;
+
+    private final PlaygroundPrincipal owner = TestConstants.principal(OWNER_ID);
+    private final Game game = new Game();
+
+    private GameInvitationService service;
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        gameInvitationService = new GameInvitationServiceImpl(
-                gameInvitationRepository,
-                gameRepository,
+        service = new GameInvitationServiceImpl(
+                gameAthleteRepository,
                 playgroundUserRepository,
-                permissionService,
-                new GamePermissionPrincipals(_ -> TestConstants.NO_COMMUNITIES, mock()),
+                personService,
                 gameOwnershipResolver,
-                gameAthleteUserIdResolver,
                 followService,
                 applicationEventPublisher,
                 gameWriteGate,
                 gameEventPublisher,
-                gameActions);
-    }
+                gameActions,
+                gameAnswers);
 
-    @Nested
-    class SendInvitationsToOnePerson {
-
-        @Test
-        void success_createsNewInvitationAndSendsNotification() {
-            Long gameId = 1L;
-            Long ownerId = 1L;
-            Long inviteeId = 2L;
-            PlaygroundPrincipal principal = TestConstants.principal(ownerId);
-            Game game = createGame(gameId);
-
-            when(gameWriteGate.lockForWrite(gameId)).thenReturn(Optional.of(locked(game)));
-            stubOwnershipResolve(gameId, ownerId);
-            when(gameAthleteUserIdResolver.resolvePlaceUserIds(gameId)).thenReturn(Set.of());
-
-            PlaygroundUser inviteeUser = createUser(inviteeId);
-            when(playgroundUserRepository.findById(inviteeId)).thenReturn(Optional.of(inviteeUser));
-            when(followService.isEitherUserBlocked(ownerId, inviteeId)).thenReturn(false);
-            when(gameInvitationRepository.findByGame_IdAndInvitee_Id(gameId, inviteeId))
-                    .thenReturn(Optional.empty());
-
-            PlaygroundUser inviterRef = createUser(ownerId);
-            PlaygroundUser inviteeRef = createUser(inviteeId);
-            when(playgroundUserRepository.getReferenceById(ownerId)).thenReturn(inviterRef);
-            when(playgroundUserRepository.getReferenceById(inviteeId)).thenReturn(inviteeRef);
-
-            GameInvitation savedInvitation = createInvitation(10L, game, inviteeId, GameInvitationStatus.PENDING);
-            savedInvitation.setInviter(inviterRef);
-            savedInvitation.setInvitee(inviteeRef);
-            when(gameInvitationRepository.save(any(GameInvitation.class))).thenReturn(savedInvitation);
-
-            assertThat(gameInvitationService
-                            .sendInvitations(gameId, List.of(inviteeId), principal)
-                            .invitations())
-                    .containsExactly(savedInvitation);
-            verify(gameInvitationRepository)
-                    .save(argThat(invitation -> invitation.getStatus() == GameInvitationStatus.PENDING));
-            verify(applicationEventPublisher).publishEvent(any(GameInvitationNotificationEvent.class));
-        }
-
-        @Test
-        void selfInvitation_isNotInvited() {
-            Long gameId = 1L;
-            Long ownerId = 1L;
-            Game game = createGame(gameId);
-
-            when(gameWriteGate.lockForWrite(gameId)).thenReturn(Optional.of(locked(game)));
-            stubOwnershipResolve(gameId, ownerId);
-            when(gameAthleteUserIdResolver.resolvePlaceUserIds(gameId)).thenReturn(Set.of());
-
-            PlaygroundUser selfUser = createUser(ownerId);
-            when(playgroundUserRepository.findById(ownerId)).thenReturn(Optional.of(selfUser));
-
-            assertNotInvited(gameId, ownerId, TestConstants.principal(ownerId));
-        }
-
-        @Test
-        void inviteeIsGameOwner_isNotInvited() {
-            Long gameId = 1L;
-            Long principalId = 1L;
-            Long gameOwnerId = 2L;
-            Game game = createGame(gameId);
-
-            when(gameWriteGate.lockForWrite(gameId)).thenReturn(Optional.of(locked(game)));
-            stubOwnershipResolve(gameId, gameOwnerId);
-            when(gameAthleteUserIdResolver.resolvePlaceUserIds(gameId)).thenReturn(Set.of());
-
-            PlaygroundUser ownerUser = createUser(gameOwnerId);
-            when(playgroundUserRepository.findById(gameOwnerId)).thenReturn(Optional.of(ownerUser));
-
-            assertNotInvited(gameId, gameOwnerId, TestConstants.principal(principalId));
-        }
-
-        @Test
-        void inviteeIsGameEditor_isNotInvited() {
-            Long gameId = 1L;
-            Long principalId = 1L;
-            Long editorId = 3L;
-            Long ownerId = 2L;
-            Game game = createGame(gameId);
-
-            when(gameWriteGate.lockForWrite(gameId)).thenReturn(Optional.of(locked(game)));
-            when(gameOwnershipResolver.resolve(gameId))
-                    .thenReturn(new GameOwnershipResolver.GameOwnership(ownerId, List.of(editorId)));
-            when(gameAthleteUserIdResolver.resolvePlaceUserIds(gameId)).thenReturn(Set.of());
-
-            PlaygroundUser editorUser = createUser(editorId);
-            when(playgroundUserRepository.findById(editorId)).thenReturn(Optional.of(editorUser));
-
-            assertNotInvited(gameId, editorId, TestConstants.principal(principalId));
-        }
-
-        @Test
-        void aBlockBetweenThem_isNotInvited() {
-            Long gameId = 1L;
-            Long ownerId = 1L;
-            Long inviteeId = 2L;
-            Game game = createGame(gameId);
-
-            when(gameWriteGate.lockForWrite(gameId)).thenReturn(Optional.of(locked(game)));
-            stubOwnershipResolve(gameId, ownerId);
-            when(gameAthleteUserIdResolver.resolvePlaceUserIds(gameId)).thenReturn(Set.of());
-            when(playgroundUserRepository.findById(inviteeId)).thenReturn(Optional.of(createUser(inviteeId)));
-            when(followService.isEitherUserBlocked(ownerId, inviteeId)).thenReturn(true);
-
-            assertNotInvited(gameId, inviteeId, TestConstants.principal(ownerId));
-        }
-
-        @Test
-        void alreadyParticipant_isNotInvited() {
-            Long gameId = 1L;
-            Long ownerId = 1L;
-            Long inviteeId = 2L;
-            Game game = createGame(gameId);
-
-            when(gameWriteGate.lockForWrite(gameId)).thenReturn(Optional.of(locked(game)));
-            stubOwnershipResolve(gameId, ownerId);
-            when(gameAthleteUserIdResolver.resolvePlaceUserIds(gameId)).thenReturn(Set.of(inviteeId));
-            when(playgroundUserRepository.findById(inviteeId)).thenReturn(Optional.of(createUser(inviteeId)));
-            when(followService.isEitherUserBlocked(ownerId, inviteeId)).thenReturn(false);
-
-            assertNotInvited(gameId, inviteeId, TestConstants.principal(ownerId));
-        }
-
-        @Test
-        void alreadyHasPendingInvitation_returnsItWithoutAnEvent() {
-            Long gameId = 1L;
-            Long ownerId = 1L;
-            Long inviteeId = 2L;
-            Game game = createGame(gameId);
-
-            when(gameWriteGate.lockForWrite(gameId)).thenReturn(Optional.of(locked(game)));
-            stubOwnershipResolve(gameId, ownerId);
-            when(gameAthleteUserIdResolver.resolvePlaceUserIds(gameId)).thenReturn(Set.of());
-            when(playgroundUserRepository.findById(inviteeId)).thenReturn(Optional.of(createUser(inviteeId)));
-            when(followService.isEitherUserBlocked(ownerId, inviteeId)).thenReturn(false);
-
-            GameInvitation existingPending = createInvitation(5L, game, inviteeId, GameInvitationStatus.PENDING);
-            when(gameInvitationRepository.findByGame_IdAndInvitee_Id(gameId, inviteeId))
-                    .thenReturn(Optional.of(existingPending));
-
-            assertThat(gameInvitationService
-                            .sendInvitations(gameId, List.of(inviteeId), TestConstants.principal(ownerId))
-                            .invitations())
-                    .containsExactly(existingPending);
-
-            verify(gameInvitationRepository, never()).save(any());
-            verifyNoInteractions(applicationEventPublisher, gameEventPublisher);
-        }
-
-        @Test
-        void reInviteAfterCancelled_reusesExistingRecordResetsToPendingClearsAcceptedDate() {
-            Long gameId = 1L;
-            Long ownerId = 1L;
-            Long inviteeId = 2L;
-            PlaygroundPrincipal principal = TestConstants.principal(ownerId);
-            Game game = createGame(gameId);
-
-            when(gameWriteGate.lockForWrite(gameId)).thenReturn(Optional.of(locked(game)));
-            stubOwnershipResolve(gameId, ownerId);
-            when(gameAthleteUserIdResolver.resolvePlaceUserIds(gameId)).thenReturn(Set.of());
-            when(playgroundUserRepository.findById(inviteeId)).thenReturn(Optional.of(createUser(inviteeId)));
-            when(followService.isEitherUserBlocked(ownerId, inviteeId)).thenReturn(false);
-
-            GameInvitation existingCancelled = createInvitation(5L, game, inviteeId, GameInvitationStatus.CANCELLED);
-            existingCancelled.setAcceptedDate(Instant.parse("2025-01-01T00:00:00Z"));
-            when(gameInvitationRepository.findByGame_IdAndInvitee_Id(gameId, inviteeId))
-                    .thenReturn(Optional.of(existingCancelled));
-
-            PlaygroundUser inviterRef = createUser(ownerId);
-            when(playgroundUserRepository.getReferenceById(ownerId)).thenReturn(inviterRef);
-            when(gameInvitationRepository.save(existingCancelled)).thenReturn(existingCancelled);
-
-            assertThat(gameInvitationService
-                            .sendInvitations(gameId, List.of(inviteeId), principal)
-                            .invitations())
-                    .containsExactly(existingCancelled);
-            assertThat(existingCancelled.getStatus()).isEqualTo(GameInvitationStatus.PENDING);
-            assertThat(existingCancelled.getAcceptedDate()).isNull();
-            verify(gameInvitationRepository).save(existingCancelled);
-            verify(applicationEventPublisher).publishEvent(any(GameInvitationNotificationEvent.class));
-        }
-
-        @Test
-        void reInviteAfterAccepted_reusesExistingRecordResetsToPending() {
-            Long gameId = 1L;
-            Long ownerId = 1L;
-            Long inviteeId = 2L;
-            PlaygroundPrincipal principal = TestConstants.principal(ownerId);
-            Game game = createGame(gameId);
-
-            when(gameWriteGate.lockForWrite(gameId)).thenReturn(Optional.of(locked(game)));
-            stubOwnershipResolve(gameId, ownerId);
-            when(gameAthleteUserIdResolver.resolvePlaceUserIds(gameId)).thenReturn(Set.of());
-            when(playgroundUserRepository.findById(inviteeId)).thenReturn(Optional.of(createUser(inviteeId)));
-            when(followService.isEitherUserBlocked(ownerId, inviteeId)).thenReturn(false);
-
-            GameInvitation existingAccepted = createInvitation(5L, game, inviteeId, GameInvitationStatus.ACCEPTED);
-            existingAccepted.setAcceptedDate(Instant.parse("2025-01-01T00:00:00Z"));
-            when(gameInvitationRepository.findByGame_IdAndInvitee_Id(gameId, inviteeId))
-                    .thenReturn(Optional.of(existingAccepted));
-
-            PlaygroundUser inviterRef = createUser(ownerId);
-            when(playgroundUserRepository.getReferenceById(ownerId)).thenReturn(inviterRef);
-            when(gameInvitationRepository.save(existingAccepted)).thenReturn(existingAccepted);
-
-            assertThat(gameInvitationService
-                            .sendInvitations(gameId, List.of(inviteeId), principal)
-                            .invitations())
-                    .containsExactly(existingAccepted);
-            assertThat(existingAccepted.getStatus()).isEqualTo(GameInvitationStatus.PENDING);
-            assertThat(existingAccepted.getAcceptedDate()).isNull();
-            verify(gameInvitationRepository).save(existingAccepted);
-            verify(applicationEventPublisher).publishEvent(any(GameInvitationNotificationEvent.class));
-        }
-
-        private void assertNotInvited(Long gameId, Long inviteeId, PlaygroundPrincipal principal) {
-            SentGameInvitations result = gameInvitationService.sendInvitations(gameId, List.of(inviteeId), principal);
-
-            assertThat(result.invitations()).isEmpty();
-            assertThat(result.notInvited()).containsExactly(inviteeId);
-            verify(gameInvitationRepository, never()).save(any());
-        }
+        game.setId(GAME_ID);
+        when(gameWriteGate.lockForWrite(GAME_ID)).thenReturn(Optional.of(locked(game)));
+        when(gameOwnershipResolver.resolve(GAME_ID)).thenReturn(new GameOwnership(OWNER_ID, List.of()));
+        when(playgroundUserRepository.existsById(anyLong())).thenReturn(true);
+        when(personService.getOwnPersons(anyCollection())).thenAnswer(invocation -> {
+            Collection<Long> userIds = invocation.getArgument(0);
+            return userIds.stream().map(Person::ofAccount).toList();
+        });
     }
 
     @Nested
     class SendInvitations {
 
         @Test
-        void sendMany_someoneIsUnknown_invitesTheOthersAndNamesThem() {
-            Long gameId = 1L;
-            Long ownerId = 1L;
-            Long successInviteeId = 2L;
-            Long failInviteeId = 99L;
-            PlaygroundPrincipal principal = TestConstants.principal(ownerId);
-            Game game = createGame(gameId);
+        void tellsEachPersonOnce_andTheOpenPagesOnceForAllOfThem() {
+            List<Long> notInvited = service.sendInvitations(GAME_ID, List.of(ANN_ID, BEN_ID, ANN_ID), owner);
 
-            when(gameWriteGate.lockForWrite(gameId)).thenReturn(Optional.of(locked(game)));
-            stubOwnershipResolve(gameId, ownerId);
-            when(gameAthleteUserIdResolver.resolvePlaceUserIds(gameId)).thenReturn(Set.of());
-
-            when(playgroundUserRepository.findById(successInviteeId))
-                    .thenReturn(Optional.of(createUser(successInviteeId)));
-            when(followService.isEitherUserBlocked(ownerId, successInviteeId)).thenReturn(false);
-            when(gameInvitationRepository.findByGame_IdAndInvitee_Id(gameId, successInviteeId))
-                    .thenReturn(Optional.empty());
-            when(playgroundUserRepository.getReferenceById(ownerId)).thenReturn(createUser(ownerId));
-            when(playgroundUserRepository.getReferenceById(successInviteeId)).thenReturn(createUser(successInviteeId));
-            GameInvitation savedInvitation =
-                    createInvitation(10L, game, successInviteeId, GameInvitationStatus.PENDING);
-            when(gameInvitationRepository.save(any(GameInvitation.class))).thenReturn(savedInvitation);
-
-            when(playgroundUserRepository.findById(failInviteeId)).thenReturn(Optional.empty());
-
-            SentGameInvitations result =
-                    gameInvitationService.sendInvitations(gameId, List.of(successInviteeId, failInviteeId), principal);
-
-            assertThat(result.invitations()).containsExactly(savedInvitation);
-            assertThat(result.notInvited()).containsExactly(failInviteeId);
+            assertThat(notInvited).isEmpty();
+            ArgumentCaptor<GameInvitationNotificationEvent> events =
+                    ArgumentCaptor.forClass(GameInvitationNotificationEvent.class);
+            verify(applicationEventPublisher, times(2)).publishEvent(events.capture());
+            assertThat(events.getAllValues())
+                    .extracting(GameInvitationNotificationEvent::recipientId)
+                    .containsExactly(ANN_ID, BEN_ID);
+            verify(gameEventPublisher).pushGameChanged(GAME_ID);
         }
 
         @Test
-        void gameNotFound_throwsResourceNotFoundException() {
-            when(gameWriteGate.lockForWrite(999L)).thenReturn(Optional.empty());
+        void ofNobodyNew_writesNothing_andTellsNobody() {
+            List<GameAthlete> places = List.of(place(ANN_ID));
+            when(gameAthleteRepository.findByGame_IdOrderByIdAsc(GAME_ID)).thenReturn(places);
 
-            assertThatThrownBy(
-                            () -> gameInvitationService.sendInvitations(999L, List.of(2L), TestConstants.principal(1L)))
-                    .isInstanceOf(ResourceNotFoundException.class);
+            assertThat(service.sendInvitations(GAME_ID, List.of(ANN_ID, OWNER_ID), owner))
+                    .containsExactly(OWNER_ID);
+
+            verify(gameAthleteRepository, never()).saveAll(any());
+            verifyNoInteractions(applicationEventPublisher, gameEventPublisher);
         }
 
         @Test
-        void sendMany_databaseFailureForOnePerson_failsTheWholeCall() {
-            when(gameWriteGate.lockForWrite(1L)).thenReturn(Optional.of(locked(createGame(1L))));
-            stubOwnershipResolve(1L, 1L);
-            when(gameAthleteUserIdResolver.resolvePlaceUserIds(1L)).thenReturn(Set.of());
-            stubInvitable(1L, 1L, 2L);
-            stubInvitable(1L, 1L, 3L);
-            when(followService.isEitherUserBlocked(1L, 3L)).thenThrow(new DataIntegrityViolationException("flush"));
+        void asksForTheRightBehindTheLock_beforeAnythingIsWritten() {
+            service.sendInvitations(GAME_ID, List.of(ANN_ID), owner);
 
-            assertThatThrownBy(() ->
-                            gameInvitationService.sendInvitations(1L, List.of(2L, 3L), TestConstants.principal(1L)))
-                    .isInstanceOf(DataIntegrityViolationException.class);
-            verifyNoInteractions(gameEventPublisher);
-        }
-
-        @Test
-        void sendMany_locksTheParentThenTheGame_thenRequiresInvite() {
-            Game game = createGame(1L);
-            when(gameWriteGate.lockForWrite(1L)).thenReturn(Optional.of(locked(game)));
-            stubOwnershipResolve(1L, 1L);
-            when(gameAthleteUserIdResolver.resolvePlaceUserIds(1L)).thenReturn(Set.of());
-            stubInvitable(1L, 1L, 2L);
-
-            gameInvitationService.sendInvitations(1L, List.of(2L), TestConstants.principal(1L));
-
-            InOrder order = inOrder(gameWriteGate, gameActions, gameInvitationRepository);
-            order.verify(gameWriteGate).lockForWrite(1L);
+            InOrder order = inOrder(gameWriteGate, gameActions, gameAthleteRepository);
+            order.verify(gameWriteGate).lockForWrite(GAME_ID);
             order.verify(gameActions)
-                    .require(
-                            eq(Set.of(GameQuestion.ofGame(1L, GameAction.INVITE))),
-                            lockOf(game),
-                            eq(TestConstants.principal(1L)));
-            order.verify(gameInvitationRepository).save(any(GameInvitation.class));
+                    .require(eq(Set.of(GameQuestion.ofGame(GAME_ID, GameAction.INVITE))), lockOf(game), eq(owner));
+            order.verify(gameAthleteRepository).saveAll(any());
         }
 
         @Test
-        void sendMany_readOnly_noInvitationWritten_noNotification() {
-            readOnlyLeagueGame(1L);
-            stubOwnershipResolve(1L, 1L);
-            when(gameAthleteUserIdResolver.resolvePlaceUserIds(1L)).thenReturn(Set.of());
-            stubInvitable(1L, 1L, 2L);
-            stubInvitable(1L, 1L, 3L);
+        void toAGameThatIsGone_isNotFound() {
+            when(gameWriteGate.lockForWrite(GAME_ID)).thenReturn(Optional.empty());
 
-            assertReadOnly(
-                    () -> gameInvitationService.sendInvitations(1L, List.of(2L, 3L), TestConstants.principal(1L)));
-            verify(gameInvitationRepository, never()).save(any());
-            verifyNoInteractions(applicationEventPublisher);
+            assertThatThrownBy(() -> service.sendInvitations(GAME_ID, List.of(ANN_ID), owner))
+                    .isInstanceOf(ResourceNotFoundException.class);
+        }
+
+        @Test
+        void toAReadOnlyGame_writesNothing() {
+            doThrow(new GameReadOnlyException()).when(gameActions).require(anySet(), any(), any());
+
+            assertThatThrownBy(() -> service.sendInvitations(GAME_ID, List.of(ANN_ID), owner))
+                    .isInstanceOf(GameReadOnlyException.class);
+
+            verify(gameAthleteRepository, never()).saveAll(any());
+            verifyNoInteractions(applicationEventPublisher, gameEventPublisher);
         }
     }
 
     @Nested
-    class GameUpdates {
+    class WithdrawInvitations {
 
-        private final PlaygroundPrincipal owner = TestConstants.principal(1L);
+        @Test
+        void takesThePlacesAway_andTellsOnlyTheOpenPages() {
+            List<GameAthlete> places = List.of(place(ANN_ID), place(BEN_ID));
+            when(gameAthleteRepository.findByGame_IdAndIdIn(GAME_ID, Set.of(20L, 30L)))
+                    .thenReturn(places);
 
-        @BeforeEach
-        void allowEverything() {
-            when(gameWriteGate.lockForWrite(1L)).thenReturn(Optional.of(locked(createGame(1L))));
-            stubOwnershipResolve(1L, 1L);
-            stubPermissionAllowed(PlaygroundResourceAction.CANCEL_INVITATION);
-            when(gameAthleteUserIdResolver.resolvePlaceUserIds(1L)).thenReturn(Set.of());
-            stubInvitable(1L, 1L, 2L);
-            stubInvitable(1L, 1L, 3L);
+            service.withdrawInvitations(GAME_ID, Set.of(20L, 30L), owner);
+
+            verify(gameAthleteRepository).deleteAll(places);
+            verify(gameEventPublisher).pushGameChanged(GAME_ID);
+            verifyNoInteractions(applicationEventPublisher);
         }
 
         @Test
-        void sendInvitations_pushesOneGameUpdateForAllOfThem_andNoneWhenNobodyIsInvited() {
-            when(playgroundUserRepository.findById(1L)).thenReturn(Optional.of(createUser(1L)));
+        void withOneOfThemOnASide_takesNobodysPlace() {
+            GameSide side = new GameSide();
+            side.setGame(game);
+            GameAthlete playing = new GameAthlete(side, Person.ofAccount(BEN_ID));
+            playing.sayIn();
+            List<GameAthlete> places = List.of(place(ANN_ID), playing);
+            when(gameAthleteRepository.findByGame_IdAndIdIn(GAME_ID, Set.of(20L, 30L)))
+                    .thenReturn(places);
 
-            gameInvitationService.sendInvitations(1L, List.of(1L, 99L), owner);
+            assertThatThrownBy(() -> service.withdrawInvitations(GAME_ID, Set.of(20L, 30L), owner))
+                    .isInstanceOf(WrongStateException.class);
+
+            verify(gameAthleteRepository, never()).deleteAll(any());
             verifyNoInteractions(gameEventPublisher);
-
-            gameInvitationService.sendInvitations(1L, List.of(1L, 2L, 3L, 99L), owner);
-            verify(gameEventPublisher).pushGameChanged(1L);
         }
 
         @Test
-        void acceptInvitation_twice_pushesOneGameUpdate() {
-            stubPendingInvitation();
+        void ofPeopleWhoAreNotInTheGame_isDoneAlready() {
+            service.withdrawInvitations(GAME_ID, Set.of(20L), owner);
 
-            GameInvitation first = gameInvitationService.acceptInvitation(10L, TestConstants.principal(2L));
-            GameInvitation second = gameInvitationService.acceptInvitation(10L, TestConstants.principal(2L));
-
-            assertThat(second).isSameAs(first);
-            verify(gameEventPublisher).pushGameChanged(1L);
-        }
-
-        @Test
-        void declineInvitation_pushesOneGameUpdate() {
-            stubPendingInvitation();
-
-            gameInvitationService.declineInvitation(10L, TestConstants.principal(2L));
-
-            verify(gameEventPublisher).pushGameChanged(1L);
-        }
-
-        @Test
-        void cancelInvitation_pushesOneGameUpdate_andNoneWhenItIsNoLongerPending() {
-            stubPendingInvitation();
-
-            gameInvitationService.cancelInvitation(10L, owner);
-            assertThatThrownBy(() -> gameInvitationService.cancelInvitation(10L, owner))
-                    .isInstanceOf(WrongStateException.class);
-
-            verify(gameEventPublisher).pushGameChanged(1L);
-        }
-
-        private void stubPendingInvitation() {
-            when(gameInvitationRepository.findWithLockById(10L))
-                    .thenReturn(Optional.of(createInvitation(10L, createGame(1L), 2L, GameInvitationStatus.PENDING)));
+            verifyNoInteractions(gameEventPublisher);
         }
     }
 
-    @Nested
-    class InvitationAnswers {
-
-        @Test
-        void accept_decline_cancel_neverCallTheGate() {
-            Game game = createGame(1L);
-            LeagueOfGame.setLeagueId(game, 7L);
-            GameInvitation toAccept = createInvitation(10L, game, 2L, GameInvitationStatus.PENDING);
-            GameInvitation toDecline = createInvitation(11L, game, 2L, GameInvitationStatus.PENDING);
-            GameInvitation toCancel = createInvitation(12L, game, 3L, GameInvitationStatus.PENDING);
-            when(gameInvitationRepository.findWithLockById(10L)).thenReturn(Optional.of(toAccept));
-            when(gameInvitationRepository.findWithLockById(11L)).thenReturn(Optional.of(toDecline));
-            when(gameInvitationRepository.findWithLockById(12L)).thenReturn(Optional.of(toCancel));
-            when(gameInvitationRepository.save(any(GameInvitation.class))).thenAnswer(inv -> inv.getArgument(0));
-            stubOwnershipResolve(1L, 1L);
-            stubPermissionAllowed(PlaygroundResourceAction.CANCEL_INVITATION);
-
-            gameInvitationService.acceptInvitation(10L, TestConstants.principal(2L));
-            gameInvitationService.declineInvitation(11L, TestConstants.principal(2L));
-            gameInvitationService.cancelInvitation(12L, TestConstants.principal(1L));
-
-            assertThat(List.of(toAccept, toCancel))
-                    .extracting(GameInvitation::getStatus)
-                    .containsExactly(GameInvitationStatus.ACCEPTED, GameInvitationStatus.CANCELLED);
-            verify(gameInvitationRepository).delete(toDecline);
-            verifyNoInteractions(gameWriteGate);
-        }
-    }
-
-    @Nested
-    class AcceptInvitation {
-
-        @Test
-        void success_setsStatusToAcceptedAndSetsAcceptedDate() {
-            Long invitationId = 10L;
-            Long inviteeId = 2L;
-            PlaygroundPrincipal principal = TestConstants.principal(inviteeId);
-            Game game = createGame(1L);
-
-            GameInvitation invitation = createInvitation(invitationId, game, inviteeId, GameInvitationStatus.PENDING);
-            when(gameInvitationRepository.findWithLockById(invitationId)).thenReturn(Optional.of(invitation));
-            when(gameInvitationRepository.save(invitation)).thenReturn(invitation);
-
-            GameInvitation result = gameInvitationService.acceptInvitation(invitationId, principal);
-
-            assertThat(result.getStatus()).isEqualTo(GameInvitationStatus.ACCEPTED);
-            assertThat(result.getAcceptedDate()).isNotNull();
-            verify(gameInvitationRepository).save(invitation);
-        }
-
-        @Test
-        void notFound_throwsResourceNotFoundException() {
-            when(gameInvitationRepository.findWithLockById(999L)).thenReturn(Optional.empty());
-
-            assertThatThrownBy(() -> gameInvitationService.acceptInvitation(999L, TestConstants.principal(2L)))
-                    .isInstanceOf(ResourceNotFoundException.class);
-        }
-
-        @Test
-        void wrongInvitee_throwsResourceNotFoundException() {
-            Long invitationId = 10L;
-            Long actualInviteeId = 2L;
-            Long wrongUserId = 99L;
-            Game game = createGame(1L);
-
-            GameInvitation invitation =
-                    createInvitation(invitationId, game, actualInviteeId, GameInvitationStatus.PENDING);
-            when(gameInvitationRepository.findWithLockById(invitationId)).thenReturn(Optional.of(invitation));
-
-            assertThatThrownBy(() ->
-                            gameInvitationService.acceptInvitation(invitationId, TestConstants.principal(wrongUserId)))
-                    .isInstanceOf(ResourceNotFoundException.class);
-
-            verify(gameInvitationRepository, never()).save(any());
-        }
-
-        @Test
-        void notPendingCancelled_throwsWrongStateException() {
-            Long invitationId = 10L;
-            Long inviteeId = 2L;
-            Game game = createGame(1L);
-
-            GameInvitation invitation = createInvitation(invitationId, game, inviteeId, GameInvitationStatus.CANCELLED);
-            when(gameInvitationRepository.findWithLockById(invitationId)).thenReturn(Optional.of(invitation));
-
-            assertThatThrownBy(() ->
-                            gameInvitationService.acceptInvitation(invitationId, TestConstants.principal(inviteeId)))
-                    .isInstanceOf(WrongStateException.class);
-
-            verify(gameInvitationRepository, never()).save(any());
-        }
-    }
-
-    @Nested
-    class DeclineInvitation {
-
-        @Test
-        void success_deletesTheInvitationRecord() {
-            Long invitationId = 10L;
-            Long inviteeId = 2L;
-            Game game = createGame(1L);
-            PlaygroundPrincipal principal = TestConstants.principal(inviteeId);
-
-            GameInvitation invitation = createInvitation(invitationId, game, inviteeId, GameInvitationStatus.PENDING);
-            when(gameInvitationRepository.findWithLockById(invitationId)).thenReturn(Optional.of(invitation));
-
-            gameInvitationService.declineInvitation(invitationId, principal);
-
-            verify(gameInvitationRepository).delete(invitation);
-            verifyNoInteractions(applicationEventPublisher);
-        }
-
-        @Test
-        void toAGameThatIsStillComing_tellsTheInviter() {
-            Game game = createGame(1L);
-            game.setStartDate(Instant.now().plus(Duration.ofDays(7)));
-            GameInvitation invitation = createInvitation(10L, game, 2L, GameInvitationStatus.PENDING);
-            invitation.setInviter(createUser(5L));
-            when(gameInvitationRepository.findWithLockById(10L)).thenReturn(Optional.of(invitation));
-
-            gameInvitationService.declineInvitation(10L, TestConstants.principal(2L));
-
-            ArgumentCaptor<AthleteCannotComeEvent> told = ArgumentCaptor.forClass(AthleteCannotComeEvent.class);
-            verify(applicationEventPublisher).publishEvent(told.capture());
-            assertThat(told.getValue())
-                    .usingRecursiveComparison()
-                    .ignoringFields("eventId")
-                    .isEqualTo(new AthleteCannotComeEvent(1L, 2L, false, 5L));
-        }
-
-        @Test
-        void byWhoWasPutInMeanwhile_tellsNobody() {
-            Game game = createGame(1L);
-            game.setStartDate(Instant.now().plus(Duration.ofDays(7)));
-            GameInvitation invitation = createInvitation(10L, game, 2L, GameInvitationStatus.PENDING);
-            invitation.setInviter(createUser(5L));
-            when(gameInvitationRepository.findWithLockById(10L)).thenReturn(Optional.of(invitation));
-            when(gameAthleteUserIdResolver.resolvePlaceUserIds(1L)).thenReturn(Set.of(2L));
-
-            gameInvitationService.declineInvitation(10L, TestConstants.principal(2L));
-
-            verify(gameInvitationRepository).delete(invitation);
-            verifyNoInteractions(applicationEventPublisher);
-        }
-
-        @Test
-        void notFound_throwsResourceNotFoundException() {
-            when(gameInvitationRepository.findWithLockById(999L)).thenReturn(Optional.empty());
-
-            assertThatThrownBy(() -> gameInvitationService.declineInvitation(999L, TestConstants.principal(2L)))
-                    .isInstanceOf(ResourceNotFoundException.class);
-        }
-
-        @Test
-        void wrongInvitee_throwsResourceNotFoundException() {
-            Long invitationId = 10L;
-            Long actualInviteeId = 2L;
-            Long wrongUserId = 99L;
-            Game game = createGame(1L);
-
-            GameInvitation invitation =
-                    createInvitation(invitationId, game, actualInviteeId, GameInvitationStatus.PENDING);
-            when(gameInvitationRepository.findWithLockById(invitationId)).thenReturn(Optional.of(invitation));
-
-            assertThatThrownBy(() ->
-                            gameInvitationService.declineInvitation(invitationId, TestConstants.principal(wrongUserId)))
-                    .isInstanceOf(ResourceNotFoundException.class);
-
-            verify(gameInvitationRepository, never()).delete(any());
-        }
-
-        @Test
-        void notPending_throwsWrongStateException() {
-            Long invitationId = 10L;
-            Long inviteeId = 2L;
-            Game game = createGame(1L);
-
-            GameInvitation invitation = createInvitation(invitationId, game, inviteeId, GameInvitationStatus.ACCEPTED);
-            when(gameInvitationRepository.findWithLockById(invitationId)).thenReturn(Optional.of(invitation));
-
-            assertThatThrownBy(() ->
-                            gameInvitationService.declineInvitation(invitationId, TestConstants.principal(inviteeId)))
-                    .isInstanceOf(WrongStateException.class);
-
-            verify(gameInvitationRepository, never()).delete(any());
-        }
-    }
-
-    @Nested
-    class CancelInvitation {
-
-        @Test
-        void success_setsStatusToCancelled() {
-            Long invitationId = 10L;
-            Long ownerId = 1L;
-            Long gameId = 1L;
-            PlaygroundPrincipal principal = TestConstants.principal(ownerId);
-            Game game = createGame(gameId);
-            Long inviteeId = 2L;
-
-            GameInvitation invitation = createInvitation(invitationId, game, inviteeId, GameInvitationStatus.PENDING);
-            when(gameInvitationRepository.findWithLockById(invitationId)).thenReturn(Optional.of(invitation));
-            stubOwnershipResolve(gameId, ownerId);
-            stubPermissionAllowed(PlaygroundResourceAction.CANCEL_INVITATION);
-            when(gameInvitationRepository.save(invitation)).thenReturn(invitation);
-
-            GameInvitation result = gameInvitationService.cancelInvitation(invitationId, principal);
-
-            assertThat(result.getStatus()).isEqualTo(GameInvitationStatus.CANCELLED);
-            verify(gameInvitationRepository).save(invitation);
-        }
-
-        @Test
-        void notFound_throwsResourceNotFoundException() {
-            when(gameInvitationRepository.findWithLockById(999L)).thenReturn(Optional.empty());
-
-            assertThatThrownBy(() -> gameInvitationService.cancelInvitation(999L, TestConstants.principal(1L)))
-                    .isInstanceOf(ResourceNotFoundException.class);
-        }
-
-        @Test
-        void notPending_throwsWrongStateException() {
-            Long invitationId = 10L;
-            Long ownerId = 1L;
-            Long gameId = 1L;
-            Game game = createGame(gameId);
-            Long inviteeId = 2L;
-
-            GameInvitation invitation = createInvitation(invitationId, game, inviteeId, GameInvitationStatus.ACCEPTED);
-            when(gameInvitationRepository.findWithLockById(invitationId)).thenReturn(Optional.of(invitation));
-            stubOwnershipResolve(gameId, ownerId);
-            stubPermissionAllowed(PlaygroundResourceAction.CANCEL_INVITATION);
-
-            assertThatThrownBy(() ->
-                            gameInvitationService.cancelInvitation(invitationId, TestConstants.principal(ownerId)))
-                    .isInstanceOf(WrongStateException.class);
-
-            verify(gameInvitationRepository, never()).save(any());
-        }
-    }
-
-    @Nested
-    class GetGameInvitations {
-
-        @Test
-        void withStatusFilter_delegatesToFindByGame_IdAndStatus() {
-            Long gameId = 1L;
-            GameInvitationStatus status = GameInvitationStatus.PENDING;
-            Scrollable scrollable = Scrollable.ofSize(10);
-            Window<GameInvitation> expectedWindow = Window.from(List.of(), p -> ScrollPosition.offset());
-
-            when(gameInvitationRepository.findByGame_IdAndStatus(
-                            gameId, status, scrollable.position(), scrollable.limit(), scrollable.sort()))
-                    .thenReturn(expectedWindow);
-
-            stubMayInvite(gameId, true);
-
-            Window<GameInvitation> result =
-                    gameInvitationService.getGameInvitations(gameId, status, scrollable, TestConstants.principal(1L));
-
-            assertThat(result).isEqualTo(expectedWindow);
-            verify(gameInvitationRepository)
-                    .findByGame_IdAndStatus(
-                            gameId, status, scrollable.position(), scrollable.limit(), scrollable.sort());
-            verify(gameInvitationRepository, never()).findByGame_Id(any(), any(), any(), any());
-        }
-
-        @Test
-        void withoutStatusFilter_delegatesToFindByGame_Id() {
-            Long gameId = 1L;
-            Scrollable scrollable = Scrollable.ofSize(10);
-            Window<GameInvitation> expectedWindow = Window.from(List.of(), p -> ScrollPosition.offset());
-
-            when(gameInvitationRepository.findByGame_Id(
-                            gameId, scrollable.position(), scrollable.limit(), scrollable.sort()))
-                    .thenReturn(expectedWindow);
-
-            stubMayInvite(gameId, true);
-
-            Window<GameInvitation> result =
-                    gameInvitationService.getGameInvitations(gameId, null, scrollable, TestConstants.principal(1L));
-
-            assertThat(result).isEqualTo(expectedWindow);
-            verify(gameInvitationRepository)
-                    .findByGame_Id(gameId, scrollable.position(), scrollable.limit(), scrollable.sort());
-            verify(gameInvitationRepository, never()).findByGame_IdAndStatus(any(), any(), any(), any(), any());
-        }
-
-        @Test
-        void whoMayNotInvite_seesNone() {
-            stubMayInvite(1L, false);
-
-            for (PlaygroundPrincipal viewer : Arrays.asList(TestConstants.principal(1L), null)) {
-                assertThat(gameInvitationService.getGameInvitations(1L, null, Scrollable.ofSize(10), viewer))
-                        .isEmpty();
-            }
-
-            verifyNoInteractions(gameInvitationRepository);
-        }
-
-        private void stubMayInvite(Long gameId, boolean may) {
-            when(gameRepository.findById(gameId)).thenReturn(Optional.of(createGame(gameId)));
-            stubOwnershipResolve(gameId, 1L);
-            when(permissionService.hasPermission(
-                            any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
-                    .thenReturn(Map.of(PlaygroundResourceAction.SEND_INVITATION, may));
-        }
-    }
-
-    @Nested
-    class GetViewerInvitationsByGameIds {
-
-        @Test
-        void nullUserId_returnsEmptyMap() {
-            Map<Long, GameInvitation> result =
-                    gameInvitationService.getViewerInvitationsByGameIds(Set.of(1L, 2L), null);
-
-            assertThat(result).isEmpty();
-            verify(gameInvitationRepository, never())
-                    .findByGame_IdInAndInvitee_IdAndStatusIn(any(), any(), any(), any(), any(), any());
-        }
-
-        @Test
-        void emptyGameIds_returnsEmptyMap() {
-            Map<Long, GameInvitation> result = gameInvitationService.getViewerInvitationsByGameIds(Set.of(), 1L);
-
-            assertThat(result).isEmpty();
-            verify(gameInvitationRepository, never())
-                    .findByGame_IdInAndInvitee_IdAndStatusIn(any(), any(), any(), any(), any(), any());
-        }
-
-        @Test
-        void prioritizesPendingOverAcceptedWhenBothExistForSameGame() {
-            Long gameId = 1L;
-            Long userId = 1L;
-            Game game = createGame(gameId);
-
-            GameInvitation pendingInvitation = createInvitation(10L, game, userId, GameInvitationStatus.PENDING);
-            GameInvitation acceptedInvitation = createInvitation(11L, game, userId, GameInvitationStatus.ACCEPTED);
-
-            List<GameInvitationStatus> statuses = List.of(GameInvitationStatus.PENDING, GameInvitationStatus.ACCEPTED);
-            when(gameInvitationRepository.findByGame_IdInAndInvitee_IdAndStatusIn(
-                            eq(Set.of(gameId)), eq(userId), eq(statuses), any(), any(), any()))
-                    .thenReturn(
-                            Window.from(List.of(acceptedInvitation, pendingInvitation), p -> ScrollPosition.offset()));
-
-            Map<Long, GameInvitation> result =
-                    gameInvitationService.getViewerInvitationsByGameIds(Set.of(gameId), userId);
-
-            assertThat(result).hasSize(1);
-            assertThat(result.get(gameId).getStatus()).isEqualTo(GameInvitationStatus.PENDING);
-        }
-    }
-
-    @Nested
-    class GetInvitationsByIds {
-
-        @Test
-        void nullIds_returnsEmptyList() {
-            List<GameInvitation> result = gameInvitationService.getInvitationsByIds(null);
-
-            assertThat(result).isEmpty();
-            verify(gameInvitationRepository, never()).findAllById(any());
-        }
-
-        @Test
-        void emptyIds_returnsEmptyList() {
-            List<GameInvitation> result = gameInvitationService.getInvitationsByIds(Set.of());
-
-            assertThat(result).isEmpty();
-            verify(gameInvitationRepository, never()).findAllById(any());
-        }
-
-        @Test
-        void withIds_delegatesToFindAllById() {
-            Set<Long> ids = Set.of(1L, 2L, 3L);
-            Game game = createGame(1L);
-            List<GameInvitation> expectedInvitations = List.of(
-                    createInvitation(1L, game, 1L, GameInvitationStatus.PENDING),
-                    createInvitation(2L, game, 2L, GameInvitationStatus.ACCEPTED));
-
-            when(gameInvitationRepository.findAllById(ids)).thenReturn(expectedInvitations);
-
-            List<GameInvitation> result = gameInvitationService.getInvitationsByIds(ids);
-
-            assertThat(result).isEqualTo(expectedInvitations);
-            verify(gameInvitationRepository).findAllById(ids);
-        }
-    }
-
-    private Game createGame(Long id) {
-        Game game = new Game();
-        game.setId(id);
-        game.setSportType(SportType.BASKETBALL);
-        game.setGameStatus(GameStatus.SCHEDULED);
-        game.setVisibility(GameVisibility.PUBLIC);
-        game.setStatEntryMode(StatEntryMode.OPEN);
-        game.setStartDate(Instant.parse("2025-06-01T12:00:00Z"));
-        return game;
-    }
-
-    private GameInvitation createInvitation(Long id, Game game, Long inviteeId, GameInvitationStatus status) {
-        PlaygroundUser invitee = createUser(inviteeId);
-        GameInvitation invitation = new GameInvitation();
-        invitation.setId(id);
-        invitation.setGame(game);
-        invitation.setInvitee(invitee);
-        invitation.setStatus(status);
-        return invitation;
-    }
-
-    private PlaygroundUser createUser(Long userId) {
-        PlaygroundUser user = new PlaygroundUser();
-        user.setId(userId);
-        return user;
-    }
-
-    private void stubOwnershipResolve(Long gameId, Long ownerId) {
-        when(gameOwnershipResolver.resolve(gameId))
-                .thenReturn(new GameOwnershipResolver.GameOwnership(ownerId, List.of()));
-    }
-
-    private void stubPermissionAllowed(PlaygroundResourceAction action) {
-        when(permissionService.hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
-                .thenReturn(Map.of(action, true));
-    }
-
-    private void stubInvitable(Long gameId, Long inviterId, Long inviteeId) {
-        when(playgroundUserRepository.findById(inviteeId)).thenReturn(Optional.of(createUser(inviteeId)));
-        when(followService.isEitherUserBlocked(inviterId, inviteeId)).thenReturn(false);
-        when(gameInvitationRepository.findByGame_IdAndInvitee_Id(gameId, inviteeId))
-                .thenReturn(Optional.empty());
-        when(playgroundUserRepository.getReferenceById(inviterId)).thenReturn(createUser(inviterId));
-        when(playgroundUserRepository.getReferenceById(inviteeId)).thenReturn(createUser(inviteeId));
-        when(gameInvitationRepository.save(any(GameInvitation.class))).thenAnswer(inv -> inv.getArgument(0));
-    }
-
-    private Game readOnlyLeagueGame(Long id) {
-        Game game = createGame(id);
-        LeagueOfGame.setLeagueId(game, 7L);
-        LockedGame locked = lockedReadOnly(game);
-        when(gameWriteGate.lockForWrite(id)).thenReturn(Optional.of(locked));
-        doThrow(new GameReadOnlyException()).when(gameActions).require(any(), same(locked), any());
-        return game;
-    }
-
-    private static void assertReadOnly(ThrowingCallable call) {
-        assertThatThrownBy(call).isInstanceOf(GameReadOnlyException.class);
+    private GameAthlete place(Long userId) {
+        return GameAthlete.invited(game, Person.ofAccount(userId), TestConstants.playgroundUser1());
     }
 }

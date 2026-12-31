@@ -51,13 +51,13 @@ class WhoRunsAGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
             String gameId = leagues.scheduleGame(seasonId, homeId, leagues.createTeam(seasonId, "Away"), "PUBLIC");
             GameRolesByHand.makeOwner(jdbcTemplate, gameId, owner.id());
             GameRolesByHand.makeEditor(jdbcTemplate, gameId, editor.id());
-            scene = sceneOf(gameId, leagues.sideId(gameId, "Away"));
+            scene = sceneOf(gameId, leagues.sideId(gameId, "Away"), RosterTestFixtures.NO_PLACE);
         }
 
         @Test
         void anAdminWhoDoesNotPlay_runsIt() {
-            assertThat(offered(admin, scene)).containsExactlyElementsOf(RUNNING);
-            assertThat(invitationsSeenBy(admin, scene)).containsExactly(scene.invitationId());
+            assertThat(offered(admin, scene))
+                    .containsExactly("UPDATE", "START", "ADD_PARTICIPANTS", "MODERATE_MEDIA", "DELETE");
             assertMayRun(admin, scene);
         }
 
@@ -65,7 +65,6 @@ class WhoRunsAGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
         void aCaptainWhoOwnsIt_andAnEditor_doNot() {
             for (Account person : List.of(owner, editor)) {
                 assertThat(offered(person, scene)).isEmpty();
-                assertThat(invitationsSeenBy(person, scene)).isEmpty();
                 assertMayNotRun(person, scene);
             }
         }
@@ -114,13 +113,17 @@ class WhoRunsAGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
             }
             String gameId = groups.firstGameOwnedBy(owner.id(), groups.createGameSeries(groupId));
             change(owner, "addGameEditor(input: { gameId: %s, userId: %d })".formatted(gameId, editor.id()));
-            scene = sceneOf(gameId, RosterMutations.sideFrom(admin.tester(), RosterMutations.addSide(gameId, "Away")));
+            change(admin, "sendGameInvitations(input: { gameId: %s, userIds: [%d] })".formatted(gameId, invitee.id()));
+            scene = sceneOf(
+                    gameId,
+                    RosterMutations.sideFrom(admin.tester(), RosterMutations.addSide(gameId, "Away")),
+                    rosters.placeOf(gameId, invitee.id()));
         }
 
         @Test
         void aMemberWhoOwnsIt_runsIt_andNamesEditors() {
             assertThat(offered(owner, scene, withEditors())).containsExactlyElementsOf(withEditors());
-            assertThat(invitationsSeenBy(owner, scene)).containsExactly(scene.invitationId());
+            assertThat(invitationsSeenBy(owner, scene)).containsExactly(scene.invitedPlace());
             change(owner, nameAnEditor(scene));
             assertMayRun(owner, scene);
         }
@@ -128,7 +131,7 @@ class WhoRunsAGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
         @Test
         void anAdmin_runsIt_andTheEditorsAreTheOwners() {
             assertThat(offered(admin, scene, withEditors())).containsExactlyElementsOf(RUNNING);
-            assertThat(invitationsSeenBy(admin, scene)).containsExactly(scene.invitationId());
+            assertThat(invitationsSeenBy(admin, scene)).containsExactly(scene.invitedPlace());
             assertRefused(admin, nameAnEditor(scene));
             assertMayRun(admin, scene);
         }
@@ -148,7 +151,6 @@ class WhoRunsAGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 change(member, MemberTestFixtures.leave("groupId", groupId));
 
                 assertThat(offered(member, scene, withEditors())).isEmpty();
-                assertThat(invitationsSeenBy(member, scene)).isEmpty();
                 assertMayNotRun(member, scene);
                 assertRefused(member, nameAnEditor(scene));
             }
@@ -172,24 +174,14 @@ class WhoRunsAGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
         }
     }
 
-    private record Scene(String gameId, String awayId, String invitationId, Long mediaId) {}
+    private record Scene(String gameId, String awayId, Long invitedPlace, Long mediaId) {}
 
-    private Scene sceneOf(String gameId, String awayId) {
-        String invitationId = invitationTo(invitee, gameId);
+    private Scene sceneOf(String gameId, String awayId, Long invitedPlace) {
         Long mediaId = jdbcTemplate.queryForObject("""
                 INSERT INTO game_media (game_id, user_id, created_by, media_type, media_source, url)
                 VALUES (?, ?, ?, 'LINK', 'CUSTOM_URL', 'https://example.com/clip') RETURNING id
                 """, Long.class, Long.valueOf(gameId), invitee.id(), invitee.id());
-        return new Scene(gameId, awayId, invitationId, mediaId);
-    }
-
-    private String invitationTo(Account person, String gameId) {
-        return jdbcTemplate
-                .queryForObject("""
-                INSERT INTO game_invitation (game_id, inviter_id, invitee_id, status, created_by)
-                VALUES (?, ?, ?, 'PENDING', ?) RETURNING id
-                """, Long.class, Long.valueOf(gameId), admin.id(), person.id(), admin.id())
-                .toString();
+        return new Scene(gameId, awayId, invitedPlace, mediaId);
     }
 
     private static void assertMayRun(Account person, Scene scene) {
@@ -204,22 +196,21 @@ class WhoRunsAGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 .forEach(call -> softly.assertThat(mutationTypename(person, call))
                         .as(call.substring(0, call.indexOf('(')))
                         .isEqualTo("RefusedError")));
-        assertThat(jdbcTemplate.queryForObject(
-                        "SELECT status FROM game_invitation WHERE id = ?",
-                        String.class,
-                        Long.valueOf(scene.invitationId())))
-                .isEqualTo("PENDING");
+        assertThat(rosters.placeOf(scene.gameId(), invitee.id())).isEqualTo(scene.invitedPlace());
     }
 
     private static List<String> callsThatRun(Scene scene) {
-        return List.of(
-                describe(scene),
-                RosterMutations.addGuestToTeam(scene.gameId(), scene.awayId(), "Dave"),
-                "cancelGameInvitation(input: { invitationId: %s })".formatted(scene.invitationId()),
+        List<String> calls = new ArrayList<>(
+                List.of(describe(scene), RosterMutations.addGuestToTeam(scene.gameId(), scene.awayId(), "Dave")));
+        if (!scene.invitedPlace().equals(RosterTestFixtures.NO_PLACE)) {
+            calls.add(RosterMutations.withdrawInvitations(scene.gameId(), scene.invitedPlace()));
+        }
+        calls.addAll(List.of(
                 "deleteGameMedia(input: { id: %d })".formatted(scene.mediaId()),
                 "startGame(input: { id: %s })".formatted(scene.gameId()),
                 "endGame(input: { id: %s })".formatted(scene.gameId()),
-                delete(scene));
+                delete(scene)));
+        return calls;
     }
 
     private static String describe(Scene scene) {
@@ -251,16 +242,15 @@ class WhoRunsAGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
         return actions.stream().filter(action -> (boolean) game.get(action)).toList();
     }
 
-    private static List<Object> invitationsSeenBy(Account person, Scene scene) {
-        Map<String, Object> game = field(
-                body(
-                        person,
-                        "{ game(id: %s) { invitations(first: 5) { edges { node { id } } } } }"
-                                .formatted(scene.gameId())),
-                "game");
-        return listOf(map(game.get("invitations")).get("edges")).stream()
-                .map(edge -> map(edge.get("node")).get("id"))
-                .toList();
+    private static List<Long> invitationsSeenBy(Account person, Scene scene) {
+        Map<String, Object> game =
+                field(body(person, "{ game(id: %s) { answers { asked { id } } } }".formatted(scene.gameId())), "game");
+        Object asked = map(game.get("answers")).get("asked");
+        return asked == null
+                ? List.of()
+                : listOf(asked).stream()
+                        .map(athlete -> Long.valueOf((String) athlete.get("id")))
+                        .toList();
     }
 
     private static void change(Account caller, String call) {
