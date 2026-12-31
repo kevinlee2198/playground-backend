@@ -1,7 +1,8 @@
 ---
 name: LeagueTeamSuite
 description: >-
-  The admins of a league run its teams. A team's captain puts people on it, and changes nothing about the team itself.
+  The admins of a league run its teams. A team's captain puts people on it and shares its link, and changes nothing about
+  the team itself.
 
 principals:
   admin:
@@ -52,17 +53,32 @@ tests:
     input:
       principals: [admin, captain, otherCaptain, scorekeeper, stranger, visitor]
       resources: [team]
-      actions: [create, update, delete, add]
+      actions: [create, update, delete, add, invite]
     expected:
       - principal: admin
         resource: team
-        actions: { create: EFFECT_ALLOW, update: EFFECT_ALLOW, delete: EFFECT_ALLOW, add: EFFECT_ALLOW }
+        actions:
+          create: EFFECT_ALLOW
+          update: EFFECT_ALLOW
+          delete: EFFECT_ALLOW
+          add: EFFECT_ALLOW
+          invite: EFFECT_ALLOW
       - principal: captain
         resource: team
-        actions: { create: EFFECT_DENY, update: EFFECT_DENY, delete: EFFECT_DENY, add: EFFECT_ALLOW }
+        actions:
+          create: EFFECT_DENY
+          update: EFFECT_DENY
+          delete: EFFECT_DENY
+          add: EFFECT_ALLOW
+          invite: EFFECT_ALLOW
       - principal: otherCaptain
         resource: team
-        actions: &nothing { create: EFFECT_DENY, update: EFFECT_DENY, delete: EFFECT_DENY, add: EFFECT_DENY }
+        actions: &nothing
+          create: EFFECT_DENY
+          update: EFFECT_DENY
+          delete: EFFECT_DENY
+          add: EFFECT_DENY
+          invite: EFFECT_DENY
       - principal: scorekeeper
         resource: team
         actions: *nothing

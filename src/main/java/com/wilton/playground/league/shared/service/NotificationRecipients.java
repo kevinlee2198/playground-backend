@@ -56,6 +56,11 @@ public class NotificationRecipients {
         return membershipRepository.findUserIdsOfAdmins(communityId);
     }
 
+    public Set<Long> whoeverRunsTeam(Long teamId, Long leagueId) {
+        Set<Long> captains = teamPlayerRepository.findUserIdsOfCaptains(Set.of(teamId));
+        return captains.isEmpty() ? whoeverRuns(leagueId) : captains;
+    }
+
     public Set<Long> gameManagers(Long gameId) {
         return gameMemberRepository.findByGame_Id(gameId).stream()
                 .map(member -> member.getUser().getId())

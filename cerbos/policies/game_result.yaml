@@ -18,6 +18,10 @@ resourcePolicy:
         request.resource.attr.reported_by_league_team_ids.exists(
           team, team in request.principal.attr.playsForLeagueTeamIds
         )
+      reported_it_for_a_team: >-
+        has(request.resource.attr.reported_by_id)
+        && request.resource.attr.reported_by_id == request.principal.id
+        && size(request.resource.attr.reported_by_league_team_ids) > 0
   resource: "game_result"
   rules:
     - actions:
@@ -50,7 +54,10 @@ resourcePolicy:
         - game_league_scorekeeper
       condition:
         match:
-          expr: "!V.plays_for_a_side"
+          all:
+            of:
+              - expr: "!V.plays_for_a_side"
+              - expr: "!V.reported_it_for_a_team"
 
     - actions:
         - confirm

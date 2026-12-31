@@ -24,9 +24,9 @@ import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.service.SeriesRegulars;
 import com.wilton.playground.league.competition.domain.League;
-import com.wilton.playground.league.competition.domain.LeagueTeamPlayer;
 import com.wilton.playground.league.competition.domain.Organization;
 import com.wilton.playground.league.competition.repository.LeagueTeamPlayerRepository;
+import com.wilton.playground.league.competition.service.TeamPlaces;
 import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.LastAdminException;
@@ -96,6 +96,9 @@ class MembershipServiceImplTest {
     private LeagueTeamPlayerRepository teamPlayerRepository;
 
     @Mock
+    private TeamPlaces teamPlaces;
+
+    @Mock
     private PersonService personService;
 
     @Mock
@@ -123,6 +126,7 @@ class MembershipServiceImplTest {
                 communities,
                 permissionContext,
                 mock(SeriesRegulars.class),
+                teamPlaces,
                 eventPublisher,
                 transactionManager);
         when(membershipRepository.save(any(Membership.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -595,15 +599,11 @@ class MembershipServiceImplTest {
         void removing_endsTheirPlaces_andTellsNobody() {
             stubCommunity(CommunityKind.LEAGUE);
             Membership typed = stubTyped();
-            LeagueTeamPlayer place = new LeagueTeamPlayer(11L, typed.getPerson(), Instant.EPOCH);
-            when(teamPlayerRepository.findActiveInLeague(PERSON_ID, COMMUNITY_ID))
-                    .thenReturn(List.of(place));
 
             service.remove(MEMBERSHIP_ID, principal);
 
             assertThat(typed.getEndedAt()).isNotNull();
-            assertThat(place.getEndedAt()).isEqualTo(typed.getEndedAt());
-            assertThat(place.getEndReason()).isNull();
+            verify(teamPlaces).leaveLeague(COMMUNITY_ID, PERSON_ID, typed.getEndedAt(), CALLER_ID);
             verifyNoInteractions(eventPublisher);
         }
 

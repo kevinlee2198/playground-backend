@@ -1540,6 +1540,7 @@ CREATE TABLE league_team_player (
     team_id            BIGINT NOT NULL REFERENCES league_team(id) ON DELETE CASCADE,
     person_id          BIGINT NOT NULL REFERENCES person(id),
     captain            BOOLEAN NOT NULL DEFAULT FALSE,
+    number             TEXT,
     joined_at          TIMESTAMPTZ NOT NULL,
     ended_at           TIMESTAMPTZ,
     end_reason         TEXT,
@@ -1547,6 +1548,7 @@ CREATE TABLE league_team_player (
     last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     created_by         BIGINT,
     last_modified_by   BIGINT,
+    CONSTRAINT league_team_player_number_digits CHECK (number ~ '^[0-9]{1,3}$'),
     CONSTRAINT league_team_player_end_reason_known CHECK (end_reason IN ('REMOVED')),
     CONSTRAINT league_team_player_reason_only_with_an_end CHECK (end_reason IS NULL OR ended_at IS NOT NULL)
 );
@@ -1555,6 +1557,7 @@ CREATE UNIQUE INDEX league_team_player_active_uidx
 CREATE UNIQUE INDEX league_team_player_captain_uidx
     ON league_team_player(team_id) WHERE ended_at IS NULL AND captain;
 CREATE INDEX league_team_player_active_person_idx ON league_team_player(person_id) WHERE ended_at IS NULL;
+CREATE INDEX league_team_player_team_person_idx ON league_team_player(team_id, person_id, id);
 
 CREATE TABLE casual_group (
     id                 BIGINT PRIMARY KEY,
@@ -1645,6 +1648,7 @@ CREATE INDEX invitation_open_invitee_newest_idx
 CREATE TABLE invite_link (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('invite_link_seq'),
     community_id       BIGINT NOT NULL REFERENCES community(id) ON DELETE CASCADE,
+    team_id            BIGINT REFERENCES league_team(id) ON DELETE CASCADE,
     created_by_id      BIGINT NOT NULL REFERENCES playground_user(id),
     token              VARCHAR(64) NOT NULL UNIQUE,
     expires_at         TIMESTAMPTZ NOT NULL,
@@ -1654,7 +1658,9 @@ CREATE TABLE invite_link (
     created_by         BIGINT,
     last_modified_by   BIGINT
 );
-CREATE UNIQUE INDEX invite_link_not_revoked_uidx ON invite_link(community_id) WHERE revoked_at IS NULL;
+CREATE UNIQUE INDEX invite_link_not_revoked_uidx ON invite_link(community_id)
+    WHERE revoked_at IS NULL AND team_id IS NULL;
+CREATE UNIQUE INDEX invite_link_team_not_revoked_uidx ON invite_link(team_id) WHERE revoked_at IS NULL;
 
 CREATE TABLE game_result (
     id                     BIGINT PRIMARY KEY REFERENCES game(id) ON DELETE CASCADE,

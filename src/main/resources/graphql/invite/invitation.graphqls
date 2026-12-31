@@ -38,8 +38,9 @@ type InvitationConnection implements Connection {
 }
 
 """
-The one good link of a League or a Group. Everybody who opens it can join as a MEMBER, any number of people, until it
-expires or is revoked. What goes into the address is in ShareInviteLinkResponse only.
+The one good link of a League, a Group or a LeagueTeam. Everybody who opens it can join as a MEMBER, any number of
+people, until it expires or is revoked. A team's link puts them on the team too, and ends when its captain is captain no
+longer, or when the team or its Season ends. What goes into the address is in ShareInviteLinkResponse only.
 """
 type InviteLink {
   id: ID!
@@ -53,6 +54,28 @@ type InviteLinkPage {
   sport: SportType
   """Whether everybody can see who is in it, as in a PUBLIC League. Otherwise only those who are in it can."""
   namesArePublic: Boolean!
+  """The team that whoever joins is put on. Null for the link of a League or a Group."""
+  team: InviteLinkTeam
+  """
+  Another team of the same Season that the viewer is on. `joinByLink` is then refused: only the League's admins put
+  somebody on a second team.
+  """
+  viewerTeam: InviteLinkTeam
+  """Whether the team has no captain yet, so that who joins can be it. False for the link of a League or a Group."""
+  canBeCaptain: Boolean!
+}
+
+"""A LeagueTeam as somebody sees it who may not be in its League."""
+type InviteLinkTeam {
+  name: String!
+}
+
+"""Whose link is meant. An Organization has none."""
+input InviteLinkPlaceInput @oneOf {
+  leagueId: ID
+  groupId: ID
+  organizationId: ID
+  teamId: ID
 }
 
 type InviteMembersResponse {
@@ -90,6 +113,8 @@ type RevokeInviteLinkResponse {
 type JoinByLinkResponse {
   """What the viewer is in now."""
   community: Community!
+  """The team the viewer is on now. Null for the link of a League or a Group."""
+  team: LeagueTeam
 }
 
 union InviteMembersResult = InviteMembersResponse | InputError | RefusedError | RateLimitedError
@@ -112,7 +137,8 @@ extend type Query {
   """
   The page of an invite link, also for somebody who is not signed in. Null for every link that does not work for the
   viewer: a wrong one, one that expired or was revoked, one of an archived League or Group, and any link of one that
-  the viewer was removed from.
+  the viewer was removed from. So is a team's link once the team is archived or its Season is over, and for whoever
+  somebody else took off the team.
   """
   inviteLink(token: String!): InviteLinkPage
 }
@@ -140,24 +166,41 @@ extend type Mutation {
   """Take an open invitation back. Administrators only. Nobody is told. Revoking it again changes nothing."""
   revokeInvitation(invitationId: ID!): RevokeInvitationResult!
   """
-  Give the link of a League or a Group and make it good for 30 days from now. Administrators only. There is one link:
-  sharing again gives the same one, until it is revoked. Refused for an Organization, which people join by invitation
-  only, and once it is archived.
+  Give the link of a League, a Group or a LeagueTeam and make it good for 30 days from now. Administrators only, and for
+  a team its captain too. There is one link for each: sharing again gives the same one, until it is revoked. Refused for
+  an Organization, which people join by invitation only, once it is archived, and for a team once its Season is over.
   """
-  shareInviteLink(in: CommunityRefInput!): ShareInviteLinkResult!
+  shareInviteLink(in: InviteLinkPlaceInput!): ShareInviteLinkResult!
   """
-  End a link for good. Administrators only. The next one that is shared is another. Revoking it again changes nothing.
+  End a link for good, for whoever may share it. The next one that is shared is another. Revoking it again changes
+  nothing.
   """
   revokeInviteLink(linkId: ID!): RevokeInviteLinkResult!
   """
-  Join by a link, as a MEMBER. Joining where the viewer is already in changes nothing. Refused for every link that
-  `inviteLink` answers with null, without saying why.
+  Join by a link, as a MEMBER, and by a team's link also as a player of the team. Joining where the viewer is already in
+  changes nothing. Refused for every link that `inviteLink` answers with null, without saying why, and for a team's link
+  as a whole while the viewer is on another team of the Season.
   """
-  joinByLink(token: String!): JoinByLinkResult!
+  joinByLink(
+    token: String!
+    """
+    Be the captain of the team, if it has none at that moment; otherwise a player like any other. Means nothing for the
+    link of a League or a Group.
+    """
+    asCaptain: Boolean! = false
+  ): JoinByLinkResult!
 }
 
 extend type League {
   """The link that is good now. Administrators only; null for everyone else and when there is none."""
+  inviteLink: InviteLink
+}
+
+extend type LeagueTeam {
+  """
+  The link that is good now, which also puts people on the team. For whoever `can(action: INVITE)`; null for everyone
+  else and when there is none.
+  """
   inviteLink: InviteLink
 }
 

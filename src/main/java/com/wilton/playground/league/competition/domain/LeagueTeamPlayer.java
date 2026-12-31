@@ -43,6 +43,9 @@ public class LeagueTeamPlayer extends AbstractAuditingEntity<Long> {
     @Column(name = "captain")
     private boolean captain;
 
+    @Column(name = "number")
+    private String number;
+
     @NotNull
     @Column(name = "joined_at", updatable = false)
     private Instant joinedAt;
@@ -89,6 +92,14 @@ public class LeagueTeamPlayer extends AbstractAuditingEntity<Long> {
 
     public void setCaptain(boolean captain) {
         this.captain = captain;
+    }
+
+    public String getNumber() {
+        return number;
+    }
+
+    public void setNumber(String number) {
+        this.number = number;
     }
 
     public Instant getEndedAt() {
