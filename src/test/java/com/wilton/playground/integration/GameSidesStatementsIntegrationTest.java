@@ -13,7 +13,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class GameSidesStatementsIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static final int MANY_GAMES = 6;
-    private static final int STATEMENTS_OF_A_PAGE = 17;
+    private static final int STATEMENTS_OF_A_PAGE = 15;
     private static final int STATEMENTS_OF_A_FEED = 12;
     private static final int STATEMENTS_OF_A_LIVE_EVENT = 13;
     private static final String SIDES = """
