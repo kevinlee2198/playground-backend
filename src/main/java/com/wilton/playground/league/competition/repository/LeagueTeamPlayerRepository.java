@@ -24,7 +24,7 @@ public interface LeagueTeamPlayerRepository extends JpaRepository<LeagueTeamPlay
     @EntityGraph(attributePaths = "person")
     List<LeagueTeamPlayer> findByTeamIdInAndCaptainTrueAndEndedAtIsNull(Collection<Long> teamIds);
 
-    @Query("select t.id from LeagueTeamPlayer p join LeagueTeam t on t.id = p.teamId where p.id = :id")
+    @Query("select p.teamId from LeagueTeamPlayer p where p.id = :id")
     Optional<Long> findTeamIdById(@Param("id") Long id);
 
     @Query("""

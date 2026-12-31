@@ -71,10 +71,6 @@ public class LeagueTeamPlayer extends AbstractAuditingEntity<Long> {
         return id;
     }
 
-    public void setId(Long id) {
-        this.id = id;
-    }
-
     public Long getTeamId() {
         return teamId;
     }
@@ -93,10 +89,6 @@ public class LeagueTeamPlayer extends AbstractAuditingEntity<Long> {
 
     public void setCaptain(boolean captain) {
         this.captain = captain;
-    }
-
-    public Instant getJoinedAt() {
-        return joinedAt;
     }
 
     public Instant getEndedAt() {
