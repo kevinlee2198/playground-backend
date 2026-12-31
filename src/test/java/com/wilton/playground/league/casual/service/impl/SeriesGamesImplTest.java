@@ -26,6 +26,7 @@ import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.repository.GameSeriesRepository;
 import com.wilton.playground.league.casual.repository.GroupRepository;
+import com.wilton.playground.league.casual.repository.SeriesRegularRepository;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import java.time.Clock;
 import java.time.DayOfWeek;
@@ -87,7 +88,7 @@ class SeriesGamesImplTest {
         group.setId(GROUP_ID);
         group.setTimezone("America/New_York");
         when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
-        when(gameCommands.createWithoutAnOwner(any())).thenReturn(new Game());
+        when(gameCommands.createWithoutAnOwner(any(), any())).thenReturn(new Game());
     }
 
     @Test
@@ -187,13 +188,14 @@ class SeriesGamesImplTest {
     private List<CreateGameRequest> madeAt(String now) {
         seriesGamesAt(now).makeAhead(SERIES_ID);
         ArgumentCaptor<CreateGameRequest> requests = ArgumentCaptor.forClass(CreateGameRequest.class);
-        verify(gameCommands, atLeast(0)).createWithoutAnOwner(requests.capture());
+        verify(gameCommands, atLeast(0)).createWithoutAnOwner(requests.capture(), any());
         return requests.getAllValues();
     }
 
     private SeriesGamesImpl seriesGamesAt(String now) {
         return new SeriesGamesImpl(
                 gameSeriesRepository,
+                mock(SeriesRegularRepository.class),
                 new SeriesTimeZones(groupRepository, mock(PlaceTimeZones.class)),
                 ownerArchiveGate,
                 gameRepository,

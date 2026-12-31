@@ -1602,6 +1602,16 @@ CREATE TABLE game_series (
 );
 CREATE INDEX game_series_venue_idx ON game_series(venue_id) WHERE venue_id IS NOT NULL;
 
+CREATE TABLE series_regular (
+    series_id          BIGINT NOT NULL REFERENCES game_series(id) ON DELETE CASCADE,
+    person_id          BIGINT NOT NULL REFERENCES person(id),
+    since              TIMESTAMPTZ NOT NULL,
+    created_date       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (series_id, person_id)
+);
+CREATE INDEX series_regular_person_idx ON series_regular(person_id);
+
 CREATE TABLE invitation (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('invitation_seq'),
     community_id       BIGINT NOT NULL REFERENCES community(id) ON DELETE CASCADE,

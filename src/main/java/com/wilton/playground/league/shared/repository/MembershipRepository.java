@@ -28,6 +28,10 @@ public interface MembershipRepository extends JpaRepository<Membership, Long>, J
     List<Membership> findByCommunityIdAndPerson_UserIdInAndEndedAtIsNull(Long communityId, Collection<Long> userIds);
 
     @EntityGraph(attributePaths = "person")
+    List<Membership> findByCommunityIdInAndPerson_UserIdInAndEndedAtIsNull(
+            Collection<Long> communityIds, Collection<Long> userIds);
+
+    @EntityGraph(attributePaths = "person")
     List<Membership> findByCommunityIdInAndPerson_IdInAndEndedAtIsNull(
             Collection<Long> communityIds, Collection<Long> personIds);
 

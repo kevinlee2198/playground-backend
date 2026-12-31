@@ -99,6 +99,37 @@ class GameAnswers {
         settle(newGame, now);
     }
 
+    boolean putRegularsIn(Game game, List<Person> regulars) {
+        Instant now = clock.instant();
+        if (regulars.isEmpty() || !ComingGames.isComing(game, now)) {
+            return false;
+        }
+        Roster roster = rosterOf(game, now);
+        Attendance attendance = roster.attendance();
+        List<GameAthlete> placed = new ArrayList<>();
+        for (Person person : regulars) {
+            GameAthlete athlete = Objects.requireNonNullElseGet(
+                    roster.placeOf(person.getUserId()), () -> new GameAthlete(game, person, null));
+            if (athlete.getAnswer() != null) {
+                continue;
+            }
+            if (attendance.letsTheNextOneIn()) {
+                athlete.sayIn();
+                attendance = attendance.withOneMorePlaying();
+            } else {
+                athlete.waitSince(now);
+                attendance = attendance.withOneMoreWaiting();
+            }
+            placed.add(athlete);
+        }
+        if (placed.isEmpty()) {
+            return false;
+        }
+        gameAthleteRepository.saveAll(placed);
+        settle(game, now);
+        return true;
+    }
+
     void sayIn(LockedGame locked, Long userId, Long sideId) {
         Game game = locked.game();
         Instant now = clock.instant();

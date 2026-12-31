@@ -20,6 +20,7 @@ import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.FileRemoval;
+import com.wilton.playground.user.domain.Person;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -120,8 +121,10 @@ class GameCommandsImpl implements GameCommands {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public Game createWithoutAnOwner(CreateGameRequest request) {
-        return gameCreation.create(request, null);
+    public Game createWithoutAnOwner(CreateGameRequest request, List<Person> regulars) {
+        Game game = gameCreation.create(request, null);
+        gameAnswers.putRegularsIn(game, regulars);
+        return game;
     }
 
     @Override

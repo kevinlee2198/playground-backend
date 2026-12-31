@@ -15,6 +15,7 @@ resourcePolicy:
     - actions:
         - read
         - list
+        - always_in
       effect: EFFECT_ALLOW
       derivedRoles:
         - community_member

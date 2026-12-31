@@ -1,7 +1,8 @@
 """
-A group's weekly game. Each of its dates is a Game of its own, made by the server two weeks ahead: PRIVATE, without
-players and without an owner, so the group's admins run it. A change of the series counts for the games made from then on;
-only its place also moves the coming games that are there.
+A group's weekly game. Each of its dates is a Game of its own, made by the server two weeks ahead: PRIVATE and without an
+owner, so the group's admins run it. Who is always in has a place in it from the start, see setAlwaysIn; nobody else
+does. A change of the series counts for the games made from then on; only its place also moves the coming games that are
+there.
 """
 type GameSeries implements Node {
   id: ID!
@@ -32,11 +33,25 @@ type GameSeries implements Node {
   skipDates: [Date!]!
   """The series' games that have not started yet, earliest first, cancelled ones included."""
   comingGames: [Game!]!
+  """Whether the viewer is always in, see setAlwaysIn."""
+  viewerAlwaysIn: Boolean!
+  """Who is always in, in the order in which they get a place. For the group's administrators; empty for everyone else."""
+  regulars: [Member!]!
+  """Whether the viewer may do this right now. False once the group is archived or the last day has passed."""
+  can(action: GameSeriesAction!): Boolean!
   """
   Non-null because series are only ever resolved for members of their group
   (`Game.sourceSeries` / `Game.group` return null for non-members).
   """
   group: Group!
+}
+
+"""What a person may do about a GameSeries."""
+enum GameSeriesAction {
+  """Change it, end it, and end somebody's always in, for the group's administrators."""
+  UPDATE
+  """Say that they are always in, for the group's members."""
+  ALWAYS_IN
 }
 
 enum DayOfWeek {
@@ -163,6 +178,10 @@ type RemoveGameSeriesSkipDateResponse {
   series: GameSeries!
 }
 
+type SetAlwaysInResponse {
+  series: GameSeries!
+}
+
 """The series does not exist, or the caller is not a member of its group."""
 type GameSeriesNotFoundError implements Error {
   message: String!
@@ -225,6 +244,8 @@ union RemoveGameSeriesSkipDateResult =
   | InsufficientGroupRoleError
   | GroupArchivedError
 
+union SetAlwaysInResult = SetAlwaysInResponse | RefusedError
+
 extend type Mutation {
   """
   Create a weekly series in a group (group admin only). Its games of the next two weeks are there afterwards.
@@ -249,4 +270,12 @@ extend type Mutation {
   Idempotent.
   """
   removeGameSeriesSkipDate(input: GameSeriesSkipDateInput!): RemoveGameSeriesSkipDateResult!
+  """
+  Say that the viewer is always in, or take it back. They are in at once in the coming games they have not answered and
+  in each new one, in the order in which people became always in; who finds no free place waits. An answer they gave
+  stays. Taking it back changes nothing in the games that are there.
+  With `memberId`, a group administrator takes it back for that member; nobody can turn it on for somebody else.
+  The same again changes nothing.
+  """
+  setAlwaysIn(seriesId: ID!, alwaysIn: Boolean!, memberId: ID): SetAlwaysInResult!
 }

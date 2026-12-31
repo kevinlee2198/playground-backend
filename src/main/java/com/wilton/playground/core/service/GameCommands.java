@@ -4,6 +4,7 @@ import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
+import com.wilton.playground.user.domain.Person;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -15,7 +16,10 @@ import java.util.Set;
  */
 public interface GameCommands {
 
-    Game createWithoutAnOwner(CreateGameRequest request);
+    /**
+     * @param regulars the accounts' own persons, who are in at once: the first ones while there are places, the rest wait
+     */
+    Game createWithoutAnOwner(CreateGameRequest request, List<Person> regulars);
 
     /**
      * Cancels, for an owner's archive, each game in {@code gameIds} that is SCHEDULED and starts after {@code

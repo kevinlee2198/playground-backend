@@ -238,8 +238,8 @@ class GameSeriesServiceImpl implements GameSeriesService {
     @Transactional
     public GameSeries updateGameSeries(UpdateGameSeriesRequest request, PlaygroundPrincipal principal) {
         GameSeries series =
-                seriesAccess.lockAsAdminOfActiveGroup(request.seriesId(), PlaygroundResourceAction.UPDATE, principal);
-        if (hasEnded(series)) {
+                seriesAccess.lockInActiveGroup(request.seriesId(), PlaygroundResourceAction.UPDATE, principal);
+        if (seriesTimeZones.hasEnded(series, clock.instant())) {
             throw new GameSeriesEndedException(series.getId());
         }
         if (request.gameDefaults() != null) {
@@ -278,14 +278,14 @@ class GameSeriesServiceImpl implements GameSeriesService {
     @Override
     @Transactional
     public GameSeries endGameSeries(Long seriesId, LocalDate lastDay, PlaygroundPrincipal principal) {
-        GameSeries series = seriesAccess.lockAsAdminOfActiveGroup(seriesId, PlaygroundResourceAction.END, principal);
+        GameSeries series = seriesAccess.lockInActiveGroup(seriesId, PlaygroundResourceAction.END, principal);
         if (lastDay.equals(series.getLastDay())) {
             return series;
         }
-        if (hasEnded(series)) {
+        if (seriesTimeZones.hasEnded(series, clock.instant())) {
             throw new GameSeriesEndedException(seriesId);
         }
-        if (lastDay.isBefore(todayAt(series))) {
+        if (lastDay.isBefore(seriesTimeZones.todayAt(series, clock.instant()))) {
             throw new InputNotAcceptedException();
         }
         series.setLastDay(lastDay);
@@ -297,8 +297,7 @@ class GameSeriesServiceImpl implements GameSeriesService {
     @Override
     @Transactional
     public GameSeries addGameSeriesSkipDate(Long seriesId, LocalDate date, PlaygroundPrincipal principal) {
-        GameSeries series =
-                seriesAccess.lockAsAdminOfActiveGroup(seriesId, PlaygroundResourceAction.ADD_SKIP_DATE, principal);
+        GameSeries series = seriesAccess.lockInActiveGroup(seriesId, PlaygroundResourceAction.ADD_SKIP_DATE, principal);
         if (series.isSkipped(date)) {
             return series;
         }
@@ -317,7 +316,7 @@ class GameSeriesServiceImpl implements GameSeriesService {
     @Transactional
     public GameSeries removeGameSeriesSkipDate(Long seriesId, LocalDate date, PlaygroundPrincipal principal) {
         GameSeries series =
-                seriesAccess.lockAsAdminOfActiveGroup(seriesId, PlaygroundResourceAction.REMOVE_SKIP_DATE, principal);
+                seriesAccess.lockInActiveGroup(seriesId, PlaygroundResourceAction.REMOVE_SKIP_DATE, principal);
         if (!series.isSkipped(date)) {
             return series;
         }
@@ -327,15 +326,6 @@ class GameSeriesServiceImpl implements GameSeriesService {
         GameSeries saved = gameSeriesRepository.save(series);
         seriesGames.makeAhead(seriesId);
         return saved;
-    }
-
-    private boolean hasEnded(GameSeries series) {
-        return series.getLastDay() != null && series.getLastDay().isBefore(todayAt(series));
-    }
-
-    private LocalDate todayAt(GameSeries series) {
-        return TimeZones.clockTimeOf(clock.instant(), seriesTimeZones.zoneOf(series))
-                .toLocalDate();
     }
 
     private void requireMayCreateIn(Long groupId, PlaygroundPrincipal principal) {
