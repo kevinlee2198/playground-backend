@@ -8,6 +8,9 @@ import com.wilton.playground.league.competition.event.GameResultVoidedEvent;
 import com.wilton.playground.league.competition.event.GameScheduledEvent;
 import com.wilton.playground.league.competition.event.LeagueArchivedEvent;
 import com.wilton.playground.league.competition.event.SeasonStatusChangedEvent;
+import com.wilton.playground.league.competition.event.TeamPlayerChanged;
+import com.wilton.playground.league.competition.event.TeamPlayerChanged.Change;
+import com.wilton.playground.league.competition.event.TeamsCopiedEvent;
 import com.wilton.playground.league.shared.event.GameIssueReportedEvent;
 import com.wilton.playground.league.shared.event.InvitationSentEvent;
 import com.wilton.playground.league.shared.event.MembershipChanged;
@@ -92,6 +95,44 @@ class LeagueNotificationFanoutListener {
                         Set.of(event.userId()),
                         event.actorUserId(),
                         withActor("communityId", event.communityId(), event.actorUserId())));
+    }
+
+    @ApplicationModuleListener
+    public void on(TeamPlayerChanged event) {
+        Set<Long> recipientIds = new HashSet<>(
+                event.change() == Change.JOINED_AS_CAPTAIN
+                        ? recipients.whoeverRuns(event.leagueId())
+                        : recipients.whoeverRunsTeam(event.teamId(), event.leagueId()));
+        if (event.userId() != null
+                && recipients.communityMembers(event.leagueId()).contains(event.userId())) {
+            recipientIds.add(event.userId());
+        }
+        publish(
+                "team " + event.teamId(),
+                requests(
+                        event.eventId(),
+                        event.change() == Change.LEFT
+                                ? NotificationTemplate.TEAM_PLAYER_LEFT
+                                : NotificationTemplate.TEAM_PLAYER_JOINED,
+                        recipientIds,
+                        event.actorUserId(),
+                        withActor("teamPlayerId", event.teamPlayerId(), event.actorUserId())));
+    }
+
+    @ApplicationModuleListener
+    public void on(TeamsCopiedEvent event) {
+        Set<Long> members = recipients.communityMembers(event.leagueId());
+        List<CreateNotificationRequest> requests = event.players().stream()
+                .filter(player -> members.contains(player.userId()))
+                .flatMap(player -> requests(
+                        event.eventId(),
+                        NotificationTemplate.TEAM_PLAYER_JOINED,
+                        Set.of(player.userId()),
+                        event.copiedById(),
+                        withActor("teamPlayerId", player.teamPlayerId(), event.copiedById()))
+                        .stream())
+                .toList();
+        publish("teams of league " + event.leagueId(), requests);
     }
 
     @ApplicationModuleListener

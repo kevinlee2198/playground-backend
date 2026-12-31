@@ -128,6 +128,14 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
 
     static final Map<String, TextFieldRule> TEXT_FIELDS = Map.ofEntries(
             text("Person.name", TextTreatment.NULL_WHEN_HIDDEN, ON_SIDES),
+            text(
+                    "LeagueTeamPlayer.number",
+                    TextTreatment.NULL_WHEN_HIDDEN,
+                    "ShirtNumbersIntegrationTest#besideANameThatIsNotShown_onlyMembersGetTheNumber"),
+            text(
+                    "GameAthlete.number",
+                    TextTreatment.NULL_WHEN_HIDDEN,
+                    "ShirtNumbersIntegrationTest.InAGame#besideANameThatIsNotShown_onlyMembersGetIt"),
             shownText("GameSide.name"),
             shownText("GameSide.description"),
             text("User.username", TextTreatment.ACCOUNT_OWN),
@@ -226,6 +234,14 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     "MemberJoinedNotification.person",
                     BlockTreatment.PERSON,
                     "InviteLinksIntegrationTest#whoSharedTheLink_isTold_andSeesNoNameInABlock"),
+            pinned(
+                    "TeamPlayerJoinedNotification.by",
+                    BlockTreatment.PERSON,
+                    "TeamNoticesIntegrationTest#somebodyInABlock_isToldOfWithoutNameAndAccount"),
+            pinned(
+                    "TeamPlayerLeftNotification.by",
+                    BlockTreatment.PERSON,
+                    "TeamNoticesIntegrationTest#somebodyInABlock_isToldOfWithoutNameAndAccount"),
             pinned(
                     "AthleteCannotComeNotification.user",
                     BlockTreatment.NULL_WHEN_HIDDEN,

@@ -42,6 +42,7 @@ resourcePolicy:
 
     - actions:
         - add
+        - invite
       effect: EFFECT_ALLOW
       derivedRoles:
         - community_admin

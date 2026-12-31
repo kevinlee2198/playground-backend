@@ -4,5 +4,6 @@ public enum LeagueTeamAction {
     UPDATE,
     DELETE,
     MOVE,
-    ADD_PLAYER
+    ADD_PLAYER,
+    INVITE
 }

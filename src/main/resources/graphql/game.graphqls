@@ -404,6 +404,12 @@ type GameAthlete {
   """Without a name for a visitor to a planned game with the visibility LINK."""
   person: Person!
   """
+  The number on their shirt: the one they have on the League's team this side was made from, as it is now, or had when
+  they were on it last. Null when they have none or never were on that team. Beside a person without a name only members
+  of the League get it.
+  """
+  number: String
+  """
   Null when they have not answered, and when it is not for the viewer (see GameAnswers). The viewer always gets their own,
   and everybody gets IN outside a League's game.
   """

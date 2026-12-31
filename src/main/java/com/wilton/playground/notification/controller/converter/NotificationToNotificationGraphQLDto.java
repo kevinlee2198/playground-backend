@@ -29,6 +29,9 @@ import com.wilton.playground.notification.controller.dto.NotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.PlaceFreeNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ReportDecidedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.SeasonStatusChangedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.TeamPlayerJoinedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.TeamPlayerLeftNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.TeamPlayerNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.YourAnswerChangedNotificationGraphQLDto;
 import com.wilton.playground.notification.domain.Notification;
 import java.time.Instant;
@@ -113,6 +116,8 @@ public class NotificationToNotificationGraphQLDto implements Converter<Notificat
                 dto.setActorId(longOrNull(source, "actorId"));
                 yield dto;
             }
+            case TEAM_PLAYER_JOINED -> teamPlayer(new TeamPlayerJoinedNotificationGraphQLDto(), source);
+            case TEAM_PLAYER_LEFT -> teamPlayer(new TeamPlayerLeftNotificationGraphQLDto(), source);
             case LEAGUE_ARCHIVED -> {
                 LeagueArchivedNotificationGraphQLDto dto = new LeagueArchivedNotificationGraphQLDto();
                 setCommonFields(dto, source);
@@ -242,6 +247,13 @@ public class NotificationToNotificationGraphQLDto implements Converter<Notificat
                 yield dto;
             }
         };
+    }
+
+    private static NotificationGraphQLDto teamPlayer(TeamPlayerNotificationGraphQLDto dto, Notification source) {
+        setCommonFields(dto, source);
+        dto.setTeamPlayerId(longOrNull(source, "teamPlayerId"));
+        dto.setActorId(longOrNull(source, "actorId"));
+        return dto;
     }
 
     /** JSONB numbers come back as Integer or Long depending on magnitude. */

@@ -12,6 +12,8 @@ import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.LeagueTeamPlayer;
+import com.wilton.playground.league.competition.event.TeamsCopiedEvent;
+import com.wilton.playground.league.competition.event.TeamsCopiedEvent.CopiedPlayer;
 import com.wilton.playground.league.competition.repository.LeagueOfTeamRow;
 import com.wilton.playground.league.competition.repository.LeagueTeamPlayerRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
@@ -49,8 +51,10 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Window;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -67,6 +71,7 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
     private final SeasonDivisions seasonDivisions;
     private final LeaguePermissionContext permissionContext;
     private final GameEventPublisher gameEventPublisher;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Autowired
     LeagueTeamServiceImpl(
@@ -78,7 +83,8 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
             LeagueSeasons leagueSeasons,
             SeasonDivisions seasonDivisions,
             LeaguePermissionContext permissionContext,
-            GameEventPublisher gameEventPublisher) {
+            GameEventPublisher gameEventPublisher,
+            ApplicationEventPublisher eventPublisher) {
         this.teamRepository = teamRepository;
         this.playerRepository = playerRepository;
         this.seasonRepository = seasonRepository;
@@ -88,6 +94,7 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
         this.seasonDivisions = seasonDivisions;
         this.permissionContext = permissionContext;
         this.gameEventPublisher = gameEventPublisher;
+        this.eventPublisher = eventPublisher;
     }
 
     @Override
@@ -116,7 +123,8 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
     @Override
     @Transactional
     public LeagueTeam updateTeam(UpdateLeagueTeamRequest request, PlaygroundPrincipal principal) {
-        LeagueTeam team = lockForChange(request.teamId(), PlaygroundResourceAction.UPDATE, principal);
+        LeagueTeam team = lockOpenTeam(request.teamId(), PlaygroundResourceAction.UPDATE, principal)
+                .team();
         callIfNotOmittedRejectNull(request.name(), name -> team.setName(accepted(name)), "name");
         callIfNotOmitted(request.color(), team::setColor);
         callIfNotOmitted(request.divisionId(), divisionId -> moveTo(divisionId, team));
@@ -141,7 +149,8 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
     @Override
     @Transactional
     public DeleteLeagueTeamResult deleteTeam(Long teamId, PlaygroundPrincipal principal) {
-        LeagueTeam team = lockForChange(teamId, PlaygroundResourceAction.DELETE, principal);
+        LeagueTeam team =
+                lockOpenTeam(teamId, PlaygroundResourceAction.DELETE, principal).team();
         if (gameSideRepository.countByLeagueTeamId(teamId) == 0) {
             teamRepository.delete(team);
             return new DeleteLeagueTeamResult.HardDeleted(teamId);
@@ -182,12 +191,12 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
             copy.setDivisionId(divisionIdByOldId.get(team.getDivisionId()));
             copyByTeamId.put(team.getId(), teamRepository.save(copy));
         }
-        copyPlayers(copyByTeamId, leagueId);
+        copyPlayers(copyByTeamId, leagueId, principal.id());
         log.debug("{} teams copied from season {} to {}", copyByTeamId.size(), fromSeasonId, toSeasonId);
         return List.copyOf(copyByTeamId.values());
     }
 
-    private void copyPlayers(Map<Long, LeagueTeam> copyByTeamId, Long leagueId) {
+    private void copyPlayers(Map<Long, LeagueTeam> copyByTeamId, Long leagueId, Long actorUserId) {
         List<LeagueTeamPlayer> players =
                 playerRepository.findByTeamIdInAndEndedAtIsNullOrderByJoinedAtAscIdAsc(copyByTeamId.keySet());
         Map<Long, Person> membersByUserId = membersWithAccount(players, leagueId);
@@ -205,8 +214,17 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
             LeagueTeamPlayer copy = copies.computeIfAbsent(
                     new PersonOnTeam(member.getId(), teamId), _ -> new LeagueTeamPlayer(teamId, member, now));
             copy.setCaptain(copy.isCaptain() || player.isCaptain());
+            if (copy.getNumber() == null) {
+                copy.setNumber(player.getNumber());
+            }
         }
-        playerRepository.saveAll(copies.values());
+        Map<Long, CopiedPlayer> copiedByUserId = new LinkedHashMap<>();
+        for (LeagueTeamPlayer copy : playerRepository.saveAll(copies.values())) {
+            if (copy.getUserId() != null) {
+                copiedByUserId.putIfAbsent(copy.getUserId(), new CopiedPlayer(copy.getUserId(), copy.getId()));
+            }
+        }
+        eventPublisher.publishEvent(new TeamsCopiedEvent(leagueId, List.copyOf(copiedByUserId.values()), actorUserId));
     }
 
     private Map<Long, Person> membersWithAccount(List<LeagueTeamPlayer> players, Long leagueId) {
@@ -258,6 +276,7 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
                         case UPDATE, MOVE -> PlaygroundResourceAction.UPDATE;
                         case DELETE -> PlaygroundResourceAction.DELETE;
                         case ADD_PLAYER -> PlaygroundResourceAction.ADD;
+                        case INVITE -> PlaygroundResourceAction.INVITE;
                     };
             requests.put(question, new PermissionActionsOnResource(team.resource(), action));
         }
@@ -324,11 +343,17 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
         return season;
     }
 
-    private LeagueTeam lockForChange(Long teamId, PlaygroundResourceAction action, PlaygroundPrincipal principal) {
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Long lockLeagueToInvite(Long teamId, PlaygroundPrincipal principal) {
+        return lockOpenTeam(teamId, PlaygroundResourceAction.INVITE, principal).leagueId();
+    }
+
+    private TeamInLeague lockOpenTeam(Long teamId, PlaygroundResourceAction action, PlaygroundPrincipal principal) {
         TeamInLeague team = leagueSeasons.lockTeam(teamId);
         permissionContext.assertAllowed(principal, team.resource(), action);
         team.requireOpen();
-        return team.team();
+        return team;
     }
 
     private static String accepted(String name) {
