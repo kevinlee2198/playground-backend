@@ -262,6 +262,20 @@ class AsksAndRemindsIntegrationTest extends AbstractSeriesIntegrationTest {
         }
 
         @Test
+        void aCancellationJustBeforeTheReminder_soNobodyIsReminded() throws Exception {
+            String gameId = gameNextWeek("places: 4");
+            says(ann, sayIn(gameId));
+            Instant line = startOf(gameId).minus(ONE_DAY);
+
+            assertThat(whileTheGameIsBusy(
+                            gameId, () -> mutationTypename(admin, cancel(gameId)), () -> remindAt(gameId, line)))
+                    .containsExactly("CancelGameResponse", "false");
+
+            assertThat(asked()).isEmpty();
+            assertThat(reminded()).isEmpty();
+        }
+
+        @Test
         void twoRuns_askOnce() throws Exception {
             String gameId = gameNextWeek("places: 4");
             Instant line = startOf(gameId).minus(THREE_DAYS);

@@ -11,6 +11,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -134,10 +136,72 @@ class WhatChangedForAPersonIntegrationTest extends AbstractSeriesIntegrationTest
             assertThat(toldWith("GAME_RESUMED")).containsExactlyElementsOf(ids(ben, cat));
             assertThat(answerChanged()).isEmpty();
         }
+
+        @Test
+        void moreRoomAtAnotherTime_isOneMessage_inOneGameAndInASeries() {
+            String gameId = lastGame("places: 1");
+            String seriesId = weekly("places: 1");
+            String gameOfTheSeries = groups.comingGames(seriesId).getLast();
+            for (String full : List.of(gameId, gameOfTheSeries)) {
+                says(ann, sayIn(full));
+                says(ben, sayIn(full));
+            }
+            LocalDateTime anHourLater = datesOf(seriesId).getLast().atTime(LocalTime.of(20, 0));
+
+            does(admin, "updateGame(input: { id: %s, localStart: \"%s\", places: 2 })".formatted(gameId, anHourLater));
+            does(
+                    admin,
+                    "updateGameSeries(input: { seriesId: %s, startTime: \"20:00\", places: 2 })".formatted(seriesId));
+
+            assertThat(answersOf(gameId)).isEqualTo(Map.of(ann.id(), "IN", ben.id(), "IN"));
+            assertThat(answersOf(gameOfTheSeries)).isEqualTo(Map.of(ann.id(), "IN", ben.id(), "IN"));
+            assertThat(answerChanged()).isEmpty();
+        }
+
+        @Test
+        void morePlacesInASeries_letWhoWaitedIn_andTheyAreTold() {
+            String seriesId = weekly("places: 1");
+            String gameId = groups.comingGames(seriesId).getLast();
+            says(ann, sayIn(gameId));
+            says(ben, sayIn(gameId));
+
+            does(admin, "updateGameSeries(input: { seriesId: %s, places: 2 })".formatted(seriesId));
+
+            assertThat(answerChanged()).containsExactlyElementsOf(ids(ben));
+        }
+
+        @Test
+        void whoMakesRoomForThemselves_isNotTold() {
+            String early = comingGame(owner, TENNIS_SINGLES, "PUBLIC", BEFORE_THE_LINE, 1);
+            String late = comingGame(owner, TENNIS_SINGLES, "PUBLIC", AFTER_THE_LINE, 1);
+            for (String gameId : List.of(early, late)) {
+                says(ann, sayIn(gameId));
+                says(owner, sayIn(gameId));
+                says(ben, sayIn(gameId));
+
+                setPlaces(gameId, 3);
+            }
+
+            assertThat(answerChanged()).containsExactlyElementsOf(ids(ben));
+            assertThat(placeFree()).containsExactlyElementsOf(ids(ben));
+        }
     }
 
     @Nested
     class APlaceThatCameFree {
+
+        @Test
+        void isNotOneThatWasTooMany() {
+            String gameId = comingGame(owner, TENNIS_SINGLES, "PUBLIC", AFTER_THE_LINE, 2);
+            for (Account person : List.of(ann, ben, cat)) {
+                says(person, sayIn(gameId));
+            }
+            setPlaces(gameId, 1);
+
+            says(ann, sayCannot(gameId));
+
+            assertThat(placeFree()).isEmpty();
+        }
 
         @Test
         void afterTheLine_isToldToEverybodyWhoWaits_andNobodyIsMovedUp() {
@@ -233,17 +297,36 @@ class WhatChangedForAPersonIntegrationTest extends AbstractSeriesIntegrationTest
         }
 
         @Test
+        void whoWasInvited_isToldToTheInviterAlone_andOnlyWhileTheyMaySeeTheGame() {
+            String gameId = comingGame(owner, TENNIS_SINGLES, "PRIVATE", IN_A_WEEK, null);
+            does(owner, "addGameEditor(input: { gameId: %s, userId: %d })".formatted(gameId, cat.id()));
+            does(
+                    cat,
+                    "sendGameInvitations(input: { gameId: %s, userIds: [%d, %d] })"
+                            .formatted(gameId, ann.id(), ben.id()));
+
+            says(ann, sayCannot(gameId));
+            assertThat(cannotCome()).containsExactlyElementsOf(ids(cat));
+
+            does(owner, "removeGameEditor(input: { gameId: %s, userId: %d })".formatted(gameId, cat.id()));
+            says(ben, sayCannot(gameId));
+            assertThat(cannotCome()).containsExactlyElementsOf(ids(cat));
+        }
+
+        @Test
         void inALeague_isToldToTheCaptainOfTheirSide_only() {
             LeagueTestFixtures leagues = new LeagueTestFixtures(owner.tester());
             String leagueId = leagues.createLeague(leagues.createOrganization("Late Org"), "Late League", "PUBLIC");
             String seasonId = leagues.createSeason(leagueId);
             String home = leagues.createTeam(seasonId, "Home");
             String away = leagues.createTeam(seasonId, "Away");
-            for (Account player : List.of(ann, ben, cat)) {
+            Account dan = account("changed-dan");
+            for (Account player : List.of(ann, ben, cat, dan)) {
                 leagues.addMember(leagueId, player.tester(), player.id());
             }
             leagues.rosterAndCaptain(home, leagues.memberId(leagueId, ann.id()), ann.id());
             leagues.addPlayerToTeam(home, leagues.memberId(leagueId, ben.id()));
+            leagues.addPlayerToTeam(home, leagues.memberId(leagueId, dan.id()));
             leagues.rosterAndCaptain(away, leagues.memberId(leagueId, cat.id()), cat.id());
             String gameId = leagues.scheduleGame(
                     seasonId,
