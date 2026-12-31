@@ -60,6 +60,9 @@ public interface GameCommands {
      */
     void sameAccount(Person from, Person to);
 
+    /** Tells the open pages of all games of a league team, whose sides show its new name or color. */
+    void teamLooksDifferent(Long leagueTeamId);
+
     Game resume(LockedGame locked, Long actorId);
 
     Game resumeAndMove(LockedGame locked, Long actorId, LocalDateTime localStart);
