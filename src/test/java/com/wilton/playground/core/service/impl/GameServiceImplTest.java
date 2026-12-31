@@ -50,6 +50,7 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
+import com.wilton.playground.core.domain.AudienceOfGame;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.domain.GameOrigin;
@@ -65,7 +66,6 @@ import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameAthleteUserIdResolver;
 import com.wilton.playground.core.service.GameCommands;
-import com.wilton.playground.core.service.GameCommunityAccessLookup.CommunityAccess;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameMetadataService;
@@ -189,7 +189,7 @@ class GameServiceImplTest {
         MockitoAnnotations.openMocks(this);
         PlaceTimeZones placeTimeZones = new PlaceTimeZones(mock(VenueRepository.class), timeZoneAreaRepository);
         GamePermissionPrincipals gamePermissionPrincipals =
-                new GamePermissionPrincipals(_ -> new CommunityAccess(Set.of(), Set.of(), Set.of(), Set.of()), mock());
+                new GamePermissionPrincipals(_ -> TestConstants.NO_COMMUNITIES, mock());
         gameService = new GameServiceImpl(
                 entityManager,
                 gameRepository,
@@ -1334,6 +1334,7 @@ class GameServiceImplTest {
         game.setSportType(SportType.BASKETBALL);
         game.setGameStatus(GameStatus.SCHEDULED);
         game.setVisibility(GameVisibility.PUBLIC);
+        AudienceOfGame.setAudience(game, GameVisibility.PUBLIC);
         game.setStatEntryMode(StatEntryMode.OPEN);
         game.setStartDate(Instant.parse("2025-06-01T12:00:00Z"));
         game.setTimeZone("UTC");

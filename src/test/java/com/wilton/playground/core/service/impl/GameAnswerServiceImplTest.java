@@ -25,7 +25,6 @@ import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.repository.SideIdRow;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameActions;
-import com.wilton.playground.core.service.GameCommunityAccessLookup.CommunityAccess;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameGroupMembers;
 import com.wilton.playground.core.service.GameLeagueTeams;
@@ -114,8 +113,7 @@ class GameAnswerServiceImplTest {
                 new AnswerReaders(
                         gameAccessSql,
                         gameSideRepository,
-                        new GamePermissionPrincipals(
-                                _ -> new CommunityAccess(Set.of(), Set.of(), Set.of(), Set.of()), gameLeagueTeams),
+                        new GamePermissionPrincipals(_ -> TestConstants.NO_COMMUNITIES, gameLeagueTeams),
                         permissionService),
                 gameGroupMembers,
                 gameEventPublisher);

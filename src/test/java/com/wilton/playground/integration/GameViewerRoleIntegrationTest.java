@@ -67,7 +67,11 @@ class GameViewerRoleIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void strangerOnPublicGameInUnlistedLeague_getsNullLeagueAndNullLeagueRole() {
+    void standInWhoIsNotInTheUnlistedLeague_getsNullLeagueAndNullLeagueRole() {
+        RosterMutations.sideFrom(
+                admin,
+                RosterMutations.addToTeam(hidGameId, fixtures.sideId(hidGameId, "Reds"), getCurrentUserId(stranger)));
+
         viewerRoles(stranger, hidGameId)
                 .path("game.league")
                 .valueIsNull()

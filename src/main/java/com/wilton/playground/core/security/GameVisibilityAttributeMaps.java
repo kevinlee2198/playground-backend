@@ -30,7 +30,7 @@ public final class GameVisibilityAttributeMaps {
      *
      * <p>Maps the following Cerbos resource attributes to JPA predicates:
      * <ul>
-     *   <li>{@code game_visibility} — path to the {@code visibility} column on the game.</li>
+     *   <li>{@code game_visibility} — path to the game's {@code audience}, not to the stored visibility.</li>
      *   <li>{@code game_owner_id} — subquery on {@code game_member} where role = OWNER.</li>
      *   <li>{@code game_editor_ids} — subquery on {@code game_member} where role = EDITOR.</li>
      *   <li>{@code game_place_user_ids} — subquery on {@code game_athlete}, of everybody with a place whatever they
@@ -58,7 +58,7 @@ public final class GameVisibilityAttributeMaps {
         map.put(
                 "request.resource.attr.game_visibility",
                 new AttributeMapping.PathMapping<>(
-                        root -> gamePathFromRoot.apply(root).get("visibility")));
+                        root -> gamePathFromRoot.apply(root).get("audience")));
 
         map.put(
                 "request.resource.attr.game_origin",

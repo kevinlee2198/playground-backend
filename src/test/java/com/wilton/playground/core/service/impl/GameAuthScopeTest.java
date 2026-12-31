@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
+import com.wilton.playground.core.domain.AudienceOfGame;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.LeagueOfGame;
 import com.wilton.playground.core.repository.GameAuthRow;
@@ -17,7 +18,8 @@ class GameAuthScopeTest {
         Game game = new Game();
         game.setId(10L);
         game.setGameStatus(GameStatus.COMPLETE);
-        game.setVisibility(GameVisibility.PRIVATE);
+        game.setVisibility(GameVisibility.PUBLIC);
+        AudienceOfGame.setAudience(game, GameVisibility.PRIVATE);
         LeagueOfGame.setLeagueId(game, 40L);
         game.setGroupId(50L);
 
@@ -25,7 +27,7 @@ class GameAuthScopeTest {
 
         assertThat(scope.gameId()).isEqualTo(10L);
         assertThat(scope.status()).isEqualTo(GameStatus.COMPLETE);
-        assertThat(scope.visibility()).isEqualTo(GameVisibility.PRIVATE);
+        assertThat(scope.audience()).isEqualTo(GameVisibility.PRIVATE);
         assertThat(scope.leagueId()).isEqualTo(40L);
         assertThat(scope.groupId()).isEqualTo(50L);
     }
@@ -38,7 +40,7 @@ class GameAuthScopeTest {
 
         assertThat(scope.gameId()).isEqualTo(10L);
         assertThat(scope.status()).isEqualTo(GameStatus.COMPLETE);
-        assertThat(scope.visibility()).isEqualTo(GameVisibility.PRIVATE);
+        assertThat(scope.audience()).isEqualTo(GameVisibility.PRIVATE);
         assertThat(scope.leagueId()).isEqualTo(40L);
         assertThat(scope.groupId()).isEqualTo(50L);
     }
@@ -66,7 +68,7 @@ class GameAuthScopeTest {
     private record AuthRow(
             Long getId,
             GameStatus getGameStatus,
-            GameVisibility getVisibility,
+            GameVisibility getAudience,
             Long getLeagueId,
             Long getGroupId,
             Instant getResultRecordedAt)

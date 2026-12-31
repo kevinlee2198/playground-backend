@@ -3,6 +3,7 @@ package com.wilton.playground.core.service;
 import com.wilton.playground.common.shared.AthleteStats;
 import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
+import java.util.Collection;
 import java.util.List;
 import java.util.function.Supplier;
 import reactor.core.publisher.Flux;
@@ -33,4 +34,12 @@ public interface GameEventPublisher {
      * revision and runs no statement of its own. Fails without a transaction.
      */
     void pushRoleLost(Long userId);
+
+    /**
+     * Has every subscriber of these games, signed in or not, read the game again, after the current transaction commits
+     * and before the transaction's other events. For a change that lets other people see the games without changing the
+     * games themselves, such as a league that closes. Does not raise a revision, takes no lock and runs no statement of
+     * its own. Fails without a transaction.
+     */
+    void pushAudienceChanged(Collection<Long> gameIds);
 }

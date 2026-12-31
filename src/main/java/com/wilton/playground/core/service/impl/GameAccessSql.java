@@ -9,6 +9,7 @@ import com.wilton.playground.common.security.queryplan.SqlFragment;
 import com.wilton.playground.common.security.queryplan.SqlQueryPlanAdapter;
 import com.wilton.playground.common.security.queryplan.SqlQueryPlanResult;
 import com.wilton.playground.common.security.service.PermissionService;
+import com.wilton.playground.core.domain.GameAudience;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.security.GameVisibilityAttributeMaps;
 import dev.cerbos.sdk.PlanResourcesResult;
@@ -32,7 +33,7 @@ class GameAccessSql {
     private static Map<String, SqlAttributeMapping> attributes(boolean withEveryLink) {
         Map<String, SqlAttributeMapping> map = new HashMap<>();
 
-        map.put("request.resource.attr.game_visibility", new SqlAttributeMapping.ColumnMapping("g.visibility"));
+        map.put("request.resource.attr.game_visibility", new SqlAttributeMapping.ColumnMapping(GameAudience.SQL));
         map.put("request.resource.attr.game_origin", new SqlAttributeMapping.ColumnMapping("g.origin"));
         SqlFragment linkAccess = new SqlFragment(withEveryLink ? "TRUE" : "FALSE", Map.of());
         map.put(

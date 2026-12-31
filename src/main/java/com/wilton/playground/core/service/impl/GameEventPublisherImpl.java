@@ -7,11 +7,13 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameRevisionRow;
 import com.wilton.playground.core.service.GameEventPublisher;
+import com.wilton.playground.core.service.dto.event.GameAudienceChangedEvent;
 import com.wilton.playground.core.service.dto.event.GameChangedEvent;
 import com.wilton.playground.core.service.dto.event.GameStatsChangedEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriberRoleLostEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionStartedEvent;
+import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -60,6 +62,11 @@ class GameEventPublisherImpl implements GameEventPublisher {
         currentTransactionEvents().addRoleLost(userId);
     }
 
+    @Override
+    public void pushAudienceChanged(Collection<Long> gameIds) {
+        currentTransactionEvents().addAudienceChanged(gameIds);
+    }
+
     private TransactionEvents currentTransactionEvents() {
         for (TransactionSynchronization synchronization : TransactionSynchronizationManager.getSynchronizations()) {
             if (synchronization instanceof TransactionEvents transactionEvents) {
@@ -81,6 +88,7 @@ class GameEventPublisherImpl implements GameEventPublisher {
     private class TransactionEvents implements TransactionSynchronization {
         private final Set<GameSubscriptionEvent> events = new LinkedHashSet<>();
         private final Set<Long> roleLostUserIds = new LinkedHashSet<>();
+        private final Set<Long> audienceChangedGameIds = new LinkedHashSet<>();
 
         void add(GameSubscriptionEvent event) {
             events.add(event);
@@ -88,6 +96,10 @@ class GameEventPublisherImpl implements GameEventPublisher {
 
         void addRoleLost(Long userId) {
             roleLostUserIds.add(userId);
+        }
+
+        void addAudienceChanged(Collection<Long> gameIds) {
+            audienceChangedGameIds.addAll(gameIds);
         }
 
         @Override
@@ -108,6 +120,7 @@ class GameEventPublisherImpl implements GameEventPublisher {
         public void afterCommit() {
             roleLostUserIds.forEach(
                     userId -> liveEvents.publishToEveryKey(gameId -> new GameSubscriberRoleLostEvent(gameId, userId)));
+            audienceChangedGameIds.forEach(gameId -> liveEvents.publish(gameId, new GameAudienceChangedEvent(gameId)));
             events.forEach(event -> liveEvents.publish(event.gameId(), event));
         }
     }

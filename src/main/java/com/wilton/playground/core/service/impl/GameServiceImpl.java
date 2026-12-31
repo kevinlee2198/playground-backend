@@ -200,7 +200,7 @@ class GameServiceImpl implements GameService {
                         ResourceAttributeEnrichers.gameReadContext(
                                 ownership.ownerId(),
                                 ownership.editorIds(),
-                                game.getVisibility(),
+                                game.getAudience(),
                                 placeUserIds,
                                 invitees.pendingInviteeIds(),
                                 invitees.acceptedInviteeIds(),
@@ -498,6 +498,10 @@ class GameServiceImpl implements GameService {
 
         Game saved = gameRepository.save(game);
         if (metadataChanged.get() || !GameDetails.of(game).equals(before)) {
+            if (game.getVisibility() != before.visibility()) {
+                gameRepository.flush();
+                entityManager.refresh(saved);
+            }
             gameAnswers.settleAfterAChange(locked);
             gameEventPublisher.pushGameChanged(game.getId());
         }

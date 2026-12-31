@@ -36,7 +36,7 @@ final class RosterResources {
                 ResourceAttributeEnrichers.gameSideContext(
                         ownership.ownerId(),
                         ownership.editorIds(),
-                        scope.visibility(),
+                        scope.audience(),
                         memberUserIds,
                         invitees.pendingInviteeIds(),
                         invitees.acceptedInviteeIds(),

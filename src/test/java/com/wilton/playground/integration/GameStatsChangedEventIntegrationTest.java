@@ -302,7 +302,6 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
         REMOVED_FROM_THE_GROUP,
         LEFT_THE_LEAGUE,
         REMOVED_FROM_THE_LEAGUE,
-        NO_LONGER_A_LEAGUE_ADMIN,
         LEFT_THE_ORGANIZATION,
         REMOVED_FROM_THE_ORGANIZATION
     }
@@ -338,6 +337,22 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
         try (GameEventFeed feed = listen(
                 MEMBER_SUB, game.id(), BASKETBALL_ROWS + " ... on GameChangedEvent { game { can(action: UPDATE) } }")) {
             answered(member, MemberTestFixtures.leave("groupId", game.parentId()));
+            saveAssists(game.id(), 3, member);
+
+            assertThat(feed.next())
+                    .containsEntry("__typename", GAME_CHANGED)
+                    .containsEntry("game", Map.of("can", false));
+            assertThat(playersIn(feed.next())).containsExactly(member.id());
+        }
+    }
+
+    @Test
+    void adminWhoIsNowAMemberOfTheLeague_isSentThePrivateGameAsItIsForThemNow_andKeepsReceiving() {
+        PrivateGame game = privateGameOfALeague(LostRole.LEFT_THE_LEAGUE, account(OUTSIDER_SUB));
+
+        try (GameEventFeed feed = listen(
+                VIEWER_SUB, game.id(), BASKETBALL_ROWS + " ... on GameChangedEvent { game { can(action: UPDATE) } }")) {
+            new LeagueTestFixtures(owner.tester()).changeRole(game.parentId(), viewer.id(), "MEMBER");
             saveAssists(game.id(), 3, member);
 
             assertThat(feed.next())
@@ -389,8 +404,6 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
             case REMOVED_FROM_THE_GROUP -> new GroupTestFixtures(owner.tester()).removeMember(parentId, viewer.id());
             case LEFT_THE_LEAGUE -> answered(viewer, MemberTestFixtures.leave("leagueId", parentId));
             case REMOVED_FROM_THE_LEAGUE -> new LeagueTestFixtures(owner.tester()).removeMember(parentId, viewer.id());
-            case NO_LONGER_A_LEAGUE_ADMIN ->
-                new LeagueTestFixtures(owner.tester()).changeRole(parentId, viewer.id(), "MEMBER");
             case LEFT_THE_ORGANIZATION -> answered(viewer, MemberTestFixtures.leave("organizationId", parentId));
             case REMOVED_FROM_THE_ORGANIZATION ->
                 new LeagueTestFixtures(owner.tester()).removeOrgAdmin(parentId, viewer.id());

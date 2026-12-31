@@ -138,7 +138,7 @@ class SelfJoinAcrossABlockTest {
 
     private void memberOf(Long... groupIds) {
         when(communityAccessLookup.load(any()))
-                .thenReturn(new CommunityAccess(Set.of(groupIds), Set.of(), Set.of(), Set.of()));
+                .thenReturn(new CommunityAccess(Set.of(groupIds), Set.of(), Set.of(), Set.of(), Set.of()));
     }
 
     private void blockWith(Long organizerId) {

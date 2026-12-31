@@ -27,6 +27,7 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
+import com.wilton.playground.core.domain.AudienceOfGame;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.LeagueOfGame;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
@@ -534,7 +535,7 @@ class GameActionsImplTest {
         @Test
         void readsTheLockedGameAndTheParentLock_neverTheLoaderOrTheGate() {
             game(GAME_ID, GameStatus.SCHEDULED);
-            Game started = TestConstants.game(GAME_ID, SportType.BASKETBALL, GameStatus.IN_PROGRESS);
+            Game started = basketballGame(GAME_ID, GameStatus.IN_PROGRESS);
 
             assertThatThrownBy(() -> gameActions.require(Set.of(start), locked(started), viewer))
                     .isInstanceOf(WrongStateException.class);
@@ -613,7 +614,7 @@ class GameActionsImplTest {
         @Test
         void decidesOnTheGivenGame_neverOnTheLoader() {
             game(GAME_ID, GameStatus.IN_PROGRESS);
-            Game given = TestConstants.game(GAME_ID, SportType.BASKETBALL, GameStatus.SCHEDULED);
+            Game given = basketballGame(GAME_ID, GameStatus.SCHEDULED);
 
             assertThatThrownBy(() -> gameActions.require(addMedia, given, viewer))
                     .isInstanceOf(WrongStateException.class);
@@ -652,7 +653,7 @@ class GameActionsImplTest {
     }
 
     private void game(Long id, GameStatus status, RosterRow... rosterRows) {
-        Game game = TestConstants.game(id, SportType.BASKETBALL, status);
+        Game game = basketballGame(id, status);
         game.setStartDate(Instant.now());
         gamesById.put(id, game);
         sides.put(
@@ -686,6 +687,12 @@ class GameActionsImplTest {
 
     private static RosterRow row(Long sideId, Long userId) {
         return new RosterRow(sideId, userId);
+    }
+
+    private static Game basketballGame(Long id, GameStatus status) {
+        Game game = TestConstants.game(id, SportType.BASKETBALL, status);
+        AudienceOfGame.setAudience(game, game.getVisibility());
+        return game;
     }
 
     private record RosterRow(Long sideId, Long userId) {}

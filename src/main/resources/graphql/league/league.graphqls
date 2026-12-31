@@ -6,7 +6,8 @@ Discovery visibility for a League.
   readable without authentication.
 - `UNLISTED`: not returned by discovery queries. Resolvable only to members
   and Org admins; anonymous callers and non-members get null from
-  `league(idOrSlug)`.
+  `league(idOrSlug)`. All of its games are PRIVATE, whatever was chosen
+  for each, until the League is PUBLIC again.
 """
 enum LeagueVisibility {
   PUBLIC

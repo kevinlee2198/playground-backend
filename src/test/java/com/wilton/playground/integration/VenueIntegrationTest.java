@@ -128,13 +128,13 @@ class VenueIntegrationTest extends AbstractVenueIntegrationTest {
     }
 
     @Test
-    void nearMe_fillsAStrangersPage_withoutThePrivateGameAtAVenue() {
-        String privateGame = created(at(beachHall), GameVisibility.PRIVATE);
+    void nearMe_fillsThePage_withoutThePrivateGameAtAVenue_forItsOwnerToo() {
+        created(at(beachHall), GameVisibility.PRIVATE);
         String publicGame = created(at(venue("Hill Hall", LATITUDE + 0.02, LONGITUDE)));
 
         assertThat(near(stranger.tester(), "first: 1")).containsExactly(publicGame);
         assertThat(near(graphQlTester, "first: 1")).containsExactly(publicGame);
-        assertThat(near(owner.tester(), "first: 1")).containsExactly(privateGame);
+        assertThat(near(owner.tester(), "first: 1")).containsExactly(publicGame);
     }
 
     @Test

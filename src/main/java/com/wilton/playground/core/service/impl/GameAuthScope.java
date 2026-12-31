@@ -6,13 +6,13 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameAuthRow;
 
 record GameAuthScope(
-        Long gameId, GameStatus status, GameVisibility visibility, Long leagueId, Long groupId, boolean recorded) {
+        Long gameId, GameStatus status, GameVisibility audience, Long leagueId, Long groupId, boolean recorded) {
 
     static GameAuthScope of(Game game) {
         return new GameAuthScope(
                 game.getId(),
                 game.getGameStatus(),
-                game.getVisibility(),
+                game.getAudience(),
                 game.getLeagueId(),
                 game.getGroupId(),
                 game.isRecorded());
@@ -22,7 +22,7 @@ record GameAuthScope(
         return new GameAuthScope(
                 row.getId(),
                 row.getGameStatus(),
-                row.getVisibility(),
+                row.getAudience(),
                 row.getLeagueId(),
                 row.getGroupId(),
                 row.getResultRecordedAt() != null);

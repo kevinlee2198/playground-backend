@@ -70,6 +70,7 @@ import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
 import com.wilton.playground.user.service.PersonService;
+import jakarta.persistence.EntityManager;
 import java.lang.reflect.Constructor;
 import java.time.Clock;
 import java.time.Duration;
@@ -169,6 +170,7 @@ class GameRecordingServiceImplTest {
                 personService,
                 followService,
                 recordedGameAthletes,
+                mock(EntityManager.class),
                 Clock.fixed(NOW, ZoneOffset.UTC));
 
         when(permissionService.hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
