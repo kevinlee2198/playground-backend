@@ -99,9 +99,6 @@ class GameSideServiceImplTest {
     private GameAthleteRepository gameAthleteRepository;
 
     @Mock
-    private GameAthleteAdder gameAthleteAdder;
-
-    @Mock
     private GameRepository gameRepository;
 
     @Mock
@@ -140,7 +137,6 @@ class GameSideServiceImplTest {
         service = new GameSideServiceImpl(
                 gameSideRepository,
                 gameAthleteRepository,
-                gameAthleteAdder,
                 new SidePermissions(
                         gameRepository,
                         gameAthleteRepository,
@@ -201,20 +197,17 @@ class GameSideServiceImplTest {
 
             GameSide saved = service.addSide(
                     locked(game),
-                    new AddSideRequest(REQUEST_ID, GAME_ID, "Home", "Dark shirts", Set.of(5L), 40L, "#fff"),
+                    new AddSideRequest(REQUEST_ID, GAME_ID, "Home", "Dark shirts", Set.of(), null),
                     OWNER);
 
             assertThat(saved.getSideNumber()).isEqualTo(2);
             assertThat(saved.getName()).isEqualTo("Home");
             assertThat(saved.getDescription()).isEqualTo("Dark shirts");
-            assertThat(saved.getLeagueTeamId()).isEqualTo(40L);
-            assertThat(saved.getColor()).isEqualTo("#fff");
             assertThat(saved.getRequestId()).isEqualTo(REQUEST_ID);
-            InOrder order = inOrder(gameActions, gameSideRepository, gameAthleteAdder, gameEventPublisher);
+            InOrder order = inOrder(gameActions, gameSideRepository, gameEventPublisher);
             order.verify(gameActions)
                     .require(eq(Set.of(GameQuestion.ofGame(GAME_ID, GameAction.ADD_TEAM))), lockOf(game), eq(OWNER));
             order.verify(gameSideRepository).save(saved);
-            order.verify(gameAthleteAdder).addAccounts(saved, Set.of(5L));
             order.verify(gameEventPublisher).pushGameChanged(GAME_ID);
         }
 
@@ -222,9 +215,9 @@ class GameSideServiceImplTest {
         void oneself_isJoiningOrAdding_andAnybodyElseIsAdding() {
             doThrow(new AccessDeniedException("no")).when(gameActions).requireWithLink(anySet(), any(), any(), any());
 
-            assertDenied(() -> service.addAthlete(locked(game), athlete(ATHLETE_USER_ID, null), ATHLETE));
-            assertDenied(() -> service.addAthlete(locked(game), athlete(5L, null), ATHLETE));
-            assertDenied(() -> service.addAthlete(locked(game), athlete(null, "Dave"), ATHLETE));
+            assertDenied(() -> service.addAthlete(locked(game), athlete(ATHLETE_USER_ID, null), null, ATHLETE));
+            assertDenied(() -> service.addAthlete(locked(game), athlete(5L, null), null, ATHLETE));
+            assertDenied(() -> service.addAthlete(locked(game), athlete(null, "Dave"), null, ATHLETE));
 
             InOrder order = inOrder(gameActions);
             order.verify(gameActions)
@@ -235,11 +228,11 @@ class GameSideServiceImplTest {
                             eq(ATHLETE));
             order.verify(gameActions, times(2))
                     .requireWithLink(eq(Set.of(ADDING)), lockOf(game), eq(TOKEN), eq(ATHLETE));
-            verifyNoInteractions(gameAthleteAdder, personService, gameEventPublisher);
+            verifyNoInteractions(personService, gameEventPublisher);
         }
 
         private AddAthleteRequest athlete(Long userId, String guestName) {
-            return new AddAthleteRequest(REQUEST_ID, GAME_ID, SIDE_ID, userId, guestName, null, TOKEN);
+            return new AddAthleteRequest(REQUEST_ID, GAME_ID, SIDE_ID, userId, guestName, null, null, TOKEN);
         }
     }
 

@@ -47,10 +47,23 @@ class GameDeparturesImpl implements GameDepartures {
         leave(gameRepository.findComingOrCancelledIdsOfPerson(userId, now), userId, now);
     }
 
-    private void leave(List<Long> gameIds, Long userId, Instant now) {
-        List<LockedGame> ahead = gameWriteGate.lockForWrite(gameIds).stream()
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void takeTypedNameOffGamesOfGroup(Long groupId, Long personId, Long actorUserId) {
+        Instant now = Instant.now();
+        List<Long> gameIds = gameRepository.findComingOrCancelledIdsOfTypedNameByGroupId(groupId, personId, now);
+        gameAnswers
+                .removeTypedName(lockedAhead(gameIds, now), personId, actorUserId)
+                .forEach(gameEventPublisher::pushGameChanged);
+    }
+
+    private List<LockedGame> lockedAhead(List<Long> gameIds, Instant now) {
+        return gameWriteGate.lockForWrite(gameIds).stream()
                 .filter(locked -> ComingGames.isComingOrCancelled(locked.game(), now))
                 .toList();
-        gameAnswers.removeAccount(ahead, userId).forEach(gameEventPublisher::pushGameChanged);
+    }
+
+    private void leave(List<Long> gameIds, Long userId, Instant now) {
+        gameAnswers.removeAccount(lockedAhead(gameIds, now), userId).forEach(gameEventPublisher::pushGameChanged);
     }
 }

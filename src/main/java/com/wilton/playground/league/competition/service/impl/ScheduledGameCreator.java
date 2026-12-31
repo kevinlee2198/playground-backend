@@ -3,7 +3,9 @@ package com.wilton.playground.league.competition.service.impl;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.domain.ParticipationType;
+import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.GameSideService;
 import com.wilton.playground.core.service.GameWriteGate;
@@ -13,11 +15,12 @@ import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
+import com.wilton.playground.league.competition.domain.LeagueTeamPlayer;
 import com.wilton.playground.league.competition.event.GameScheduledEvent;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
-import com.wilton.playground.league.competition.repository.LeagueTeamPlayerRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
+import com.wilton.playground.league.competition.service.LeagueTeamPlayerService;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGameRequest;
 import com.wilton.playground.league.exception.ArchivedLeagueTeamException;
 import com.wilton.playground.league.exception.InvalidScheduleInputException;
@@ -26,7 +29,9 @@ import com.wilton.playground.league.exception.SeasonNotFoundException;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
-import java.util.HashSet;
+import com.wilton.playground.user.domain.Person;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
@@ -40,10 +45,11 @@ class ScheduledGameCreator {
     private final LeagueRepository leagueRepository;
     private final SeasonRepository seasonRepository;
     private final LeagueTeamRepository teamRepository;
-    private final LeagueTeamPlayerRepository playerRepository;
+    private final LeagueTeamPlayerService leagueTeamPlayerService;
     private final GameService gameService;
     private final GameWriteGate gameWriteGate;
     private final GameSideService gameSideService;
+    private final GameCommands gameCommands;
     private final LeaguePermissionContext permissionContext;
     private final OwnerArchiveGate ownerArchiveGate;
     private final ApplicationEventPublisher eventPublisher;
@@ -53,20 +59,22 @@ class ScheduledGameCreator {
             LeagueRepository leagueRepository,
             SeasonRepository seasonRepository,
             LeagueTeamRepository teamRepository,
-            LeagueTeamPlayerRepository playerRepository,
+            LeagueTeamPlayerService leagueTeamPlayerService,
             GameService gameService,
             GameWriteGate gameWriteGate,
             GameSideService gameSideService,
+            GameCommands gameCommands,
             LeaguePermissionContext permissionContext,
             OwnerArchiveGate ownerArchiveGate,
             ApplicationEventPublisher eventPublisher) {
         this.leagueRepository = leagueRepository;
         this.seasonRepository = seasonRepository;
         this.teamRepository = teamRepository;
-        this.playerRepository = playerRepository;
+        this.leagueTeamPlayerService = leagueTeamPlayerService;
         this.gameService = gameService;
         this.gameWriteGate = gameWriteGate;
         this.gameSideService = gameSideService;
+        this.gameCommands = gameCommands;
         this.permissionContext = permissionContext;
         this.ownerArchiveGate = ownerArchiveGate;
         this.eventPublisher = eventPublisher;
@@ -112,11 +120,16 @@ class ScheduledGameCreator {
         Game game = gameService.createGame(gameRequest, principal);
 
         LockedGame locked = gameWriteGate.lockForWrite(game.getId()).orElseThrow();
-        Set<Long> homePlayers = playerRepository.findUserIdsOnTeam(homeTeam.getId());
-        Set<Long> awayPlayers = new HashSet<>(playerRepository.findUserIdsOnTeam(awayTeam.getId()));
-        awayPlayers.removeAll(homePlayers);
-        addSideFor(locked, homeTeam, homePlayers, principal);
-        addSideFor(locked, awayTeam, awayPlayers, principal);
+        Map<Long, List<LeagueTeamPlayer>> players =
+                leagueTeamPlayerService.findPlayers(Set.of(homeTeam.getId(), awayTeam.getId()));
+        for (LeagueTeam team : List.of(homeTeam, awayTeam)) {
+            GameSide side = gameSideService.addSide(
+                    locked, new AddSideRequest(null, game.getId(), null, null, null, team.getId()), principal);
+            List<Person> persons = players.getOrDefault(team.getId(), List.of()).stream()
+                    .map(LeagueTeamPlayer::getPerson)
+                    .toList();
+            gameCommands.put(locked, side, persons);
+        }
 
         eventPublisher.publishEvent(new GameScheduledEvent(game.getId(), league.getId(), seasonId, principal.id()));
         return game;
@@ -131,11 +144,5 @@ class ScheduledGameCreator {
             throw new InvalidScheduleInputException("Team " + teamId + " does not belong to season " + seasonId);
         }
         return team;
-    }
-
-    private void addSideFor(LockedGame locked, LeagueTeam team, Set<Long> userIds, PlaygroundPrincipal principal) {
-        AddSideRequest request = new AddSideRequest(
-                null, locked.game().getId(), team.getName(), null, userIds, team.getId(), team.getColor());
-        gameSideService.addSide(locked, request, principal);
     }
 }

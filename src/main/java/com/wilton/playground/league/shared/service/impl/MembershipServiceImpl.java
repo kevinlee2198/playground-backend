@@ -6,6 +6,7 @@ import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.core.service.GameDepartures;
 import com.wilton.playground.league.casual.service.SeriesRegulars;
 import com.wilton.playground.league.competition.repository.LeagueTeamPlayerRepository;
 import com.wilton.playground.league.competition.service.TeamPlaces;
@@ -60,6 +61,7 @@ class MembershipServiceImpl implements MembershipService {
     private final Communities communities;
     private final LeaguePermissionContext permissionContext;
     private final SeriesRegulars seriesRegulars;
+    private final GameDepartures gameDepartures;
     private final TeamPlaces teamPlaces;
     private final ApplicationEventPublisher eventPublisher;
     private final TransactionTemplate transaction;
@@ -73,6 +75,7 @@ class MembershipServiceImpl implements MembershipService {
             Communities communities,
             LeaguePermissionContext permissionContext,
             SeriesRegulars seriesRegulars,
+            GameDepartures gameDepartures,
             TeamPlaces teamPlaces,
             ApplicationEventPublisher eventPublisher,
             PlatformTransactionManager transactionManager) {
@@ -83,6 +86,7 @@ class MembershipServiceImpl implements MembershipService {
         this.communities = communities;
         this.permissionContext = permissionContext;
         this.seriesRegulars = seriesRegulars;
+        this.gameDepartures = gameDepartures;
         this.teamPlaces = teamPlaces;
         this.eventPublisher = eventPublisher;
         this.transaction = new TransactionTemplate(transactionManager);
@@ -292,14 +296,19 @@ class MembershipServiceImpl implements MembershipService {
 
     private Membership end(Community community, Membership membership, MembershipEndReason reason, Long actorUserId) {
         Long userId = membership.getUserId();
-        if (community.getKind() == CommunityKind.GROUP && userId != null) {
-            seriesRegulars.leaveGroup(community.getId(), userId);
+        if (community.getKind() == CommunityKind.GROUP) {
+            if (userId == null) {
+                gameDepartures.takeTypedNameOffGamesOfGroup(
+                        community.getId(), membership.getPerson().getId(), actorUserId);
+            } else {
+                seriesRegulars.leaveGroup(community.getId(), userId);
+            }
         }
         Instant now = Instant.now();
         membership.end(now, reason);
         Membership saved = membershipRepository.save(membership);
         if (community.getKind() == CommunityKind.LEAGUE) {
-            teamPlaces.leaveLeague(community.getId(), membership.getPerson().getId(), now, actorUserId);
+            teamPlaces.leaveLeague(community.getId(), membership.getPerson(), now, actorUserId);
         }
         if (userId != null) {
             eventPublisher.publishEvent(new MembershipChanged(

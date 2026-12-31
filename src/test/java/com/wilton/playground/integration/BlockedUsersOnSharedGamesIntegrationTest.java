@@ -248,27 +248,6 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
     }
 
     @Test
-    void refreshSideFromTeam_leagueAdminWithARosteredBlocker_responseHidesThem() {
-        LeagueTestFixtures leagues = new LeagueTestFixtures(owner.tester());
-        String leagueId = leagues.createLeague(leagues.createOrganization("Blocked Org"), "Blocked League", "PUBLIC");
-        String seasonId = leagues.createSeason(leagueId);
-        String homeTeamId = leagues.createTeam(seasonId, "Home");
-        String awayTeamId = leagues.createTeam(seasonId, "Away");
-        for (Account player : List.of(viewer, member)) {
-            leagues.addMember(leagueId, player.tester(), player.id());
-            leagues.addPlayerToTeam(homeTeamId, leagues.memberId(leagueId, player.id()));
-        }
-        String gameId = leagues.scheduleGame(seasonId, homeTeamId, awayTeamId, "PUBLIC");
-        String homeId = leagues.sideId(gameId, "Home");
-        block(member, owner);
-
-        List<Map<String, Object>> team =
-                athletesInTheAnswer(owner, RosterMutations.refreshSide(homeId), "RefreshSideResponse");
-
-        assertThat(shownAccounts(team)).containsExactly(text(viewer), null);
-    }
-
-    @Test
     void someoneWhoJoinedThenBlockedTheOwner_isTakenOffByTheOwner() {
         String gameId = createPublicBasketballGameAndGetId(owner.tester());
         String awayId = addTeam(gameId, "Away", viewer);

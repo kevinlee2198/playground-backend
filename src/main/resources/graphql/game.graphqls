@@ -402,9 +402,10 @@ enum GameSideAction {
   """
   ANSWER
   """
-  Before the game starts: put in somebody of this side who has not answered, with addAthlete, and take somebody off it,
-  with removeAthletes. True for whoever may ADD_PARTICIPANTS to the game and, in a League's game, for this team's captain.
-  Stays true when the side is full.
+  Put in somebody of this side who has not answered, with addAthlete, and take somebody off it, with removeAthletes, before
+  the game starts. In a League's game also add a member of the League or a guest by name, and from the start on correct
+  who played until the result is final. True for whoever may ADD_PARTICIPANTS to the game and, in a League's game, for this
+  team's captain. Stays true when the side is full.
   """
   ADD_PARTICIPANTS
 }
@@ -694,7 +695,8 @@ enum GameAction {
   """
   Take oneself off a game that has begun or was cancelled. Before the start always false: a viewer who does not come says
   OUT with answerGame. False in a league game that has begun: its start time has passed, or it was started, finalized or
-  forfeited before that. Whoever may ADD_PARTICIPANTS can take themselves off such a game, too.
+  forfeited before that. Whoever may ADD_PARTICIPANTS, to the game or to the side they are on, can take themselves off such
+  a game, too.
   """
   LEAVE
 }
@@ -852,6 +854,11 @@ input NewAthleteInput @oneOf {
   guestName: String
   """One of your guests (CurrentUser.guests), by id; any other id is refused."""
   guestId: ID
+  """
+  Somebody in the list of the Game's League or Group, by Membership.id, also without an account. For the people who run
+  the Game, and in a League's game for the captain of the side's team.
+  """
+  memberId: ID
 }
 
 type AddAthleteResponse {
@@ -1050,6 +1057,11 @@ input LogGameAthleteInput @oneOf {
   guestId: ID
   """A new guest, by name: at most 50 characters, stored trimmed and not only spaces. Anyone who can see the game sees it."""
   newGuestName: String
+  """
+  Somebody in the list of the Group that the game is logged for, by Membership.id, also without an account. Refused
+  without a Group, and for somebody who is not in its list.
+  """
+  memberId: ID
 }
 
 """One side of a logged game."""

@@ -23,6 +23,7 @@ import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.service.GameMetadataService;
+import com.wilton.playground.core.service.GameParentMembers;
 import com.wilton.playground.core.service.GameRecordingService;
 import com.wilton.playground.core.service.GameScoreService;
 import com.wilton.playground.core.service.GameService;
@@ -80,6 +81,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
     private final FollowService followService;
     private final RecordedGameAthletes recordedGameAthletes;
     private final GroupGames groupGames;
+    private final GameParentMembers gameParentMembers;
     private final EntityManager entityManager;
     private final Clock clock;
 
@@ -99,6 +101,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
             FollowService followService,
             RecordedGameAthletes recordedGameAthletes,
             GroupGames groupGames,
+            GameParentMembers gameParentMembers,
             EntityManager entityManager) {
         this(
                 permissionService,
@@ -115,6 +118,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
                 followService,
                 recordedGameAthletes,
                 groupGames,
+                gameParentMembers,
                 entityManager,
                 Clock.systemUTC());
     }
@@ -134,6 +138,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
             FollowService followService,
             RecordedGameAthletes recordedGameAthletes,
             GroupGames groupGames,
+            GameParentMembers gameParentMembers,
             EntityManager entityManager,
             Clock clock) {
         this.permissionService = permissionService;
@@ -150,6 +155,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
         this.followService = followService;
         this.recordedGameAthletes = recordedGameAthletes;
         this.groupGames = groupGames;
+        this.gameParentMembers = gameParentMembers;
         this.entityManager = entityManager;
         this.clock = clock;
     }
@@ -180,7 +186,11 @@ class GameRecordingServiceImpl implements GameRecordingService {
         boolean scored = scoredOnBothSidesOrNeither(sides);
         requireUnderTheHourlyLimit(principal.id());
         Map<Long, Person> guests = requireOwnGuests(sides, principal.id());
-        Set<Long> others = accountsAmong(sides, guests.values());
+        Map<Long, Person> members = requireMembers(sides, request.groupId(), principal);
+        Set<Long> others = accountsAmong(
+                sides,
+                Stream.concat(guests.values().stream(), members.values().stream())
+                        .toList());
         others.remove(principal.id());
         requireAddable(others, principal.id());
 
@@ -189,7 +199,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
         requireStoredRule(rule, gameMetadataService.createGameMetadata(game, request.metadata()));
         List<SideScoreEntry> scores = new ArrayList<>();
         for (LogGameSideRequest side : sides) {
-            Long sideId = saveSide(game, side, guests, principal.id());
+            Long sideId = saveSide(game, side, guests, members, principal.id());
             scores.add(new SideScoreEntry(sideId, side.score()));
         }
         if (scored) {
@@ -259,10 +269,30 @@ class GameRecordingServiceImpl implements GameRecordingService {
         return owned;
     }
 
-    private static Set<Long> accountsAmong(List<LogGameSideRequest> sides, Collection<Person> guests) {
+    private Map<Long, Person> requireMembers(
+            List<LogGameSideRequest> sides, Long groupId, PlaygroundPrincipal principal) {
+        Set<Long> memberIds = sides.stream()
+                .flatMap(side -> side.athletes().stream())
+                .map(LogGameAthleteRequest::memberId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        if (memberIds.isEmpty()) {
+            return Map.of();
+        }
+        if (groupId == null) {
+            throw new InvalidRequestException();
+        }
+        Map<Long, Person> members = gameParentMembers.findMembers(groupId, memberIds, principal);
+        if (!members.keySet().containsAll(memberIds)) {
+            throw new ResourceNotFoundException("member", "id", memberIds);
+        }
+        return members;
+    }
+
+    private static Set<Long> accountsAmong(List<LogGameSideRequest> sides, Collection<Person> named) {
         return Stream.concat(
                         sides.stream().flatMap(side -> side.athletes().stream()).map(LogGameAthleteRequest::userId),
-                        guests.stream().map(Person::getUserId))
+                        named.stream().map(Person::getUserId))
                 .filter(Objects::nonNull)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
     }
@@ -279,7 +309,8 @@ class GameRecordingServiceImpl implements GameRecordingService {
                                 : new LogGameAthleteRequest(
                                         athlete.userId(),
                                         athlete.guestId(),
-                                        stripName(athlete.newGuestName(), Person.MAX_NAME_LENGTH)));
+                                        stripName(athlete.newGuestName(), Person.MAX_NAME_LENGTH),
+                                        athlete.memberId()));
             }
             stripped.add(new LogGameSideRequest(name, athletes, side.score()));
         }
@@ -362,7 +393,8 @@ class GameRecordingServiceImpl implements GameRecordingService {
         }
     }
 
-    private Long saveSide(Game game, LogGameSideRequest request, Map<Long, Person> guests, Long callerId) {
+    private Long saveSide(
+            Game game, LogGameSideRequest request, Map<Long, Person> guests, Map<Long, Person> members, Long callerId) {
         GameSide side = new GameSide();
         side.setGame(game);
         side.setSideNumber(gameSideRepository.nextSideNumber(game.getId()));
@@ -376,6 +408,8 @@ class GameRecordingServiceImpl implements GameRecordingService {
                 userIds.add(athlete.userId());
             } else if (athlete.guestId() != null) {
                 persons.add(guests.get(athlete.guestId()));
+            } else if (athlete.memberId() != null) {
+                persons.add(members.get(athlete.memberId()));
             } else {
                 persons.add(personService.addGuest(athlete.newGuestName(), callerId));
             }

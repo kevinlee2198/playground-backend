@@ -91,6 +91,10 @@ public class GameAthlete extends AbstractAuditingEntity<Long> {
         return athlete;
     }
 
+    public void passTo(Person otherRowOfTheAccount) {
+        this.person = otherRowOfTheAccount;
+    }
+
     public void moveTo(GameSide otherSide) {
         this.side = otherSide;
     }

@@ -23,6 +23,7 @@ import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.domain.sport.TennisFormat;
+import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.GameSideService;
 import com.wilton.playground.core.service.GameWriteGate;
@@ -36,9 +37,9 @@ import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.event.GameScheduledEvent;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
-import com.wilton.playground.league.competition.repository.LeagueTeamPlayerRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
+import com.wilton.playground.league.competition.service.LeagueTeamPlayerService;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGameRequest;
 import com.wilton.playground.league.exception.ArchivedLeagueTeamException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
@@ -83,7 +84,7 @@ class ScheduledGameCreatorTest {
     private LeagueTeamRepository teamRepository;
 
     @Mock
-    private LeagueTeamPlayerRepository playerRepository;
+    private LeagueTeamPlayerService leagueTeamPlayerService;
 
     @Mock
     private GameService gameService;
@@ -93,6 +94,9 @@ class ScheduledGameCreatorTest {
 
     @Mock
     private GameSideService gameSideService;
+
+    @Mock
+    private GameCommands gameCommands;
 
     @Mock
     private LeaguePermissionContext permissionContext;
@@ -113,10 +117,11 @@ class ScheduledGameCreatorTest {
                 leagueRepository,
                 seasonRepository,
                 teamRepository,
-                playerRepository,
+                leagueTeamPlayerService,
                 gameService,
                 gameWriteGate,
                 gameSideService,
+                gameCommands,
                 permissionContext,
                 ownerArchiveGate,
                 eventPublisher);

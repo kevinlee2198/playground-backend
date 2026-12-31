@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -141,7 +142,8 @@ class UserRosterCommandsImplTest {
                 new GameSides(gameSideRepository, gameAthleteRepository, gameMetadataService),
                 playgroundUserRepository,
                 gameAnswers,
-                gameActions);
+                gameActions,
+                mock());
 
         game.setId(GAME_ID);
         TennisGameMetadata doubles = new TennisGameMetadata();
@@ -283,11 +285,12 @@ class UserRosterCommandsImplTest {
 
         @Test
         void aGuest_joinsWithoutAnAccount() {
-            AddAthleteRequest guest = new AddAthleteRequest(REQUEST_ID, GAME_ID, SIDE_ID, null, "Dave", null, null);
+            AddAthleteRequest guest =
+                    new AddAthleteRequest(REQUEST_ID, GAME_ID, SIDE_ID, null, "Dave", null, null, null);
 
             commands.addAthlete(guest, principal);
 
-            verify(gameSideService).addAthlete(lockOf(game), eq(guest), eq(principal));
+            verify(gameSideService).addAthlete(lockOf(game), eq(guest), isNull(), eq(principal));
             verify(recordedGameAthletes, never()).rejoined(any(), any());
             verify(recordedGameAthletes).added(GAME_ID, Set.of(), CALLER_ID);
             verifyNoInteractions(playgroundUserRepository, followService);
@@ -309,11 +312,11 @@ class UserRosterCommandsImplTest {
     }
 
     private static AddAthleteRequest athlete(Long userId) {
-        return new AddAthleteRequest(REQUEST_ID, GAME_ID, SIDE_ID, userId, null, null, null);
+        return new AddAthleteRequest(REQUEST_ID, GAME_ID, SIDE_ID, userId, null, null, null, null);
     }
 
     private static AddSideRequest side(Long... userIds) {
-        return new AddSideRequest(REQUEST_ID, GAME_ID, "Home", null, Set.of(userIds), null, null);
+        return new AddSideRequest(REQUEST_ID, GAME_ID, "Home", null, Set.of(userIds), null);
     }
 
     private void permit(boolean allowed) {

@@ -1371,7 +1371,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     "DisputeGameResultResult",
                     "VoidGameResultResult",
                     "ForfeitGameResult",
-                    "RefreshSideResult",
                     "CreateScheduledGameResult");
 
             unions.forEach(unionName -> {

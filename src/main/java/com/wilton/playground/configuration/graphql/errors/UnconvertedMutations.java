@@ -13,7 +13,6 @@ final class UnconvertedMutations {
             "disputeGameResult",
             "endGameSeries",
             "forfeitGame",
-            "refreshSideFromTeam",
             "removeGameSeriesSkipDate",
             "reportGameIssue",
             "updateGameSeries",

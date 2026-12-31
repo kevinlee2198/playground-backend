@@ -132,7 +132,6 @@ class HiddenLooksMissingIntegrationTest extends AbstractGameRecordingIntegration
                 change(RosterMutations.moveAthlete(1, side)),
                 change(RosterMutations.removeAthletes(game, 1)),
                 change(RosterMutations.removeSide(side)),
-                change(RosterMutations.refreshSide(side)),
                 change(StatsTestClient.call(StatsMutation.BASKETBALL, game, StatsTestClient.row(person, "assists: 1"))),
                 change("addGameMediaLink(input: { gameId: %1$s, url: \"" + url + "\" })"),
                 "{ resolveUrl(input: { gameId: %1$s, url: \"" + url + "\" }) { __typename ... on Error { message } } }",

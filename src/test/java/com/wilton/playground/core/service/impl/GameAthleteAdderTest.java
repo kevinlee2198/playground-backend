@@ -15,9 +15,7 @@ import com.wilton.playground.core.domain.GameAthlete;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.repository.GameAthleteRepository;
 import com.wilton.playground.user.domain.Person;
-import com.wilton.playground.user.service.PersonService;
 import java.util.List;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -32,9 +30,6 @@ class GameAthleteAdderTest {
     @Mock
     private GameAthleteRepository gameAthleteRepository;
 
-    @Mock
-    private PersonService personService;
-
     private final GameSide side = new GameSide();
     private final Person account = person(70L, ACCOUNT_ID);
     private final Person guest = person(71L, null);
@@ -43,7 +38,7 @@ class GameAthleteAdderTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        gameAthleteAdder = new GameAthleteAdder(gameAthleteRepository, personService);
+        gameAthleteAdder = new GameAthleteAdder(gameAthleteRepository);
         Game game = new Game();
         game.setId(GAME_ID);
         side.setGame(game);
@@ -63,17 +58,6 @@ class GameAthleteAdderTest {
             assertThat(athlete.getSide()).isSameAs(side);
             assertThat(athlete.getGame()).isSameAs(side.getGame());
         });
-    }
-
-    @Test
-    void anAccountIsPlacedAsItsOwnPerson() {
-        when(personService.getOwnPersons(Set.of(ACCOUNT_ID))).thenReturn(List.of(account));
-
-        gameAthleteAdder.addAccounts(side, Set.of(ACCOUNT_ID));
-
-        ArgumentCaptor<List<GameAthlete>> saved = ArgumentCaptor.captor();
-        verify(gameAthleteRepository).saveAll(saved.capture());
-        assertThat(saved.getValue()).extracting(GameAthlete::getPerson).containsExactly(account);
     }
 
     @Test

@@ -9,6 +9,7 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.core.repository.GameSideRepository;
+import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.LeagueTeamPlayer;
@@ -70,6 +71,7 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
     private final LeagueSeasons leagueSeasons;
     private final SeasonDivisions seasonDivisions;
     private final LeaguePermissionContext permissionContext;
+    private final GameCommands gameCommands;
     private final GameEventPublisher gameEventPublisher;
     private final ApplicationEventPublisher eventPublisher;
 
@@ -83,6 +85,7 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
             LeagueSeasons leagueSeasons,
             SeasonDivisions seasonDivisions,
             LeaguePermissionContext permissionContext,
+            GameCommands gameCommands,
             GameEventPublisher gameEventPublisher,
             ApplicationEventPublisher eventPublisher) {
         this.teamRepository = teamRepository;
@@ -93,6 +96,7 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
         this.leagueSeasons = leagueSeasons;
         this.seasonDivisions = seasonDivisions;
         this.permissionContext = permissionContext;
+        this.gameCommands = gameCommands;
         this.gameEventPublisher = gameEventPublisher;
         this.eventPublisher = eventPublisher;
     }
@@ -125,9 +129,14 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
     public LeagueTeam updateTeam(UpdateLeagueTeamRequest request, PlaygroundPrincipal principal) {
         LeagueTeam team = lockOpenTeam(request.teamId(), PlaygroundResourceAction.UPDATE, principal)
                 .team();
+        String nameBefore = team.getName();
+        String colorBefore = team.getColor();
         callIfNotOmittedRejectNull(request.name(), name -> team.setName(accepted(name)), "name");
         callIfNotOmitted(request.color(), team::setColor);
         callIfNotOmitted(request.divisionId(), divisionId -> moveTo(divisionId, team));
+        if (!nameBefore.equals(team.getName()) || !Objects.equals(colorBefore, team.getColor())) {
+            gameCommands.teamLooksDifferent(team.getId());
+        }
         return teamRepository.save(team);
     }
 

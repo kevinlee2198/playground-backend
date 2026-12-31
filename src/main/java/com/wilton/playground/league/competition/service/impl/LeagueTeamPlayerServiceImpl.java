@@ -6,6 +6,7 @@ import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.LeagueTeamPlayer;
 import com.wilton.playground.league.competition.event.TeamPlayerChanged;
@@ -59,6 +60,7 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
     private final LeagueSeasons leagueSeasons;
     private final LeaguePermissionContext permissionContext;
     private final Communities communities;
+    private final GameCommands gameCommands;
     private final ApplicationEventPublisher eventPublisher;
     private final TransactionTemplate transaction;
 
@@ -71,6 +73,7 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
             LeagueSeasons leagueSeasons,
             LeaguePermissionContext permissionContext,
             Communities communities,
+            GameCommands gameCommands,
             ApplicationEventPublisher eventPublisher,
             PlatformTransactionManager transactionManager) {
         this.playerRepository = playerRepository;
@@ -80,6 +83,7 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
         this.leagueSeasons = leagueSeasons;
         this.permissionContext = permissionContext;
         this.communities = communities;
+        this.gameCommands = gameCommands;
         this.eventPublisher = eventPublisher;
         this.transaction = new TransactionTemplate(transactionManager);
     }
@@ -153,7 +157,7 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
     }
 
     private void leave(PlayerOnTeam place, PlaygroundPrincipal principal) {
-        teamPlaces.leaveTeam(place.team().leagueId(), place.player(), principal.id());
+        teamPlaces.leaveTeam(place.team().leagueId(), place.team().team(), place.player(), principal.id());
         principal.attributes().clear();
     }
 
@@ -170,9 +174,11 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
                         team.team().getSeasonId().equals(from.team().team().getSeasonId()))
                 .orElseThrow(InvalidRequestException::new);
         to.requireOpen();
-        leave(from, principal);
         Person person = from.player().getPerson();
-        return playerOn(teamId, playersInSeason(to, person)).orElseGet(() -> join(to, person, null, principal));
+        LeagueTeamPlayer moved =
+                playerOn(teamId, playersInSeason(to, person)).orElseGet(() -> join(to, person, null, principal));
+        leave(from, principal);
+        return moved;
     }
 
     @Override
@@ -362,7 +368,11 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
     }
 
     private LeagueTeamPlayer saveJoined(TeamInLeague team, LeagueTeamPlayer player, PlaygroundPrincipal principal) {
+        boolean isNewOnTheTeam = player.getId() == null;
         LeagueTeamPlayer saved = playerRepository.save(player);
+        if (isNewOnTheTeam) {
+            gameCommands.joined(team.team().getId(), player.getPerson());
+        }
         eventPublisher.publishEvent(TeamPlayerChanged.joined(team.leagueId(), saved, principal.id()));
         return saved;
     }

@@ -201,7 +201,7 @@ class TypedMembersIntegrationTest extends AbstractFollowIntegrationTest {
                     .isZero();
 
             assertThat(athletesIn(leagues.scheduleGame(season, reds, blues, "PUBLIC")))
-                    .isZero();
+                    .isOne();
             MemberTestFixtures.does(founder.tester(), "archiveLeague(leagueId: %s)".formatted(league));
 
             awaitEveryListenerIsDone();

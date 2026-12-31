@@ -129,8 +129,9 @@ class GameViewerRoleIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void departedRosterMemberInUnlistedLeague_getsNull() {
+    void whoLeftAnUnlistedLeague_stillSeesTheGameTheyPlayedIn_withoutItsLeague() {
         assertLeagueRole(rostered, hidGameId, hidLeagueId, "PARTICIPANT");
+        rosters.letTheStartPass(hidGameId);
 
         fixtures.removeMember(hidLeagueId, rosteredId);
 
@@ -139,6 +140,18 @@ class GameViewerRoleIntegrationTest extends AbstractIntegrationTest {
                 .valueIsNull()
                 .path("game.viewerLeagueRole")
                 .valueIsNull();
+    }
+
+    @Test
+    void whoLeftAnUnlistedLeague_doesNotFindItsComingGames() {
+        assertLeagueRole(rostered, hidGameId, hidLeagueId, "PARTICIPANT");
+
+        fixtures.removeMember(hidLeagueId, rosteredId);
+
+        viewerRoles(rostered, hidGameId)
+                .errors()
+                .expect(error -> "NOT_FOUND".equals(error.getExtensions().get("classification")))
+                .verify();
     }
 
     @Test
