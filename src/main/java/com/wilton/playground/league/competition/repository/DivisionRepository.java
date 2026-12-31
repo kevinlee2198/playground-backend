@@ -15,6 +15,8 @@ public interface DivisionRepository extends JpaRepository<Division, Long> {
 
     Optional<Division> findBySeasonIdAndRequestId(Long seasonId, UUID requestId);
 
+    boolean existsByIdAndSeasonId(Long id, Long seasonId);
+
     long countBySeasonId(Long seasonId);
 
     boolean existsByIdAndSeasonId(Long id, Long seasonId);

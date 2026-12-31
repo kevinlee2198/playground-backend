@@ -14,6 +14,8 @@ import com.wilton.playground.league.competition.controller.dto.GameSort;
 import com.wilton.playground.league.competition.controller.dto.GamesOfInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.LeagueGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.LeagueTeamGraphQLDto;
+import com.wilton.playground.league.competition.controller.dto.ScheduleDraftGameGraphQLDto;
+import com.wilton.playground.league.competition.controller.dto.ScheduleDraftInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.SeasonGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.SetSeasonStatusInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.SetSeasonStatusResponseGraphQLDto;
@@ -25,6 +27,7 @@ import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.domain.SeasonStatus;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.competition.service.LeagueService;
+import com.wilton.playground.league.competition.service.ScheduleDraftService;
 import com.wilton.playground.league.competition.service.SeasonService;
 import com.wilton.playground.league.competition.service.StandingsService;
 import com.wilton.playground.league.competition.service.dto.CreateSeasonRequest;
@@ -60,6 +63,7 @@ class SeasonController {
     private final SeasonService seasonService;
     private final LeagueService leagueService;
     private final StandingsService standingsService;
+    private final ScheduleDraftService scheduleDraftService;
     private final LeagueTeamRepository leagueTeamRepository;
     private final ConversionService conversionService;
     private final GameGraphQLDtoFactory gameGraphQLDtoFactory;
@@ -69,12 +73,14 @@ class SeasonController {
             SeasonService seasonService,
             LeagueService leagueService,
             StandingsService standingsService,
+            ScheduleDraftService scheduleDraftService,
             LeagueTeamRepository leagueTeamRepository,
             ConversionService conversionService,
             GameGraphQLDtoFactory gameGraphQLDtoFactory) {
         this.seasonService = seasonService;
         this.leagueService = leagueService;
         this.standingsService = standingsService;
+        this.scheduleDraftService = scheduleDraftService;
         this.leagueTeamRepository = leagueTeamRepository;
         this.conversionService = conversionService;
         this.gameGraphQLDtoFactory = gameGraphQLDtoFactory;
@@ -210,6 +216,23 @@ class SeasonController {
                         row.gamesPlayed(),
                         row.winPct()))
                 .toList();
+    }
+
+    @SchemaMapping(typeName = "Season", field = "scheduleDraft")
+    public List<ScheduleDraftGameGraphQLDto> seasonScheduleDraft(
+            SeasonGraphQLDto source,
+            @Argument @Valid ScheduleDraftInputGraphQLDto input,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return scheduleDraftService
+                .findDraft(input.toRequest(source), principal)
+                .map(games -> games.stream()
+                        .map(game -> new ScheduleDraftGameGraphQLDto(
+                                conversionService.convert(game.homeTeam(), LeagueTeamGraphQLDto.class),
+                                conversionService.convert(game.awayTeam(), LeagueTeamGraphQLDto.class),
+                                game.localStart(),
+                                game.court()))
+                        .toList())
+                .orElse(null);
     }
 
     @BatchMapping(typeName = "StandingRow", field = "team")

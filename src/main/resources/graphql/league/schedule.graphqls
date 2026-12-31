@@ -1,3 +1,43 @@
+extend type Season {
+  """
+  A proposal for who plays whom, when and where, with one evening a week. Nothing is stored, and the same input gives the
+  same games as long as the teams are the same. In the order they are played.
+  Every team that is not archived plays once an evening; when their number is odd, one of them is free, each in turn.
+  Everybody meets everybody before a pair meets again, then with home and away exchanged.
+  Null for who may not change the Season, once the League is archived, and for a Division that is not one of the Season.
+  Empty for fewer than 2 or more than 40 teams, and when an evening has more games than places to play them.
+  """
+  scheduleDraft(input: ScheduleDraftInput!): [ScheduleDraftGame!]
+}
+
+input ScheduleDraftInput {
+  """The Division to make it for. Left out: all teams of the Season, whichever Division they stand in."""
+  divisionId: ID
+  """The first evening. The others follow on the same day of the week."""
+  firstDate: Date!
+  """When games start, 1 to 8. The teams take turns at them."""
+  startTimes: [LocalTime!]!
+  """
+  The courts or fields that can be played on at the same time, at most 12, each of at most 50 characters. Spaces around
+  a name do not count, and a blank one is left out. None: one game at a time.
+  """
+  courts: [String!]!
+  """How many evenings are played, at most 20. A skipped date is not one of them."""
+  weeks: PositiveInt!
+  """Dates without games. The games of that evening, and all after it, are played a week later."""
+  skipDates: [Date!]!
+}
+
+"""A game as it could be scheduled. It is not a Game yet."""
+type ScheduleDraftGame {
+  homeTeam: LeagueTeam!
+  awayTeam: LeagueTeam!
+  """The day and clock time at the place."""
+  localStart: LocalDateTime!
+  """One of the courts that were sent. Null when none were."""
+  court: String
+}
+
 extend type Mutation {
   """
   Schedules a new Game between two LeagueTeams; the home team is the first of
