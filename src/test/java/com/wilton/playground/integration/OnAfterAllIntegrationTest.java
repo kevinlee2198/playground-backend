@@ -199,8 +199,11 @@ class OnAfterAllIntegrationTest extends AbstractSeriesIntegrationTest {
         String coming = lastGame("places: 4");
         String passed = lastGame("places: 4");
         does(admin, cancel(passed, null));
+        assertThat(isOfferedOnAfterAll(passed)).isTrue();
         rosters.letTheStartPass(passed);
 
+        assertThat(isOfferedOnAfterAll(coming)).isFalse();
+        assertThat(isOfferedOnAfterAll(passed)).isFalse();
         assertRefused(admin, resume(coming));
         assertRefused(admin, resume(passed));
 
@@ -330,6 +333,11 @@ class OnAfterAllIntegrationTest extends AbstractSeriesIntegrationTest {
 
     private static List<Long> ids(Account... accounts) {
         return Arrays.stream(accounts).map(Account::id).sorted().toList();
+    }
+
+    private boolean isOfferedOnAfterAll(String gameId) {
+        return (boolean) field(body(admin, "query { game(id: %s) { can(action: RESUME) } }".formatted(gameId)), "game")
+                .get("can");
     }
 
     private Map<String, Object> statusAndNote(String gameId) {
