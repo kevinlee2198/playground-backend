@@ -132,7 +132,19 @@ type GameForfeitedNotification implements Notification & Node {
   game: Game
 }
 
-"""#13 (league) — A league game you play in starts within two hours."""
+"""
+A game you are asked about still has a free place, and you have not answered. Sent three days before the start, or at
+once if the game was made later than that.
+"""
+type GameQuestionNotification implements Notification & Node {
+  id: ID!
+  isRead: Boolean!
+  createdDate: DateTime!
+  """The game. Null if deleted or no longer visible to you."""
+  game: Game
+}
+
+"""A game you play in starts within a day."""
 type GameReminderNotification implements Notification & Node {
   id: ID!
   isRead: Boolean!

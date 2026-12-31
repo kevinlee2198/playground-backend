@@ -200,7 +200,8 @@ class GameServiceImplTest {
                         gameMemberRepository,
                         gameMetadataService,
                         playgroundUserRepository,
-                        placeTimeZones),
+                        placeTimeZones,
+                        mock()),
                 gameMetadataService,
                 gameOwnershipResolver,
                 gameAthleteUserIdResolver,
@@ -212,7 +213,7 @@ class GameServiceImplTest {
                 gameEventPublisher,
                 gameCommands,
                 gameActions,
-                new GameMover(placeTimeZones, gameAnswers, applicationEventPublisher),
+                new GameMover(placeTimeZones, gameAnswers, mock(), applicationEventPublisher),
                 gameAnswers,
                 mock());
 

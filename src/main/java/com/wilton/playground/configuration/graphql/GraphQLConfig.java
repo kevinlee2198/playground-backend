@@ -14,6 +14,7 @@ import com.wilton.playground.notification.controller.dto.GameCancelledNotificati
 import com.wilton.playground.notification.controller.dto.GameForfeitedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameInvitationReceivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameIssueReportedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameQuestionNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameReminderNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameRescheduledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultConfirmedNotificationGraphQLDto;
@@ -261,6 +262,8 @@ class GraphQLConfig {
                                     env.getSchema().getObjectType("GamesChangedNotification");
                                 case GameForfeitedNotificationGraphQLDto ignored ->
                                     env.getSchema().getObjectType("GameForfeitedNotification");
+                                case GameQuestionNotificationGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("GameQuestionNotification");
                                 case GameReminderNotificationGraphQLDto ignored ->
                                     env.getSchema().getObjectType("GameReminderNotification");
                                 case GameIssueReportedNotificationGraphQLDto ignored ->

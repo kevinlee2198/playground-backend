@@ -20,6 +20,7 @@ public enum NotificationTemplate {
     GAME_RESUMED,
     GAMES_CHANGED,
     GAME_FORFEITED,
+    GAME_QUESTION,
     GAME_REMINDER,
     GAME_ISSUE_REPORTED,
     GAME_RESULT_REPORTED,

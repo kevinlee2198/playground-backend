@@ -28,15 +28,18 @@ class GameMover {
 
     private final PlaceTimeZones placeTimeZones;
     private final GameAnswers gameAnswers;
+    private final GameReminderMarks gameReminderMarks;
     private final ApplicationEventPublisher applicationEventPublisher;
 
     @Autowired
     GameMover(
             PlaceTimeZones placeTimeZones,
             GameAnswers gameAnswers,
+            GameReminderMarks gameReminderMarks,
             ApplicationEventPublisher applicationEventPublisher) {
         this.placeTimeZones = placeTimeZones;
         this.gameAnswers = gameAnswers;
+        this.gameReminderMarks = gameReminderMarks;
         this.applicationEventPublisher = applicationEventPublisher;
     }
 
@@ -129,6 +132,9 @@ class GameMover {
         if (isComing.test(game)) {
             if (dayChanged) {
                 gameAnswers.askAgain(game, actorId);
+            }
+            if (clockTimeChanged) {
+                gameReminderMarks.gameMoved(game, dayChanged);
             }
         } else if (clockTimeChanged || wasComing) {
             throw new InputNotAcceptedException();

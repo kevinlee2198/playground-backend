@@ -55,6 +55,7 @@ class GameCommandsImpl implements GameCommands {
     private final GameStatsPresence gameStatsPresence;
     private final GameAnswers gameAnswers;
     private final GameMover gameMover;
+    private final GameReminderMarks gameReminderMarks;
     private final GameResultRepository gameResultRepository;
     private final ApplicationEventPublisher applicationEventPublisher;
     private final FileRemoval fileRemoval;
@@ -72,6 +73,7 @@ class GameCommandsImpl implements GameCommands {
             GameStatsPresence gameStatsPresence,
             GameAnswers gameAnswers,
             GameMover gameMover,
+            GameReminderMarks gameReminderMarks,
             GameResultRepository gameResultRepository,
             ApplicationEventPublisher applicationEventPublisher,
             FileRemoval fileRemoval) {
@@ -86,6 +88,7 @@ class GameCommandsImpl implements GameCommands {
         this.gameStatsPresence = gameStatsPresence;
         this.gameAnswers = gameAnswers;
         this.gameMover = gameMover;
+        this.gameReminderMarks = gameReminderMarks;
         this.gameResultRepository = gameResultRepository;
         this.applicationEventPublisher = applicationEventPublisher;
         this.fileRemoval = fileRemoval;
@@ -199,6 +202,7 @@ class GameCommandsImpl implements GameCommands {
     private Game saveResumed(LockedGame locked) {
         Game saved = gameRepository.save(locked.game());
         gameAnswers.settleAfterAChange(locked);
+        gameReminderMarks.everybodyWasAsked(saved);
         gameEventPublisher.pushGameChanged(saved.getId());
         log.info("Game {} is on after all", saved.getId());
         return saved;

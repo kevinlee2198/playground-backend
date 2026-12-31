@@ -67,6 +67,7 @@ class AfterCommitWorkConventionsTest {
                 "GameCancelledEvent",
                 "GameInvitationNotificationEvent",
                 "GameMovedEvent",
+                "GameReminderDueEvent",
                 "GameResumedEvent",
                 "GameStartedEvent",
                 "GamesChangedEvent")) {

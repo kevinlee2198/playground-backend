@@ -74,6 +74,9 @@ class SeriesGameCommandsImplTest {
     private GameAnswers gameAnswers;
 
     @Mock
+    private GameReminderMarks gameReminderMarks;
+
+    @Mock
     private StandingInvitations standingInvitations;
 
     @Mock
@@ -99,7 +102,7 @@ class SeriesGameCommandsImplTest {
                 gameAthleteRepository,
                 gameWriteGate,
                 gameCommands,
-                new GameMover(placeTimeZones, gameAnswers, applicationEventPublisher),
+                new GameMover(placeTimeZones, gameAnswers, gameReminderMarks, applicationEventPublisher),
                 gameMetadataService,
                 gameAnswers,
                 standingInvitations,

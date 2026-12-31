@@ -82,6 +82,9 @@ class GameCommandsImplTest {
     private GameMover gameMover;
 
     @Mock
+    private GameReminderMarks gameReminderMarks;
+
+    @Mock
     private GameResultRepository gameResultRepository;
 
     @Mock
@@ -110,6 +113,7 @@ class GameCommandsImplTest {
                 gameStatsPresence,
                 gameAnswers,
                 gameMover,
+                gameReminderMarks,
                 gameResultRepository,
                 applicationEventPublisher,
                 fileRemoval);

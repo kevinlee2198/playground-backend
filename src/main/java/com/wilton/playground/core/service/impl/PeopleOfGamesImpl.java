@@ -9,6 +9,7 @@ import com.wilton.playground.core.service.GameGroupMembers;
 import com.wilton.playground.core.service.PeopleOfGames;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -42,15 +43,9 @@ class PeopleOfGamesImpl implements PeopleOfGames {
     @Transactional(readOnly = true)
     public Map<Long, List<Long>> gameIdsByAccount(Collection<Long> gameIds, Collection<Long> gameIdsWithAnotherStart) {
         Map<Long, Set<Long>> gameIdsByAccount = new HashMap<>();
-        List<GameParentRow> ofGroups = gameRepository.findParentsByIdIn(gameIds).stream()
-                .filter(game -> game.getGroupId() != null)
-                .toList();
-        Map<Long, Set<Long>> members = gameGroupMembers.accountIdsByGroupId(
-                ofGroups.stream().map(GameParentRow::getGroupId).collect(Collectors.toSet()));
-        for (GameParentRow game : ofGroups) {
-            members.getOrDefault(game.getGroupId(), Set.of())
-                    .forEach(member -> gameIdsOf(member, gameIdsByAccount).add(game.getId()));
-        }
+        groupMembersByGameId(gameIds)
+                .forEach((gameId, members) -> members.forEach(
+                        member -> gameIdsOf(member, gameIdsByAccount).add(gameId)));
         standingInvitations
                 .inviteeIdsByGameId(gameIds)
                 .forEach((gameId, invitees) -> invitees.forEach(
@@ -69,6 +64,36 @@ class PeopleOfGamesImpl implements PeopleOfGames {
         return gameIdsByAccount.entrySet().stream()
                 .filter(account -> !account.getValue().isEmpty())
                 .collect(Collectors.toMap(Map.Entry::getKey, account -> List.copyOf(account.getValue())));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<Long> accountsWithoutAnAnswer(Long gameId) {
+        List<Long> gameIds = List.of(gameId);
+        Set<Long> accounts = new HashSet<>(groupMembersByGameId(gameIds).getOrDefault(gameId, Set.of()));
+        for (AthletePlaceRow place : gameAthleteRepository.findPlaceRowsByGameIdIn(gameIds)) {
+            if (place.userId() == null) {
+                continue;
+            }
+            if (place.answer() == null) {
+                accounts.add(place.userId());
+            } else {
+                accounts.remove(place.userId());
+            }
+        }
+        accounts.removeAll(standingInvitations.inviteeIdsByGameId(gameIds).getOrDefault(gameId, Set.of()));
+        return accounts;
+    }
+
+    private Map<Long, Set<Long>> groupMembersByGameId(Collection<Long> gameIds) {
+        List<GameParentRow> ofGroups = gameRepository.findParentsByIdIn(gameIds).stream()
+                .filter(game -> game.getGroupId() != null)
+                .toList();
+        Map<Long, Set<Long>> members = gameGroupMembers.accountIdsByGroupId(
+                ofGroups.stream().map(GameParentRow::getGroupId).collect(Collectors.toSet()));
+        return ofGroups.stream()
+                .collect(Collectors.toMap(
+                        GameParentRow::getId, game -> members.getOrDefault(game.getGroupId(), Set.of())));
     }
 
     private static Set<Long> gameIdsOf(Long accountId, Map<Long, Set<Long>> gameIdsByAccount) {

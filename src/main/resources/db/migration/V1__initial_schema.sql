@@ -1712,8 +1712,10 @@ CREATE INDEX game_result_audit_winner_idx ON game_result_audit (winner_side_id) 
 CREATE INDEX game_result_audit_actor_idx ON game_result_audit (actor_id);
 
 CREATE TABLE game_reminder_sent (
-    game_id BIGINT PRIMARY KEY REFERENCES game(id) ON DELETE CASCADE,
-    sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    game_id BIGINT      NOT NULL REFERENCES game(id) ON DELETE CASCADE,
+    kind    TEXT        NOT NULL CHECK (kind IN ('QUESTION', 'DAY_BEFORE')),
+    sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (game_id, kind)
 );
 
 ALTER TABLE game ADD COLUMN group_id               BIGINT REFERENCES casual_group(id) ON DELETE RESTRICT;

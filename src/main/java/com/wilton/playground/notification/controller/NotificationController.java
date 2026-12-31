@@ -15,6 +15,8 @@ import com.wilton.playground.notification.controller.dto.FollowRequestApprovedNo
 import com.wilton.playground.notification.controller.dto.FollowRequestReceivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameCancelledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameInvitationReceivedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameQuestionNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameReminderNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameRescheduledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResumedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameStartedNotificationGraphQLDto;
@@ -153,6 +155,20 @@ class NotificationController {
             List<GameStartedNotificationGraphQLDto> notifications,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
         return resolveGamesForNotifications(notifications, GameStartedNotificationGraphQLDto::getGameId, principal);
+    }
+
+    @BatchMapping(typeName = "GameQuestionNotification", field = "game")
+    public Map<GameQuestionNotificationGraphQLDto, GameGraphQLDto> gameQuestionGame(
+            List<GameQuestionNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return resolveGamesForNotifications(notifications, GameQuestionNotificationGraphQLDto::getGameId, principal);
+    }
+
+    @BatchMapping(typeName = "GameReminderNotification", field = "game")
+    public Map<GameReminderNotificationGraphQLDto, GameGraphQLDto> gameReminderGame(
+            List<GameReminderNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return resolveGamesForNotifications(notifications, GameReminderNotificationGraphQLDto::getGameId, principal);
     }
 
     @BatchMapping(typeName = "GameRescheduledNotification", field = "game")

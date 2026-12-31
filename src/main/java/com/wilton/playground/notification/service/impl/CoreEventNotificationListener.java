@@ -6,6 +6,7 @@ import com.wilton.playground.core.service.dto.event.AddedToGameNotificationEvent
 import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
 import com.wilton.playground.core.service.dto.event.GameInvitationNotificationEvent;
 import com.wilton.playground.core.service.dto.event.GameMovedEvent;
+import com.wilton.playground.core.service.dto.event.GameReminderDueEvent;
 import com.wilton.playground.core.service.dto.event.GameResumedEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
 import com.wilton.playground.core.service.dto.event.GamesChangedEvent;
@@ -63,6 +64,25 @@ class CoreEventNotificationListener {
                 NotificationTemplate.GAME_STARTED,
                 athletes.resolveAthleteUserIds(event.gameId()),
                 Map.of("gameId", event.gameId()));
+    }
+
+    @ApplicationModuleListener
+    public void onGameReminderDue(GameReminderDueEvent event) {
+        Map<String, Object> tokens = Map.of("gameId", event.gameId());
+        switch (event.kind()) {
+            case QUESTION ->
+                tell(
+                        event.eventId(),
+                        NotificationTemplate.GAME_QUESTION,
+                        peopleOfGames.accountsWithoutAnAnswer(event.gameId()),
+                        tokens);
+            case DAY_BEFORE ->
+                tell(
+                        event.eventId(),
+                        NotificationTemplate.GAME_REMINDER,
+                        athletes.resolveAthleteUserIds(event.gameId()),
+                        tokens);
+        }
     }
 
     @ApplicationModuleListener

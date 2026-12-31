@@ -3,6 +3,7 @@ package com.wilton.playground.core.service;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public interface PeopleOfGames {
 
@@ -12,4 +13,10 @@ public interface PeopleOfGames {
      * said that they cannot come is there only for a game with another start.
      */
     Map<Long, List<Long>> gameIdsByAccount(Collection<Long> gameIds, Collection<Long> gameIdsWithAnotherStart);
+
+    /**
+     * The accounts that are asked about this game, by their group or as somebody with a place, and have not answered.
+     * Without those who were invited to this one game.
+     */
+    Set<Long> accountsWithoutAnAnswer(Long gameId);
 }

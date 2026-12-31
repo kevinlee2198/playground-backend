@@ -6,6 +6,7 @@ import com.wilton.playground.notification.controller.dto.AddedToGameNotification
 import com.wilton.playground.notification.controller.dto.GameCancelledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameForfeitedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameIssueReportedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameQuestionNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameReminderNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameRescheduledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultConfirmedNotificationGraphQLDto;
@@ -168,6 +169,13 @@ class NotificationToNotificationGraphQLDtoTest {
 
     @Nested
     class ScheduledReminders {
+
+        @Test
+        void gameQuestion() {
+            var dto = (GameQuestionNotificationGraphQLDto)
+                    convert(NotificationTemplate.GAME_QUESTION, Map.of("gameId", 200));
+            assertThat(dto.getGameId()).isEqualTo(200L);
+        }
 
         @Test
         void gameReminder() {
