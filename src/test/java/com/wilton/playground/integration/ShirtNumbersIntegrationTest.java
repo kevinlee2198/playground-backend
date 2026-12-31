@@ -97,6 +97,26 @@ class ShirtNumbersIntegrationTest extends AbstractFollowIntegrationTest {
         }
 
         @Test
+        void staysAsItIs_whenThePlayerIsAddedAgain() {
+            change(admin, captainOnReds, "\"7\"");
+
+            assertThat(answer(admin, add("memberId: " + memberIdOf(captain), "\"9\"")))
+                    .isEqualTo("AddTeamPlayerResponse");
+
+            assertThat(numbersOn(reds, admin.tester())).containsExactly("7");
+        }
+
+        @Test
+        void staysBehind_whenThePlayerIsMovedToAnotherTeam() {
+            change(admin, captainOnReds, "\"7\"");
+
+            MemberTestFixtures.does(
+                    admin.tester(), "moveTeamPlayer(teamPlayerId: %s, teamId: %s)".formatted(captainOnReds, blues));
+
+            assertThat(numbersOn(blues, admin.tester())).containsOnlyNulls().hasSize(1);
+        }
+
+        @Test
         void goesAlongIntoTheNextSeason() {
             change(admin, captainOnReds, "\"00\"");
             String autumn = leagues.createSeason(leagueId, "Autumn");

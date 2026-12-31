@@ -203,6 +203,10 @@ class TeamLinksIntegrationTest extends AbstractFollowIntegrationTest {
                     .containsEntry("viewerTeam", Map.of("name", "Blues"))
                     .containsEntry("canBeCaptain", false);
             assertThat(answer(member, joining(token))).isEqualTo(REFUSED);
+            assertThat(page(captain.tester(), leagues.shareInviteLink("teamId", blues)))
+                    .as("of a team without a captain")
+                    .containsEntry("viewerTeam", Map.of("name", "Reds"))
+                    .containsEntry("canBeCaptain", false);
 
             assertThat(onTeam(reds)).containsExactly(captain.id());
             assertThat(onTeam(blues)).containsExactly(member.id());
