@@ -19,15 +19,15 @@ enum SeasonStatus {
 }
 
 """
-A time period within a League. Season date boundaries are informational —
-Games are not constrained to a Season's `startDate`/`endDate` window.
+A time period within a League. Games are not constrained to a Season's
+`startDate`/`endDate` window.
 """
 type Season implements Node {
   id: ID!
   league: League!
   name: String!
   status: SeasonStatus!
-  """Optional start date. Informational — not enforced."""
+  """Optional start date. Not enforced on Games; `League.currentSeason` goes by it."""
   startDate: Date
   """
   Optional end date. When set, status flips from `ACTIVE` to `COMPLETED`
