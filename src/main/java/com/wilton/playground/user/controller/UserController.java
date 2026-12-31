@@ -20,8 +20,6 @@ import com.wilton.playground.user.service.PlaygroundUserService;
 import com.wilton.playground.user.service.dto.UpdateAthleticProfileRequest;
 import com.wilton.playground.user.service.dto.UpdateUserRequest;
 import jakarta.validation.Valid;
-import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -104,7 +102,7 @@ class UserController {
         dto.setDisplayName(user.getDisplayName());
         dto.setBiography(user.getBiography());
         dto.setEmail(email);
-        dto.setAge(Age.inYears(user.getBirthDate(), LocalDate.now(ZoneOffset.UTC)));
+        dto.setAge(Age.inYears(user.getBirthDate()));
         dto.setHeight(user.getHeight());
         dto.setWeight(user.getWeight());
         dto.setAthleticProfileVisibility(user.getAthleticProfileVisibility());

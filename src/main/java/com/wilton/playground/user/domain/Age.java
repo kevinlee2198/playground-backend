@@ -2,6 +2,7 @@ package com.wilton.playground.user.domain;
 
 import java.time.LocalDate;
 import java.time.Period;
+import java.time.ZoneOffset;
 
 public final class Age {
 
@@ -11,7 +12,11 @@ public final class Age {
     private Age() {}
 
     /** Null when {@code birthDate} is null. */
-    public static Integer inYears(LocalDate birthDate, LocalDate today) {
+    public static Integer inYears(LocalDate birthDate) {
+        return inYears(birthDate, LocalDate.now(ZoneOffset.UTC));
+    }
+
+    static Integer inYears(LocalDate birthDate, LocalDate today) {
         return birthDate == null ? null : Period.between(birthDate, today).getYears();
     }
 

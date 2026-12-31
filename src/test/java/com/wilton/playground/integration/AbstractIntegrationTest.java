@@ -120,7 +120,7 @@ public abstract class AbstractIntegrationTest {
     private EntityManagerFactory entityManagerFactory;
 
     @Autowired
-    private JdbcTemplate accounts;
+    private JdbcTemplate jdbcTemplate;
 
     @LocalServerPort
     private int port;
@@ -307,11 +307,7 @@ public abstract class AbstractIntegrationTest {
     }
 
     protected HttpGraphQlTester testerWithoutAccount(String userId) {
-        return testerWithoutAccount(userId, userId);
-    }
-
-    protected HttpGraphQlTester testerWithoutAccount(String userId, String username) {
-        return withToken(userId, buildTestJwt(userId, username, Duration.ofSeconds(3600)));
+        return withToken(userId, buildTestJwt(userId, userId, Duration.ofSeconds(3600)));
     }
 
     private HttpGraphQlTester withAccount(String userId, Jwt jwt) {
@@ -323,13 +319,19 @@ public abstract class AbstractIntegrationTest {
     }
 
     private HttpGraphQlTester withToken(String userId, Jwt jwt) {
-        String token = TOKEN_PREFIX + userId;
-        when(jwtDecoder.decode(token)).thenReturn(jwt);
-        return graphQlTester.mutate().header("Authorization", "Bearer " + token).build();
+        when(jwtDecoder.decode(TOKEN_PREFIX + userId)).thenReturn(jwt);
+        return graphQlTester
+                .mutate()
+                .header("Authorization", authorizationOf(userId))
+                .build();
+    }
+
+    static String authorizationOf(String userId) {
+        return "Bearer " + TOKEN_PREFIX + userId;
     }
 
     private boolean hasAccount(String keycloakSub) {
-        return accounts.queryForObject(
+        return jdbcTemplate.queryForObject(
                 "select exists (select 1 from playground_user where keycloak_sub = ?)", Boolean.class, keycloakSub);
     }
 
