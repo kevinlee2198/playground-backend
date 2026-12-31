@@ -35,7 +35,6 @@ public enum GameStatus {
         }
     };
 
-    /** The step a person takes with the game itself. What becomes of its result is not a step here. */
     public GameStatus next(GameLifecycleEvent event) {
         throw new InvalidGameStatusTransitionException(this);
     }
