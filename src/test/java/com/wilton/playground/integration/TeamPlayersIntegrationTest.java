@@ -273,6 +273,22 @@ class TeamPlayersIntegrationTest extends AbstractFollowIntegrationTest {
         }
 
         @Test
+        void whoIsTakenOffIt_getsTheOpenGameAnew() {
+            String gameId = leagues.scheduleGame(seasonId, reds, blues, "PUBLIC");
+            String memberOnReds = leagues.addPlayerToTeam(reds, memberIdOf(member));
+
+            try (GameEventFeed feed = GameEventFeed.listening(authenticatedWsTester("team-member"), gameId, "")) {
+                assertThat(answer(admin, remove(memberOnReds))).isEqualTo(REMOVED);
+                assertThat(feed.next()).containsEntry("__typename", GameEventFeed.GAME_CHANGED);
+
+                leagues.addPlayerToTeam(reds, memberIdOf(member));
+                assertThat(answer(admin, "deleteLeagueTeam(teamId: %s)".formatted(reds)))
+                        .isEqualTo("ArchivedLeagueTeamResponse");
+                assertThat(feed.next()).containsEntry("__typename", GameEventFeed.GAME_CHANGED);
+            }
+        }
+
+        @Test
         void whoComesBack_isAPlayerLikeAnyOther() {
             leagues.removeTeamPlayer(captainOnReds);
 

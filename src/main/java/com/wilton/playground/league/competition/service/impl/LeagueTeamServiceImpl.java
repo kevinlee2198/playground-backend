@@ -147,7 +147,7 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
             return new DeleteLeagueTeamResult.HardDeleted(teamId);
         }
         team.setArchivedAt(Instant.now());
-        playerRepository.findUserIdsOfCaptains(Set.of(teamId)).forEach(gameEventPublisher::pushRoleLost);
+        playerRepository.findUserIdsOnTeam(teamId).forEach(gameEventPublisher::pushRoleLost);
         return new DeleteLeagueTeamResult.Archived(teamRepository.save(team));
     }
 

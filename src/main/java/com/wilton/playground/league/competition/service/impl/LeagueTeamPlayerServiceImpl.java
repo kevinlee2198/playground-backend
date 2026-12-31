@@ -238,7 +238,7 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
         boolean theirOwn = principal.id().equals(player.getUserId());
         player.end(Instant.now(), theirOwn ? null : MembershipEndReason.REMOVED);
         playerRepository.save(player);
-        if (player.isCaptain()) {
+        if (player.getUserId() != null) {
             gameEventPublisher.pushRoleLost(player.getUserId());
         }
         principal.attributes().clear();
