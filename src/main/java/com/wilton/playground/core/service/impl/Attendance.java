@@ -11,11 +11,11 @@ record Attendance(boolean coming, boolean lastDay, Integer places, long playing,
 
     static Attendance of(Game game, Instant now, long playing, long waiting) {
         return new Attendance(
-                ComingGames.isComing(game, now),
-                !now.isBefore(game.getStartDate().minus(NOBODY_MOVES_UP_FOR)),
-                game.getPlaces(),
-                playing,
-                waiting);
+                ComingGames.isComing(game, now), isLastDay(game, now), game.getPlaces(), playing, waiting);
+    }
+
+    static boolean isLastDay(Game game, Instant now) {
+        return !now.isBefore(game.getStartDate().minus(NOBODY_MOVES_UP_FOR));
     }
 
     Attendance withOneMorePlaying() {
@@ -36,6 +36,10 @@ record Attendance(boolean coming, boolean lastDay, Integer places, long playing,
 
     boolean letsAGuestIn() {
         return hasRoomFor(1) && waiting == 0;
+    }
+
+    boolean hasAPlaceForWhoWaits() {
+        return coming && lastDay && waiting > 0 && hasRoomFor(1);
     }
 
     long movingUp() {

@@ -3,7 +3,7 @@ package com.wilton.playground.integration;
 import static com.wilton.playground.integration.CalendarFeedUrls.leagueFeedPath;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.wilton.playground.league.competition.service.LeagueGameReminderService;
+import com.wilton.playground.core.service.GameReminders;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -35,7 +35,7 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
     private JdbcTemplate jdbcTemplate;
 
     @Autowired
-    private LeagueGameReminderService reminderService;
+    private GameReminders gameReminders;
 
     private HttpGraphQlTester admin;
     private HttpGraphQlTester homeCaptain;
@@ -221,11 +221,11 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
     void archive_cancelledGameIsNotReminded() {
         Books books = books();
         Long soon = scheduleGame(books, Instant.now().plus(1, ChronoUnit.HOURS).truncatedTo(ChronoUnit.SECONDS));
-        assertThat(reminderService.findDueGameIds(Instant.now())).contains(soon);
+        assertThat(gameReminders.findDueGameIds(Instant.now())).contains(soon);
 
         archive(books.leagueId());
 
-        assertThat(reminderService.findDueGameIds(Instant.now())).doesNotContain(soon);
+        assertThat(gameReminders.findDueGameIds(Instant.now())).doesNotContain(soon);
     }
 
     @Test

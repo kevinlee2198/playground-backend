@@ -873,7 +873,7 @@ This section documents the **exact behavior** for every query and nested field w
 
 **`notifications`** — User notifications
 
-- **Behavior:** **Unaffected** — all notifications are returned. Blocking is enforced at creation time: mutations that trigger notifications (`followUser`, `sendGameInvitations`) already leave out or refuse blocked users, so notifications from blocked users cannot be created.
+- **Behavior:** **Unaffected** — all notifications are returned. `followUser` and `sendGameInvitations` leave out or refuse blocked users, so they create no notification in a block. People in a block can still share a game: `AthleteCannotComeNotification.user` and `YourAnswerChangedNotification.changedBy` are null then.
 
 **`chatEvents` subscription** — Chat event stream
 
@@ -933,7 +933,7 @@ The `id` belongs to this place in this one game and is not an account id. Whoeve
 | `followers(...)`                | **Filtered** — blocked users excluded from results                                                                                                                                                                 |
 | `following(...)`                | **Filtered** — blocked users excluded from results                                                                                                                                                                 |
 | `sendGameInvitations`           | **Filtered** — someone blocked in either direction gets no new invitation and is in `notInvited`, without a reason                                                                                                 |
-| `notifications`                 | **Unaffected** — blocking enforced at creation time (mutations reject blocked users)                                                                                                                               |
+| `notifications`                 | **Unaffected** — all are returned; who cannot come and who changed your answer are null in a block                                                                                                                 |
 | `followUser`                    | **Refused** — returns `RefusedError`, the same as for a missing user                                                                                                                                               |
 | `unfollowUser`                  | **Unaffected** — succeeds, the same as for a missing user                                                                                                                                                          |
 | `removeFollower`                | **Unaffected** — succeeds, the same as for a missing user                                                                                                                                                          |

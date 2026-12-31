@@ -1,12 +1,15 @@
 package com.wilton.playground.notification.controller.converter;
 
+import com.wilton.playground.core.domain.GameAnswer;
 import com.wilton.playground.notification.controller.dto.AddedToGameNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.AthleteCannotComeNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.FollowRequestApprovedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.FollowRequestReceivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameCancelledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameForfeitedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameInvitationReceivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameIssueReportedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameQuestionNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameReminderNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameRescheduledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultConfirmedNotificationGraphQLDto;
@@ -23,11 +26,14 @@ import com.wilton.playground.notification.controller.dto.MemberJoinedNotificatio
 import com.wilton.playground.notification.controller.dto.MemberRemovedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NewFollowerNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.PlaceFreeNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ReportDecidedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.SeasonStatusChangedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.YourAnswerChangedNotificationGraphQLDto;
 import com.wilton.playground.notification.domain.Notification;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import org.springframework.core.convert.converter.Converter;
 
 public class NotificationToNotificationGraphQLDto implements Converter<Notification, NotificationGraphQLDto> {
@@ -154,12 +160,38 @@ public class NotificationToNotificationGraphQLDto implements Converter<Notificat
                 GamesChangedNotificationGraphQLDto dto = new GamesChangedNotificationGraphQLDto();
                 setCommonFields(dto, source);
                 dto.setGroupId(longOrNull(source, "groupId"));
-                dto.setGameIds(((Collection<?>) source.getTokenMap().get("gameIds"))
-                        .stream().map(id -> ((Number) id).longValue()).toList());
+                dto.setGameIds(gameIds(source));
+                yield dto;
+            }
+            case YOUR_ANSWER_CHANGED -> {
+                YourAnswerChangedNotificationGraphQLDto dto = new YourAnswerChangedNotificationGraphQLDto();
+                setCommonFields(dto, source);
+                dto.setGameIds(gameIds(source));
+                dto.setAnswer(GameAnswer.valueOf(stringOrNull(source, "answer")));
+                dto.setChangedById(longOrNull(source, "changedById"));
+                yield dto;
+            }
+            case PLACE_FREE -> {
+                PlaceFreeNotificationGraphQLDto dto = new PlaceFreeNotificationGraphQLDto();
+                setCommonFields(dto, source);
+                dto.setGameId(longOrNull(source, "gameId"));
+                yield dto;
+            }
+            case ATHLETE_CANNOT_COME -> {
+                AthleteCannotComeNotificationGraphQLDto dto = new AthleteCannotComeNotificationGraphQLDto();
+                setCommonFields(dto, source);
+                dto.setGameId(longOrNull(source, "gameId"));
+                dto.setUserId(longOrNull(source, "userId"));
                 yield dto;
             }
             case GAME_FORFEITED -> {
                 GameForfeitedNotificationGraphQLDto dto = new GameForfeitedNotificationGraphQLDto();
+                setCommonFields(dto, source);
+                dto.setGameId(longOrNull(source, "gameId"));
+                yield dto;
+            }
+            case GAME_QUESTION -> {
+                GameQuestionNotificationGraphQLDto dto = new GameQuestionNotificationGraphQLDto();
                 setCommonFields(dto, source);
                 dto.setGameId(longOrNull(source, "gameId"));
                 yield dto;
@@ -216,6 +248,11 @@ public class NotificationToNotificationGraphQLDto implements Converter<Notificat
     private static Long longOrNull(Notification source, String key) {
         Object value = source.getTokenMap().get(key);
         return value != null ? ((Number) value).longValue() : null;
+    }
+
+    private static List<Long> gameIds(Notification source) {
+        return ((Collection<?>) source.getTokenMap().get("gameIds"))
+                .stream().map(id -> ((Number) id).longValue()).toList();
     }
 
     private static String stringOrNull(Notification source, String key) {

@@ -76,9 +76,9 @@ class OnAfterAllIntegrationTest extends AbstractSeriesIntegrationTest {
         assertThat(waitingIn(gameId)).containsExactly(ben.id());
 
         does(admin, cancel(gameId, null));
+        assertThat(toldWith("GAME_CANCELLED")).containsExactlyElementsOf(ids(ann, ben, cat, eve));
         does(admin, resume(gameId));
 
-        assertThat(toldWith("GAME_CANCELLED")).containsExactlyElementsOf(ids(ann, ben, cat, eve));
         assertThat(toldWith("GAME_RESUMED")).containsExactlyElementsOf(ids(ann, ben, cat, eve));
         assertThat(answersOf(gameId)).isEqualTo(Map.of(ann.id(), "IN", ben.id(), "WAITING", dan.id(), "OUT"));
         assertThat(ann.tester()

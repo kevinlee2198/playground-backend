@@ -7,6 +7,7 @@ import com.wilton.playground.core.controller.dto.event.GameStatsChangedEventGrap
 import com.wilton.playground.core.controller.dto.event.GameSubscriptionStartedEventGraphQLDto;
 import com.wilton.playground.core.domain.MediaType;
 import com.wilton.playground.notification.controller.dto.AddedToGameNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.AthleteCannotComeNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.DirectMessageChatRoomGraphQLDto;
 import com.wilton.playground.notification.controller.dto.FollowRequestApprovedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.FollowRequestReceivedNotificationGraphQLDto;
@@ -14,6 +15,7 @@ import com.wilton.playground.notification.controller.dto.GameCancelledNotificati
 import com.wilton.playground.notification.controller.dto.GameForfeitedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameInvitationReceivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameIssueReportedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameQuestionNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameReminderNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameRescheduledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultConfirmedNotificationGraphQLDto;
@@ -33,9 +35,11 @@ import com.wilton.playground.notification.controller.dto.MemberJoinedNotificatio
 import com.wilton.playground.notification.controller.dto.MemberLeftChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.MemberRemovedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NewFollowerNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.PlaceFreeNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ReportDecidedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.SeasonStatusChangedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.TextChatMessageGraphQLDto;
+import com.wilton.playground.notification.controller.dto.YourAnswerChangedNotificationGraphQLDto;
 import com.wilton.playground.resource.controller.dto.ImageResourceGraphQLDto;
 import com.wilton.playground.resource.controller.dto.VideoResourceGraphQLDto;
 import graphql.ExecutionInput;
@@ -261,8 +265,16 @@ class GraphQLConfig {
                                     env.getSchema().getObjectType("GamesChangedNotification");
                                 case GameForfeitedNotificationGraphQLDto ignored ->
                                     env.getSchema().getObjectType("GameForfeitedNotification");
+                                case GameQuestionNotificationGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("GameQuestionNotification");
                                 case GameReminderNotificationGraphQLDto ignored ->
                                     env.getSchema().getObjectType("GameReminderNotification");
+                                case YourAnswerChangedNotificationGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("YourAnswerChangedNotification");
+                                case PlaceFreeNotificationGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("PlaceFreeNotification");
+                                case AthleteCannotComeNotificationGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("AthleteCannotComeNotification");
                                 case GameIssueReportedNotificationGraphQLDto ignored ->
                                     env.getSchema().getObjectType("GameIssueReportedNotification");
                                 case GameResultReportedNotificationGraphQLDto ignored ->

@@ -132,13 +132,68 @@ type GameForfeitedNotification implements Notification & Node {
   game: Game
 }
 
-"""#13 (league) — A league game you play in starts within two hours."""
+"""
+A game you are asked about still has a free place, and you have not answered. Sent three days before the start, or at
+once if the game was made later than that.
+"""
+type GameQuestionNotification implements Notification & Node {
+  id: ID!
+  isRead: Boolean!
+  createdDate: DateTime!
+  """The game. Null if deleted or no longer visible to you."""
+  game: Game
+}
+
+"""A game you play in starts within a day."""
 type GameReminderNotification implements Notification & Node {
   id: ID!
   isRead: Boolean!
   createdDate: DateTime!
   """The game. Null if deleted or no longer visible to you."""
   game: Game
+}
+
+"""
+Your answer to a game that has not started is another one now, and you did not change it: a place came free and you
+moved up from the waiting list, or somebody put you in or took you off. One act is one notification, with every game
+where it changed your answer.
+"""
+type YourAnswerChangedNotification implements Notification & Node {
+  id: ID!
+  isRead: Boolean!
+  createdDate: DateTime!
+  """The games, the first made first. Without those that were deleted or are no longer visible to you."""
+  games: [Game!]!
+  """Your answer after the change, IN or OUT. The answer of today is in the game."""
+  answer: GameAnswer!
+  """Who put you in or took you off. Null if you moved up, or if this person is not shown to you."""
+  changedBy: User
+}
+
+"""
+A place is free in a game you wait for, and it starts within a day. Nobody moves up any more: the first who says IN has
+the place. Everybody who waits is told.
+"""
+type PlaceFreeNotification implements Notification & Node {
+  id: ID!
+  isRead: Boolean!
+  createdDate: DateTime!
+  """The game. Null if deleted or no longer visible to you."""
+  game: Game
+}
+
+"""
+Somebody cannot come to a game that has not started. Sent when a player drops out within a day of the start, to who runs
+the game, or in a league to the captain of the player's side. Sent at any time to you if you invited this person.
+"""
+type AthleteCannotComeNotification implements Notification & Node {
+  id: ID!
+  isRead: Boolean!
+  createdDate: DateTime!
+  """The game. Null if deleted or no longer visible to you."""
+  game: Game
+  """Who cannot come. Null if this person is not shown to you."""
+  user: User
 }
 
 """#15 — Someone reported an issue with a game you administer or manage."""

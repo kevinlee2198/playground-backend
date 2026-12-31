@@ -69,7 +69,7 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
 
             tx.executeWithoutResult(s -> {
                 jdbc.execute("set local lock_timeout = '500ms'");
-                jdbc.update("insert into game_reminder_sent (game_id) values (?)", gameId);
+                jdbc.update("insert into game_reminder_sent (game_id, kind) values (?, 'QUESTION')", gameId);
             });
 
             assertThat(jdbc.queryForObject(

@@ -64,12 +64,16 @@ class AfterCommitWorkConventionsTest {
         }
         for (String event : List.of(
                 "AddedToGameNotificationEvent",
+                "AnswersChangedEvent",
+                "AthleteCannotComeEvent",
                 "GameCancelledEvent",
                 "GameInvitationNotificationEvent",
                 "GameMovedEvent",
+                "GameReminderDueEvent",
                 "GameResumedEvent",
                 "GameStartedEvent",
-                "GamesChangedEvent")) {
+                "GamesChangedEvent",
+                "PlaceFreeEvent")) {
             reasons.put("CoreEventNotificationListener(" + event + ")", oncePerCause);
         }
         for (String event : List.of(
