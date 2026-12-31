@@ -39,7 +39,6 @@ import org.springframework.core.convert.ConversionService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
@@ -89,9 +88,8 @@ class GroupController {
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
-        Sort sort = Sort.by("id").descending();
         return groupService
-                .findMyGroups(principal, role, new Scrollable(position, limit, sort))
+                .findMyGroups(principal, role, new Scrollable(position, limit, GraphQLScrollUtil.NEWEST_FIRST))
                 .map(this::toGroupDto);
     }
 

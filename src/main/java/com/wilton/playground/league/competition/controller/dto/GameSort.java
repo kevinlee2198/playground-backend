@@ -1,5 +1,6 @@
 package com.wilton.playground.league.competition.controller.dto;
 
+import com.wilton.playground.common.api.GraphQLScrollUtil;
 import java.util.Objects;
 import org.springframework.data.domain.Sort;
 
@@ -15,8 +16,7 @@ public enum GameSort {
                 Sort.by("startDate").ascending().and(Sort.by("id").ascending());
             case SCHEDULED_AT_DESC ->
                 Sort.by("startDate").descending().and(Sort.by("id").descending());
-            case CREATED_AT_DESC ->
-                Sort.by("createdDate").descending().and(Sort.by("id").descending());
+            case CREATED_AT_DESC -> GraphQLScrollUtil.NEWEST_FIRST;
         };
     }
 }

@@ -27,7 +27,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
@@ -41,9 +40,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 class ReportCaseController {
-
-    private static final Sort NEWEST_FIRST =
-            Sort.by("createdDate").descending().and(Sort.by("id").descending());
 
     private final ReportCaseService reportCaseService;
     private final ReportablePeople reportablePeople;
@@ -77,7 +73,7 @@ class ReportCaseController {
         Scrollable newest = new Scrollable(
                 GraphQLScrollUtil.defaultKeysetPosition(subrange),
                 GraphQLScrollUtil.defaultLimit(subrange),
-                NEWEST_FIRST);
+                GraphQLScrollUtil.NEWEST_FIRST);
         return reportCaseService.getDecisions(newest, principal).map(ReportActionGraphQLDto::of);
     }
 

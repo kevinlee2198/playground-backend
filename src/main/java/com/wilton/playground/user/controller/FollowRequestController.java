@@ -32,7 +32,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
@@ -46,9 +45,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 class FollowRequestController {
-
-    private static final Sort FOLLOW_REQUEST_DEFAULT_SORT =
-            Sort.by("createdDate").descending().and(Sort.by("id").descending());
 
     private final FollowRequestService followRequestService;
     private final FollowRequestRepository followRequestRepository;
@@ -80,10 +76,10 @@ class FollowRequestController {
                 switch (direction) {
                     case INCOMING ->
                         followRequestRepository.findByTarget_Id(
-                                principal.id(), position, limit, FOLLOW_REQUEST_DEFAULT_SORT);
+                                principal.id(), position, limit, GraphQLScrollUtil.NEWEST_FIRST);
                     case OUTGOING ->
                         followRequestRepository.findByRequester_Id(
-                                principal.id(), position, limit, FOLLOW_REQUEST_DEFAULT_SORT);
+                                principal.id(), position, limit, GraphQLScrollUtil.NEWEST_FIRST);
                 };
 
         return window.map(req -> conversionService.convert(req, FollowRequestGraphQLDto.class));

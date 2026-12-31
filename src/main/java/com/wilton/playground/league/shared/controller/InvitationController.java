@@ -28,7 +28,6 @@ import java.util.stream.Collectors;
 import org.dataloader.DataLoader;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
@@ -47,7 +46,6 @@ import reactor.core.publisher.Mono;
 class InvitationController {
 
     private static final String INVITEES_AND_INVITERS = "inviteesAndInviters";
-    private static final Sort NEWEST_FIRST = Sort.by("id").descending();
 
     private final InvitationService invitationService;
     private final Communities communities;
@@ -162,6 +160,6 @@ class InvitationController {
         return new Scrollable(
                 GraphQLScrollUtil.defaultKeysetPosition(subrange),
                 GraphQLScrollUtil.defaultLimit(subrange),
-                NEWEST_FIRST);
+                GraphQLScrollUtil.NEWEST_FIRST);
     }
 }

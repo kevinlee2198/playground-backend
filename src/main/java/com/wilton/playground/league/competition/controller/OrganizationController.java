@@ -77,9 +77,8 @@ class OrganizationController {
             ScrollSubrange subrange, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
-        Sort sort = Sort.by("id").descending();
         return organizationService
-                .findMyOrganizations(principal, new Scrollable(position, limit, sort))
+                .findMyOrganizations(principal, new Scrollable(position, limit, GraphQLScrollUtil.NEWEST_FIRST))
                 .map(this::toDto);
     }
 

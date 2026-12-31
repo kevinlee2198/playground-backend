@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -60,7 +61,14 @@ class SharedCheckConventionsTest {
                     + " (com.wilton.playground.common.security)",
             "(?<!public static final String PRINCIPAL_CONTEXT_KEY = )\"principal\"");
 
-    private static final List<SharedCheck> SHARED_CHECKS = List.of(EMPTY, BLANK, DEFAULT, REFUSAL, CONTEXT_PRINCIPAL);
+    private static final SharedCheck NEWEST_FIRST = new SharedCheck(
+            "GraphQLScrollUtil.NEWEST_FIRST (com.wilton.playground.common.api)",
+            "(?<!class GraphQLScrollUtil \\{\\s{0,9}public static final Sort NEWEST_FIRST = )\\b(?:"
+                    + descendingBy("createdDate", "id") + "|" + descendingBy("createdDate") + "(?:\\s*\\.and\\(\\s*"
+                    + descendingBy("id") + "\\s*\\))?)(?!\\s*\\.and\\()");
+
+    private static final List<SharedCheck> SHARED_CHECKS =
+            List.of(EMPTY, BLANK, DEFAULT, REFUSAL, CONTEXT_PRINCIPAL, NEWEST_FIRST);
 
     @Test
     void aCheckWithASharedWayToWriteItIsNotWrittenByHand() throws IOException {
@@ -145,6 +153,37 @@ class SharedCheckConventionsTest {
         @ParameterizedTest
         @ValueSource(
                 strings = {
+                    "Sort sort = Sort.by(\"createdDate\").descending().and(Sort.by(\"id\").descending());",
+                    "Sort sort = Sort.by(\"createdDate\", \"id\").descending();",
+                    "Sort sort = Sort.by(\"createdDate\").descending();",
+                    "private static final Sort NEWEST_FIRST = Sort.by(\"createdDate\", \"id\").descending();",
+                    "class Other {\n    public static final Sort NEWEST_FIRST = Sort.by(\"createdDate\", \"id\").descending();",
+                    "Sort sort = Sort.by(Sort.Direction.DESC, \"createdDate\", \"id\");",
+                    "Sort sort = Sort.by(Direction.DESC, \"createdDate\").and(Sort.by(Direction.DESC, \"id\"));",
+                    "Sort sort = Sort.by(Sort.Order.desc(\"createdDate\"), Sort.Order.desc(\"id\"));",
+                    "Sort sort = Sort.by(Order.desc(\"createdDate\"))\n        .and(Sort.by(\"id\").descending());"
+                })
+        void newestFirstByHandNamesTheOrder(String source) {
+            assertNamesOnly(NEWEST_FIRST, source);
+        }
+
+        @ParameterizedTest
+        @ValueSource(
+                strings = {
+                    "Sort sort = Sort.by(\"createdDate\").descending().and(Sort.by(\"name\"));",
+                    "Sort sort = Sort.by(\"createdDate\").descending().and(Sort.by(\"id\").ascending());",
+                    "Sort sort = Sort.by(Sort.Direction.DESC, \"createdDate\", \"name\");",
+                    "Sort sort = Sort.by(Sort.Order.desc(\"createdDate\"), Sort.Order.asc(\"name\"));",
+                    "Sort sort = Sort.by(\"createdDate\").ascending().and(Sort.by(\"id\").ascending());",
+                    "Sort sort = Sort.by(\"lastMessageDate\").descending().and(Sort.by(\"id\").descending());"
+                })
+        void anotherOrderPasses(String source) {
+            assertThat(violationsIn("Example.java", source)).isEmpty();
+        }
+
+        @ParameterizedTest
+        @ValueSource(
+                strings = {
                     "return id == null ? null : id.toString();",
                     "return game != null ? toDto(game) : null;",
                     "return byDay == null ? Set.of() : Set.copyOf(byDay);",
@@ -175,6 +214,16 @@ class SharedCheckConventionsTest {
                     .singleElement()
                     .satisfies(violation -> assertThat(violation).endsWith("Write it with " + check.sharedWay() + "."));
         }
+    }
+
+    private static String descendingBy(String... keys) {
+        String names = Stream.of(keys).map(key -> "\"" + key + "\"").collect(Collectors.joining(",\\s*"));
+        String orders = Stream.of(keys)
+                .map(key -> "(?:Sort\\.)?Order\\.desc\\(\"" + key + "\"\\)")
+                .collect(Collectors.joining(",\\s*"));
+        return "Sort\\s*\\.by\\(\\s*(?:" + names
+                + "\\s*\\)\\s*\\.descending\\(\\)|(?:(?:Sort\\.)?Direction\\.)?DESC,\\s*" + names + "\\s*\\)|" + orders
+                + "\\s*\\))";
     }
 
     private static List<String> violationsIn(String file, String source) {

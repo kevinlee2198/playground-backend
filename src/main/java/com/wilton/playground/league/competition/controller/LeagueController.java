@@ -112,9 +112,8 @@ class LeagueController {
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
-        Sort sort = Sort.by("id").descending();
         return leagueService
-                .findMyLeagues(principal, role, new Scrollable(position, limit, sort))
+                .findMyLeagues(principal, role, new Scrollable(position, limit, GraphQLScrollUtil.NEWEST_FIRST))
                 .map(this::toLeagueDto);
     }
 
