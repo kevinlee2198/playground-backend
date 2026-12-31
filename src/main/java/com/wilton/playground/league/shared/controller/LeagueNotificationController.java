@@ -29,7 +29,6 @@ import com.wilton.playground.league.shared.repository.InvitationRepository;
 import com.wilton.playground.league.shared.service.Communities;
 import com.wilton.playground.notification.controller.dto.GameForfeitedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameIssueReportedNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.GameReminderNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultConfirmedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultDisputedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultReportedNotificationGraphQLDto;
@@ -218,13 +217,6 @@ class LeagueNotificationController {
             List<GameForfeitedNotificationGraphQLDto> notifications,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
         return games(notifications, GameForfeitedNotificationGraphQLDto::getGameId, principal);
-    }
-
-    @BatchMapping(typeName = "GameReminderNotification", field = "game")
-    public Map<GameReminderNotificationGraphQLDto, GameGraphQLDto> gameReminderGame(
-            List<GameReminderNotificationGraphQLDto> notifications,
-            @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return games(notifications, GameReminderNotificationGraphQLDto::getGameId, principal);
     }
 
     @BatchMapping(typeName = "GameIssueReportedNotification", field = "game")

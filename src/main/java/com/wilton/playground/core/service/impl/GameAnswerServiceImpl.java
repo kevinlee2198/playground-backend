@@ -87,19 +87,28 @@ class GameAnswerServiceImpl implements GameAnswerService {
             return locked.game();
         }
         gameActions.requireWithLink(questionsFor(gameId, answer, sideId), locked, token, principal);
-        boolean placeChanged = true;
-        if (answer == GameAnswer.IN) {
-            gameAnswers.sayIn(locked, principal.id(), sideId);
+        if (answer == GameAnswer.OUT) {
+            sayCannot(locked, principal.id());
         } else {
-            placeChanged = gameAnswers.sayCannot(locked, principal.id());
-        }
-        boolean invitationAnswered = answer == GameAnswer.OUT
-                ? standingInvitations.delete(gameId, principal.id())
-                : standingInvitations.accept(gameId, principal.id());
-        if (placeChanged || invitationAnswered) {
+            gameAnswers.sayIn(locked, principal.id(), sideId);
+            standingInvitations.accept(gameId, principal.id());
             gameEventPublisher.pushGameChanged(gameId);
         }
         return locked.game();
+    }
+
+    private void sayCannot(LockedGame locked, Long userId) {
+        Long gameId = locked.game().getId();
+        boolean late = gameAthleteRepository
+                .findByGame_IdAndPerson_UserId(gameId, userId)
+                .filter(gameAnswers::playsOnTheLastDay)
+                .isPresent();
+        boolean placeChanged = gameAnswers.sayCannot(locked, userId);
+        Long inviterId = standingInvitations.deleteAndGetInviterId(gameId, userId);
+        gameAnswers.tellOfADropOut(gameId, userId, late, inviterId);
+        if (placeChanged || inviterId != null) {
+            gameEventPublisher.pushGameChanged(gameId);
+        }
     }
 
     private boolean isAlreadySo(Long gameId, GameAnswer answer, Long sideId, PlaygroundPrincipal principal) {

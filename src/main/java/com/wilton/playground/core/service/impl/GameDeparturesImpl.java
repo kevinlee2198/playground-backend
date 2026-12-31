@@ -8,6 +8,7 @@ import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -51,14 +52,14 @@ class GameDeparturesImpl implements GameDepartures {
     }
 
     private void leave(List<Long> gameIds, Long userId, Instant now) {
-        for (LockedGame locked : gameWriteGate.lockForWrite(gameIds)) {
-            if (!ComingGames.isComingOrCancelled(locked.game(), now)) {
-                continue;
-            }
+        List<LockedGame> ahead = gameWriteGate.lockForWrite(gameIds).stream()
+                .filter(locked -> ComingGames.isComingOrCancelled(locked.game(), now))
+                .toList();
+        Set<Long> withoutTheirPlace = gameAnswers.removeAccount(ahead, userId);
+        for (LockedGame locked : ahead) {
             Long gameId = locked.game().getId();
-            boolean placeGone = gameAnswers.removeAccount(locked, userId);
-            boolean invitationGone = standingInvitations.delete(gameId, userId);
-            if (placeGone || invitationGone) {
+            boolean invitationGone = standingInvitations.deleteAndGetInviterId(gameId, userId) != null;
+            if (withoutTheirPlace.contains(gameId) || invitationGone) {
                 gameEventPublisher.pushGameChanged(gameId);
             }
         }

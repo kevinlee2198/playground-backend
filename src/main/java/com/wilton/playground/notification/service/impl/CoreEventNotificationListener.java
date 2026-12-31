@@ -3,17 +3,23 @@ package com.wilton.playground.notification.service.impl;
 import com.wilton.playground.core.service.GameAthleteUserIdResolver;
 import com.wilton.playground.core.service.PeopleOfGames;
 import com.wilton.playground.core.service.dto.event.AddedToGameNotificationEvent;
+import com.wilton.playground.core.service.dto.event.AnswersChangedEvent;
+import com.wilton.playground.core.service.dto.event.AthleteCannotComeEvent;
 import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
 import com.wilton.playground.core.service.dto.event.GameInvitationNotificationEvent;
 import com.wilton.playground.core.service.dto.event.GameMovedEvent;
+import com.wilton.playground.core.service.dto.event.GameReminderDueEvent;
 import com.wilton.playground.core.service.dto.event.GameResumedEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
 import com.wilton.playground.core.service.dto.event.GamesChangedEvent;
+import com.wilton.playground.core.service.dto.event.PlaceFreeEvent;
 import com.wilton.playground.notification.domain.NotificationTemplate;
 import com.wilton.playground.notification.service.NotificationPublisher;
 import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -66,6 +72,25 @@ class CoreEventNotificationListener {
     }
 
     @ApplicationModuleListener
+    public void onGameReminderDue(GameReminderDueEvent event) {
+        Map<String, Object> tokens = Map.of("gameId", event.gameId());
+        switch (event.kind()) {
+            case QUESTION ->
+                tell(
+                        event.eventId(),
+                        NotificationTemplate.GAME_QUESTION,
+                        peopleOfGames.accountsWithoutAnAnswer(event.gameId()),
+                        tokens);
+            case DAY_BEFORE ->
+                tell(
+                        event.eventId(),
+                        NotificationTemplate.GAME_REMINDER,
+                        athletes.resolveAthleteUserIds(event.gameId()),
+                        tokens);
+        }
+    }
+
+    @ApplicationModuleListener
     public void onGameMoved(GameMovedEvent event) {
         Map<String, Object> tokens = new HashMap<>();
         tokens.put("gameId", event.gameId());
@@ -100,24 +125,52 @@ class CoreEventNotificationListener {
 
     @ApplicationModuleListener
     public void onGamesChanged(GamesChangedEvent event) {
-        List<CreateNotificationRequest> requests =
-                gameIdsByRecipient(event.gameIds(), event.gameIdsWithAnotherStart(), event.actorId())
-                        .entrySet()
-                        .stream()
-                        .map(recipient -> new CreateNotificationRequest(
-                                event.eventId(),
-                                NotificationTemplate.GAMES_CHANGED,
-                                recipient.getKey(),
-                                Map.of("groupId", event.groupId(), "gameIds", recipient.getValue())))
-                        .toList();
-        log.debug(
-                "Telling {} people of {} changed games of group {}",
-                requests.size(),
-                event.gameIds().size(),
-                event.groupId());
-        if (!requests.isEmpty()) {
-            notificationPublisher.publish(requests);
+        tellEachOfTheirGames(
+                event.eventId(),
+                NotificationTemplate.GAMES_CHANGED,
+                gameIdsByRecipient(event.gameIds(), event.gameIdsWithAnotherStart(), event.actorId()),
+                Map.of("groupId", event.groupId()));
+    }
+
+    @ApplicationModuleListener
+    public void onAnswersChanged(AnswersChangedEvent event) {
+        Map<String, Object> tokens = new HashMap<>();
+        tokens.put("answer", event.answer().name());
+        if (event.changedById() != null) {
+            tokens.put("changedById", event.changedById());
         }
+        tellEachOfTheirGames(
+                event.eventId(),
+                NotificationTemplate.YOUR_ANSWER_CHANGED,
+                peopleOfGames.withGamesTheyMaySee(event.gameIdsByAccount()),
+                tokens);
+    }
+
+    @ApplicationModuleListener
+    public void onPlaceFree(PlaceFreeEvent event) {
+        Set<Long> waiting = new HashSet<>(peopleOfGames.accountsWaiting(event.gameId()));
+        waiting.remove(event.actorId());
+        tell(event.eventId(), NotificationTemplate.PLACE_FREE, waiting, Map.of("gameId", event.gameId()));
+    }
+
+    @ApplicationModuleListener
+    public void onAthleteCannotCome(AthleteCannotComeEvent event) {
+        Long gameId = event.gameId();
+        Set<Long> recipients = new HashSet<>();
+        if (event.late()) {
+            recipients.addAll(peopleOfGames.accountsToTellOfALateDropOut(gameId, event.userId()));
+        }
+        if (event.inviterId() != null) {
+            recipients.addAll(peopleOfGames
+                    .withGamesTheyMaySee(Map.of(event.inviterId(), List.of(gameId)))
+                    .keySet());
+        }
+        recipients.remove(event.userId());
+        tell(
+                event.eventId(),
+                NotificationTemplate.ATHLETE_CANNOT_COME,
+                recipients,
+                Map.of("gameId", gameId, "userId", event.userId()));
     }
 
     @ApplicationModuleListener
@@ -150,5 +203,23 @@ class CoreEventNotificationListener {
             return;
         }
         notificationPublisher.publish(CreateNotificationRequest.forRecipients(causeId, template, recipientIds, tokens));
+    }
+
+    private void tellEachOfTheirGames(
+            UUID causeId,
+            NotificationTemplate template,
+            Map<Long, List<Long>> gameIdsByRecipient,
+            Map<String, Object> sharedTokens) {
+        log.debug("Telling {} to {} recipients, each of their games", template, gameIdsByRecipient.size());
+        if (gameIdsByRecipient.isEmpty()) {
+            return;
+        }
+        List<CreateNotificationRequest> requests = new ArrayList<>();
+        gameIdsByRecipient.forEach((recipientId, gameIds) -> {
+            Map<String, Object> tokens = new HashMap<>(sharedTokens);
+            tokens.put("gameIds", gameIds);
+            requests.add(new CreateNotificationRequest(causeId, template, recipientId, tokens));
+        });
+        notificationPublisher.publish(requests);
     }
 }

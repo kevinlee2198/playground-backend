@@ -13,6 +13,9 @@ import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.service.GameGroupMembers;
 import com.wilton.playground.core.service.GameScoreService;
 import com.wilton.playground.core.service.LockedGame;
+import com.wilton.playground.core.service.dto.event.AnswersChangedEvent;
+import com.wilton.playground.core.service.dto.event.AthleteCannotComeEvent;
+import com.wilton.playground.core.service.dto.event.PlaceFreeEvent;
 import com.wilton.playground.user.domain.Person;
 import com.wilton.playground.user.service.PersonService;
 import java.time.Clock;
@@ -20,16 +23,20 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -44,6 +51,7 @@ class GameAnswers {
     private final GameScoreService gameScoreService;
     private final PersonService personService;
     private final GameGroupMembers gameGroupMembers;
+    private final ApplicationEventPublisher applicationEventPublisher;
     private final Clock clock;
 
     @Autowired
@@ -53,7 +61,8 @@ class GameAnswers {
             GameSides gameSides,
             GameScoreService gameScoreService,
             PersonService personService,
-            GameGroupMembers gameGroupMembers) {
+            GameGroupMembers gameGroupMembers,
+            ApplicationEventPublisher applicationEventPublisher) {
         this(
                 gameAthleteRepository,
                 gameSideRepository,
@@ -61,6 +70,7 @@ class GameAnswers {
                 gameScoreService,
                 personService,
                 gameGroupMembers,
+                applicationEventPublisher,
                 Clock.systemUTC());
     }
 
@@ -71,6 +81,7 @@ class GameAnswers {
             GameScoreService gameScoreService,
             PersonService personService,
             GameGroupMembers gameGroupMembers,
+            ApplicationEventPublisher applicationEventPublisher,
             Clock clock) {
         this.gameAthleteRepository = gameAthleteRepository;
         this.gameSideRepository = gameSideRepository;
@@ -78,6 +89,7 @@ class GameAnswers {
         this.gameScoreService = gameScoreService;
         this.personService = personService;
         this.gameGroupMembers = gameGroupMembers;
+        this.applicationEventPublisher = applicationEventPublisher;
         this.clock = clock;
     }
 
@@ -89,6 +101,16 @@ class GameAnswers {
         return ComingGames.hasBegun(game, clock.instant());
     }
 
+    boolean playsOnTheLastDay(GameAthlete athlete) {
+        return athlete.isPlays() && Attendance.isLastDay(athlete.getGame(), clock.instant());
+    }
+
+    void tellOfADropOut(Long gameId, Long userId, boolean late, Long inviterId) {
+        if (late || inviterId != null) {
+            applicationEventPublisher.publishEvent(new AthleteCannotComeEvent(gameId, userId, late, inviterId));
+        }
+    }
+
     void putMakerIn(Game newGame, Long makerId) {
         Instant now = clock.instant();
         if (!ComingGames.isComing(newGame, now)) {
@@ -97,7 +119,7 @@ class GameAnswers {
         GameAthlete maker = new GameAthlete(newGame, ownPerson(makerId), null);
         maker.sayIn();
         gameAthleteRepository.save(maker);
-        settle(newGame, now);
+        settle(newGame, now, false);
     }
 
     boolean putRegularsIn(Game game, List<Person> regulars) {
@@ -127,7 +149,7 @@ class GameAnswers {
             return false;
         }
         gameAthleteRepository.saveAll(placed);
-        settle(game, now);
+        settle(game, now, false);
         return true;
     }
 
@@ -156,7 +178,7 @@ class GameAnswers {
         }
         athlete.sayIn();
         gameAthleteRepository.save(athlete);
-        settle(game, now);
+        settle(game, now, false);
     }
 
     boolean sayCannot(LockedGame locked, Long userId) {
@@ -192,6 +214,9 @@ class GameAnswers {
         if (!roster.attendance().hasRoomFor(newcomers)) {
             throw new FullException();
         }
+        List<GameAthlete> notInBefore = athletes.stream()
+                .filter(athlete -> athlete.getAnswer() != GameAnswer.IN)
+                .toList();
         for (GameAthlete athlete : athletes) {
             athlete.sayIn();
             if (side != null) {
@@ -199,6 +224,9 @@ class GameAnswers {
             }
         }
         gameAthleteRepository.saveAll(athletes);
+        if (roster.attendance().coming()) {
+            tellOfAnAnswer(game, GameAnswer.IN, notInBefore, actorId);
+        }
     }
 
     private static boolean hasToAnswerThemselves(GameAthlete athlete, Game game, Long actorId) {
@@ -216,7 +244,7 @@ class GameAnswers {
             athlete.moveTo(side);
         }
         gameAthleteRepository.save(athlete);
-        settle(game, now);
+        settle(game, now, false);
         return athlete;
     }
 
@@ -236,22 +264,28 @@ class GameAnswers {
         if (losingTheirPlace.isEmpty() && sayingOut.isEmpty()) {
             return false;
         }
-        giveUpPlaces(game, losingTheirPlace, sayingOut);
+        List<GameAthlete> takenOff = athletes.stream()
+                .filter(athlete -> athlete.getAnswer() != GameAnswer.OUT)
+                .toList();
+        tell(List.of(giveUpPlaces(game, losingTheirPlace, sayingOut)), actorId);
+        tellOfAnAnswer(game, GameAnswer.OUT, takenOff, actorId);
         return true;
     }
 
-    boolean removeAccount(LockedGame locked, Long userId) {
-        Game game = locked.game();
-        GameAthlete athlete = gameAthleteRepository
-                .findByGame_IdAndPerson_UserId(game.getId(), userId)
-                .orElse(null);
-        if (athlete == null) {
-            return false;
+    Set<Long> removeAccount(Collection<LockedGame> lockedGames, Long userId) {
+        List<Settled> settled = new ArrayList<>();
+        for (LockedGame locked : lockedGames) {
+            Game game = locked.game();
+            gameAthleteRepository
+                    .findByGame_IdAndPerson_UserId(game.getId(), userId)
+                    .ifPresent(athlete -> {
+                        Set<GameAthlete> losingTheirPlace = guestsOf(List.of(athlete));
+                        losingTheirPlace.add(athlete);
+                        settled.add(giveUpPlaces(game, losingTheirPlace, List.of()));
+                    });
         }
-        Set<GameAthlete> losingTheirPlace = guestsOf(List.of(athlete));
-        losingTheirPlace.add(athlete);
-        giveUpPlaces(game, losingTheirPlace, List.of());
-        return true;
+        tell(settled, userId);
+        return settled.stream().map(Settled::gameId).collect(Collectors.toSet());
     }
 
     private Set<GameAthlete> guestsOf(Collection<GameAthlete> hosts) {
@@ -259,8 +293,10 @@ class GameAnswers {
                 hosts.stream().map(GameAthlete::getId).toList()));
     }
 
-    private void giveUpPlaces(Game game, Set<GameAthlete> losingTheirPlace, List<GameAthlete> sayingOut) {
+    private Settled giveUpPlaces(Game game, Set<GameAthlete> losingTheirPlace, List<GameAthlete> sayingOut) {
         boolean ofLeague = game.getLeagueId() != null;
+        boolean aPlayerGoes =
+                Stream.concat(losingTheirPlace.stream(), sayingOut.stream()).anyMatch(GameAthlete::isPlays);
         Set<Long> sidesWithoutTheirAthlete = gameSides.ruleOf(game).isSingles()
                 ? Stream.concat(losingTheirPlace.stream(), ofLeague ? Stream.empty() : sayingOut.stream())
                         .filter(athlete -> athlete.getSide() != null)
@@ -275,7 +311,7 @@ class GameAnswers {
             }
         }
         deleteSides(sidesWithoutTheirAthlete);
-        settle(game, clock.instant());
+        return settle(game, clock.instant(), aPlayerGoes);
     }
 
     private Predicate<Long> accountsExpectedIn(Game game) {
@@ -330,17 +366,17 @@ class GameAnswers {
         deleteSides(emptiedSides);
     }
 
-    void settleAfterAChange(LockedGame locked) {
+    Settled settleAfterAChange(LockedGame locked, boolean hasOtherPlaces) {
         Game game = locked.game();
         Instant now = clock.instant();
         if (!ComingGames.isComing(game, now)) {
-            return;
+            return Settled.withoutNews(game.getId());
         }
         ParticipationRule rule = gameSides.ruleOf(game);
         if (rule.isSingles() && !rule.addsASideEach(game.getPlaces())) {
             deleteSidesWithoutAScore(game);
         }
-        settle(game, now);
+        return settle(game, now, hasOtherPlaces);
     }
 
     boolean clearSidesForAnotherFormat(LockedGame locked) {
@@ -376,7 +412,35 @@ class GameAnswers {
         deleteSides(sideIds);
     }
 
-    private void settle(Game game, Instant now) {
+    void tell(Collection<Settled> settled, Long actorId) {
+        Map<Long, List<Long>> gameIdsByAccount = new HashMap<>();
+        for (Settled game : settled) {
+            for (Long accountId : game.movedUpIds()) {
+                gameIdsByAccount
+                        .computeIfAbsent(accountId, _ -> new ArrayList<>())
+                        .add(game.gameId());
+            }
+        }
+        gameIdsByAccount.remove(actorId);
+        if (!gameIdsByAccount.isEmpty()) {
+            applicationEventPublisher.publishEvent(AnswersChangedEvent.movedUp(gameIdsByAccount));
+        }
+        settled.stream()
+                .filter(Settled::hasAPlaceForWhoWaits)
+                .forEach(game -> applicationEventPublisher.publishEvent(new PlaceFreeEvent(game.gameId(), actorId)));
+    }
+
+    private void tellOfAnAnswer(Game game, GameAnswer answer, Collection<GameAthlete> changed, Long actorId) {
+        Map<Long, List<Long>> gameIdsByAccount = changed.stream()
+                .map(athlete -> athlete.getPerson().getUserId())
+                .filter(accountId -> accountId != null && !accountId.equals(actorId))
+                .collect(Collectors.toMap(Function.identity(), _ -> List.of(game.getId())));
+        if (!gameIdsByAccount.isEmpty()) {
+            applicationEventPublisher.publishEvent(AnswersChangedEvent.by(actorId, answer, gameIdsByAccount));
+        }
+    }
+
+    private Settled settle(Game game, Instant now, boolean mayHaveNewRoom) {
         gameAthleteRepository.flush();
         Roster roster = rosterOf(game, now);
         List<GameAthlete> movingUp = roster.athletes().stream()
@@ -393,6 +457,13 @@ class GameAnswers {
                     game,
                     roster.athletes().stream().filter(GameAthlete::isPlays).toList());
         }
+        return new Settled(
+                game.getId(),
+                movingUp.stream()
+                        .map(athlete -> athlete.getPerson().getUserId())
+                        .filter(Objects::nonNull)
+                        .toList(),
+                mayHaveNewRoom && roster.attendance().hasAPlaceForWhoWaits());
     }
 
     private void giveASideEach(Game game, List<GameAthlete> playing) {

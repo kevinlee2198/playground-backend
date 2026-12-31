@@ -143,7 +143,7 @@ class PlayersOfAGameHearIntegrationTest extends AbstractGameRecordingIntegration
     private List<Object> eventsOf(Long gameId) {
         return List.of(
                 new GameStartedEvent(gameId),
-                new GameMovedEvent(gameId, owner.id(), null, false),
+                new GameMovedEvent(gameId, owner.id(), null),
                 new GameCancelledEvent(gameId, owner.id()),
                 new GameResumedEvent(gameId, owner.id()),
                 new GamesChangedEvent(1L, owner.id(), Set.of(gameId), Set.of()));
