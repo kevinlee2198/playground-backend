@@ -33,7 +33,7 @@ import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.util.StringUtils;
 
-class StatsHiddenPlayersIntegrationTest extends AbstractGameRecordingIntegrationTest {
+class StatsOfNamelessAthletesIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static final String FIVE_ON_FIVE = "format: FIVE_ON_FIVE";
     private static final Pattern NUMBER = Pattern.compile("\\d+");
@@ -153,6 +153,20 @@ class StatsHiddenPlayersIntegrationTest extends AbstractGameRecordingIntegration
                 (String) map(listOf(byPlace.get("edges")).getLast().get("node")).get("id"));
         assertThat(numbersIn(endCursor(byPlace))).containsExactlyInAnyOrder(row, place);
         assertThat(numbersIn(endCursor(byAssists))).containsExactlyInAnyOrder(row, place, 2L);
+    }
+
+    @Test
+    void aCursorOfAnotherOrder_isRefused() {
+        String gameId = basketballGameWithBothRows();
+        String cursor = endCursor(page(viewer, gameId, "[]", "first: 1, after: $cursor", null));
+
+        assertThat(errorClassifications(viewer, """
+                        query {
+                          basketballStats(input: { gameIds: [%s] }, sort: [{ field: ASSISTS, direction: DESC }], first: 1, after: "%s") {
+                            edges { node { id } }
+                          }
+                        }
+                        """.formatted(gameId, cursor))).containsExactly("BAD_REQUEST");
     }
 
     @ParameterizedTest

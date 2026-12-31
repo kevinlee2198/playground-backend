@@ -34,7 +34,7 @@ import org.springframework.util.CollectionUtils;
 @Service
 class StatisticServiceImpl implements StatisticService {
 
-    private static final String PLAYER_STATS = "player_stats";
+    private static final String ATHLETE_STATS = "athlete_stats";
 
     private final StatisticCategories categories;
     private final StatisticSaver statisticSaver;
@@ -85,7 +85,7 @@ class StatisticServiceImpl implements StatisticService {
             PlaygroundPrincipal principal,
             Set<Long> linkGrantedGameIds) {
         PermissionPrincipal permPrincipal = gamePermissionPrincipals.build(principal);
-        PlanResourcesResult statPlan = permissionService.planResources(permPrincipal, PLAYER_STATS, "read");
+        PlanResourcesResult statPlan = permissionService.planResources(permPrincipal, ATHLETE_STATS, "read");
         QueryPlanResult<T> statResult = JpaQueryPlanAdapter.toSpecification(statPlan, Map.of());
 
         return switch (statResult) {
@@ -94,7 +94,7 @@ class StatisticServiceImpl implements StatisticService {
             case QueryPlanResult.AlwaysAllowed<?> _ ->
                 executeWithGameVisibility(repository, requested, scrollable, permPrincipal, linkGrantedGameIds);
             case QueryPlanResult.Conditional<?> _ ->
-                throw new IllegalStateException("Unexpected CONDITIONAL plan result for " + PLAYER_STATS
+                throw new IllegalStateException("Unexpected CONDITIONAL plan result for " + ATHLETE_STATS
                         + " READ. The policy should produce ALWAYS_ALLOWED for read.");
         };
     }

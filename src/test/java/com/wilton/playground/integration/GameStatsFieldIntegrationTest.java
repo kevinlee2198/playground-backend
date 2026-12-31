@@ -56,7 +56,7 @@ class GameStatsFieldIntegrationTest extends AbstractGameRecordingIntegrationTest
     }
 
     @ParameterizedTest
-    @MethodSource("com.wilton.playground.integration.StatsHiddenPlayersIntegrationTest#everyStatistic")
+    @MethodSource("com.wilton.playground.integration.StatsOfNamelessAthletesIntegrationTest#everyStatistic")
     void everyCategory_equalsTheListQuery_alsoOnAPrivateGame(
             StatsMutation statistic, String sport, String metadata, String values) {
         String gameId = startedGame(owner, sport, metadata, viewer, member);

@@ -199,6 +199,19 @@ class StartedGamesInListsIntegrationTest extends AbstractGameRecordingIntegratio
         assertThat(walked).containsExactlyElementsOf(expected);
     }
 
+    @Test
+    void aCursorOfAnotherOrder_isRefused() {
+        planned(now.plus(HOUR));
+        String unsorted = "games(input: { userId: %d }, first: 1".formatted(owner.id());
+        String cursor = read("games", unsorted + ")").endCursor();
+
+        assertThat(errorClassifications(
+                        owner,
+                        "query { %s, sort: [{ field: START_DATE, direction: DESC }], after: \"%s\") { edges { node { id } } } }"
+                                .formatted(unsorted, cursor)))
+                .containsExactly("BAD_REQUEST");
+    }
+
     private String planned(Instant start) {
         Map<String, Object> created = mutation(
                 owner,

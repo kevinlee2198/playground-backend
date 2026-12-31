@@ -36,7 +36,7 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
     private static final String FOOTBALL = "{ football: { format: FLAG_FOOTBALL } }";
 
     static Stream<Arguments> everyMutation() {
-        return StatsHiddenPlayersIntegrationTest.everyStatistic()
+        return StatsOfNamelessAthletesIntegrationTest.everyStatistic()
                 .map(Arguments::get)
                 .map(statistic ->
                         arguments(statistic[0], "{ %s: { %s } }".formatted(statistic[1], statistic[2]), statistic[3]));
