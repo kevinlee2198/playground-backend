@@ -163,10 +163,6 @@ class RosterTestFixtures {
         return jdbc.queryForObject("SELECT game_id FROM game_side WHERE id = ?", Long.class, teamId);
     }
 
-    String nameOfTeam(Long teamId) {
-        return jdbc.queryForObject("SELECT name FROM game_side WHERE id = ?", String.class, teamId);
-    }
-
     List<Long> leagueTeamsIn(Long gameId) {
         return jdbc.queryForList(
                 "SELECT league_team_id FROM game_side WHERE game_id = ? ORDER BY side_number", Long.class, gameId);

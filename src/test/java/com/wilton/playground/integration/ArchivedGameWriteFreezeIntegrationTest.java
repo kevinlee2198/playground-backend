@@ -698,7 +698,7 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     private List<String> sideNames(Long gameId) {
-        return rosters.sidesOf(gameId).stream().map(rosters::nameOfTeam).toList();
+        return rosters.teamNamesOf(gameId);
     }
 
     private List<Long> roster(Long sideId) {
