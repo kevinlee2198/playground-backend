@@ -20,7 +20,8 @@ public interface GameInvitationService {
 
     GameInvitation cancelInvitation(Long invitationId, PlaygroundPrincipal principal);
 
-    Window<GameInvitation> getGameInvitations(Long gameId, GameInvitationStatus status, Scrollable scrollable);
+    Window<GameInvitation> getGameInvitations(
+            Long gameId, GameInvitationStatus status, Scrollable scrollable, PlaygroundPrincipal principal);
 
     Map<Long, GameInvitation> getViewerInvitationsByGameIds(Set<Long> gameIds, Long userId);
 

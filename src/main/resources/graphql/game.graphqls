@@ -60,8 +60,8 @@ enum GameVisibility {
 }
 
 """
-Which participants can enter a Game's statistics, next to the people who run it: its owner, its editors and the admins
-of its League or Group, who can enter anyone's in every mode.
+Which participants can enter a Game's statistics, next to the people who run it (see GameAction), who can enter anyone's
+in every mode.
 
 Entry is open while the Game is IN_PROGRESS or COMPLETE, and while it is SCHEDULED once a result was reported, confirmed
 or not. While it is FINALIZED, only the people who run it can enter statistics. Nobody can while it is SCHEDULED without
@@ -478,7 +478,7 @@ type Game implements Node {
   """Set exactly when the game is in a Season."""
   kind: GameKind
   """
-  Who can enter statistics for this game.
+  Who can enter statistics for this game. In a League this is League.statEntryMode, the same for all of its games.
   """
   statEntryMode: StatEntryMode!
   """How this game began."""
@@ -539,8 +539,8 @@ type Game implements Node {
     before: String
   ): GameMemberConnection!
   """
-  Invitations to this game. Only visible to organizers (owner/editor).
-  Returns empty connection for non-managers.
+  Invitations to this game, for the people who run it (see GameAction), also when INVITE is false because the game is
+  over. An empty connection for everybody else.
   """
   invitations(
     status: GameInvitationStatus
@@ -570,14 +570,31 @@ extend type Game {
   can(action: GameAction!): Boolean!
 }
 
-"""What a person may do about a Game."""
+"""
+What a person may do about a Game. The people who run it are, for a League's game, the League's admins; for a Group's
+game, the Group's admins and, while they are members of the Group, the game's owner and editors; for any other game, its
+owner and editors.
+"""
 enum GameAction {
   UPDATE
+  """
+  Choose who can view the game, with updateGame. In a Group only for the Group's admins, in a League only for the League's
+  admins, and for nobody while the League is UNLISTED.
+  """
+  SET_VISIBILITY
+  """
+  For the owner, and for the admins of the game's League or Group. In a League only for its admins, and for nobody once
+  the result is final or the game was forfeited.
+  """
   DELETE
   START
   END
   FINALIZE_RESULTS
   UNFINALIZE_RESULTS
+  """
+  Name editors and pass the ownership on. For the owner, and for a Group's admins while the game has no owner. For nobody
+  in a League's game.
+  """
   MANAGE_EDITORS
   INVITE
   """Add, move and remove other people, and remove teams. Stays true when the game is full."""
@@ -1011,9 +1028,16 @@ input UpdateGameInput {
   Omit to leave unchanged. Null is refused.
   """
   metadata: GameMetadataInput
-  """Omit to leave unchanged. Null is refused. A LOGGED game and a game of a League or a Group accept only PUBLIC or PRIVATE; PROTECTED returns an InputError. Changing a LOGGED game from PUBLIC to PRIVATE replaces its link (Game.shareToken), so links shared before stop working."""
+  """
+  Omit to leave unchanged. Null is refused. Sending it, also unchanged, needs can(action: SET_VISIBILITY).
+  A LOGGED game and a game of a League or a Group accept only PUBLIC or PRIVATE; PROTECTED returns an InputError.
+  Changing a LOGGED game from PUBLIC to PRIVATE replaces its link (Game.shareToken), so links shared before stop working.
+  """
   visibility: GameVisibility
-  """Omit to leave unchanged. Null is refused. Fixed at SELF_REPORT on a game whose result was entered after it was played."""
+  """
+  Omit to leave unchanged. Null is refused. Fixed at SELF_REPORT on a game whose result was entered after it was played.
+  An InputError for a League's game: the League chooses for all of its games, with updateLeague.
+  """
   statEntryMode: StatEntryMode
   """
   How many people can be in. Omit to leave unchanged. Null removes the limit. A number is refused in a League's game.
@@ -1117,9 +1141,9 @@ type EndGameResponse {
 }
 
 """
-Finalize game results. Participants can then no longer change statistics or rosters. The Game's owner, its
-editors and the admins of its League or Group can still change what they could while it was COMPLETE, and can undo this
-with unfinalizeGameResults.
+Finalize game results. Participants can then no longer change statistics or rosters. The people who
+run the Game (see GameAction) can still change what they could while it was COMPLETE, and can undo this with
+unfinalizeGameResults.
 """
 input FinalizeGameResultsInput {
   id: ID!

@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -31,6 +32,7 @@ import com.wilton.playground.core.domain.MediaType;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.repository.GameMediaRepository;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameAthleteUserIdResolver;
@@ -137,6 +139,7 @@ class GameMediaServiceImplTest {
                 linkSubmissionRateLimiter,
                 resourceService,
                 permissionService,
+                new GamePermissionPrincipals(_ -> TestConstants.NO_COMMUNITIES, mock()),
                 gameAthleteUserIdResolver,
                 gameOwnershipResolver,
                 gameService,

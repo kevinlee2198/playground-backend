@@ -150,8 +150,7 @@ class ClosedLeagueGamesIntegrationTest extends AbstractGameRecordingIntegrationT
 
         setLeague("UNLISTED");
 
-        assertThat(visibilityAfter("PRIVATE")).isEqualTo("PRIVATE");
-        assertThat(visibilityAfter("PUBLIC")).isEqualTo("PRIVATE");
+        assertThat(read(admin, gameId, "visibility")).containsEntry("visibility", "PRIVATE");
         setLeague("PUBLIC");
         assertThat(read(stranger, gameId, "visibility")).containsEntry("visibility", "PUBLIC");
     }

@@ -82,10 +82,16 @@ public class Game extends AbstractAuditingEntity<Long> {
     @Enumerated(value = EnumType.STRING)
     private GameVisibility audience;
 
-    @NotNull
+    @Formula(GameAudience.CLOSED_FORMULA)
+    private boolean closedByItsLeague;
+
     @Column(name = "stat_entry_mode")
     @Enumerated(value = EnumType.STRING)
     private StatEntryMode statEntryMode = StatEntryMode.OPEN;
+
+    @Formula("(select l.stat_entry_mode from season s join league l on l.id = s.league_id where s.id = season_id)")
+    @Enumerated(value = EnumType.STRING)
+    private StatEntryMode leagueStatEntryMode;
 
     @Column(name = "places")
     private Integer places;
@@ -260,12 +266,16 @@ public class Game extends AbstractAuditingEntity<Long> {
         return audience;
     }
 
+    public boolean isClosedByItsLeague() {
+        return closedByItsLeague;
+    }
+
     public boolean isFinalized() {
         return gameStatus == GameStatus.FINALIZED;
     }
 
     public StatEntryMode getStatEntryMode() {
-        return statEntryMode;
+        return seasonId == null ? statEntryMode : leagueStatEntryMode;
     }
 
     public void setStatEntryMode(StatEntryMode statEntryMode) {

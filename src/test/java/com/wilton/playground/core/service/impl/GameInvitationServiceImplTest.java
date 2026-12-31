@@ -11,6 +11,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -35,6 +36,8 @@ import com.wilton.playground.core.domain.GameInvitationStatus;
 import com.wilton.playground.core.domain.LeagueOfGame;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.repository.GameInvitationRepository;
+import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameAthleteUserIdResolver;
@@ -50,6 +53,7 @@ import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -72,6 +76,9 @@ class GameInvitationServiceImplTest {
 
     @Mock
     private GameInvitationRepository gameInvitationRepository;
+
+    @Mock
+    private GameRepository gameRepository;
 
     @Mock
     private PlaygroundUserRepository playgroundUserRepository;
@@ -105,8 +112,10 @@ class GameInvitationServiceImplTest {
         MockitoAnnotations.openMocks(this);
         gameInvitationService = new GameInvitationServiceImpl(
                 gameInvitationRepository,
+                gameRepository,
                 playgroundUserRepository,
                 permissionService,
+                new GamePermissionPrincipals(_ -> TestConstants.NO_COMMUNITIES, mock()),
                 gameOwnershipResolver,
                 gameAthleteUserIdResolver,
                 followService,
@@ -720,7 +729,10 @@ class GameInvitationServiceImplTest {
                             gameId, status, scrollable.position(), scrollable.limit(), scrollable.sort()))
                     .thenReturn(expectedWindow);
 
-            Window<GameInvitation> result = gameInvitationService.getGameInvitations(gameId, status, scrollable);
+            stubMayInvite(gameId, true);
+
+            Window<GameInvitation> result =
+                    gameInvitationService.getGameInvitations(gameId, status, scrollable, TestConstants.principal(1L));
 
             assertThat(result).isEqualTo(expectedWindow);
             verify(gameInvitationRepository)
@@ -739,12 +751,35 @@ class GameInvitationServiceImplTest {
                             gameId, scrollable.position(), scrollable.limit(), scrollable.sort()))
                     .thenReturn(expectedWindow);
 
-            Window<GameInvitation> result = gameInvitationService.getGameInvitations(gameId, null, scrollable);
+            stubMayInvite(gameId, true);
+
+            Window<GameInvitation> result =
+                    gameInvitationService.getGameInvitations(gameId, null, scrollable, TestConstants.principal(1L));
 
             assertThat(result).isEqualTo(expectedWindow);
             verify(gameInvitationRepository)
                     .findByGame_Id(gameId, scrollable.position(), scrollable.limit(), scrollable.sort());
             verify(gameInvitationRepository, never()).findByGame_IdAndStatus(any(), any(), any(), any(), any());
+        }
+
+        @Test
+        void whoMayNotInvite_seesNone() {
+            stubMayInvite(1L, false);
+
+            for (PlaygroundPrincipal viewer : Arrays.asList(TestConstants.principal(1L), null)) {
+                assertThat(gameInvitationService.getGameInvitations(1L, null, Scrollable.ofSize(10), viewer))
+                        .isEmpty();
+            }
+
+            verifyNoInteractions(gameInvitationRepository);
+        }
+
+        private void stubMayInvite(Long gameId, boolean may) {
+            when(gameRepository.findById(gameId)).thenReturn(Optional.of(createGame(gameId)));
+            stubOwnershipResolve(gameId, 1L);
+            when(permissionService.hasPermission(
+                            any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
+                    .thenReturn(Map.of(PlaygroundResourceAction.SEND_INVITATION, may));
         }
     }
 

@@ -20,6 +20,7 @@ import com.wilton.playground.core.domain.MediaSource;
 import com.wilton.playground.core.domain.MediaType;
 import com.wilton.playground.core.repository.GameMediaRepository;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameAthleteUserIdResolver;
@@ -71,6 +72,7 @@ class GameMediaServiceImpl implements GameMediaService {
     private final LinkSubmissionRateLimiter linkSubmissionRateLimiter;
     private final ResourceService resourceService;
     private final PermissionService permissionService;
+    private final GamePermissionPrincipals gamePermissionPrincipals;
     private final GameAthleteUserIdResolver gameAthleteUserIdResolver;
     private final GameOwnershipResolver gameOwnershipResolver;
     private final GameService gameService;
@@ -87,6 +89,7 @@ class GameMediaServiceImpl implements GameMediaService {
             LinkSubmissionRateLimiter linkSubmissionRateLimiter,
             ResourceService resourceService,
             PermissionService permissionService,
+            GamePermissionPrincipals gamePermissionPrincipals,
             GameAthleteUserIdResolver gameAthleteUserIdResolver,
             GameOwnershipResolver gameOwnershipResolver,
             GameService gameService,
@@ -100,6 +103,7 @@ class GameMediaServiceImpl implements GameMediaService {
         this.linkSubmissionRateLimiter = linkSubmissionRateLimiter;
         this.resourceService = resourceService;
         this.permissionService = permissionService;
+        this.gamePermissionPrincipals = gamePermissionPrincipals;
         this.gameAthleteUserIdResolver = gameAthleteUserIdResolver;
         this.gameOwnershipResolver = gameOwnershipResolver;
         this.gameService = gameService;
@@ -240,15 +244,18 @@ class GameMediaServiceImpl implements GameMediaService {
 
         canUserPerformActionStrict(
                 permissionService,
-                principal,
+                gamePermissionPrincipals.build(principal),
                 GAME_MEDIA_ENTITY_NAME,
                 gameMedia,
                 PlaygroundResourceAction.DELETE,
-                ResourceAttributeEnrichers.gameMediaContext(
-                        gameMedia.getCreatedBy(),
-                        ownership.ownerId(),
-                        ownership.editorIds(),
-                        List.copyOf(athleteUserIds)));
+                ResourceAttributeEnrichers.withGameScope(
+                        ResourceAttributeEnrichers.gameMediaContext(
+                                gameMedia.getCreatedBy(),
+                                ownership.ownerId(),
+                                ownership.editorIds(),
+                                List.copyOf(athleteUserIds)),
+                        game.getGroupId(),
+                        game.getLeagueId()));
     }
 
     private Game requireReadableGame(Long gameId, PlaygroundPrincipal principal) {
