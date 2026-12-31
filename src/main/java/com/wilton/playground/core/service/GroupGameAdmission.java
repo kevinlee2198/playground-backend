@@ -2,10 +2,6 @@ package com.wilton.playground.core.service;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 
-/**
- * Lets core ask whether somebody may give a group a game without depending on the module that owns groups.
- * Implemented by the league module.
- */
 public interface GroupGameAdmission {
 
     /**

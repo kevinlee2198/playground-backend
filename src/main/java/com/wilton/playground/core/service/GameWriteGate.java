@@ -64,10 +64,6 @@ public class GameWriteGate {
         return lockForWrite(gameId, null);
     }
 
-    /**
-     * {@link #lockForWrite(Long)} for a game that moves into a group: share-locks that group together with the league or
-     * group the game belongs to now, in id order, so that two moves in opposite directions never wait for each other.
-     */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<LockedGame> lockForWrite(Long gameId, Long newGroupId) {
         GameParentLock parentLock = lockParentsOf(List.of(gameId), newGroupId);
