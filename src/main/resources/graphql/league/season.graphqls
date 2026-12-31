@@ -19,8 +19,8 @@ enum SeasonStatus {
 }
 
 """
-A time period within a League. Season date boundaries are informational —
-Games are not constrained to a Season's `startDate`/`endDate` window.
+A time period within a League. Games are not constrained to a Season's
+`startDate`/`endDate` window.
 """
 type Season implements Node {
   id: ID!

@@ -45,7 +45,7 @@ type League implements Community & Node {
   status: LeagueStatus!
   """When it was archived. Null while it is active."""
   archivedAt: DateTime
-  """IANA timezone id (e.g., `America/New_York`). Used for season end-of-day auto-transitions."""
+  """IANA timezone id (e.g., `America/New_York`). Used for season end-of-day auto-transitions and `currentSeason`."""
   timezone: String!
   """
   Current logo, always an ImageResource. Null when no logo is set. Set it with requestUpload (leagueLogo)

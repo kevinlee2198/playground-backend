@@ -572,7 +572,7 @@ class SeasonServiceImplTest {
 
         @Test
         void aSeasonThatRunsToday_beforeAnEndedOne_andBeforeOneToCome() {
-            assertThat(currentOf(season(1L, SEP_1, DEC_31), season(2L, OCT_1, NOV_30), season(3L, JAN_15, null)))
+            assertThat(currentOf(season(1L, SEP_1, DEC_1), season(2L, OCT_1, NOV_30), season(3L, JAN_15, null)))
                     .isEqualTo(1L);
         }
 
