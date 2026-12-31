@@ -25,3 +25,11 @@ extend type Game {
   """
   viewerLeagueRole: LeagueGameRole
 }
+
+extend type GameSide {
+  """
+  The team of the League that plays on this side. Null in a game outside a League, on a side without such a team, and
+  when Game.league is null for this viewer.
+  """
+  leagueTeam: LeagueTeam
+}

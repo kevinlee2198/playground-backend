@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
@@ -392,13 +393,14 @@ class GroupAndFeedGamesVisibilityIntegrationTest extends AbstractGameRecordingIn
                 .containsExactly(first, cancelled, second);
     }
 
-    @Test
-    void aLeagueTeam_isNoFilterForAGroupsGames() {
+    @ParameterizedTest
+    @ValueSource(strings = {"leagueTeamId", "divisionId"})
+    void whatOnlyALeagueHas_isNoFilterForAGroupsGames(String filter) {
         String asked = "query { group(id: %s) { games(first: 10, filter: { %s }) { edges { node { id } } } } }";
 
-        assertThat(errorClassifications(owner, asked.formatted(groupId, "leagueTeamId: 1")))
+        assertThat(errorClassifications(owner, asked.formatted(groupId, filter + ": 1")))
                 .containsExactly("BAD_REQUEST");
-        assertThat(field(body(owner, asked.formatted(groupId, "leagueTeamId: null")), "group"))
+        assertThat(field(body(owner, asked.formatted(groupId, filter + ": null")), "group"))
                 .containsKey("games");
     }
 

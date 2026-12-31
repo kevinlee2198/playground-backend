@@ -508,7 +508,7 @@ class GameResultSchemaContributorTest {
         }
 
         private static GameSideGraphQLDto shown(Long id, Long gameId) {
-            return new GameSideGraphQLDto(id, gameId, "Team " + id, null, SportType.SOCCER);
+            return new GameSideGraphQLDto(id, gameId, "Team " + id, null, SportType.SOCCER, null);
         }
 
         @Test

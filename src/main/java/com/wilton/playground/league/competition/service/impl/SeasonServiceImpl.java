@@ -32,7 +32,6 @@ import com.wilton.playground.league.exception.SeasonNotFoundException;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
-import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.CommunityNames;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
@@ -70,8 +69,6 @@ import org.springframework.transaction.annotation.Transactional;
 class SeasonServiceImpl implements SeasonService {
 
     private static final Logger log = LoggerFactory.getLogger(SeasonServiceImpl.class);
-
-    static final String SEASON_RESOURCE_KIND = ResourceKinds.SEASON;
 
     private final SeasonRepository seasonRepository;
     private final LeagueRepository leagueRepository;
@@ -359,7 +356,9 @@ class SeasonServiceImpl implements SeasonService {
                 .filter(season ->
                         openLeagues.containsKey(season.getLeagueId()) && !withAPlayedGame.contains(season.getId()))
                 .collect(Collectors.toMap(
-                        Season::getId, season -> resource(season.getId(), openLeagues.get(season.getLeagueId()))));
+                        Season::getId,
+                        season -> LeaguePermissionContext.seasonResource(
+                                season.getId(), openLeagues.get(season.getLeagueId()))));
     }
 
     @Override
@@ -421,7 +420,8 @@ class SeasonServiceImpl implements SeasonService {
     public Window<Game> findGamesForSeason(
             Long seasonId, Long leagueId, GamesOfFilter filter, Scrollable scrollable, PlaygroundPrincipal principal) {
         League league = requireLeague(leagueId);
-        if (!permissionContext.isAllowed(principal, resource(seasonId, league), PlaygroundResourceAction.READ)) {
+        if (!permissionContext.isAllowed(
+                principal, LeaguePermissionContext.seasonResource(seasonId, league), PlaygroundResourceAction.READ)) {
             return Window.from(List.of(), _ -> ScrollPosition.keyset(), false);
         }
         return gameService.getGamesOfSeason(seasonId, filter, scrollable, principal);
@@ -434,7 +434,8 @@ class SeasonServiceImpl implements SeasonService {
     private void assertLeagueAllowed(
             PlaygroundPrincipal principal, Long seasonId, League league, PlaygroundResourceAction action) {
         try {
-            permissionContext.assertAllowed(principal, resource(seasonId, league), action);
+            permissionContext.assertAllowed(
+                    principal, LeaguePermissionContext.seasonResource(seasonId, league), action);
         } catch (AccessDeniedException e) {
             throw new InsufficientLeagueRoleException(league.getId(), "LEAGUE_ADMIN");
         }
@@ -444,13 +445,5 @@ class SeasonServiceImpl implements SeasonService {
         if (start != null && end != null && end.isBefore(start)) {
             throw new InvalidDateRangeException("Season", start, end);
         }
-    }
-
-    private PermissionResource resource(Long id, League league) {
-        return PermissionResource.builder()
-                .kind(SEASON_RESOURCE_KIND)
-                .id(id == null ? null : id.toString())
-                .attributes(LeaguePermissionContext.leagueAttributes(league))
-                .build();
     }
 }

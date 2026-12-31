@@ -73,6 +73,11 @@ public class LeaguePrincipalAttributeContributor
     }
 
     @Override
+    public Set<Long> leagueTeamIdsOfDivision(Long divisionId) {
+        return leagueTeamRepository.findIdsByDivisionId(divisionId);
+    }
+
+    @Override
     public CommunityAccess load(PlaygroundPrincipal principal) {
         CommunityRoles roles = communityRoles(principal);
         return new CommunityAccess(

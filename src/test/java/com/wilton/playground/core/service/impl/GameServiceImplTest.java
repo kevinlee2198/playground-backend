@@ -213,7 +213,8 @@ class GameServiceImplTest {
                 gameCommands,
                 gameActions,
                 new GameMover(placeTimeZones, gameAnswers, applicationEventPublisher),
-                gameAnswers);
+                gameAnswers,
+                mock());
 
         when(gameAnswers.isComing(any())).thenReturn(true);
         when(gameAthleteUserIdResolver.resolvePlaceUserIds(any())).thenReturn(Set.of());
