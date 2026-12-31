@@ -37,9 +37,9 @@ public interface GameEventPublisher {
 
     /**
      * Has every subscriber of these games, signed in or not, read the game again, after the current transaction commits
-     * and before the transaction's other events. For a change that lets other people see the games without changing the
-     * games themselves, such as a league that closes. Does not raise a revision, takes no lock and runs no statement of
-     * its own. Fails without a transaction.
+     * and before the transaction's other events. For a change to who may see the games, or do something in them,
+     * without changing the games themselves, such as a league that closes. Does not raise a revision, takes no lock and
+     * runs no statement of its own. Fails without a transaction.
      */
     void pushAudienceChanged(Collection<Long> gameIds);
 }

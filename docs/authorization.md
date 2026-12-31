@@ -272,13 +272,15 @@ While nobody owns a game of a group, the group's admins may call all three. In a
 | --------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `visibility`    | `PUBLIC` / `PROTECTED` / `PRIVATE`                                                 | Controls who can discover, view, and join the game. `PUBLIC`: anyone can view and self-join. `PROTECTED`: anyone can view, only the owner, editors, admins and accepted invitees can join. `PRIVATE`: only involved people can view, and the same people as for `PROTECTED` can join. In a league's game the league fills the sides, whatever the visibility, and an `UNLISTED` league makes it `PRIVATE`. Defaults to `PUBLIC`. |
 | `gameStatus`    | `SCHEDULED` / `IN_PROGRESS` / `COMPLETE` / `FINALIZED` / `CANCELLED` / `FORFEITED` | The game's lifecycle state. In a `FINALIZED` game only the owner, editors and admins can change statistics, sides and athletes. They can unfinalize it (`FINALIZED` → `COMPLETE`). A `CANCELLED` or `FORFEITED` game stays so.                                                                              |
-| `statEntryMode` | `OPEN` / `SELF_REPORT` / `MANAGER_ONLY`                                            | Controls which athletes can enter statistics while the game is not finalized. Defaults to `OPEN`.                                                                                                                                                                                                           |
+| `statEntryMode` | `OPEN` / `SELF_REPORT` / `MANAGER_ONLY`                                            | Controls which athletes can enter statistics while the game is not finalized. Defaults to `OPEN`. In a league it is the league's choice, see below.                                                                                                                                                                                                     |
 
 **Stat entry modes:**
 
 - **`OPEN`**: Any game participant can enter or edit statistics for anyone. Suitable for casual, trust-based games.
 - **`SELF_REPORT`**: Participants can only enter their own statistics. Suitable for individual sports or accountability-focused games.
 - **`MANAGER_ONLY`**: Participants cannot enter statistics. The owner, editors and admins can. Suitable for organized games with a dedicated scorekeeper.
+
+**In a league the league chooses, for all of its games together.** `League.statEntryMode` is `SELF_REPORT` in a new league, and its admins change it with `updateLeague`. A change counts at once in every game of the league, published and played ones included. `Game.statEntryMode` of a league's game reads the league's choice, and `updateGame` with a `statEntryMode` answers `InputError` there. A group's game keeps a choice of its own, like a game that belongs to nothing.
 
 The `visibility` and `statEntryMode` properties are orthogonal — visibility controls who can be in the game, while `statEntryMode` controls what participants can do once they're in.
 
@@ -374,7 +376,7 @@ Until a game starts, a person answers it with `answerGame`: `IN` or `OUT`. A pla
 
 ### Sport-Specific Statistics
 
-Every statistics category has its own query and save mutation. Who may read and enter statistics is the same in every category: one policy, `cerbos/policies/athlete_stats.yaml`, decides it for all of them, from the person's role, the `gameStatus`, whether a result is reported and the `statEntryMode`.
+Every statistics category has its own query and save mutation. Who may read and enter statistics is the same in every category: one policy, `cerbos/policies/athlete_stats.yaml`, decides it for all of them, from the person's role, the `gameStatus`, whether a result is reported and the `statEntryMode`, which in a league is the league's.
 
 | Operation | Who Can Do It         | Condition                           |
 | --------- | --------------------- | ----------------------------------- |

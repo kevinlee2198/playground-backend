@@ -58,15 +58,8 @@ class AdminStatEntryIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void leagueAdmin_selfReportGame_createsStatForOtherPlayer() {
+    void leagueAdmin_createsStatForOtherPlayer_whereAPlayerMayNot() {
         String gameId = startedLeagueGame();
-        owner.document("""
-                        mutation { updateGame(input: { id: %s, statEntryMode: SELF_REPORT }) { __typename } }
-                        """.formatted(gameId))
-                .execute()
-                .path("updateGame.__typename")
-                .entity(String.class)
-                .isEqualTo("UpdateGameResponse");
 
         Long other = rosters.placeOf(gameId, otherPlayerId);
         assertRefusedError(saveAssists(player, other, gameId, 5));

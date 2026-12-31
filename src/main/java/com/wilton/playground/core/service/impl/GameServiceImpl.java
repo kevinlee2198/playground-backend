@@ -447,7 +447,8 @@ class GameServiceImpl implements GameService {
                     game.setVisibility(visibility);
                 },
                 "visibility");
-        callIfNotOmittedRejectNull(request.getStatEntryMode(), game::setStatEntryMode, "statEntryMode");
+        callIfNotOmittedRejectNull(
+                request.getStatEntryMode(), mode -> changeStatEntryMode(game, mode), "statEntryMode");
         callIfNotOmitted(request.getDescription(), game::setDescription);
         callIfNotOmitted(request.getPlaces(), places -> {
             if (places != null && game.getSeasonId() != null) {
@@ -474,6 +475,13 @@ class GameServiceImpl implements GameService {
             throw new InputNotAcceptedException();
         }
         game.setKind(kind);
+    }
+
+    private static void changeStatEntryMode(Game game, StatEntryMode mode) {
+        if (game.getSeasonId() != null) {
+            throw new InputNotAcceptedException();
+        }
+        game.setStatEntryMode(mode);
     }
 
     private record GameDetails(

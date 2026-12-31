@@ -42,6 +42,10 @@ type League implements Community & Node {
   sportSubtype: String
   description: String
   visibility: LeagueVisibility!
+  """
+  Which players can enter statistics in every game of the League, next to its admins. SELF_REPORT in a new League.
+  """
+  statEntryMode: StatEntryMode!
   status: LeagueStatus!
   """When it was archived. Null while it is active."""
   archivedAt: DateTime
@@ -185,6 +189,8 @@ input UpdateLeagueInput {
   """
   visibility: LeagueVisibility
   timezone: String
+  """Counts at once in every game of the League, also in those that were played already."""
+  statEntryMode: StatEntryMode
 }
 
 type CreateLeagueResponse {

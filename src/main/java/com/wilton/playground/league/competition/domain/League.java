@@ -1,6 +1,7 @@
 package com.wilton.playground.league.competition.domain;
 
 import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import com.wilton.playground.league.shared.domain.Community;
 import com.wilton.playground.league.shared.domain.CommunityKind;
@@ -36,6 +37,11 @@ public class League extends Community {
     @Column(name = "visibility")
     @Enumerated(EnumType.STRING)
     private LeagueVisibility visibility = LeagueVisibility.PUBLIC;
+
+    @NotNull
+    @Column(name = "stat_entry_mode")
+    @Enumerated(EnumType.STRING)
+    private StatEntryMode statEntryMode = StatEntryMode.SELF_REPORT;
 
     @NotNull
     @Column(name = "timezone")
@@ -80,6 +86,14 @@ public class League extends Community {
 
     public void setVisibility(LeagueVisibility visibility) {
         this.visibility = visibility;
+    }
+
+    public StatEntryMode getStatEntryMode() {
+        return statEntryMode;
+    }
+
+    public void setStatEntryMode(StatEntryMode statEntryMode) {
+        this.statEntryMode = statEntryMode;
     }
 
     public String getTimezone() {

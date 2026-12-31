@@ -859,6 +859,26 @@ class GameServiceImplTest {
         }
 
         @Test
+        void whoEntersNumbers_isRefusedInASeason_andAcceptedOutside() {
+            Game game = createGame(1L, 1L);
+            game.setSeasonId(5L);
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.READ);
+            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
+            UpdateGameRequest request = createOmittedUpdateRequest(1L);
+            request.setStatEntryMode(ArgumentValue.ofNullable(StatEntryMode.MANAGER_ONLY));
+
+            assertUpdateThrows(request, InputNotAcceptedException.class);
+
+            game.setSeasonId(null);
+            assertThat(gameService
+                            .updateGame(request, TestConstants.principal(1L))
+                            .getStatEntryMode())
+                    .isEqualTo(StatEntryMode.MANAGER_ONLY);
+        }
+
+        @Test
         void updateGame_logged_privateToPublic_accepted_toProtected_refused() {
             Game game = recordedGame(1L);
             stubPermissionAllowed(PlaygroundResourceAction.READ);

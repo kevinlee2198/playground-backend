@@ -279,7 +279,7 @@ class ArchiveUpdateRaceIntegrationTest extends AbstractFollowIntegrationTest {
         PlaygroundPrincipal principal = admin.principal();
         switch (kind) {
             case LEAGUE ->
-                leagueService.updateLeague(new UpdateLeagueRequest(id, "Renamed", null, null, null), principal);
+                leagueService.updateLeague(new UpdateLeagueRequest(id, "Renamed", null, null, null, null), principal);
             case GROUP -> groupService.updateGroup(new UpdateGroupRequest(id, "Renamed", null, null), principal);
             case ORGANIZATION ->
                 organizationService.updateOrganization(new UpdateOrganizationRequest(id, "Renamed", null), principal);

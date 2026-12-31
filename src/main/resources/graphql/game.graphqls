@@ -478,7 +478,7 @@ type Game implements Node {
   """Set exactly when the game is in a Season."""
   kind: GameKind
   """
-  Who can enter statistics for this game.
+  Who can enter statistics for this game. In a League this is League.statEntryMode, the same for all of its games.
   """
   statEntryMode: StatEntryMode!
   """How this game began."""
@@ -1034,7 +1034,10 @@ input UpdateGameInput {
   Changing a LOGGED game from PUBLIC to PRIVATE replaces its link (Game.shareToken), so links shared before stop working.
   """
   visibility: GameVisibility
-  """Omit to leave unchanged. Null is refused. Fixed at SELF_REPORT on a game whose result was entered after it was played."""
+  """
+  Omit to leave unchanged. Null is refused. Fixed at SELF_REPORT on a game whose result was entered after it was played.
+  An InputError for a League's game: the League chooses for all of its games, with updateLeague.
+  """
   statEntryMode: StatEntryMode
   """
   How many people can be in. Omit to leave unchanged. Null removes the limit. A number is refused in a League's game.
