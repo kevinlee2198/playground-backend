@@ -19,8 +19,7 @@ import org.springframework.graphql.test.tester.GraphQlTester;
 
 class TypedMembersIntegrationTest extends AbstractFollowIntegrationTest {
 
-    private static final String ON_THE_TEAM = "AddLeaguePlayerToTeamResponse";
-    private static final String NO_SUCH_MEMBER = "LeaguePlayerNotFoundError";
+    private static final String ON_THE_TEAM = "AddTeamPlayerResponse";
     private static final String LEFT = "LeaveCommunityResponse";
 
     private Account founder;
@@ -66,15 +65,12 @@ class TypedMembersIntegrationTest extends AbstractFollowIntegrationTest {
 
             assertThat(peopleOn(season, "Reds")).isZero();
             Map<String, Object> written = jdbcTemplate.queryForMap("""
-                    select t.captain_user_id, m.xmin::text as membership, r.xmin::text as place, t.xmin::text as team
-                    from league_team t
-                    join league_team_roster r on r.team_id = t.id
-                    join membership m on m.person_id = r.person_id and m.community_id = ?
-                    where t.id = ?
+                    select m.xmin::text as membership, p.xmin::text as place
+                    from league_team_player p
+                    join membership m on m.person_id = p.person_id and m.community_id = ?
+                    where p.team_id = ?
                     """, Long.valueOf(league), Long.valueOf(reds));
-            assertThat(written).containsEntry("captain_user_id", null);
             assertThat(written.get("place")).isEqualTo(written.get("membership"));
-            assertThat(written.get("team")).isEqualTo(written.get("membership"));
         }
 
         @Test
@@ -90,7 +86,7 @@ class TypedMembersIntegrationTest extends AbstractFollowIntegrationTest {
             leave(member);
             String autumn = leagues.createSeason(league, "Autumn");
 
-            assertThat(copy(autumn, false).get("__typename")).isEqualTo("AppliedCopyResponse");
+            copyTeamsTo(autumn);
 
             assertThat(peopleOn(autumn, "Reds")).isZero();
         }
@@ -115,7 +111,7 @@ class TypedMembersIntegrationTest extends AbstractFollowIntegrationTest {
             String memberId = leagues.memberId(league, member.id());
 
             assertThat(inQueueOrder(() -> leave(member), () -> putOnTeam(memberId)))
-                    .containsExactly(LEFT, NO_SUCH_MEMBER);
+                    .containsExactly(LEFT, REFUSED);
             assertThat(peopleOn(season, "Reds")).isZero();
         }
 
@@ -212,13 +208,12 @@ class TypedMembersIntegrationTest extends AbstractFollowIntegrationTest {
         }
 
         @Test
-        void isInTheCopiedTeam_andInItsPreview() {
+        void isInTheCopiedTeam() {
             String sam = leagues.addTypedName(league, "Sam");
             leagues.addPlayerToTeam(reds, sam);
             String autumn = leagues.createSeason(league, "Autumn");
 
-            assertThat(copy(autumn, true).get("previews")).asString().contains("rosterMemberIds=[" + sam + "]");
-            copy(autumn, false);
+            copyTeamsTo(autumn);
 
             assertThat(peopleOn(autumn, "Reds")).isOne();
         }
@@ -332,7 +327,7 @@ class TypedMembersIntegrationTest extends AbstractFollowIntegrationTest {
     private String putOnTeam(String memberId) {
         return MemberTestFixtures.answer(
                 founder.tester(),
-                "addLeaguePlayerToTeam(input: { teamId: \"%s\", memberId: \"%s\" })".formatted(reds, memberId));
+                LeagueTestFixtures.addTeamPlayerCall(reds, "memberId: " + memberId, UUID.randomUUID()));
     }
 
     private String addedBy(String call) {
@@ -341,12 +336,9 @@ class TypedMembersIntegrationTest extends AbstractFollowIntegrationTest {
         return (String) added.get("id");
     }
 
-    private Map<String, Object> copy(String targetSeason, boolean dryRun) {
-        return mutation(
-                founder,
-                "copyTeamsFromPreviousSeason(input: { sourceSeasonId: %s, targetSeasonId: %s, dryRun: %s })"
-                        .formatted(season, targetSeason, dryRun),
-                "... on PlannedCopyResponse { previews { rosterMemberIds } }");
+    private void copyTeamsTo(String toSeason) {
+        MemberTestFixtures.does(
+                founder.tester(), "copyTeams(fromSeasonId: %s, toSeasonId: %s)".formatted(season, toSeason));
     }
 
     private List<Map<String, Object>> onReds(GraphQlTester viewer) {
@@ -355,20 +347,20 @@ class TypedMembersIntegrationTest extends AbstractFollowIntegrationTest {
 
     private List<Map<String, Object>> onTeam(GraphQlTester viewer, String team) {
         return viewer.document("""
-                        { league(idOrSlug: "%s") { team(id: "%s") { roster(first: 20) { edges { node {
+                        { league(idOrSlug: "%s") { team(id: "%s") { players {
                           person { name user { id } } member { id }
-                        } } } } } }
+                        } } } }
                         """.formatted(league, team))
                 .execute()
-                .path("league.team.roster.edges[*].node")
+                .path("league.team.players")
                 .entityList(MAP)
                 .get();
     }
 
     private int peopleOn(String ofSeason, String team) {
         return jdbcTemplate.queryForObject(
-                "select count(*) from league_team_roster r join league_team t on t.id = r.team_id"
-                        + " where t.season_id = ? and t.name = ? and r.removed_at is null",
+                "select count(*) from league_team_player p join league_team t on t.id = p.team_id"
+                        + " where t.season_id = ? and t.name = ? and p.ended_at is null",
                 Integer.class,
                 Long.valueOf(ofSeason),
                 team);

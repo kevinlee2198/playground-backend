@@ -180,7 +180,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             shownText("GameSeries.name"),
             shownText("GameSeries.court"),
             shownText("Season.name"),
-            shownText("ScheduleDraftGame.court"),
             shownText("Group.name"),
             shownText("Group.description"),
             shownText("Group.sportSubtype"),
@@ -212,7 +211,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     BlockTreatment.PERSON,
                     "MembersIntegrationTest" + "#somebodyInABlock_isListedWithoutNameAndAccount_onBothSides"),
             pinned(
-                    "LeagueTeamRoster.person",
+                    "LeagueTeamPlayer.person",
                     BlockTreatment.PERSON,
                     "TypedMembersIntegrationTest" + "#somebodyInABlock_isOnTheTeamWithoutNameAndAccount"),
             pinned(
@@ -294,7 +293,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             shown("InvitationReceivedNotification.inviter"),
             shown("League.createdBy"),
             shown("LeagueArchivedNotification.archivedBy"),
-            shown("LeagueTeam.captain"),
             shown("MediaChatMessage.user"),
             shown("MemberJoinedChatMessage.member"),
             shown("MemberLeftChatMessage.member"),
@@ -1346,15 +1344,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     "VoidGameResultResult",
                     "ForfeitGameResult",
                     "RefreshSideResult",
-                    "CreateScheduledGameResult",
-                    "CreateLeagueTeamResult",
-                    "UpdateLeagueTeamResult",
-                    "SetLeagueTeamCaptainResult",
-                    "DeleteLeagueTeamResult",
-                    "CopyTeamsFromPreviousSeasonResult",
-                    "AddLeaguePlayerToTeamResult",
-                    "RemoveLeaguePlayerFromTeamResult",
-                    "SwapLeagueTeamPlayerResult");
+                    "CreateScheduledGameResult");
 
             unions.forEach(unionName -> {
                 GraphQLUnionType union = (GraphQLUnionType) schema.getType(unionName);

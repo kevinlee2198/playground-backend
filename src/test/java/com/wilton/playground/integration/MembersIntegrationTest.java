@@ -263,7 +263,7 @@ class MembersIntegrationTest extends AbstractFollowIntegrationTest {
     }
 
     @Test
-    void typedNamesAndTheirGames_costOneStatementMore_howeverManyThereAre() {
+    void typedNamesTheirGamesAndWhoMayRenameThem_costTwoStatementsMore_howeverManyThereAre() {
         String season = leagues.createSeason(league);
         leagues.addPlayerToTeam(leagues.createTeam(season, "Reds"), leagues.addTypedName(league, "Sam"));
         fillUpTo(20);
@@ -284,7 +284,7 @@ class MembersIntegrationTest extends AbstractFollowIntegrationTest {
                     .path("league.members.edges")
                     .entityList(Object.class)
                     .hasSize(size));
-            assertThat(list.count()).as("for %d: %s", size, list).isEqualTo(STATEMENTS_OF_A_MEMBER_LIST + 1);
+            assertThat(list.count()).as("for %d: %s", size, list).isEqualTo(STATEMENTS_OF_A_MEMBER_LIST + 2);
         }
     }
 

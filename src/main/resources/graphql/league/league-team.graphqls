@@ -1,6 +1,6 @@
 """
-A team within a single Season. A team is archived (soft-deleted) when a side of
-a Game was made from it; otherwise it can be hard-deleted.
+A team within a single Season. A team is archived when a side of a Game was made from it; otherwise it can be deleted
+for good.
 """
 type LeagueTeam implements Node {
   id: ID!
@@ -8,17 +8,31 @@ type LeagueTeam implements Node {
   name: String!
   color: String
   """
-  The team's declared captain, somebody with an account who is on the team when
-  they are made captain. Null when unset.
+  Who runs the team: one of its players, with an account. Null when it has none. Leaving the team ends it, and coming
+  back does not bring it back.
   """
-  captain: User
-  """Active roster entries. League admins (membership:list_departed) also see removed entries, identified by removedAt."""
-  roster(first: Int, after: String, last: Int, before: String): LeagueTeamRosterConnection!
-  """
-  Set when the team was soft-archived (had Game references at delete time).
-  Null on live teams.
-  """
+  captain: LeagueTeamPlayer
+  """Who is on the team now, in the order in which they came."""
+  players: [LeagueTeamPlayer!]!
+  """Set when the team was archived. Null on a team that plays."""
   archivedAt: DateTime
+  """Whether the viewer may do this right now. False for all of it once the Season is over."""
+  can(action: LeagueTeamAction!): Boolean!
+}
+
+"""What a person may do about a LeagueTeam."""
+enum LeagueTeamAction {
+  """Change its name and color, for the admins of its League and of that League's Organization."""
+  UPDATE
+  """Delete it, for the same admins."""
+  DELETE
+  """
+  Put it into another Division or into none, for the same admins. False while it has a coming Game that is not
+  cancelled.
+  """
+  MOVE
+  """Put somebody on it, for the same admins and for its captain."""
+  ADD_PLAYER
 }
 
 type LeagueTeamEdge implements Edge {
@@ -31,81 +45,41 @@ type LeagueTeamConnection implements Connection {
   pageInfo: PageInfo!
 }
 
-"""Somebody's place on a `LeagueTeam`."""
-type LeagueTeamRoster implements Node {
-  id: ID!
-  team: LeagueTeam!
-  """
-  Who it is. In a block, name and user are null. Who was added by name has no account: user is null. A PUBLIC League
-  shows their name to everybody, any other to who may read its list of members.
-  """
-  person: Person!
-  """Them as a member of the League. Null for who may not read its list of members, and when they are no longer in it."""
-  member: Member
-  addedAt: DateTime!
-  """Set when the player was removed from the team. Removed entries are returned only to league admins, so this is always null for other viewers."""
-  removedAt: DateTime
-}
-
-type LeagueTeamRosterEdge implements Edge {
-  cursor: String!
-  node: LeagueTeamRoster!
-}
-
-type LeagueTeamRosterConnection implements Connection {
-  edges: [LeagueTeamRosterEdge!]!
-  pageInfo: PageInfo!
-}
-
 extend type Season {
-  """Active (non-archived) teams in this Season."""
+  """The teams of this Season without the archived ones."""
   teams(first: Int, after: String, last: Int, before: String): LeagueTeamConnection!
 }
 
 extend type League {
-  """
-  Active teams across the League filtered to one Season. `seasonId` is
-  required — team names collide across seasons so an unscoped `League.teams`
-  query is not useful.
-  """
+  """The teams of one Season of this League without the archived ones."""
   teams(seasonId: ID!, first: Int, after: String, last: Int, before: String): LeagueTeamConnection!
   """Team in any season of THIS league. Includes archived teams. Null if unknown or in another league."""
   team(id: ID!): LeagueTeam
 }
 
 input CreateLeagueTeamInput {
+  """
+  Made by the app when the form opens. Sending it again for the same Season returns the team that was created the
+  first time.
+  """
+  requestId: ID!
   seasonId: ID!
+  """Spaces around it are left out."""
   name: String!
   color: String
+  """A Division of the Season."""
+  divisionId: ID
 }
 
+"""What is left out stays as it is."""
 input UpdateLeagueTeamInput {
   teamId: ID!
+  """Spaces around it are left out. A team always has a name."""
   name: String
+  """Null for a team without a color."""
   color: String
-  expectedVersion: Long
-}
-
-"""
-Set or clear the captain. Pass `captainUserId: null` to unset. The user
-must have a non-removed roster entry on the team.
-"""
-input SetLeagueTeamCaptainInput {
-  teamId: ID!
-  captainUserId: ID
-}
-
-input CopyTeamsFromPreviousSeasonInput {
-  sourceSeasonId: ID!
-  targetSeasonId: ID!
-  """When null/empty, copy every non-archived team from the source season."""
-  teamIds: [ID!]
-  carryCaptains: Boolean! = true
-  """
-  When true, do not persist — return a `PlannedCopyResponse` preview of
-  what the apply would produce. When false, actually create the teams.
-  """
-  dryRun: Boolean! = false
+  """A Division of the team's Season. Null takes the team out of its Division."""
+  divisionId: ID
 }
 
 type CreateLeagueTeamResponse {
@@ -116,105 +90,54 @@ type UpdateLeagueTeamResponse {
   team: LeagueTeam!
 }
 
-type SetLeagueTeamCaptainResponse {
-  team: LeagueTeam!
-}
-
-"""Team was hard-deleted (no side of a Game was made from it)."""
+"""The team is gone: no side of a Game was made from it."""
 type HardDeletedLeagueTeamResponse implements DeleteResponse {
   id: ID!
 }
 
-"""Team had Game references and was soft-archived (`archivedAt` set)."""
+"""The team has Games, so it stays with them and is archived."""
 type ArchivedLeagueTeamResponse {
   team: LeagueTeam!
 }
 
-"""One preview row per source team that `copyTeamsFromPreviousSeason` would create."""
-type PlannedTeamCopy {
-  sourceTeamId: ID!
-  name: String!
-  color: String
-  """Non-null only when `carryCaptains=true` and the source team had a captain."""
-  captainUserId: ID
-  """The ids of the Members who would be on the team."""
-  rosterMemberIds: [ID!]!
+type CopyTeamsResponse {
+  """The teams that were made. Empty when every team was there already."""
+  teams: [LeagueTeam!]!
 }
 
-"""Dry-run result — no rows written."""
-type PlannedCopyResponse {
-  previews: [PlannedTeamCopy!]!
-}
+union CreateLeagueTeamResult = CreateLeagueTeamResponse | InputError | RefusedError
 
-"""Apply result — the newly-created teams in the target season."""
-type AppliedCopyResponse {
-  createdTeams: [LeagueTeam!]!
-}
+union UpdateLeagueTeamResult = UpdateLeagueTeamResponse | InputError | RefusedError
 
-union CreateLeagueTeamResult =
-    CreateLeagueTeamResponse
-  | SeasonNotFoundError
-  | LeagueArchivedError
-  | InsufficientLeagueRoleError
+union DeleteLeagueTeamResult = HardDeletedLeagueTeamResponse | ArchivedLeagueTeamResponse | RefusedError
 
-union UpdateLeagueTeamResult =
-    UpdateLeagueTeamResponse
-  | LeagueTeamNotFoundError
-  | LeagueArchivedError
-  | InsufficientLeagueRoleError
-  | StaleWriteError
-
-union SetLeagueTeamCaptainResult =
-    SetLeagueTeamCaptainResponse
-  | LeagueTeamNotFoundError
-  | LeagueArchivedError
-  | InsufficientLeagueRoleError
-  | CaptainNotRosteredError
-
-union DeleteLeagueTeamResult =
-    HardDeletedLeagueTeamResponse
-  | ArchivedLeagueTeamResponse
-  | LeagueTeamNotFoundError
-  | LeagueArchivedError
-  | InsufficientLeagueRoleError
-
-union CopyTeamsFromPreviousSeasonResult =
-    PlannedCopyResponse
-  | AppliedCopyResponse
-  | SeasonNotFoundError
-  | LeagueArchivedError
-  | InsufficientLeagueRoleError
-  | CrossLeaguePlayerError
+union CopyTeamsResult = CopyTeamsResponse | RefusedError
 
 extend type Mutation {
   """
   Creates a team in a Season. League admins only.
-  Returns LeagueArchivedError once the League is archived.
+  Refused once the Season is over or the League is archived. An empty name and a Division of another Season must be
+  fixed.
   """
   createLeagueTeam(input: CreateLeagueTeamInput!): CreateLeagueTeamResult!
   """
-  Changes a team's name and color. League admins only.
-  Returns LeagueArchivedError once the League is archived.
+  Changes a team's name, color and Division. League admins only. A team that changes its Division keeps its record.
+  Refused once the team or the League is archived or the Season is over, and into another Division while the team has a
+  coming Game that is not cancelled. An empty name and a Division of another Season must be fixed.
   """
   updateLeagueTeam(input: UpdateLeagueTeamInput!): UpdateLeagueTeamResult!
   """
-  Sets or clears a team's captain. League admins only.
-  Returns LeagueArchivedError once the League is archived.
-  """
-  setLeagueTeamCaptain(input: SetLeagueTeamCaptainInput!): SetLeagueTeamCaptainResult!
-  """
-  Hard-deletes the team when no side of a Game was made from it; otherwise
-  sets `archivedAt` (soft archive).
-  The returned union branch signals which path was taken.
-  Returns LeagueArchivedError once the League is archived.
+  Deletes a team for good when it has no Game; otherwise archives it. League admins only.
+  Refused once the team or the League is archived or the Season is over.
   """
   deleteLeagueTeam(teamId: ID!): DeleteLeagueTeamResult!
   """
-  Seeds teams in `targetSeasonId` from `sourceSeasonId`, with everybody who is
-  on them now; who left the League is not. Both seasons must
-  belong to the same League (else `CrossLeaguePlayerError`). With
-  `dryRun=true`, returns a planned preview and writes nothing.
-  Returns LeagueArchivedError once the League is archived, dry runs included.
+  Makes the teams of one Season anew in another Season of the same League, with everybody who is on them now and with
+  their captains. League admins only. A team whose name the other Season has already, in whatever case, is left out, so
+  sending it again makes nothing twice. Who left the League is not copied. Divisions that the other Season does not have
+  by their name are made too, in the same order.
+  Refused once the Season to copy to is over or the League is archived, and as a whole when the Season would get more
+  than 20 Divisions.
   """
-  copyTeamsFromPreviousSeason(input: CopyTeamsFromPreviousSeasonInput!): CopyTeamsFromPreviousSeasonResult!
+  copyTeams(fromSeasonId: ID!, toSeasonId: ID!): CopyTeamsResult!
 }

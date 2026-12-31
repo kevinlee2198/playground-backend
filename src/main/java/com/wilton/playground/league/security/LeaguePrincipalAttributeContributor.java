@@ -5,6 +5,7 @@ import com.wilton.playground.core.service.GameCommunityAccessLookup;
 import com.wilton.playground.core.service.GameGroupMembers;
 import com.wilton.playground.core.service.GameLeagueTeams;
 import com.wilton.playground.core.service.GameParentAdmins;
+import com.wilton.playground.league.competition.repository.LeagueTeamPlayerRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.repository.CommunityAccountRow;
@@ -28,12 +29,16 @@ public class LeaguePrincipalAttributeContributor
 
     private final MembershipRepository membershipRepository;
     private final LeagueTeamRepository leagueTeamRepository;
+    private final LeagueTeamPlayerRepository teamPlayerRepository;
 
     @Autowired
     public LeaguePrincipalAttributeContributor(
-            MembershipRepository membershipRepository, LeagueTeamRepository leagueTeamRepository) {
+            MembershipRepository membershipRepository,
+            LeagueTeamRepository leagueTeamRepository,
+            LeagueTeamPlayerRepository teamPlayerRepository) {
         this.membershipRepository = membershipRepository;
         this.leagueTeamRepository = leagueTeamRepository;
+        this.teamPlayerRepository = teamPlayerRepository;
     }
 
     @Override
@@ -62,14 +67,13 @@ public class LeaguePrincipalAttributeContributor
     @Override
     public Set<Long> captainOfLeagueTeamIds(PlaygroundPrincipal principal) {
         return principal.getAttribute(
-                ATTR_CAPTAIN_OF_LEAGUE_TEAM_IDS,
-                () -> new HashSet<>(leagueTeamRepository.findIdsWhereCaptain(principal.id())));
+                ATTR_CAPTAIN_OF_LEAGUE_TEAM_IDS, () -> teamPlayerRepository.findTeamIdsWhereCaptain(principal.id()));
     }
 
     @Override
     public Set<Long> playsForLeagueTeamIds(PlaygroundPrincipal principal) {
         return principal.getAttribute(
-                ATTR_PLAYS_FOR_LEAGUE_TEAM_IDS, () -> leagueTeamRepository.findIdsWherePlayer(principal.id()));
+                ATTR_PLAYS_FOR_LEAGUE_TEAM_IDS, () -> teamPlayerRepository.findTeamIdsWherePlayer(principal.id()));
     }
 
     @Override

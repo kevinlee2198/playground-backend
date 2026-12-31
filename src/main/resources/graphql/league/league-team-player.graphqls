@@ -1,0 +1,87 @@
+"""Somebody who is on a LeagueTeam."""
+type LeagueTeamPlayer implements Node {
+  id: ID!
+  """
+  Who it is. In a block, name and user are null. Who was added by name has no account: user is null. A PUBLIC League
+  shows their name to everybody, any other to who may read its list of members.
+  """
+  person: Person!
+  """Them as a member of the League. Null for who may not read its list of members."""
+  member: Member
+  """Whether they run the team."""
+  captain: Boolean!
+  """Whether the viewer may do this right now. False for all of it once the Season is over."""
+  can(action: LeagueTeamPlayerAction!): Boolean!
+}
+
+"""What a person may do about a LeagueTeamPlayer."""
+enum LeagueTeamPlayerAction {
+  """Take them off the team: the captain, the League's admins, and everybody for themselves."""
+  REMOVE
+  """Put them on another team of the Season, for the League's admins."""
+  MOVE
+  """Make them captain, for the captain and the League's admins. False for who has no account or is captain already."""
+  MAKE_CAPTAIN
+}
+
+"""Whom to put on a team."""
+input TeamPlayerRefInput @oneOf {
+  """A Member of the League."""
+  memberId: ID
+  """Somebody who is not in the League yet and has no account. They become a Member by this name."""
+  name: String
+}
+
+type AddTeamPlayerResponse {
+  player: LeagueTeamPlayer!
+}
+
+type RemoveTeamPlayerResponse {
+  """The id of the LeagueTeamPlayer who was taken off."""
+  teamPlayerId: ID!
+}
+
+type MoveTeamPlayerResponse {
+  """Them on the other team."""
+  player: LeagueTeamPlayer!
+}
+
+type SetLeagueTeamCaptainResponse {
+  team: LeagueTeam!
+}
+
+union AddTeamPlayerResult = AddTeamPlayerResponse | InputError | RefusedError
+
+union RemoveTeamPlayerResult = RemoveTeamPlayerResponse | RefusedError
+
+union MoveTeamPlayerResult = MoveTeamPlayerResponse | RefusedError
+
+union SetLeagueTeamCaptainResult = SetLeagueTeamCaptainResponse | RefusedError
+
+extend type Mutation {
+  """
+  Puts somebody on a team. The team's captain and League admins. Who is on the team already stays on it. A captain adds
+  nobody who is on another team of the Season; an admin does, and they are then on both.
+  Refused once the team or the League is archived or the Season is over. An empty name must be fixed.
+  The requestId is made by the app when the form opens: a name sent again with it is the same person.
+  """
+  addTeamPlayer(teamId: ID!, player: TeamPlayerRefInput!, requestId: ID!): AddTeamPlayerResult!
+  """
+  Takes somebody off a team; they stay a Member of the League. The team's captain, League admins, and everybody for
+  themselves. The captain's own going leaves the team without one.
+  Refused once the team or the League is archived or the Season is over.
+  """
+  removeTeamPlayer(teamPlayerId: ID!): RemoveTeamPlayerResult!
+  """
+  Takes somebody off their team and puts them on another of the same Season. League admins only. A captain is not one
+  on the other team.
+  Refused once a team or the League is archived or the Season is over.
+  """
+  moveTeamPlayer(teamPlayerId: ID!, teamId: ID!): MoveTeamPlayerResult!
+  """
+  Makes a player the team's captain in place of the one before. The captain and League admins. Only somebody with an
+  account can be captain.
+  Refused once the team or the League is archived or the Season is over.
+  """
+  setLeagueTeamCaptain(teamPlayerId: ID!): SetLeagueTeamCaptainResult!
+}

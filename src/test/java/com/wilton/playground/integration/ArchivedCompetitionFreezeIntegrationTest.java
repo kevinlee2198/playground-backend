@@ -304,87 +304,42 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void createLeagueTeam_archived_admin_returnsLeagueArchivedError_noTeamRow() {
+    void theTeamsOfAnArchivedLeague_stayAsTheyAre_alsoForAnAdmin() {
         Competition competition = competition("UNLISTED");
+        String league = competition.leagueId().toString();
+        String homeTeam = competition.homeTeamId().toString();
+        String nextSeason = leagues.createSeason(league);
+        String captain = leagues.addPlayerToTeam(homeTeam, leagues.memberId(league, homeCaptainId));
+        String other = leagues.addPlayerToTeam(homeTeam, leagues.memberId(league, memberId));
         archive(competition.leagueId());
 
-        assertLeagueArchived(answer(admin, createTeam(competition.seasonId()), "createLeagueTeam"), competition);
+        assertRefused(answer(admin, createTeam(competition.seasonId()), "createLeagueTeam"));
+        assertRefused(answer(
+                admin,
+                "updateLeagueTeam(input: { teamId: %s, name: \"Renamed\" })".formatted(homeTeam),
+                "updateLeagueTeam"));
+        assertRefused(answer(admin, "deleteLeagueTeam(teamId: %s)".formatted(homeTeam), "deleteLeagueTeam"));
+        assertRefused(answer(
+                admin,
+                "copyTeams(fromSeasonId: %d, toSeasonId: %s)".formatted(competition.seasonId(), nextSeason),
+                "copyTeams"));
+        assertRefused(answer(admin, "setLeagueTeamCaptain(teamPlayerId: %s)".formatted(other), "setLeagueTeamCaptain"));
+        assertRefused(answer(admin, "removeTeamPlayer(teamPlayerId: %s)".formatted(other), "removeTeamPlayer"));
+        assertRefused(answer(
+                admin,
+                "moveTeamPlayer(teamPlayerId: %s, teamId: %d)".formatted(other, competition.awayTeamId()),
+                "moveTeamPlayer"));
+        assertRefused(answer(
+                admin,
+                LeagueTestFixtures.addTeamPlayerCall(homeTeam, "name: \"Ghost\"", UUID.randomUUID()),
+                "addTeamPlayer"));
+
         assertThat(teamRows(competition.seasonId())).isEqualTo(2);
-    }
-
-    @Test
-    void updateLeagueTeam_archived_admin_returnsLeagueArchivedError_nameUnchanged() {
-        Competition competition = competition("UNLISTED");
-        archive(competition.leagueId());
-
-        assertLeagueArchived(
-                answer(
-                        admin,
-                        "updateLeagueTeam(input: { teamId: \"%d\", name: \"Renamed\" })"
-                                .formatted(competition.homeTeamId()),
-                        "updateLeagueTeam"),
-                competition);
+        assertThat(teamRows(Long.valueOf(nextSeason))).isZero();
         assertThat(teamName(competition.homeTeamId())).isEqualTo("Home");
-    }
-
-    @Test
-    void setLeagueTeamCaptain_archived_admin_returnsLeagueArchivedError_captainUnchanged() {
-        Competition competition = competition("UNLISTED");
-        archive(competition.leagueId());
-
-        assertLeagueArchived(
-                answer(
-                        admin,
-                        "setLeagueTeamCaptain(input: { teamId: \"%d\", captainUserId: null })"
-                                .formatted(competition.homeTeamId()),
-                        "setLeagueTeamCaptain"),
-                competition);
-        assertThat(captainUserId(competition.homeTeamId())).isEqualTo(homeCaptainId);
-    }
-
-    @Test
-    void deleteLeagueTeam_archived_admin_returnsLeagueArchivedError_teamStays() {
-        Competition competition = competition("UNLISTED");
-        archive(competition.leagueId());
-
-        assertLeagueArchived(
-                answer(
-                        admin,
-                        "deleteLeagueTeam(teamId: \"%d\")".formatted(competition.homeTeamId()),
-                        "deleteLeagueTeam"),
-                competition);
         assertThat(teamArchivedAt(competition.homeTeamId())).isNull();
-    }
-
-    @Test
-    void copyTeams_archived_admin_returnsLeagueArchivedError_noTeamRow() {
-        Competition competition = competition("UNLISTED");
-        Long nextSeasonId =
-                Long.parseLong(leagues.createSeason(competition.leagueId().toString()));
-        archive(competition.leagueId());
-
-        assertLeagueArchived(
-                answer(
-                        admin,
-                        "copyTeamsFromPreviousSeason(input: { sourceSeasonId: \"%d\", targetSeasonId: \"%d\" })"
-                                .formatted(competition.seasonId(), nextSeasonId),
-                        "copyTeamsFromPreviousSeason"),
-                competition);
-        assertThat(teamRows(nextSeasonId)).isZero();
-    }
-
-    @Test
-    void createLeagueTeam_member_sameAnswerForArchivedAndActiveLeague() {
-        Competition archived = competition("UNLISTED");
-        Competition active = competition("UNLISTED");
-        archive(archived.leagueId());
-
-        Map<String, Object> archivedAnswer = answer(member, createTeam(archived.seasonId()), "createLeagueTeam");
-        Map<String, Object> activeAnswer = answer(member, createTeam(active.seasonId()), "createLeagueTeam");
-
-        assertThat(activeAnswer).containsEntry("__typename", "InsufficientLeagueRoleError");
-        assertThat(withoutIds(archivedAnswer)).isEqualTo(withoutIds(activeAnswer));
-        assertThat(teamRows(archived.seasonId())).isEqualTo(2);
+        assertThat(captainOf(competition.homeTeamId())).containsExactly(Long.valueOf(captain));
+        assertThat(peopleOnTeam(competition.homeTeamId())).isEqualTo(2);
     }
 
     @Test
@@ -420,58 +375,23 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void addPlayerToTeam_archivedLeagueAndTeam_returnsLeagueArchivedError_notArchivedTeamError() {
+    void anArchivedTeam_takesNobodyAndKeepsItsName() {
         Competition competition = competition("UNLISTED");
-        assertThat(answer(
-                        admin,
-                        "deleteLeagueTeam(teamId: \"%d\")".formatted(competition.homeTeamId()),
-                        "deleteLeagueTeam"))
+        String homeTeam = competition.homeTeamId().toString();
+        assertThat(answer(admin, "deleteLeagueTeam(teamId: %s)".formatted(homeTeam), "deleteLeagueTeam"))
                 .containsEntry("__typename", "ArchivedLeagueTeamResponse");
-        String captain = leagues.memberId(competition.leagueId().toString(), homeCaptainId);
         String other = leagues.memberId(competition.leagueId().toString(), memberId);
-        archive(competition.leagueId());
 
-        assertLeagueArchived(
-                answer(
-                        admin,
-                        "addLeaguePlayerToTeam(input: { teamId: \"%d\", memberId: \"%s\" })"
-                                .formatted(competition.homeTeamId(), other),
-                        "addLeaguePlayerToTeam"),
-                competition);
-        assertThat(membersOnTeam(competition.homeTeamId())).containsExactly(Long.valueOf(captain));
-    }
-
-    @Test
-    void swapLeagueTeamPlayer_archived_admin_returnsLeagueArchivedError_rosterUnchanged() {
-        Competition competition = competition("UNLISTED");
-        String captain = leagues.memberId(competition.leagueId().toString(), homeCaptainId);
-        String other = leagues.memberId(competition.leagueId().toString(), memberId);
-        archive(competition.leagueId());
-
-        assertLeagueArchived(
-                answer(
-                        admin,
-                        "swapLeagueTeamPlayer(input: { teamId: \"%d\", fromMemberId: \"%s\", toMemberId: \"%s\" })"
-                                .formatted(competition.homeTeamId(), captain, other),
-                        "swapLeagueTeamPlayer"),
-                competition);
-        assertThat(membersOnTeam(competition.homeTeamId())).containsExactly(Long.valueOf(captain));
-    }
-
-    @Test
-    void removeLeaguePlayerFromTeam_archived_admin_returnsLeagueArchivedError_rosterUnchanged() {
-        Competition competition = competition("UNLISTED");
-        String captain = leagues.memberId(competition.leagueId().toString(), homeCaptainId);
-        archive(competition.leagueId());
-
-        assertLeagueArchived(
-                answer(
-                        admin,
-                        "removeLeaguePlayerFromTeam(input: { teamId: \"%d\", memberId: \"%s\" })"
-                                .formatted(competition.homeTeamId(), captain),
-                        "removeLeaguePlayerFromTeam"),
-                competition);
-        assertThat(membersOnTeam(competition.homeTeamId())).containsExactly(Long.valueOf(captain));
+        assertRefused(answer(
+                admin,
+                LeagueTestFixtures.addTeamPlayerCall(homeTeam, "memberId: " + other, UUID.randomUUID()),
+                "addTeamPlayer"));
+        assertRefused(answer(
+                admin,
+                "updateLeagueTeam(input: { teamId: %s, name: \"Renamed\" })".formatted(homeTeam),
+                "updateLeagueTeam"));
+        assertThat(peopleOnTeam(competition.homeTeamId())).isOne();
+        assertThat(teamName(competition.homeTeamId())).isEqualTo("Home");
     }
 
     @Test
@@ -495,7 +415,7 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         MemberTestFixtures.does(
                 homeCaptain,
                 MemberTestFixtures.leave("leagueId", competition.leagueId().toString()));
-        assertThat(captainUserId(competition.homeTeamId())).isNull();
+        assertThat(captainOf(competition.homeTeamId())).isEmpty();
         assertThat(membershipRows.howItEnded(competition.leagueId(), homeCaptainId))
                 .isEqualTo("LEFT");
         assertThat(peopleOnTeam(competition.homeTeamId())).isZero();
@@ -509,7 +429,7 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         new LeagueTestFixtures(admin).removeMember(competition.leagueId().toString(), awayCaptainId);
         assertThat(membershipRows.howItEnded(competition.leagueId(), awayCaptainId))
                 .isEqualTo("REMOVED");
-        assertThat(captainUserId(competition.awayTeamId())).isNull();
+        assertThat(captainOf(competition.awayTeamId())).isEmpty();
         assertThat(peopleOnTeam(competition.awayTeamId())).isZero();
     }
 
@@ -645,7 +565,7 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     private static String createTeam(Long seasonId) {
-        return "createLeagueTeam(input: { seasonId: \"%d\", name: \"Third\" })".formatted(seasonId);
+        return LeagueTestFixtures.createTeamCall(seasonId.toString(), "Third", UUID.randomUUID());
     }
 
     private void archiveGroup(String groupId) {
@@ -704,8 +624,11 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         return jdbcTemplate.queryForObject("select archived_at from league_team where id = ?", Timestamp.class, teamId);
     }
 
-    private Long captainUserId(Long teamId) {
-        return jdbcTemplate.queryForObject("select captain_user_id from league_team where id = ?", Long.class, teamId);
+    private List<Long> captainOf(Long teamId) {
+        return jdbcTemplate.queryForList(
+                "select id from league_team_player where team_id = ? and captain and ended_at is null",
+                Long.class,
+                teamId);
     }
 
     private int memberRows(Long communityId) {
@@ -720,20 +643,9 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
                 Long.valueOf(memberId));
     }
 
-    private List<Long> membersOnTeam(Long teamId) {
-        return jdbcTemplate.queryForList("""
-                        select m.id from league_team_roster r
-                        join league_team t on t.id = r.team_id
-                        join season s on s.id = t.season_id
-                        join membership m on m.community_id = s.league_id and m.person_id = r.person_id
-                        where r.team_id = ? and r.removed_at is null and m.ended_at is null
-                        order by m.id
-                        """, Long.class, teamId);
-    }
-
     private int peopleOnTeam(Long teamId) {
         return jdbcTemplate.queryForObject(
-                "select count(*) from league_team_roster where team_id = ? and removed_at is null",
+                "select count(*) from league_team_player where team_id = ? and ended_at is null",
                 Integer.class,
                 teamId);
     }

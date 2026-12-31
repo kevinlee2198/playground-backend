@@ -42,9 +42,9 @@ extend type Mutation {
   """
   Schedules a new Game between two LeagueTeams; the home team is the first of
   `Game.sides`, the away team the second. The Game is in the League of the
-  Season, and both teams must belong to that Season. Roster is
-  snapshotted from each team's currently-active LeagueTeamRoster (only those
-  with an account). The caller must be a league admin.
+  Season, and both teams must belong to that Season. Each side
+  gets the players who are on its team now (only those with an account). The
+  caller must be a league admin.
   Returns LeagueArchivedError once the League is archived.
   """
   createScheduledGame(input: CreateScheduledGameInput!): CreateScheduledGameResult!
@@ -71,8 +71,8 @@ extend type Mutation {
   forfeitGame(input: ForfeitGameInput!): ForfeitGameResult!
 
   """
-  Re-copies the current LeagueTeam name + color + active roster onto a Game's
-  side. An athlete who already plays for the other side of that Game
+  Copies the LeagueTeam's name, color and players of now onto a Game's side
+  again. An athlete who already plays for the other side of that Game
   stays there. Use when a team renames mid-season so freshly-rendered Games
   reflect the change without rewriting historical Games. League admins only.
   Refused when the side is gone or was not made from a LeagueTeam, or when

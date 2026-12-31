@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.service.GameCommunityAccessLookup.CommunityAccess;
+import com.wilton.playground.league.competition.repository.LeagueTeamPlayerRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.domain.MembershipRole;
@@ -34,13 +35,17 @@ class LeaguePrincipalAttributeContributorTest {
     @Mock
     private LeagueTeamRepository leagueTeamRepository;
 
+    @Mock
+    private LeagueTeamPlayerRepository teamPlayerRepository;
+
     private LeaguePrincipalAttributeContributor contributor;
     private PlaygroundPrincipal principal;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        contributor = new LeaguePrincipalAttributeContributor(membershipRepository, leagueTeamRepository);
+        contributor = new LeaguePrincipalAttributeContributor(
+                membershipRepository, leagueTeamRepository, teamPlayerRepository);
         principal = TestConstants.principal(USER_ID);
     }
 
@@ -125,16 +130,16 @@ class LeaguePrincipalAttributeContributorTest {
 
     @Test
     void leagueTeams_areThoseTheyLeadAndThoseTheyPlayFor_andAreAskedOnce() {
-        when(leagueTeamRepository.findIdsWhereCaptain(USER_ID)).thenReturn(List.of(60L));
-        when(leagueTeamRepository.findIdsWherePlayer(USER_ID)).thenReturn(Set.of(60L, 61L));
+        when(teamPlayerRepository.findTeamIdsWhereCaptain(USER_ID)).thenReturn(Set.of(60L));
+        when(teamPlayerRepository.findTeamIdsWherePlayer(USER_ID)).thenReturn(Set.of(60L, 61L));
 
         for (int time = 0; time < 2; time++) {
             assertThat(contributor.captainOfLeagueTeamIds(principal)).containsExactly(60L);
             assertThat(contributor.playsForLeagueTeamIds(principal)).containsExactlyInAnyOrder(60L, 61L);
         }
 
-        verify(leagueTeamRepository, times(1)).findIdsWhereCaptain(USER_ID);
-        verify(leagueTeamRepository, times(1)).findIdsWherePlayer(USER_ID);
+        verify(teamPlayerRepository, times(1)).findTeamIdsWhereCaptain(USER_ID);
+        verify(teamPlayerRepository, times(1)).findTeamIdsWherePlayer(USER_ID);
     }
 
     @Nested

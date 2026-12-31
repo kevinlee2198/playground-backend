@@ -14,7 +14,6 @@ import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.competition.service.LeagueTeamService;
-import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,6 +24,7 @@ import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.query.ScrollSubrange;
+import org.springframework.graphql.execution.DefaultBatchLoaderRegistry;
 
 class LeagueTeamControllerCrossLeagueTest {
 
@@ -41,9 +41,6 @@ class LeagueTeamControllerCrossLeagueTest {
     private SeasonRepository seasonRepository;
 
     @Mock
-    private PlaygroundUserService playgroundUserService;
-
-    @Mock
     private ConversionService conversionService;
 
     private LeagueTeamController controller;
@@ -51,8 +48,8 @@ class LeagueTeamControllerCrossLeagueTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        controller =
-                new LeagueTeamController(leagueTeamService, seasonRepository, playgroundUserService, conversionService);
+        controller = new LeagueTeamController(
+                leagueTeamService, seasonRepository, conversionService, new DefaultBatchLoaderRegistry());
     }
 
     private LeagueGraphQLDto leagueDto(Long leagueId) {
