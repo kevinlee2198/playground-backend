@@ -201,7 +201,7 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
 
     private GameSide addToGame(String gameId, Long userId, PlaygroundPrincipal principal) {
         return userRosterCommands.addAthlete(
-                new AddAthleteRequest(UUID.randomUUID(), Long.valueOf(gameId), null, userId, null, null, null),
+                new AddAthleteRequest(UUID.randomUUID(), Long.valueOf(gameId), null, userId, null, null, null, null),
                 principal);
     }
 

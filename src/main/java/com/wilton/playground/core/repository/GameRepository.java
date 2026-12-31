@@ -189,6 +189,11 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
     List<Long> findComingOrCancelledIdsOfPersonByGroupId(
             @Param("groupId") Long groupId, @Param("userId") Long userId, @Param("now") Instant now);
 
+    @Query("select g.id from GameAthlete a join a.game g where g.groupId = :groupId and a.person.id = :personId and "
+            + ComingGames.JPQL_OR_CANCELLED + " order by g.id")
+    List<Long> findComingOrCancelledIdsOfTypedNameByGroupId(
+            @Param("groupId") Long groupId, @Param("personId") Long personId, @Param("now") Instant now);
+
     @Query("select g.id from Game g where " + ComingGames.JPQL_OR_CANCELLED + " and " + HAS_A_PLACE_OR_AN_INVITATION
             + " order by g.id")
     List<Long> findComingOrCancelledIdsOfPerson(@Param("userId") Long userId, @Param("now") Instant now);

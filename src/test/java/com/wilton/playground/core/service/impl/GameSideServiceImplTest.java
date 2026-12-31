@@ -217,9 +217,9 @@ class GameSideServiceImplTest {
         void oneself_isJoiningOrAdding_andAnybodyElseIsAdding() {
             doThrow(new AccessDeniedException("no")).when(gameActions).requireWithLink(anySet(), any(), any(), any());
 
-            assertDenied(() -> service.addAthlete(locked(game), athlete(ATHLETE_USER_ID, null), ATHLETE));
-            assertDenied(() -> service.addAthlete(locked(game), athlete(5L, null), ATHLETE));
-            assertDenied(() -> service.addAthlete(locked(game), athlete(null, "Dave"), ATHLETE));
+            assertDenied(() -> service.addAthlete(locked(game), athlete(ATHLETE_USER_ID, null), null, ATHLETE));
+            assertDenied(() -> service.addAthlete(locked(game), athlete(5L, null), null, ATHLETE));
+            assertDenied(() -> service.addAthlete(locked(game), athlete(null, "Dave"), null, ATHLETE));
 
             InOrder order = inOrder(gameActions);
             order.verify(gameActions)
@@ -234,7 +234,7 @@ class GameSideServiceImplTest {
         }
 
         private AddAthleteRequest athlete(Long userId, String guestName) {
-            return new AddAthleteRequest(REQUEST_ID, GAME_ID, SIDE_ID, userId, guestName, null, TOKEN);
+            return new AddAthleteRequest(REQUEST_ID, GAME_ID, SIDE_ID, userId, guestName, null, null, TOKEN);
         }
     }
 

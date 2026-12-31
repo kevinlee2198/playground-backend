@@ -171,6 +171,7 @@ class GameRecordingServiceImplTest {
                 followService,
                 recordedGameAthletes,
                 mock(GroupGames.class),
+                mock(),
                 mock(EntityManager.class),
                 Clock.fixed(NOW, ZoneOffset.UTC));
 
@@ -678,11 +679,11 @@ class GameRecordingServiceImplTest {
     }
 
     private static LogGameAthleteRequest account(Long userId) {
-        return new LogGameAthleteRequest(userId, null, null);
+        return new LogGameAthleteRequest(userId, null, null, null);
     }
 
     private static LogGameAthleteRequest ownGuest(Long guestId) {
-        return new LogGameAthleteRequest(null, guestId, null);
+        return new LogGameAthleteRequest(null, guestId, null, null);
     }
 
     @Nested
@@ -894,11 +895,11 @@ class GameRecordingServiceImplTest {
     }
 
     private static LogGameAthleteRequest me() {
-        return new LogGameAthleteRequest(CALLER_ID, null, null);
+        return new LogGameAthleteRequest(CALLER_ID, null, null, null);
     }
 
     private static LogGameAthleteRequest guest(String name) {
-        return new LogGameAthleteRequest(null, null, name);
+        return new LogGameAthleteRequest(null, null, name, null);
     }
 
     private static Object metadataEntityFor(GameMetadataRequest request) {

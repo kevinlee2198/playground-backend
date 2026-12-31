@@ -48,6 +48,9 @@ public interface GameAthleteRepository extends JpaRepository<GameAthlete, Long> 
     Optional<GameAthlete> findByGame_IdAndPerson_UserId(Long gameId, Long userId);
 
     @EntityGraph(attributePaths = "side")
+    Optional<GameAthlete> findByGame_IdAndPerson_Id(Long gameId, Long personId);
+
+    @EntityGraph(attributePaths = "side")
     Optional<GameAthlete> findByGame_IdAndRequestId(Long gameId, UUID requestId);
 
     @Query("""

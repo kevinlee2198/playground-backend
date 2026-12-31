@@ -29,6 +29,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -273,18 +274,27 @@ class GameAnswers {
     }
 
     Set<Long> removeAccount(Collection<LockedGame> lockedGames, Long userId) {
+        return remove(
+                lockedGames, gameId -> gameAthleteRepository.findByGame_IdAndPerson_UserId(gameId, userId), userId);
+    }
+
+    Set<Long> removeTypedName(Collection<LockedGame> lockedGames, Long personId, Long actorId) {
+        return remove(
+                lockedGames, gameId -> gameAthleteRepository.findByGame_IdAndPerson_Id(gameId, personId), actorId);
+    }
+
+    private Set<Long> remove(
+            Collection<LockedGame> lockedGames, Function<Long, Optional<GameAthlete>> placeIn, Long actorId) {
         List<Settled> settled = new ArrayList<>();
         for (LockedGame locked : lockedGames) {
             Game game = locked.game();
-            gameAthleteRepository
-                    .findByGame_IdAndPerson_UserId(game.getId(), userId)
-                    .ifPresent(athlete -> {
-                        Set<GameAthlete> losingTheirPlace = guestsOf(List.of(athlete));
-                        losingTheirPlace.add(athlete);
-                        settled.add(giveUpPlaces(game, losingTheirPlace, List.of()));
-                    });
+            placeIn.apply(game.getId()).ifPresent(athlete -> {
+                Set<GameAthlete> losingTheirPlace = guestsOf(List.of(athlete));
+                losingTheirPlace.add(athlete);
+                settled.add(giveUpPlaces(game, losingTheirPlace, List.of()));
+            });
         }
-        tell(settled, userId);
+        tell(settled, actorId);
         return settled.stream().map(Settled::gameId).collect(Collectors.toSet());
     }
 

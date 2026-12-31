@@ -126,6 +126,7 @@ class MembershipServiceImplTest {
                 communities,
                 permissionContext,
                 mock(SeriesRegulars.class),
+                mock(),
                 teamPlaces,
                 eventPublisher,
                 transactionManager);
