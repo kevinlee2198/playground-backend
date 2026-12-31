@@ -1099,10 +1099,10 @@ Nobody with an account becomes a member without their own yes. They accept an in
 | See where a link leads          | Anyone who has the link (incl. anonymous)    | `inviteLink(token)`                     |
 | Join by a link                  | Any authenticated user who has the link      | `joinByLink`                            |
 
-An administrator of an organization is one of each of its leagues too. An organization has no link, and whoever accepts an invitation to it is one of its administrators. Everybody else joins as a member.
+An administrator of an organization is one of each of its leagues too. An organization has no link, and whoever accepts an invitation to it is one of its administrators. Everybody else joins as a member. Who may share the link of a team is under [League Teams](#league-teams).
 
 - **Not invited** — someone who does not exist, is in a block with the sender, or declined and was not a member since gets no invitation and is in `notInvited`, without a reason. Whoever is a member already or has an open invitation is a success, and nobody is notified twice.
-- **A link** works for 30 days after it was last shared, for everybody but those who were removed and not let back in since. For them it is answered like a wrong, an ended or an expired one: `inviteLink` is null and `joinByLink` is refused. Before they join, a person sees only the name, the kind and the sport, and whether the names of members are public.
+- **A link** works for 30 days after it was last shared, for everybody but those who were removed and not let back in since. For them it is answered like a wrong, an ended or an expired one: `inviteLink` is null and `joinByLink` is refused. Before they join, a person sees only the name, the kind and the sport, and whether the names of members are public. The link of a team also shows the team's name, whether it still needs a captain, and which other team of the season the viewer is on.
 - **Archiving** takes back every open invitation and ends the link.
 
 ---
