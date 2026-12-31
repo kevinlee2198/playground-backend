@@ -26,6 +26,9 @@ public interface LeagueTeamRepository extends JpaRepository<LeagueTeam, Long> {
 
     List<LeagueTeam> findByDivisionId(Long divisionId);
 
+    @Query("select lt.id from LeagueTeam lt where lt.divisionId = :divisionId")
+    Set<Long> findIdsByDivisionId(@Param("divisionId") Long divisionId);
+
     @Query("select distinct lt.divisionId from LeagueTeam lt"
             + " where lt.divisionId in :divisionIds and lt.archivedAt is null")
     Set<Long> findDivisionIdsWithAnActiveTeam(@Param("divisionIds") Collection<Long> divisionIds);

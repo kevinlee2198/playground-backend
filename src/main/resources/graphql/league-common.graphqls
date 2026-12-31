@@ -109,6 +109,11 @@ input GamesOfInput {
   startBefore: DateTime
   """Only games in which this LeagueTeam plays. No games when it is not a team of the Season."""
   leagueTeamId: ID
+  """
+  Only games in which a team of this Division plays; a game between two Divisions is a game of both. No games when it is
+  not a Division of the Season.
+  """
+  divisionId: ID
 }
 
 """

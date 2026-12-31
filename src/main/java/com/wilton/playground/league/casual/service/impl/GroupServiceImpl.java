@@ -238,7 +238,7 @@ class GroupServiceImpl implements GroupService {
                 principal, LeaguePermissionContext.groupResource(groupId), PlaygroundResourceAction.READ)) {
             return Window.from(List.of(), _ -> ScrollPosition.keyset(), false);
         }
-        if (filter.leagueTeamId() != null) {
+        if (filter.leagueTeamId() != null || filter.divisionId() != null) {
             throw new InvalidRequestException();
         }
         return gameService.getGamesOfGroup(groupId, filter, scrollable);

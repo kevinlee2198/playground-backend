@@ -3,11 +3,13 @@ package com.wilton.playground.core.service.impl;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.service.dto.GamesOfFilter;
+import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.util.CollectionUtils;
 
@@ -40,14 +42,22 @@ final class GameSpecifications {
                 conditions.add(cb.lessThanOrEqualTo(root.get("startDate"), filter.startBefore()));
             }
             if (filter.leagueTeamId() != null) {
-                Subquery<Long> gamesOfTeam = query.subquery(Long.class);
-                Root<GameSide> side = gamesOfTeam.from(GameSide.class);
-                gamesOfTeam
-                        .select(side.get("game").get("id"))
-                        .where(cb.equal(side.get("leagueTeamId"), filter.leagueTeamId()));
-                conditions.add(root.get("id").in(gamesOfTeam));
+                conditions.add(playedByOneOf(Set.of(filter.leagueTeamId()), root, query));
             }
             return cb.and(conditions);
         };
+    }
+
+    static Specification<Game> playedByOneOf(Set<Long> leagueTeamIds) {
+        return (root, query, cb) -> playedByOneOf(leagueTeamIds, root, query);
+    }
+
+    private static Predicate playedByOneOf(Set<Long> leagueTeamIds, Root<Game> game, CriteriaQuery<?> query) {
+        Subquery<Long> gamesOfTeams = query.subquery(Long.class);
+        Root<GameSide> side = gamesOfTeams.from(GameSide.class);
+        gamesOfTeams
+                .select(side.get("game").get("id"))
+                .where(side.get("leagueTeamId").in(leagueTeamIds));
+        return game.get("id").in(gamesOfTeams);
     }
 }
