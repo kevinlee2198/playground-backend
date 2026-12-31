@@ -15,7 +15,6 @@ import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameGroupMembers;
 import com.wilton.playground.core.service.GameLeagueTeams;
 import com.wilton.playground.core.service.GameOwnershipResolver;
-import com.wilton.playground.core.service.GameOwnershipResolver.GameOwnership;
 import com.wilton.playground.core.service.GameParentAdmins;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameService;
@@ -134,11 +133,7 @@ class PeopleOfGamesImpl implements PeopleOfGames {
     }
 
     private Set<Long> organizersOf(Game game) {
-        GameOwnership ownership = gameOwnershipResolver.resolve(game.getId());
-        Set<Long> candidates = new HashSet<>(ownership.editorIds());
-        if (ownership.ownerId() != null) {
-            candidates.add(ownership.ownerId());
-        }
+        Set<Long> candidates = gameOwnershipResolver.resolve(game.getId()).ownerAndEditorIds();
         candidates.addAll(gameParentAdmins.adminIds(null, game.getGroupId()));
         GameQuestion mayChangeIt = GameQuestion.ofGame(game.getId(), GameAction.UPDATE);
         return candidates.stream()

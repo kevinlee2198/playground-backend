@@ -149,7 +149,7 @@ class CoreEventNotificationListenerTest {
         void tellsItsPeopleButTheMover_andNamesThePreviousStart() {
             when(peopleOfGames.gameIdsByAccount(Set.of(5L), Set.of(5L)))
                     .thenReturn(Map.of(2L, List.of(5L), 9L, List.of(5L)));
-            var event = new GameMovedEvent(5L, 9L, Instant.parse("2026-05-01T18:00:00Z"), true);
+            var event = new GameMovedEvent(5L, 9L, Instant.parse("2026-05-01T18:00:00Z"));
 
             listener.onGameMoved(event);
 
@@ -166,8 +166,8 @@ class CoreEventNotificationListenerTest {
             when(peopleOfGames.gameIdsByAccount(Set.of(5L), Set.of())).thenReturn(Map.of(9L, List.of(5L)));
             when(peopleOfGames.gameIdsByAccount(Set.of(6L), Set.of())).thenReturn(Map.of());
 
-            listener.onGameMoved(new GameMovedEvent(5L, 9L, null, false));
-            listener.onGameMoved(new GameMovedEvent(6L, 9L, null, false));
+            listener.onGameMoved(new GameMovedEvent(5L, 9L, null));
+            listener.onGameMoved(new GameMovedEvent(6L, 9L, null));
 
             verifyNoInteractions(notificationPublisher);
         }

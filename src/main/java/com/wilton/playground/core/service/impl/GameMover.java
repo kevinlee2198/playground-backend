@@ -43,7 +43,7 @@ class GameMover {
         this.applicationEventPublisher = applicationEventPublisher;
     }
 
-    record Movement(boolean isAChange, boolean isNews, Instant previousStart, boolean toAnotherDay) {}
+    record Movement(boolean isAChange, boolean isNews, Instant previousStart) {}
 
     Movement move(
             LockedGame locked,
@@ -64,8 +64,7 @@ class GameMover {
                     "localStart");
         });
         if (movement.isNews()) {
-            applicationEventPublisher.publishEvent(
-                    new GameMovedEvent(game.getId(), actorId, movement.previousStart(), movement.toAnotherDay()));
+            applicationEventPublisher.publishEvent(new GameMovedEvent(game.getId(), actorId, movement.previousStart()));
         }
         return movement;
     }
@@ -123,7 +122,7 @@ class GameMover {
         Values after = Values.of(game);
         boolean isAChange = !after.equals(before);
         if (!isAChange || game.getGameStatus() != GameStatus.SCHEDULED) {
-            return new Movement(isAChange, false, null, false);
+            return new Movement(isAChange, false, null);
         }
         boolean clockTimeChanged = !after.localStart().equals(before.localStart());
         boolean dayChanged =
@@ -139,8 +138,7 @@ class GameMover {
         } else if (clockTimeChanged || wasComing) {
             throw new InputNotAcceptedException();
         }
-        return new Movement(
-                true, clockTimeChanged || placeChanged, clockTimeChanged ? before.start() : null, dayChanged);
+        return new Movement(true, clockTimeChanged || placeChanged, clockTimeChanged ? before.start() : null);
     }
 
     private record Values(Place place, String timeZone, Instant start, Instant end) {

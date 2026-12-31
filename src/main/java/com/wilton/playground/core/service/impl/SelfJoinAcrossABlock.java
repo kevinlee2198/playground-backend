@@ -43,10 +43,7 @@ class SelfJoinAcrossABlock {
         if (organizers.contains(callerId)) {
             return false;
         }
-        organizers.addAll(ownership.editorIds());
-        if (ownership.ownerId() != null) {
-            organizers.add(ownership.ownerId());
-        }
+        organizers.addAll(ownership.ownerAndEditorIds());
         return !followService.blockedAmong(Set.of(callerId), organizers).isEmpty();
     }
 }

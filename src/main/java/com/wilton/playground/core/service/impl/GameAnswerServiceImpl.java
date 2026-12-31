@@ -99,7 +99,10 @@ class GameAnswerServiceImpl implements GameAnswerService {
 
     private void sayCannot(LockedGame locked, Long userId) {
         Long gameId = locked.game().getId();
-        boolean late = gameAnswers.playsOnTheLastDay(locked, userId);
+        boolean late = gameAthleteRepository
+                .findByGame_IdAndPerson_UserId(gameId, userId)
+                .filter(gameAnswers::playsOnTheLastDay)
+                .isPresent();
         boolean placeChanged = gameAnswers.sayCannot(locked, userId);
         Long inviterId = standingInvitations.deleteAndGetInviterId(gameId, userId);
         gameAnswers.tellOfADropOut(gameId, userId, late, inviterId);

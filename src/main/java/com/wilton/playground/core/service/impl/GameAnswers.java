@@ -101,15 +101,8 @@ class GameAnswers {
         return ComingGames.hasBegun(game, clock.instant());
     }
 
-    boolean playsOnTheLastDay(LockedGame locked, Long userId) {
-        Game game = locked.game();
-        Instant now = clock.instant();
-        return ComingGames.isComing(game, now)
-                && Attendance.isLastDay(game, now)
-                && gameAthleteRepository
-                        .findByGame_IdAndPerson_UserId(game.getId(), userId)
-                        .filter(GameAthlete::isPlays)
-                        .isPresent();
+    boolean playsOnTheLastDay(GameAthlete athlete) {
+        return athlete.isPlays() && Attendance.isLastDay(athlete.getGame(), clock.instant());
     }
 
     void tellOfADropOut(Long gameId, Long userId, boolean late, Long inviterId) {

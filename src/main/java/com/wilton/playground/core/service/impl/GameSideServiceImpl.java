@@ -254,9 +254,8 @@ class GameSideServiceImpl implements GameSideService {
         if (gameAnswers.isComing(game)) {
             List<GameAthlete> athletes = gameAthleteRepository.findByGame_IdAndIdIn(gameId, athleteIds);
             boolean late = athletes.stream()
-                            .anyMatch(athlete ->
-                                    principal.id().equals(athlete.getPerson().getUserId()))
-                    && gameAnswers.playsOnTheLastDay(locked, principal.id());
+                    .filter(athlete -> principal.id().equals(athlete.getPerson().getUserId()))
+                    .anyMatch(gameAnswers::playsOnTheLastDay);
             if (!gameAnswers.takeOff(locked, athletes, principal.id())) {
                 return;
             }

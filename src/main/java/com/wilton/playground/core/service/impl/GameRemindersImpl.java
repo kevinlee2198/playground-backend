@@ -1,6 +1,5 @@
 package com.wilton.playground.core.service.impl;
 
-import com.wilton.playground.core.domain.ComingGames;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameReminderKind;
 import com.wilton.playground.core.repository.GameAthleteRepository;
@@ -51,15 +50,12 @@ class GameRemindersImpl implements GameReminders {
     @Transactional
     public boolean askAndRemind(Long gameId, Instant now) {
         List<Game> locked = gameRepository.findWithShareLockByIdInOrderByIdAsc(List.of(gameId));
-        if (locked.isEmpty() || !ComingGames.isComing(locked.getFirst(), now)) {
+        if (locked.isEmpty()) {
             return false;
         }
         Game game = locked.getFirst();
-        boolean asks = GameReminderKind.QUESTION.isDueFor(game.getStartDate(), now)
-                && hasAPlaceFree(game, now)
-                && send(game, GameReminderKind.QUESTION);
-        boolean reminds = GameReminderKind.DAY_BEFORE.isDueFor(game.getStartDate(), now)
-                && send(game, GameReminderKind.DAY_BEFORE);
+        boolean asks = hasAPlaceFree(game, now) && sendIfDue(game, GameReminderKind.QUESTION, now);
+        boolean reminds = sendIfDue(game, GameReminderKind.DAY_BEFORE, now);
         return asks || reminds;
     }
 
@@ -68,8 +64,8 @@ class GameRemindersImpl implements GameReminders {
         return Attendance.of(game, now, playing, 0).hasRoomFor(1);
     }
 
-    private boolean send(Game game, GameReminderKind kind) {
-        if (!gameReminderMarks.claim(game, kind)) {
+    private boolean sendIfDue(Game game, GameReminderKind kind, Instant now) {
+        if (!gameReminderMarks.claimIfDue(game, kind, now)) {
             return false;
         }
         applicationEventPublisher.publishEvent(new GameReminderDueEvent(game.getId(), kind));

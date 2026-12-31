@@ -45,9 +45,9 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * {@code game_reminder_sent}, so that a move to another day never misses the mark of a reminder that is just being
      * sent, and nobody is asked for a place that is just being taken. Transactions that load the game here include
      * {@code deleteGame}, which locks before its cascade deletes the child rows, and changes of the owner or the
-     * editors, which write no {@code game} row but decide on the members the lock protects. Sending game invitations takes it too, so that two
-     * senders never insert invitations to one game at the same time. Roster writers (adds through
-     * {@code UserRosterCommands}, moves and removals of athletes, deletes of a side, the refresh of a side from its
+     * editors, which write no {@code game} row but decide on the members the lock protects. Sending game invitations
+     * takes it too, so that two senders never insert invitations to one game at the same time. Roster writers (adds
+     * through {@code UserRosterCommands}, moves and removals of athletes, deletes of a side, the refresh of a side from its
      * league team), answers to a game, so that two people never get its last place, and score writers take this lock
      * before loading any side. The mutations of a game's sides, a
      * league's result report and that refresh authorize on scalar rows before taking it, so that a caller without

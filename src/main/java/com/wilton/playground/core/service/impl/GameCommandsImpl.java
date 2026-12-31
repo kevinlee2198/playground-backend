@@ -202,7 +202,7 @@ class GameCommandsImpl implements GameCommands {
     private Game saveResumed(LockedGame locked) {
         Game saved = gameRepository.save(locked.game());
         gameAnswers.settleAfterAChange(locked, false);
-        gameReminderMarks.everybodyWasAsked(saved);
+        gameReminderMarks.everybodyWasTold(saved);
         gameEventPublisher.pushGameChanged(saved.getId());
         log.info("Game {} is on after all", saved.getId());
         return saved;
