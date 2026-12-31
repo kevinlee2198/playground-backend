@@ -67,12 +67,12 @@ enum GameVisibility {
 }
 
 """
-Which participants can enter a Game's statistics, next to the people who run it (see GameAction), who can enter anyone's
-in every mode.
+Which participants can enter a Game's statistics, next to the people who run it (see GameAction) and its League's
+scorekeepers, who can enter anyone's in every mode.
 
 Entry is open while the Game is IN_PROGRESS or COMPLETE, and while it is SCHEDULED once a result was reported, confirmed
-or not. While it is FINALIZED, only the people who run it can enter statistics. Nobody can while it is SCHEDULED without
-a result, CANCELLED or FORFEITED.
+or not. While it is FINALIZED, only the people who run it and the scorekeepers can enter statistics. Nobody can while it
+is SCHEDULED without a result, CANCELLED or FORFEITED.
 
 A save is checked in this order. It is refused at the first check that fails, with the same answer for each of them:
 1. The rules on the input alone.
@@ -85,14 +85,20 @@ A save is checked in this order. It is refused at the first check that fails, wi
    nobody who waits, can't come or is on no side yet.
 A refused save leaves every value as it was.
 
-Game.can says beforehand whether the viewer may save: ENTER_STATS for anyone in the Game, ENTER_OWN_STATS for themself.
+A save of several athletes needs the right for each of them.
+
+GameAthlete.can says beforehand whether the viewer may save for that person, and Game.can whether they may save for
+everybody in the Game (ENTER_STATS) and for themself (ENTER_OWN_STATS).
 """
 enum StatEntryMode {
   """A participant can enter the statistics of anyone in the Game."""
   OPEN
-  """A participant can enter only their own statistics."""
+  """
+  A participant can enter only their own statistics; the captain of a League team also those of its players who have no
+  account.
+  """
   SELF_REPORT
-  """No participant can enter statistics, unless they are one of the people who run the Game."""
+  """No participant can enter statistics, unless they run the Game or are a scorekeeper of its League."""
   MANAGER_ONLY
 }
 
@@ -422,6 +428,18 @@ type GameAthlete {
   was brought by nobody.
   """
   broughtByViewer: Boolean!
+  """Whether the viewer may do this for this person right now. False for a visitor."""
+  can(action: GameAthleteAction!): Boolean!
+}
+
+"""What a person may do about a GameAthlete."""
+enum GameAthleteAction {
+  """
+  Save this person's statistics. True for whoever may ENTER_STATS for the whole game; for the person themselves where
+  StatEntryMode is SELF_REPORT; and, in a League's game whose StatEntryMode is not MANAGER_ONLY, for the captain of the
+  team this side was made from while the person has no account. False for somebody who does not play, or is on no side.
+  """
+  ENTER_STATS
 }
 
 """
@@ -616,7 +634,9 @@ enum GameAction {
   the result is final or the game was forfeited.
   """
   DELETE
+  """Before it began, with startGame. In a League also for its scorekeepers."""
   START
+  """While it is played, with endGame. For whoever may START it."""
   END
   """Call off a game that is planned, with cancelGame. For whoever may move it."""
   CANCEL
@@ -624,6 +644,23 @@ enum GameAction {
   RESUME
   FINALIZE_RESULTS
   UNFINALIZE_RESULTS
+  """
+  Report the result of a league game that has none confirmed, with reportGameResult: again too, while one waits. For
+  whoever is on the roster of one of its teams, and for the League's admins and scorekeepers. The five actions on a result
+  are always false in a game of no League.
+  """
+  REPORT_RESULT
+  """
+  Confirm the result that waits, with confirmGameResult. For the captain of the team that did not report it, and for the
+  League's admins and scorekeepers who play for neither team.
+  """
+  CONFIRM_RESULT
+  """Take the waiting result away, with disputeGameResult. For both captains, and for the League's admins."""
+  DISPUTE_RESULT
+  """Take a confirmed result away, with voidGameResult. For the League's admins. False after a forfeit."""
+  REOPEN_RESULT
+  """End a league game without a result by naming the winner, with forfeitGame. For the League's admins."""
+  FORFEIT
   """
   Name editors and pass the ownership on. For the owner, and for a Group's admins while the game has no owner. For nobody
   in a League's game.

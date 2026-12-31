@@ -1,17 +1,25 @@
 package com.wilton.playground.league.competition.service.impl;
 
+import static com.wilton.playground.core.service.GameParentLocks.lockOf;
+import static com.wilton.playground.core.service.GameParentLocks.locked;
+import static com.wilton.playground.core.service.GameParentLocks.lockedReadOnly;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anySet;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.exception.GameNotFoundException;
+import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
@@ -19,27 +27,20 @@ import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameResult;
 import com.wilton.playground.core.domain.LeagueOfGame;
-import com.wilton.playground.core.domain.sport.BasketballFormat;
-import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameResultRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
+import com.wilton.playground.core.service.GameAction;
+import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameLifecycleService;
-import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
-import com.wilton.playground.league.competition.domain.League;
-import com.wilton.playground.league.competition.domain.LeagueStatus;
-import com.wilton.playground.league.competition.domain.LeagueVisibility;
+import com.wilton.playground.core.service.GameQuestion;
+import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.league.competition.event.GameForfeitedEvent;
-import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGameRequest;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGamesServiceResult;
 import com.wilton.playground.league.exception.BatchCapExceededException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
-import com.wilton.playground.league.shared.security.LeaguePermissionContext;
-import com.wilton.playground.league.shared.security.OwnerArchiveGate;
-import com.wilton.playground.league.shared.security.OwnerArchiveGate.GameLeagueLock;
-import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -55,12 +56,12 @@ import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 class LeagueScheduleServiceImplTest {
 
     private static final Long CREATOR_ID = 7L;
-    private static final Long ORG_ID = 42L;
     private static final Long LEAGUE_ID = 100L;
     private static final Long SEASON_ID = 10L;
     private static final Long HOME_TEAM_ID = 50L;
@@ -74,19 +75,10 @@ class LeagueScheduleServiceImplTest {
     private ScheduledGameCreator scheduledGameCreator;
 
     @Mock
-    private LeagueRepository leagueRepository;
-
-    @Mock
-    private GameRepository gameRepository;
-
-    @Mock
     private GameSideRepository gameSideRepository;
 
     @Mock
     private GameResultRepository gameResultRepository;
-
-    @Mock
-    private LeaguePermissionContext permissionContext;
 
     @Mock
     private LeagueGameReadGate leagueGameReadGate;
@@ -95,7 +87,10 @@ class LeagueScheduleServiceImplTest {
     private ApplicationEventPublisher eventPublisher;
 
     @Mock
-    private OwnerArchiveGate ownerArchiveGate;
+    private GameWriteGate gameWriteGate;
+
+    @Mock
+    private GameActions gameActions;
 
     @Mock
     private GameLifecycleService gameLifecycleService;
@@ -107,16 +102,11 @@ class LeagueScheduleServiceImplTest {
         MockitoAnnotations.openMocks(this);
         service = new LeagueScheduleServiceImpl(
                 scheduledGameCreator,
-                leagueRepository,
-                gameRepository,
                 gameSideRepository,
                 gameResultRepository,
-                permissionContext,
-                leagueGameReadGate,
                 eventPublisher,
-                ownerArchiveGate,
+                new LeagueGameActs(gameWriteGate, leagueGameReadGate, gameActions),
                 gameLifecycleService);
-        when(ownerArchiveGate.lockLeagueOfGame(any())).thenReturn(new GameLeagueLock(LEAGUE_ID, false));
     }
 
     private static PlaygroundPrincipal principal() {
@@ -132,19 +122,6 @@ class LeagueScheduleServiceImplTest {
                 new ConcurrentHashMap<>());
     }
 
-    private League league(Long leagueId, LeagueStatus status) {
-        League l = new League();
-        l.setId(leagueId);
-        l.setOrganizationId(ORG_ID);
-        l.setName("League " + leagueId);
-        l.setSportType(SportType.BASKETBALL);
-        l.setVisibility(LeagueVisibility.PUBLIC);
-        l.setArchivedAt(status == LeagueStatus.ARCHIVED ? Instant.EPOCH : null);
-        l.setTimezone("America/New_York");
-        l.setGameDefaults(new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4));
-        return l;
-    }
-
     private Game game(Long id, Long leagueId, Long seasonId, GameStatus status) {
         Game g = new Game();
         g.setId(id);
@@ -156,14 +133,13 @@ class LeagueScheduleServiceImplTest {
         return g;
     }
 
-    private void stubArchivedLeagueOfGame() {
-        when(ownerArchiveGate.lockLeagueOfGame(GAME_ID)).thenReturn(new GameLeagueLock(LEAGUE_ID, true));
+    private void stubArchivedLeagueOf(Game game) {
+        when(gameWriteGate.lockForWrite(GAME_ID)).thenReturn(Optional.of(lockedReadOnly(game)));
+        stubRefusal(new GameReadOnlyException());
     }
 
-    private void denyLeagueAdmin() {
-        doThrow(new InsufficientLeagueRoleException(LEAGUE_ID, "LEAGUE_ADMIN"))
-                .when(permissionContext)
-                .assertLeagueAdmin(any(), any(), any());
+    private void stubRefusal(RuntimeException refusal) {
+        doThrow(refusal).when(gameActions).require(anySet(), any(), any());
     }
 
     private static CreateScheduledGameRequest anyRequest() {
@@ -278,10 +254,9 @@ class LeagueScheduleServiceImplTest {
     class ForfeitGame {
 
         @Test
-        void forfeitGame_locksGameBeforeResult() {
+        void forfeitGame_locksTheGame_thenAsks_thenLocksTheResult() {
             Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.SCHEDULED);
-            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
-            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
+            when(gameWriteGate.lockForWrite(GAME_ID)).thenReturn(Optional.of(locked(g)));
             when(gameSideRepository.findGameIdById(HOME_SIDE_ID)).thenReturn(Optional.of(GAME_ID));
             when(gameLifecycleService.forfeit(GAME_ID)).thenReturn(g);
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
@@ -289,20 +264,19 @@ class LeagueScheduleServiceImplTest {
 
             service.forfeitGame(GAME_ID, HOME_SIDE_ID, principal());
 
-            InOrder order = inOrder(ownerArchiveGate, gameRepository, gameResultRepository);
-            order.verify(ownerArchiveGate).lockLeagueOfGame(GAME_ID);
-            order.verify(gameRepository).findWithLockById(GAME_ID);
+            InOrder order = inOrder(gameWriteGate, leagueGameReadGate, gameActions, gameResultRepository);
+            order.verify(gameWriteGate).lockForWrite(GAME_ID);
+            order.verify(leagueGameReadGate).requireReadableLeagueGame(eq(GAME_ID), any());
+            order.verify(gameActions)
+                    .require(eq(Set.of(GameQuestion.ofGame(GAME_ID, GameAction.FORFEIT))), lockOf(g), any());
             order.verify(gameResultRepository).findWithLockById(GAME_ID);
-            verify(gameRepository, never()).findById(any());
         }
 
         @Test
         void archived_admin_throwsLeagueArchived_resultRowNeverLocked() {
             Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.FINALIZED);
-            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
-            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
             when(gameSideRepository.findGameIdById(HOME_SIDE_ID)).thenReturn(Optional.of(GAME_ID));
-            stubArchivedLeagueOfGame();
+            stubArchivedLeagueOf(g);
 
             assertThatThrownBy(() -> service.forfeitGame(GAME_ID, HOME_SIDE_ID, principal()))
                     .isInstanceOfSatisfying(
@@ -319,10 +293,8 @@ class LeagueScheduleServiceImplTest {
         @Test
         void archived_roleDenied_throwsInsufficientRole_notArchived() {
             Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.SCHEDULED);
-            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
-            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
-            stubArchivedLeagueOfGame();
-            denyLeagueAdmin();
+            stubArchivedLeagueOf(g);
+            stubRefusal(new AccessDeniedException("denied"));
 
             assertThatThrownBy(() -> service.forfeitGame(GAME_ID, HOME_SIDE_ID, principal()))
                     .isInstanceOf(InsufficientLeagueRoleException.class);
@@ -334,14 +306,13 @@ class LeagueScheduleServiceImplTest {
         @Test
         void archived_unreadableGame_throwsGameNotFound_notArchived() {
             Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.SCHEDULED);
-            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
-            stubArchivedLeagueOfGame();
+            stubArchivedLeagueOf(g);
             doThrow(new GameNotFoundException()).when(leagueGameReadGate).requireReadableLeagueGame(any(), any());
 
             assertThatThrownBy(() -> service.forfeitGame(GAME_ID, HOME_SIDE_ID, principal()))
                     .isInstanceOf(GameNotFoundException.class);
 
-            verify(permissionContext, never()).assertLeagueAdmin(any(), any(), any());
+            verifyNoInteractions(gameActions);
             verify(gameResultRepository, never()).findWithLockById(any());
             verify(gameLifecycleService, never()).forfeit(any());
         }
@@ -349,8 +320,7 @@ class LeagueScheduleServiceImplTest {
         @Test
         void happyPath_fromScheduled_noPriorResult_newGameResultInserted() {
             Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.SCHEDULED);
-            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
-            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
+            when(gameWriteGate.lockForWrite(GAME_ID)).thenReturn(Optional.of(locked(g)));
             when(gameSideRepository.findGameIdById(HOME_SIDE_ID)).thenReturn(Optional.of(GAME_ID));
             when(gameLifecycleService.forfeit(GAME_ID)).thenReturn(g);
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
@@ -377,8 +347,7 @@ class LeagueScheduleServiceImplTest {
         @Test
         void happyPath_fromInProgress_withPriorReport_upsertsSameRow() {
             Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.IN_PROGRESS);
-            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
-            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
+            when(gameWriteGate.lockForWrite(GAME_ID)).thenReturn(Optional.of(locked(g)));
             when(gameSideRepository.findGameIdById(HOME_SIDE_ID)).thenReturn(Optional.of(GAME_ID));
             when(gameLifecycleService.forfeit(GAME_ID)).thenReturn(g);
 
@@ -399,8 +368,7 @@ class LeagueScheduleServiceImplTest {
         @Test
         void happyPath_fromComplete_becomesForfeited() {
             Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.COMPLETE);
-            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
-            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
+            when(gameWriteGate.lockForWrite(GAME_ID)).thenReturn(Optional.of(locked(g)));
             when(gameSideRepository.findGameIdById(HOME_SIDE_ID)).thenReturn(Optional.of(GAME_ID));
             when(gameLifecycleService.forfeit(GAME_ID)).thenReturn(g);
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
@@ -413,41 +381,8 @@ class LeagueScheduleServiceImplTest {
         }
 
         @Test
-        void alreadyForfeited_throwsInvalidGameStatusTransition() {
-            Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.FORFEITED);
-            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
-            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
-            when(gameSideRepository.findGameIdById(HOME_SIDE_ID)).thenReturn(Optional.of(GAME_ID));
-
-            assertThatThrownBy(() -> service.forfeitGame(GAME_ID, HOME_SIDE_ID, principal()))
-                    .isInstanceOf(InvalidGameStatusTransitionException.class);
-        }
-
-        @Test
-        void alreadyCancelled_throwsInvalidGameStatusTransition() {
-            Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.CANCELLED);
-            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
-            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
-            when(gameSideRepository.findGameIdById(HOME_SIDE_ID)).thenReturn(Optional.of(GAME_ID));
-
-            assertThatThrownBy(() -> service.forfeitGame(GAME_ID, HOME_SIDE_ID, principal()))
-                    .isInstanceOf(InvalidGameStatusTransitionException.class);
-        }
-
-        @Test
-        void finalized_throwsInvalidGameStatusTransition() {
-            Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.FINALIZED);
-            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
-            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
-            when(gameSideRepository.findGameIdById(HOME_SIDE_ID)).thenReturn(Optional.of(GAME_ID));
-
-            assertThatThrownBy(() -> service.forfeitGame(GAME_ID, HOME_SIDE_ID, principal()))
-                    .isInstanceOf(InvalidGameStatusTransitionException.class);
-        }
-
-        @Test
         void gameNotFound_throwsGameNotFound() {
-            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
+            when(gameWriteGate.lockForWrite(GAME_ID)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.forfeitGame(GAME_ID, HOME_SIDE_ID, principal()))
                     .isInstanceOf(GameNotFoundException.class);
@@ -456,27 +391,22 @@ class LeagueScheduleServiceImplTest {
         @Test
         void unreadableOrCasualGame_throwsGameNotFound_beforeRoleCheckAndWrites() {
             Game g = game(GAME_ID, null, null, GameStatus.SCHEDULED);
-            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
-            when(ownerArchiveGate.lockLeagueOfGame(GAME_ID)).thenReturn(GameLeagueLock.NONE);
+            when(gameWriteGate.lockForWrite(GAME_ID)).thenReturn(Optional.of(locked(g)));
             doThrow(new GameNotFoundException()).when(leagueGameReadGate).requireReadableLeagueGame(any(), any());
 
             assertThatThrownBy(() -> service.forfeitGame(GAME_ID, HOME_SIDE_ID, principal()))
                     .isInstanceOf(GameNotFoundException.class);
 
-            verify(permissionContext, never()).assertLeagueAdmin(any(), any(), any());
+            verifyNoInteractions(gameActions);
             verify(gameResultRepository, never()).findWithLockById(any());
             verify(gameLifecycleService, never()).forfeit(any());
         }
 
         @Test
-        void confirmedResultRow_throwsInvalidGameStatusTransition_withoutWrites() {
+        void aGameThatCannotBeForfeitedNow_throwsInvalidGameStatusTransition_withoutWrites() {
             Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.COMPLETE);
-            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
-            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
-            GameResult confirmed = new GameResult();
-            confirmed.setId(GAME_ID);
-            confirmed.setConfirmedAt(Instant.parse("2026-06-01T20:00:00Z"));
-            when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(confirmed));
+            when(gameWriteGate.lockForWrite(GAME_ID)).thenReturn(Optional.of(locked(g)));
+            stubRefusal(new WrongStateException());
 
             assertThatThrownBy(() -> service.forfeitGame(GAME_ID, HOME_SIDE_ID, principal()))
                     .isInstanceOfSatisfying(
@@ -490,8 +420,7 @@ class LeagueScheduleServiceImplTest {
         @Test
         void aWinnerThatIsGone_orOfAnotherGame_isNotFound() {
             Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.SCHEDULED);
-            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
-            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
+            when(gameWriteGate.lockForWrite(GAME_ID)).thenReturn(Optional.of(locked(g)));
             when(gameSideRepository.findGameIdById(HOME_SIDE_ID))
                     .thenReturn(Optional.empty())
                     .thenReturn(Optional.of(GAME_ID + 999));

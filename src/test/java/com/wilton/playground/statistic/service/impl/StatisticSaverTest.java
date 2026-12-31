@@ -33,6 +33,7 @@ import com.wilton.playground.core.domain.LeagueOfGame;
 import com.wilton.playground.core.exception.GameParentLockMismatchException;
 import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
+import com.wilton.playground.core.service.GameAthleteAction;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.GameSideService;
@@ -54,6 +55,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import java.util.stream.LongStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -76,8 +78,7 @@ class StatisticSaverTest {
     private static final long GAME_ID = 1L;
     private static final UUID REQUEST_ID = UUID.randomUUID();
     private static final PlaygroundPrincipal SAVER = TestConstants.principal(1L);
-    private static final GameQuestion OWN_ROW = GameQuestion.ofGame(GAME_ID, GameAction.ENTER_OWN_STATS);
-    private static final GameQuestion ANY_ROW = GameQuestion.ofGame(GAME_ID, GameAction.ENTER_STATS);
+    private static final GameQuestion EVERY_ROW = GameQuestion.ofGame(GAME_ID, GameAction.ENTER_STATS);
 
     private final BasketballStatsRepository repository = mock(BasketballStatsRepository.class);
     private final GameService gameService = mock(GameService.class);
@@ -132,7 +133,7 @@ class StatisticSaverTest {
         assertThat(names.getValue()).containsExactlyInAnyOrder("stats:BASKETBALL:990", "stats:BASKETBALL:989");
         order.verify(gameService).getGames(eq(Set.of(GAME_ID)), any(), any());
         order.verify(appliedStatsSaves).find(REQUEST_ID);
-        order.verify(gameActions).require(Set.of(ANY_ROW), game, parentLock, SAVER);
+        order.verify(gameActions).requireEach(Set.of(rowOf(11L), rowOf(10L)), game, parentLock, SAVER);
         order.verify(repository).findByAthlete_IdInOrderByAthlete_IdAsc(Set.of(990L, 989L));
         order.verify(repository).saveAll(any());
         order.verify(appliedStatsSaves)
@@ -141,37 +142,21 @@ class StatisticSaverTest {
     }
 
     @Test
-    void ownRow_isAskedWithTheRightOnItOrOnEveryRow() {
-        save(assists(SAVER.id(), 1));
-
-        verify(gameActions).require(Set.of(OWN_ROW, ANY_ROW), game, parentLock, SAVER);
-        verifyNoMoreInteractions(gameActions);
-    }
-
-    @Test
-    void aGuestsRow_isNobodysOwn() {
-        when(gameSideService.getAthletesOfGame(GAME_ID))
-                .thenReturn(List.of(athlete(athleteIdOf(10L), Person.guest("Guest", SAVER.id()))));
-
-        assertThat(save(assists(10L, 1))).hasSize(1);
-
-        verify(gameActions).require(Set.of(ANY_ROW), game, parentLock, SAVER);
-        verifyNoMoreInteractions(gameActions);
-    }
-
-    @Test
-    void theRule_isAskedOnce_aboutEveryRow_whenTheOwnRowIsNotAlone() {
+    void theRule_isAskedOnce_aboutEveryAthleteNamed() {
         save(rowsForAthletes(200));
 
-        verify(gameActions).require(Set.of(ANY_ROW), game, parentLock, SAVER);
+        Set<GameQuestion> everyAthlete = LongStream.rangeClosed(1, 200)
+                .mapToObj(StatisticSaverTest::rowOf)
+                .collect(Collectors.toSet());
+        verify(gameActions).requireEach(everyAthlete, game, parentLock, SAVER);
         verifyNoMoreInteractions(gameActions);
     }
 
     @Test
-    void ownRowAllowed_andAnothersRefused_savesNothing() {
+    void refusedForOneOfTheAthletes_savesNothing() {
         doThrow(new AccessDeniedException("refused"))
                 .when(gameActions)
-                .require(Set.of(ANY_ROW), game, parentLock, SAVER);
+                .requireEach(Set.of(rowOf(SAVER.id()), rowOf(10L)), game, parentLock, SAVER);
 
         assertThatThrownBy(() -> save(assists(SAVER.id(), 1), assists(10L, 1)))
                 .isInstanceOf(AccessDeniedException.class);
@@ -322,6 +307,7 @@ class StatisticSaverTest {
                 .thenReturn(List.of(athlete(athleteIdOf(12L), Person.ofAccount(12L))));
 
         assertNotAccepted(assists(12L, 1), assists(11L, 1));
+        verify(gameActions).requireEach(Set.of(EVERY_ROW), game, parentLock, SAVER);
         verify(repository, never()).saveAll(any());
     }
 
@@ -375,7 +361,7 @@ class StatisticSaverTest {
     }
 
     private void refusesAsReadOnly() {
-        doThrow(new GameReadOnlyException()).when(gameActions).require(any(), any(), any(), any());
+        doThrow(new GameReadOnlyException()).when(gameActions).requireEach(any(), any(), any(), any());
     }
 
     private BasketballStats storedRow(int assists) {
@@ -408,6 +394,10 @@ class StatisticSaverTest {
         game.setSportType(SportType.BASKETBALL);
         game.setVisibility(GameVisibility.PUBLIC);
         return game;
+    }
+
+    private static GameQuestion rowOf(long userId) {
+        return GameQuestion.ofAthlete(GAME_ID, athleteIdOf(userId), GameAthleteAction.ENTER_STATS);
     }
 
     private static long athleteIdOf(long userId) {

@@ -71,13 +71,15 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void report_member_activeLeague_isReported() {
+    void report_member_activeLeague_isRefused_andACaptainsReportIsTaken() {
         Competition competition = competition("UNLISTED");
 
-        assertThat(answer(member, report(competition), "reportGameResult"))
-                .containsEntry("__typename", "ReportGameResultResponse");
+        assertThat(answer(member, report(competition), "reportGameResult")).containsEntry("__typename", "RefusedError");
+        assertThat(resultRows(competition.gameId())).isZero();
+        assertThat(scoreRows(competition)).isZero();
+
+        reportAsHomeCaptain(competition);
         assertThat(resultRows(competition.gameId())).isOne();
-        assertThat(scoreRows(competition)).isEqualTo(2);
     }
 
     @Test

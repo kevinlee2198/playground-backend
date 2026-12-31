@@ -1,0 +1,203 @@
+---
+name: AthleteStatsSuite
+description: Who enters statistics in a league's game.
+
+principals:
+  leagueAdmin:
+    id: "1"
+    roles: [user]
+    attr:
+      leagueMemberIds: ["40"]
+      leagueAdminIds: ["40"]
+      leagueScorekeeperIds: []
+  scorekeeper:
+    id: "2"
+    roles: [user]
+    attr:
+      leagueMemberIds: ["40"]
+      leagueAdminIds: []
+      leagueScorekeeperIds: ["40"]
+  scorekeeperOfAnotherLeague:
+    id: "3"
+    roles: [user]
+    attr:
+      leagueMemberIds: ["41"]
+      leagueAdminIds: []
+      leagueScorekeeperIds: ["41"]
+  leagueMember:
+    id: "4"
+    roles: [user]
+    attr:
+      leagueMemberIds: ["40"]
+      leagueAdminIds: []
+      leagueScorekeeperIds: []
+  participant:
+    id: "5"
+    roles: [user]
+    attr:
+      leagueMemberIds: ["40"]
+      leagueAdminIds: []
+      leagueScorekeeperIds: []
+  redsCaptain:
+    id: "6"
+    roles: [user]
+    attr:
+      leagueMemberIds: ["40"]
+      captainOfLeagueTeamIds: ["10"]
+      playsForLeagueTeamIds: ["10"]
+  redsPlayer:
+    id: "7"
+    roles: [user]
+    attr:
+      leagueMemberIds: ["40"]
+      captainOfLeagueTeamIds: []
+      playsForLeagueTeamIds: ["10"]
+  bluesCaptain:
+    id: "8"
+    roles: [user]
+    attr:
+      leagueMemberIds: ["40"]
+      captainOfLeagueTeamIds: ["20"]
+      playsForLeagueTeamIds: ["20"]
+  captainWhoseTeamsAreNotKnown:
+    id: "9"
+    roles: [user]
+    attr:
+      leagueMemberIds: ["40"]
+  visitor:
+    id: anonymous
+    roles: [anonymous]
+
+resources:
+  redsPlayerWithoutAnAccount:
+    kind: athlete_stats
+    id: redsPlayerWithoutAnAccount
+    attr:
+      game_belongs_to: SEASON
+      game_league_id: "40"
+      game_editor_ids: []
+      game_participant_ids: []
+      game_status: IN_PROGRESS
+      game_result_reported: false
+      stat_entry_mode: SELF_REPORT
+      side_league_team_id: "10"
+  redsPlayerWithoutAnAccountInOpen:
+    kind: athlete_stats
+    id: redsPlayerWithoutAnAccountInOpen
+    attr:
+      game_belongs_to: SEASON
+      game_league_id: "40"
+      game_editor_ids: []
+      game_participant_ids: []
+      game_status: SCHEDULED
+      game_result_reported: true
+      stat_entry_mode: OPEN
+      side_league_team_id: "10"
+  redsPlayerWithAnAccount:
+    kind: athlete_stats
+    id: redsPlayerWithAnAccount
+    attr:
+      game_belongs_to: SEASON
+      game_league_id: "40"
+      game_editor_ids: []
+      game_participant_ids: []
+      game_status: IN_PROGRESS
+      game_result_reported: false
+      stat_entry_mode: SELF_REPORT
+      side_league_team_id: "10"
+      target_user_id: "7"
+  redsPlayerWithoutAnAccountForOrganizersOnly:
+    kind: athlete_stats
+    id: redsPlayerWithoutAnAccountForOrganizersOnly
+    attr:
+      game_belongs_to: SEASON
+      game_league_id: "40"
+      game_editor_ids: []
+      game_participant_ids: []
+      game_status: IN_PROGRESS
+      game_result_reported: false
+      stat_entry_mode: MANAGER_ONLY
+      side_league_team_id: "10"
+  redsPlayerWithoutAnAccountOnceFinal:
+    kind: athlete_stats
+    id: redsPlayerWithoutAnAccountOnceFinal
+    attr:
+      game_belongs_to: SEASON
+      game_league_id: "40"
+      game_editor_ids: []
+      game_participant_ids: []
+      game_status: FINALIZED
+      game_result_reported: true
+      stat_entry_mode: SELF_REPORT
+      side_league_team_id: "10"
+  underwayForOrganizersOnly:
+    kind: athlete_stats
+    id: underwayForOrganizersOnly
+    attr:
+      game_belongs_to: SEASON
+      game_league_id: "40"
+      game_editor_ids: []
+      game_participant_ids: ["5"]
+      game_status: IN_PROGRESS
+      game_result_reported: false
+      stat_entry_mode: MANAGER_ONLY
+  finalized:
+    kind: athlete_stats
+    id: finalized
+    attr:
+      game_belongs_to: SEASON
+      game_league_id: "40"
+      game_editor_ids: []
+      game_participant_ids: ["5"]
+      game_status: FINALIZED
+      game_result_reported: true
+      stat_entry_mode: OPEN
+  notStarted:
+    kind: athlete_stats
+    id: notStarted
+    attr:
+      game_belongs_to: SEASON
+      game_league_id: "40"
+      game_editor_ids: []
+      game_participant_ids: ["5"]
+      game_status: SCHEDULED
+      game_result_reported: false
+      stat_entry_mode: OPEN
+
+tests:
+  - name: a captain enters for the players of their own team who have no account, until the result is final
+    input:
+      principals: [redsCaptain, redsPlayer, bluesCaptain, captainWhoseTeamsAreNotKnown, leagueMember, visitor]
+      resources:
+        - redsPlayerWithoutAnAccount
+        - redsPlayerWithoutAnAccountInOpen
+        - redsPlayerWithAnAccount
+        - redsPlayerWithoutAnAccountForOrganizersOnly
+        - redsPlayerWithoutAnAccountOnceFinal
+      actions: [create, update]
+    expected:
+      - principal: redsCaptain
+        resource: redsPlayerWithoutAnAccount
+        actions: { create: EFFECT_ALLOW, update: EFFECT_ALLOW }
+      - principal: redsCaptain
+        resource: redsPlayerWithoutAnAccountInOpen
+        actions: { create: EFFECT_ALLOW, update: EFFECT_ALLOW }
+
+  - name: the league's admins and its scorekeepers enter for everybody, whatever the setting and after the result is final
+    input:
+      principals: [leagueAdmin, scorekeeper, scorekeeperOfAnotherLeague, leagueMember, participant, visitor]
+      resources: [underwayForOrganizersOnly, finalized, notStarted]
+      actions: [create, update]
+    expected:
+      - principal: leagueAdmin
+        resource: underwayForOrganizersOnly
+        actions: { create: EFFECT_ALLOW, update: EFFECT_ALLOW }
+      - principal: leagueAdmin
+        resource: finalized
+        actions: { create: EFFECT_ALLOW, update: EFFECT_ALLOW }
+      - principal: scorekeeper
+        resource: underwayForOrganizersOnly
+        actions: { create: EFFECT_ALLOW, update: EFFECT_ALLOW }
+      - principal: scorekeeper
+        resource: finalized
+        actions: { create: EFFECT_ALLOW, update: EFFECT_ALLOW }

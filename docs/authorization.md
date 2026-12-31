@@ -79,6 +79,7 @@ Derived roles are computed per-request based on the relationship between the aut
 | `game_place_holder`     | The user has a place in the game, whatever they answered (`principal.id in game_place_user_ids`)       |
 | `game_side_captain`     | The user captains the league team this side was made from (`side_league_team_id in principal.captainOfLeagueTeamIds`) |
 | `game_side_player`      | The user is on the league team this side was made from (`side_league_team_id in principal.playsForLeagueTeamIds`) |
+| `game_league_scorekeeper` | The user is a scorekeeper of the game's league (`game_league_id in principal.leagueScorekeeperIds`) |
 | `game_pending_invitee`  | The user has a PENDING invitation to the game (`principal.id in game_pending_invitee_ids`)             |
 | `game_accepted_invitee` | The user has an ACCEPTED invitation to the game (`principal.id in game_accepted_invitee_ids`)          |
 | `invitation_invitee`\*  | The user is the invitee on a specific game invitation (`principal.id == invitee_id`)                   |
@@ -139,6 +140,8 @@ What a game belongs to decides who runs it:
 
 In this document "admin" is an admin of the game's league or group, and "owner" and "editor" are an owner and an editor who run the game by this table. Only for reading a game, its answers and its whole place does being its owner or editor count wherever the game belongs. A captain looks after their own team's side of a league game, see [Athletes](#athletes).
 
+A **scorekeeper** of the league does not run its games. In each of them they start and end it, enter anyone's statistics ([Sport-Specific Statistics](#sport-specific-statistics)), and report and confirm its result ([League Game Results](#league-game-results)). They change, move, cancel, delete, forfeit and reopen nothing, and invite nobody. A scorekeeper on the roster of one of the teams is a player of that team when it comes to the result.
+
 Every check about a game sends `game_belongs_to` (`NOTHING`, `GROUP` or `SEASON`), and the derived role `game_organizer` reads it. A check that leaves it out lets the owner and the editors do nothing.
 
 ### Operations
@@ -155,8 +158,8 @@ Every check about a game sends `game_belongs_to` (`NOTHING`, `GROUP` or `SEASON`
 | Move into a group       | Game owner who is a member of the group (3) | `updateGame` with `groupId` |
 | Take out of its group   | The group's admins, while the game has an owner | `updateGame` with `groupId: null` |
 | Save the score          | Game owner, editor or admin | `saveGameScore`          |
-| Start                   | Game owner, editor or admin | `startGame`              |
-| End                     | Game owner, editor or admin | `endGame`                |
+| Start                   | Game owner, editor or admin, a scorekeeper of its league | `startGame` |
+| End                     | Game owner, editor or admin, a scorekeeper of its league | `endGame`   |
 | Cancel                  | Game owner, editor or admin | `cancelGame`             |
 | Delete                  | Game owner or admin         | `deleteGame`             |
 | Add editor              | Game owner (1)              | `addGameEditor`          |
@@ -177,9 +180,10 @@ When each operation is possible is in the table of actions below.
 | -------------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Game.can(action)`         | `Boolean!`             | Whether the current viewer may do this now. `false` for anonymous users, except `ANSWER`: they get what somebody who signs in and has no place would get. The mutation checks again. |
 | `GameSide.can(action)`     | `Boolean!`             | The same for one side. Ask it on the page of one game, not in a list.                                                                                    |
+| `GameAthlete.can(action)`  | `Boolean!`             | The same for one person's place in the game. Asking it for a whole line-up is answered together. |
 | `Game.members(...)`        | `GameMemberConnection` | Paginated list of management members (owner + editors). Use for the editor management screen. Each `GameMember` has `user: User!` and `role: GameRole!`. |
 
-**The actions** (`GameAction`, and `GameSideAction` for a side). Show a button when its action is `true`. "Owner", "editor" and "admin" are the people of [Who runs a game](#who-runs-a-game).
+**The actions** (`GameAction`, `GameSideAction` for a side, and `GameAthleteAction` for an athlete). Show a button when its action is `true`. "Owner", "editor" and "admin" are the people of [Who runs a game](#who-runs-a-game).
 
 | Action | Who, and when | Mutation |
 | --- | --- | --- |
@@ -187,18 +191,24 @@ When each operation is possible is in the table of actions below.
 | `SET_VISIBILITY` | Owner or editor of a game that belongs to nothing; an admin; the game is not cancelled or forfeited, and its league is not `UNLISTED` | `updateGame` with `visibility`, together with `UPDATE` |
 | `CHANGE_GROUP` | The owner of a game that belongs to nothing, to move it into a group; an admin of the game's group, to take it out, while the game has an owner. The game is not cancelled or forfeited and was not made by a weekly series. `false` in a league. Moving in also needs `Group.can(ADD_GAME)`, see [Games of a group](#games-of-a-group) | `updateGame` with `groupId`, together with `UPDATE` |
 | `DELETE` | Owner or admin; any status, but not a league's game once its result is final or it was forfeited | `deleteGame` |
-| `START` | Owner, editor or admin; the game is `SCHEDULED` | `startGame` |
-| `END` | Owner, editor or admin; the game is `IN_PROGRESS` | `endGame` |
+| `START` | Owner, editor or admin, or a scorekeeper of its league; the game is `SCHEDULED` | `startGame` |
+| `END` | Owner, editor or admin, or a scorekeeper of its league; the game is `IN_PROGRESS` | `endGame` |
 | `CANCEL` | Whoever may `UPDATE`, by the same policy action; the game is `SCHEDULED` | `cancelGame` |
 | `RESUME` | Whoever may `UPDATE`, by the same policy action; the game is `CANCELLED` and its start is ahead | `resumeGame` |
 | `FINALIZE_RESULTS` | Owner, editor or admin; the game is `COMPLETE` and was not logged after it was played | `finalizeGameResults` |
 | `UNFINALIZE_RESULTS` | Owner, editor or admin; the game is `FINALIZED` | `unfinalizeGameResults` |
+| `REPORT_RESULT` | In a league only: whoever is on the roster of either team, an admin or a scorekeeper; the game is `SCHEDULED`, `IN_PROGRESS` or `COMPLETE` and its result is not confirmed. For this and the next four see [League Game Results](#league-game-results) | `reportGameResult` |
+| `CONFIRM_RESULT` | The captain of the team that did not report, or an admin or scorekeeper who plays for neither team; as `REPORT_RESULT`, and a report waits | `confirmGameResult` |
+| `DISPUTE_RESULT` | The captain of either team, or an admin; as `CONFIRM_RESULT` | `disputeGameResult` |
+| `REOPEN_RESULT` | An admin of the league; the game is `FINALIZED` with a confirmed result | `voidGameResult` |
+| `FORFEIT` | An admin of the league; when `REPORT_RESULT` is possible | `forfeitGame` |
 | `MANAGE_EDITORS` | Owner, or an admin of the game's group while nobody owns the game; any status. `false` in a league | `addGameEditor`, `removeGameEditor`, `transferGameOwnership` |
 | `INVITE` | Owner, editor or admin; the game is `SCHEDULED` or `IN_PROGRESS` | `sendGameInvitations` |
 | `ADD_PARTICIPANTS` | Owner, editor or admin; the game is not cancelled or forfeited. Stays `true` when the game is full | `addAthlete`, `moveAthlete` and `removeAthletes`, for other people and guests; `removeSide` |
 | `ADD_TEAM` | As `ADD_PARTICIPANTS`, and the game has room for another team. `false` on a singles game | `addSide` |
 | `ENTER_STATS` | Whoever may save statistics for anyone in the game, see [Sport-Specific Statistics](#sport-specific-statistics) | The `save…Stats` mutations |
 | `ENTER_OWN_STATS` | The viewer plays on a side and may save their own statistics, see the same section | The `save…Stats` mutations, own row |
+| `ENTER_STATS` on `GameAthlete` | The athlete plays on a side, and the viewer may save this athlete's statistics, see the same section | The `save…Stats` mutations, this athlete's row |
 | `ADD_MEDIA` | Owner, editor, admin or participant; the game is `IN_PROGRESS`, `COMPLETE` or `FINALIZED` | `resolveUrl`, `addGameMediaLink`, `requestUpload`, `confirmGameMediaUpload` |
 | `MODERATE_MEDIA` | Owner, editor or admin, for media that other people added | `deleteGameMedia`, which checks each item |
 | `JOIN` on `Game` | A singles game that has begun; before that, `ANSWER`. Whoever may add themselves, see [Game Participants](#game-participants); a side is free and the viewer does not play yet. `false` on a team game | `addAthlete`, for oneself |
@@ -209,12 +219,12 @@ When each operation is possible is in the table of actions below.
 | `ADD_PARTICIPANTS` on `GameSide` | Owner, editor or admin, and in a league game the captain of this side's team; the game is still ahead, or in a league it has begun and is not finalized or forfeited. Stays `true` when the side is full | `addAthlete` for somebody of the side who has not answered, and in a league for a member of the league or a guest by name; `removeAthletes` for the people of the side |
 | `LEAVE` | The viewer plays, and the game has begun or was cancelled; before the start the viewer answers `OUT`. The game is not finalized, unless the viewer is owner, editor or admin. In a league game, for everybody, only once it is cancelled | `removeAthletes`, for oneself |
 
-Every rule is also refused when the game's league or group is archived, except `MANAGE_EDITORS`, `ADD_MEDIA` and `MODERATE_MEDIA`, and except `DELETE` of a cancelled game. A team's room counts everybody on it, guests included. How many sides a game has room for is decided in `ParticipationRule`. The rules are in `GameRules`. The league result mutations have no action and keep their own checks.
+Every rule is also refused when the game's league or group is archived, except `MANAGE_EDITORS`, `ADD_MEDIA` and `MODERATE_MEDIA`, and except `DELETE` of a cancelled game. A team's room counts everybody on it, guests included. How many sides a game has room for is decided in `ParticipationRule`. The rules are in `GameRules`.
 
 **To add an action:**
 
-1. Add the value to the enum `GameAction`, or `GameSideAction` for an action on a side, in Java and in `game.graphqls`. If another kind of thing already has a word for it, use that word.
-2. Add its row to `GameRules.GAME_RULES`, or to `SIDE_RULES`: the policy it asks, the kind of write, and when it is possible. If an archive does not refuse the action, use a kind of write outside `GameWriteGate.REFUSED_WHEN_PARENT_ARCHIVED`.
+1. Add the value to the enum `GameAction`, or `GameSideAction` or `GameAthleteAction` for an action on a side or an athlete, in Java and in `game.graphqls`. If another kind of thing already has a word for it, use that word.
+2. Add its row to `GameRules.GAME_RULES`, `SIDE_RULES` or `ATHLETE_RULES`: the policy it asks, the kind of write, and when it is possible. If an archive does not refuse the action, use a kind of write outside `GameWriteGate.REFUSED_WHEN_PARENT_ARCHIVED`.
 3. In the mutation, take the locks, load the game, then call `gameActions.require` before anything is decided or written.
 4. In `GameRulesTest`, add an action on a game to `POSSIBLE_WHEN` and `thePolicyOfEveryAction`, and to `ALSO_WHEN_ARCHIVED` if an archive does not refuse it; an action on a side gets tests of its own there. Add its rows to `GameActionsMatchTheChecksIntegrationTest`: one allowed, one refused by the policy, one by the game's state if a state refuses it, and one in an archived league or group.
 5. Add its row to the table above.
@@ -304,14 +314,14 @@ While nobody owns a game of a group, the group's admins may call all three. In a
 | Field           | Type                                                                               | Description                                                                                                                                                                                                                                                                                                 |
 | --------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `visibility`    | `PUBLIC` / `PROTECTED` / `LINK` / `PRIVATE`                                        | Controls who can discover, view, and join the game. `PUBLIC`: anyone can view and self-join. `PROTECTED`: anyone can view, only the owner, editors, admins and accepted invitees can join. `LINK`: whoever has the link can view and self-join. `PRIVATE`: only involved people can view, and the same people as for `PROTECTED` can join. In a league's game the league fills the sides, whatever the visibility, and an `UNLISTED` league makes it `PRIVATE`. Defaults to `PUBLIC`. |
-| `gameStatus`    | `SCHEDULED` / `IN_PROGRESS` / `COMPLETE` / `FINALIZED` / `CANCELLED` / `FORFEITED` | The game's lifecycle state. In a `FINALIZED` game only the owner, editors and admins can change statistics, sides and athletes. They can unfinalize it (`FINALIZED` → `COMPLETE`). A `CANCELLED` game can be `SCHEDULED` again until its start (`resumeGame`). A `FORFEITED` game stays so.                                                                              |
+| `gameStatus`    | `SCHEDULED` / `IN_PROGRESS` / `COMPLETE` / `FINALIZED` / `CANCELLED` / `FORFEITED` | The game's lifecycle state. In a `FINALIZED` game only the owner, editors and admins can change sides and athletes, and only they and the league's scorekeepers statistics. The owner, editors and admins can unfinalize it (`FINALIZED` → `COMPLETE`). A `CANCELLED` game can be `SCHEDULED` again until its start (`resumeGame`). A `FORFEITED` game stays so.                                                                              |
 | `statEntryMode` | `OPEN` / `SELF_REPORT` / `MANAGER_ONLY`                                            | Controls which athletes can enter statistics while the game is not finalized. Defaults to `OPEN`. In a league it is the league's choice, see below.                                                                                                                                                                                                     |
 
 **Stat entry modes:**
 
 - **`OPEN`**: Any game participant can enter or edit statistics for anyone. Suitable for casual, trust-based games.
-- **`SELF_REPORT`**: Participants can only enter their own statistics. Suitable for individual sports or accountability-focused games.
-- **`MANAGER_ONLY`**: Participants cannot enter statistics. The owner, editors and admins can. Suitable for organized games with a dedicated scorekeeper.
+- **`SELF_REPORT`**: Participants can only enter their own statistics; the captain of a league team also those of its players who have no account. Suitable for individual sports or accountability-focused games.
+- **`MANAGER_ONLY`**: Participants cannot enter statistics. The owner, editors, admins and the league's scorekeepers can. Suitable for organized games with a dedicated scorekeeper.
 
 **In a league the league chooses, for all of its games together.** `League.statEntryMode` is `SELF_REPORT` in a new league, and its admins change it with `updateLeague`. A change counts at once in every game of the league, published and played ones included. `Game.statEntryMode` of a league's game reads the league's choice, and `updateGame` with a `statEntryMode` answers `InputError` there. A group's game keeps a choice of its own, like a game that belongs to nothing.
 
@@ -410,7 +420,7 @@ Until a game starts, a person answers it with `answerGame`: `IN` or `OUT`. A pla
 
 `saveGameScore` saves the score of both sides. Whoever may update the game may save it: the owner, an editor or an admin of its league or group, while the game is not cancelled or forfeited and its league or group is not archived. `statEntryMode` is about statistics only.
 
-`reportGameResult` with `totals` saves the score of a league game too. Any member or admin of the league who can see the game may do that until the game is finalized, while it is not cancelled or forfeited and the league is not archived.
+`reportGameResult` with `totals` saves the score of a league game too. Whoever may report the result ([League Game Results](#league-game-results)) may do that until the game is finalized, while it is not cancelled or forfeited and the league is not archived.
 
 ### Sport-Specific Statistics
 
@@ -424,12 +434,13 @@ Who may create or update statistics, and when:
 
 | Who                                               | `SCHEDULED`, no result | `SCHEDULED`, result reported | `IN_PROGRESS` | `COMPLETE` | `FINALIZED` | `CANCELLED` | `FORFEITED` |
 | ------------------------------------------------- | ---------------------- | ---------------------------- | ------------- | ---------- | ----------- | ----------- | ----------- |
-| Game owner or editor, group admin or league admin | No                     | Yes                          | Yes           | Yes        | Yes         | No          | No          |
+| Game owner or editor, group admin, league admin or scorekeeper | No                     | Yes                          | Yes           | Yes        | Yes         | No          | No          |
 | Game participant, `OPEN`                          | No                     | Yes                          | Yes           | Yes        | No          | No          | No          |
 | Game participant, `SELF_REPORT`, own row only     | No                     | Yes                          | Yes           | Yes        | No          | No          | No          |
+| Captain of a league team, not in `MANAGER_ONLY`, only for athletes of that team's side who have no account | No | Yes | Yes | Yes | No | No | No |
 | Anyone else                                       | No                     | No                           | No            | No         | No          | No          | No          |
 
-A result counts as reported from the moment it is reported, confirmed or not. Disputing it takes the report away: a `SCHEDULED` game closes for entry again, and the statistics already saved stay. The status conditions are the two variables at the top of that policy. `Game.can` with `ENTER_STATS` or `ENTER_OWN_STATS` answers from the same policy. Nobody can enter statistics when the game's league or group is archived.
+A result counts as reported from the moment it is reported, confirmed or not. Disputing it takes the report away: a `SCHEDULED` game closes for entry again, and the statistics already saved stay. The status conditions are the two variables at the top of that policy. `GameAthlete.can` with `ENTER_STATS` says whether the viewer may enter for that one athlete, for whatever reason; `Game.can` whether they may for everybody (`ENTER_STATS`) and for themselves (`ENTER_OWN_STATS`). All three answer from the same policy, and a save asks it for every athlete it names: one refusal refuses the whole save. The captain's right does not depend on playing in the game, and ends when the athlete gets an account. Nobody can enter statistics when the game's league or group is archived.
 
 A row belongs to a place in the game (`GameAthlete`), and a save names the place, so statistics can be entered for a guest too. A participant's own row is the row of a place their account holds. Blocks change nothing about who may enter for whom. A place that is not in the game, or whose person waits, can't come or is on no side, refuses the whole save, and the answer does not say which place it was or why.
 
@@ -450,7 +461,7 @@ Attempting to finalize a game that is not `COMPLETE` (or unfinalize a game that 
 
 When results are finalized (`gameStatus == FINALIZED`), the game is closed to its athletes:
 
-- **Statistics**: Only the game owner, editors and admins can change them, under the rules above
+- **Statistics**: Only the game owner, editors, admins and the league's scorekeepers can change them, under the rules above
 - **Sides and athletes**: Only the game owner, editors and admins can add or remove them. Nobody else can join, and an athlete cannot leave. An athlete of a league game cannot leave from the moment it begins ([Athletes](#athletes))
 - **Reads**: Participants and viewers can still read all data
 - **Reversible**: The game owner, an editor or an admin can unfinalize at any time with `unfinalizeGameResults` to make corrections
@@ -487,17 +498,20 @@ One side reports the result of a league game and the other side confirms it. "Ad
 
 | Operation | Who Can Do It                                                 | GraphQL             |
 | --------- | ------------------------------------------------------------- | ------------------- |
-| Report    | Any member of the league, or an admin                         | `reportGameResult`  |
-| Confirm   | The captain of the team that did not report it, or an admin   | `confirmGameResult` |
+| Report    | Whoever is on the roster of either team, an admin or a scorekeeper | `reportGameResult` |
+| Confirm   | The captain of the team that did not report it, or an admin or scorekeeper who plays for neither team | `confirmGameResult` |
 | Dispute   | The captain of either team, or an admin                       | `disputeGameResult` |
 | Void      | An admin                                                      | `voidGameResult`    |
+| Forfeit   | An admin                                                      | `forfeitGame`       |
+
+"Plays for" is the roster of the league team. A stand-in, who has a place in this one game only, neither reports nor confirms. When each of these is possible is in the table of actions under [Game](#game); `Game.can` answers from the same rules.
 
 **Which team reported** is settled when the result is reported: every team of the game whose captain the reporter is, or that they play for in the league or in this game. Changing teams or captains afterwards does not change it. Reporting again does: the rule follows the latest report.
 
-- The captain of a team that reported may not confirm, whoever on the team reported it, and neither may the reporter.
-- An admin may always confirm, also their own report and also when they captain the team that reported.
+- Nobody who plays for a team that reported may confirm, whoever on the team reported it, and neither may the reporter. A captain who also plays for the other team may therefore not confirm that team's report.
+- An admin or a scorekeeper who plays for neither team may confirm, also their own report, unless they sent it for a team, as a player who has left it since or as a stand-in. One who plays for a team has the rights of a player or captain here: they confirm only as the captain of the team that did not report.
 - A report by someone of neither team, such as an admin who does not play, may be confirmed by the captain of either team.
-- A report by someone of both teams, and a report by a team whose captain also captains the other team, can be confirmed only by an admin.
+- A report by someone of both teams, and a report by a team whose captain also captains the other team, can be confirmed only by an admin or a scorekeeper who plays for neither.
 
 Disputing takes the report away, so a captain may dispute their own team's report to correct a mistake.
 
@@ -1233,7 +1247,7 @@ Common error scenarios:
 
 ### Game Operations
 
-An admin of the game's league or group may do what an editor may do here, and may also delete the game. The columns "Owner" and "Editor" hold where they run the game ([Who runs a game](#who-runs-a-game)): in a league's game only their rows for viewing hold. The two self-join rows hold from the start of the game on, the two answer rows before it. In a league game the two self-join rows hold only for the admins, and the two answer rows only for participants and invitees.
+An admin of the game's league or group may do what an editor may do here, and may also delete the game. A scorekeeper of the league has "Start/End game" here and "Save statistics" below. The columns "Owner" and "Editor" hold where they run the game ([Who runs a game](#who-runs-a-game)): in a league's game only their rows for viewing hold. The two self-join rows hold from the start of the game on, the two answer rows before it. In a league game the two self-join rows hold only for the admins, and the two answer rows only for participants and invitees.
 
 | Action                                  | Anonymous | Authenticated | Owner | Editor | Participant | Accepted Invitee | Pending Invitee |
 | --------------------------------------- | --------- | ------------- | ----- | ------ | ----------- | ---------------- | --------------- |
@@ -1282,7 +1296,7 @@ An admin of the game's league or group may do what an editor may do here, and ma
 | Save statistics         | Yes             | Yes                | Own only                  | No                         | No                      |
 | Add/remove others       | Yes             | No                 | No                        | No                         | No                      |
 
-Saving statistics also depends on the game's status and on whether a result is reported: see [Sport-Specific Statistics](#sport-specific-statistics).
+Saving statistics also depends on the game's status and on whether a result is reported, and in a league its scorekeepers and the teams' captains save some too: see [Sport-Specific Statistics](#sport-specific-statistics).
 
 ### Chat Operations
 

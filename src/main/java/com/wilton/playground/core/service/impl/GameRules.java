@@ -13,6 +13,7 @@ import static com.wilton.playground.core.service.GameWriteKind.END;
 import static com.wilton.playground.core.service.GameWriteKind.FINALIZE;
 import static com.wilton.playground.core.service.GameWriteKind.INVITE;
 import static com.wilton.playground.core.service.GameWriteKind.MEDIA;
+import static com.wilton.playground.core.service.GameWriteKind.RESULT;
 import static com.wilton.playground.core.service.GameWriteKind.ROSTER;
 import static com.wilton.playground.core.service.GameWriteKind.START;
 import static com.wilton.playground.core.service.GameWriteKind.STATS;
@@ -24,13 +25,18 @@ import com.wilton.playground.common.security.service.dto.PermissionActionsOnReso
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameStatus;
+import com.wilton.playground.core.domain.GameResult;
+import com.wilton.playground.core.repository.AthletePlaceRow;
 import com.wilton.playground.core.service.GameAction;
+import com.wilton.playground.core.service.GameAthleteAction;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameQuestion.Declining;
+import com.wilton.playground.core.service.GameQuestion.OfAthlete;
 import com.wilton.playground.core.service.GameQuestion.OfGame;
 import com.wilton.playground.core.service.GameQuestion.OfSide;
 import com.wilton.playground.core.service.GameSideAction;
 import com.wilton.playground.core.service.GameWriteKind;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -42,6 +48,7 @@ final class GameRules {
     private static final String GAME = "game";
     private static final String GAME_MEDIA = "game_media";
     private static final String ATHLETE_STATS = "athlete_stats";
+    private static final String GAME_RESULT = "game_result";
 
     static final Map<GameAction, GameRule> GAME_RULES = Map.ofEntries(
             rule(GameAction.UPDATE, game(PlaygroundResourceAction.UPDATE), EDIT, notCalledOff()),
@@ -74,6 +81,27 @@ final class GameRules {
                     FINALIZE,
                     during(COMPLETE).and(notLogged())),
             rule(GameAction.UNFINALIZE_RESULTS, game(PlaygroundResourceAction.UPDATE), UNFINALIZE, during(FINALIZED)),
+            rule(
+                    GameAction.REPORT_RESULT,
+                    result(PlaygroundResourceAction.REPORT),
+                    RESULT,
+                    when(GameState::takesAReport)),
+            rule(
+                    GameAction.CONFIRM_RESULT,
+                    result(PlaygroundResourceAction.CONFIRM),
+                    RESULT,
+                    when(GameState::hasAWaitingResult)),
+            rule(
+                    GameAction.DISPUTE_RESULT,
+                    result(PlaygroundResourceAction.DISPUTE),
+                    RESULT,
+                    when(GameState::hasAWaitingResult)),
+            rule(
+                    GameAction.REOPEN_RESULT,
+                    result(PlaygroundResourceAction.REOPEN),
+                    RESULT,
+                    when(GameState::hasAConfirmedResult)),
+            rule(GameAction.FORFEIT, result(PlaygroundResourceAction.FORFEIT), RESULT, when(GameState::takesAReport)),
             rule(GameAction.MANAGE_EDITORS, game(PlaygroundResourceAction.MANAGE_EDITORS), EDITORS, always()),
             rule(
                     GameAction.INVITE,
@@ -130,6 +158,12 @@ final class GameRules {
                             .and((question, state) -> question instanceof OfSide side
                                     && state.sideIds().contains(side.sideId()))));
 
+    static final Map<GameAthleteAction, GameRule> ATHLETE_RULES = Map.ofEntries(rule(
+            GameAthleteAction.ENTER_STATS,
+            GameRules::enterStatsOfTheAthlete,
+            STATS,
+            (question, state) -> athleteAskedAbout(question, state) != null));
+
     private static final GameRule DECLINING = new GameRule(GameRules::answer, ROSTER, coming());
 
     private GameRules() {}
@@ -145,6 +179,7 @@ final class GameRules {
         return switch (question) {
             case OfGame ofGame -> GAME_RULES.get(ofGame.action());
             case OfSide ofSide -> SIDE_RULES.get(ofSide.action());
+            case OfAthlete ofAthlete -> ATHLETE_RULES.get(ofAthlete.action());
             case Declining _ -> DECLINING;
         };
     }
@@ -165,7 +200,7 @@ final class GameRules {
         return switch (question) {
             case OfGame ofGame -> ofGame.action() == gameAction;
             case OfSide ofSide -> ofSide.action() == sideAction;
-            case Declining _ -> false;
+            case OfAthlete _, Declining _ -> false;
         };
     }
 
@@ -279,11 +314,61 @@ final class GameRules {
                         facts.scope(), facts.ownership(), facts.invitees(), leagueTeamAskedAbout(question, state)));
     }
 
-    static Long leagueTeamAskedAbout(GameQuestion question, GameState state) {
-        return question instanceof OfSide(Long _, Long sideId, GameSideAction action)
-                        && action == GameSideAction.ADD_PARTICIPANTS
-                ? state.leagueTeamIdBySideId().get(sideId)
+    static boolean asksAboutALeagueTeam(GameQuestion question, GameState state) {
+        return ruleFor(question).write() == RESULT || leagueTeamAskedAbout(question, state) != null;
+    }
+
+    private static Long leagueTeamAskedAbout(GameQuestion question, GameState state) {
+        if (question instanceof OfSide(Long _, Long sideId, GameSideAction action)
+                && action == GameSideAction.ADD_PARTICIPANTS) {
+            return state.leagueTeamIdBySideId().get(sideId);
+        }
+        AthletePlaceRow athlete = athleteAskedAbout(question, state);
+        return athlete != null && athlete.userId() == null
+                ? state.leagueTeamIdBySideId().get(athlete.sideId())
                 : null;
+    }
+
+    private static AthletePlaceRow athleteAskedAbout(GameQuestion question, GameState state) {
+        return question instanceof OfAthlete ofAthlete ? state.athleteOnASide(ofAthlete.athleteId()) : null;
+    }
+
+    private static PolicyOf result(PlaygroundResourceAction action) {
+        return (question, facts, state) -> aboutTheResult(
+                question,
+                action,
+                facts.scope().leagueId(),
+                state.leagueTeamIdBySideId().values(),
+                state.result());
+    }
+
+    static PermissionActionsOnResource reportBeforeTheLock(
+            Long gameId, Long leagueId, Collection<Long> sideLeagueTeamIds) {
+        return aboutTheResult(
+                GameQuestion.ofGame(gameId, GameAction.REPORT_RESULT),
+                PlaygroundResourceAction.REPORT,
+                leagueId,
+                sideLeagueTeamIds,
+                null);
+    }
+
+    private static PermissionActionsOnResource aboutTheResult(
+            GameQuestion question,
+            PlaygroundResourceAction action,
+            Long leagueId,
+            Collection<Long> sideLeagueTeamIds,
+            GameResult resultOrNull) {
+        return ask(
+                question,
+                GAME_RESULT,
+                action,
+                ResourceAttributeEnrichers.withGameScope(
+                        ResourceAttributeEnrichers.gameResultContext(
+                                sideLeagueTeamIds,
+                                resultOrNull == null ? null : resultOrNull.getReportedById(),
+                                resultOrNull == null ? Set.of() : resultOrNull.getReportedByTeamIds()),
+                        null,
+                        leagueId));
     }
 
     private static PermissionActionsOnResource createSide(GameQuestion question, PolicyFacts facts, GameState state) {
@@ -321,22 +406,30 @@ final class GameRules {
         return enterStats(question, facts, state, state.viewerId());
     }
 
+    private static PermissionActionsOnResource enterStatsOfTheAthlete(
+            GameQuestion question, PolicyFacts facts, GameState state) {
+        AthletePlaceRow athlete = athleteAskedAbout(question, state);
+        return enterStats(question, facts, state, athlete == null ? null : athlete.userId());
+    }
+
     private static PermissionActionsOnResource enterStats(
             GameQuestion question, PolicyFacts facts, GameState state, Long targetUserId) {
+        ResourceAttributeEnricher ofTheGame = ResourceAttributeEnrichers.statisticContext(
+                facts.ownership().ownerId(),
+                facts.ownership().editorIds(),
+                state.athleteUserIds(),
+                state.status().name(),
+                state.result() != null,
+                facts.statEntryMode().name(),
+                targetUserId);
         return ask(
                 question,
                 ATHLETE_STATS,
                 PlaygroundResourceAction.CREATE,
                 scoped(
                         facts,
-                        ResourceAttributeEnrichers.statisticContext(
-                                facts.ownership().ownerId(),
-                                facts.ownership().editorIds(),
-                                state.athleteUserIds(),
-                                state.status().name(),
-                                facts.resultReported(),
-                                facts.statEntryMode().name(),
-                                targetUserId)));
+                        ResourceAttributeEnrichers.withSideLeagueTeam(
+                                ofTheGame, leagueTeamAskedAbout(question, state))));
     }
 
     private static ResourceAttributeEnricher scoped(PolicyFacts facts, ResourceAttributeEnricher base) {
@@ -359,6 +452,8 @@ final class GameRules {
             case OfGame(Long gameId, GameAction action) -> action + ":game-" + gameId;
             case OfSide(Long gameId, Long sideId, GameSideAction action) ->
                 action + ":game-" + gameId + ":side-" + sideId;
+            case OfAthlete(Long gameId, Long athleteId, GameAthleteAction action) ->
+                action + ":game-" + gameId + ":athlete-" + athleteId;
             case Declining(Long gameId) -> "DECLINE:game-" + gameId;
         };
     }

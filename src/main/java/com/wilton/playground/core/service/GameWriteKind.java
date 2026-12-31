@@ -8,6 +8,7 @@ public enum GameWriteKind {
     CANCEL,
     FINALIZE,
     UNFINALIZE,
+    RESULT,
     STATS,
     ROSTER,
     INVITE,

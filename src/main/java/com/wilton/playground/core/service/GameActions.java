@@ -14,8 +14,17 @@ public interface GameActions {
 
     void requireWithLink(Set<GameQuestion> anyOf, LockedGame lockedGame, String token, PlaygroundPrincipal principal);
 
-    /** For a save of statistics, which holds only a share lock on the game. Everything else takes a LockedGame. */
-    void require(Set<GameQuestion> anyOf, Game game, GameParentLock parentLock, PlaygroundPrincipal principal);
+    /**
+     * Refuses unless the answer to every question is yes. For a save of statistics, which holds only a share lock on the
+     * game. Everything else takes a LockedGame.
+     */
+    void requireEach(Set<GameQuestion> questions, Game game, GameParentLock parentLock, PlaygroundPrincipal principal);
 
     void require(GameQuestion question, Game game, PlaygroundPrincipal principal);
+
+    /**
+     * Refuses whoever has no right to report before they wait for the locks, and loads no game. It does not replace
+     * the check on the locked game.
+     */
+    void requireReporterBeforeTheLock(Long gameId, PlaygroundPrincipal principal);
 }

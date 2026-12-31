@@ -1,7 +1,5 @@
 package com.wilton.playground.league.shared.security;
 
-import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameParentArchiveLookup;
 import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
@@ -9,7 +7,6 @@ import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.repository.CommunityRepository;
 import java.util.Collection;
 import java.util.HashSet;
-import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,12 +16,10 @@ import org.springframework.stereotype.Component;
 public class OwnerArchiveGate implements GameParentArchiveLookup {
 
     private final CommunityRepository communityRepository;
-    private final GameRepository gameRepository;
 
     @Autowired
-    public OwnerArchiveGate(CommunityRepository communityRepository, GameRepository gameRepository) {
+    public OwnerArchiveGate(CommunityRepository communityRepository) {
         this.communityRepository = communityRepository;
-        this.gameRepository = gameRepository;
     }
 
     public Set<Long> archivedIds(Collection<Long> communityIds) {
@@ -69,42 +64,6 @@ public class OwnerArchiveGate implements GameParentArchiveLookup {
                 case LEAGUE -> new LeagueArchivedException(ownerId);
                 case GROUP -> new GroupArchivedException(ownerId);
             };
-        }
-    }
-
-    /**
-     * The league lock of a write that targets a game. Call it before the game is loaded and before any other lock, so
-     * the lock order is league → game → game_result → game_side. Only a role check on scalar rows may come before
-     * it, to refuse a caller without rights before the wait; it does not replace the one in step 3:
-     *
-     * <ol>
-     *   <li>this method: an unlocked scalar read of the game's league id, then the league share lock;
-     *   <li>{@code GameRepository.findWithLockById}, then {@link GameLeagueLock#requireLockedFor} on the locked game;
-     *   <li>the read gate, the league load and the role check, after the result lock where it depends on the result;
-     *   <li>{@code if (lock.archived()) throw new LeagueArchivedException(league.getId())};
-     *   <li>the state checks, the result lock and the writes.
-     * </ol>
-     *
-     * <p>The pre-read never loads the {@code Game}: the locked load must be the first in the persistence context, or
-     * it would return an already-managed instance with pre-lock state. A caller waiting here holds no game lock, so
-     * an archive that locks the league and then its games cannot deadlock with it. A missing or non-league game takes
-     * no lock and gets {@link GameLeagueLock#NONE}, leaving the caller's not-found handling in charge.
-     */
-    public GameLeagueLock lockLeagueOfGame(Long gameId) {
-        return gameRepository
-                .findLeagueIdById(gameId)
-                .map(leagueId -> new GameLeagueLock(leagueId, lockArchived(leagueId)))
-                .orElse(GameLeagueLock.NONE);
-    }
-
-    public record GameLeagueLock(Long leagueId, boolean archived) {
-
-        public static final GameLeagueLock NONE = new GameLeagueLock(null, false);
-
-        public void requireLockedFor(Game game) {
-            if (!Objects.equals(game.getLeagueId(), leagueId)) {
-                throw new IllegalStateException("Game " + game.getId() + " is not in the league locked for it");
-            }
         }
     }
 }
