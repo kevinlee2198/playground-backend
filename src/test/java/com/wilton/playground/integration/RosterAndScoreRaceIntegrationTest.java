@@ -320,7 +320,10 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
         groups.addMember(groupId, member.tester(), member.id());
         Long gameId = Long.valueOf(
                 groups.firstGameOwnedBy(admin.id(), groups.createSeries(groupId, "Weekly", sport.defaults)));
-        if (sport != Sport.BASKETBALL) {
+        if (sport == Sport.BASKETBALL) {
+            MemberTestFixtures.does(admin.tester(), RosterMutations.sayIn(gameId));
+        } else {
+            rosters.letTheStartPass(gameId.toString());
             for (Caller caller : List.of(admin, member)) {
                 assertThat(answer(admin, RosterMutations.addToSingles(gameId, caller.id())))
                         .isEqualTo(RosterMutations.ATHLETE_ADDED);

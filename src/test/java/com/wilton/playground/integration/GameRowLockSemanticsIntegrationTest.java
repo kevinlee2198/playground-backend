@@ -455,6 +455,7 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
         String groupId = groups.createGroup("Lock Group");
         Long groupGameId =
                 Long.valueOf(groups.firstGameOwnedBy(getCurrentUserId(owner), groups.createSinglesSeries(groupId)));
+        rosters.letTheStartPass(groupGameId.toString());
         addOwnerAsAthlete(groupGameId);
         return groupGameId;
     }

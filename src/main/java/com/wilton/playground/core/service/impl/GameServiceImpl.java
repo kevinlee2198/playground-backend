@@ -402,7 +402,11 @@ class GameServiceImpl implements GameService {
             }
         }
 
-        return gameCreation.create(request, principal.id());
+        Game savedGame = gameCreation.create(request, principal.id());
+        if (savedGame.getSeasonId() == null && savedGame.getGroupId() == null) {
+            gameAnswers.putMakerIn(savedGame, principal.id());
+        }
+        return savedGame;
     }
 
     @Override

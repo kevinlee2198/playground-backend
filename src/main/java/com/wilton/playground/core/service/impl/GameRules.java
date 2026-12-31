@@ -76,9 +76,7 @@ final class GameRules {
                     GameAction.JOIN,
                     GameRules::join,
                     ROSTER,
-                    openForJoining()
-                            .and(when(state ->
-                                    !state.viewerPlays() && state.hasRoomForSingles() && state.letsTheViewerIn()))),
+                    openForJoining().and(when(state -> !state.viewerPlays() && state.hasRoomForSingles()))),
             rule(GameAction.ANSWER, GameRules::answer, ROSTER, coming().and(when(state -> !state.viewerSaidIn()))),
             rule(
                     GameAction.BRING_GUEST,
@@ -91,7 +89,9 @@ final class GameRules {
                     GameAction.LEAVE,
                     GameRules::leave,
                     ROSTER,
-                    when(state -> state.viewerPlays() && !(state.inLeague() && state.begun()))));
+                    when(state -> state.viewerPlays()
+                            && !state.attendance().coming()
+                            && !(state.inLeague() && state.begun()))));
 
     static final Map<GameSideAction, GameRule> SIDE_RULES = Map.ofEntries(
             rule(GameSideAction.JOIN, GameRules::join, ROSTER, openForJoining().and(roomForTheViewer())),
@@ -180,7 +180,9 @@ final class GameRules {
     }
 
     private static BiPredicate<GameQuestion, GameState> openForJoining() {
-        return during(SCHEDULED, IN_PROGRESS, COMPLETE).and(notLogged());
+        return during(SCHEDULED, IN_PROGRESS, COMPLETE)
+                .and(when(GameState::begun))
+                .and(notLogged());
     }
 
     private static BiPredicate<GameQuestion, GameState> coming() {

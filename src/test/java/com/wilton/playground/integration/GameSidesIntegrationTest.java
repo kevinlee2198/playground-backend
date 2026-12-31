@@ -169,8 +169,8 @@ class GameSidesIntegrationTest extends AbstractGameRecordingIntegrationTest {
     private static String createGameAndGetId(Account owner, String sport, String metadata) {
         Map<String, Object> created = mutation(
                 owner,
-                "createGame(input: { sport: { %s: { %s } }, requestId: \"%s\", localStart: \"2036-04-01T18:00\", timeZone: \"UTC\", visibility: PUBLIC })"
-                        .formatted(sport, metadata, UUID.randomUUID()),
+                "createGame(input: { sport: { %s: { %s } }, requestId: \"%s\", localStart: \"%s\", timeZone: \"UTC\", visibility: PUBLIC })"
+                        .formatted(sport, metadata, UUID.randomUUID(), anHourAgo()),
                 "... on CreateGameResponse { game { id } }");
         assertThat(created).containsEntry("__typename", "CreateGameResponse");
         return (String) map(created.get("game")).get("id");

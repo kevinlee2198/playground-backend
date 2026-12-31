@@ -456,7 +456,8 @@ type Mutation {
   """
   updateUser(input: UpdateUserInput!): UpdateUserResult!
   """
-  Create a game.
+  Create a game. You are in it from the start, as with answerGame, and take one of its places; say OUT if you do not come.
+  A game whose start has already passed is made without you: join it with addAthlete.
   """
   createGame(input: CreateGameInput!): CreateGameResult!
   """
@@ -495,8 +496,9 @@ type Mutation {
   Refused when the Game is gone, cancelled, forfeited, a singles game or has no room for another team, the caller may
   not add one of the accounts, one of them took itself off a game whose result was entered after it was played, or the
   Game's League or Group is archived.
-  Before the start also refused when there are more new people than free places, or one of the accounts said they can't
-  come and is not the caller. Somebody who is in and on no team yet is put on this one.
+  Before the start also refused when there are more new people than free places, one of the accounts said they can't
+  come, or the caller is one of them and not in yet, outside a League's game: they answer with answerGame. Somebody who
+  is in and on no team yet is put on this one.
   Not accepted when one of the accounts is on another team of the Game, or there are more of them than the team size.
   """
   addSide(input: AddSideInput!): AddSideResult!
@@ -517,20 +519,22 @@ type Mutation {
   """
   Add one athlete to a game, an account or a guest. They are in without being asked. In a singles game the athlete gets
   a side of their own, unless Game.places is another number than 2.
-  The Game's owner, its editors and the admins of its League or Group may add anybody (GameAction.ADD_PARTICIPANTS).
-  Everybody else may add themselves, where the Game lets them join (GameAction.JOIN, or GameSideAction.JOIN on a team);
-  bring a guest to a game they play in (GameAction.BRING_GUEST); and, as the captain of a League's team, put in somebody
-  of that team who has not answered (GameSideAction.ADD_PARTICIPANTS).
+  Before the start nobody adds themselves to a game that is not a League's: they say IN with answerGame. A caller who is
+  in and may add others can still put themselves on a team.
+  The Game's owner, its editors and the admins of its League or Group may add anybody else (GameAction.ADD_PARTICIPANTS),
+  and from the start on themselves too. Everybody else may add themselves from the start on, where the Game lets them join
+  (GameAction.JOIN, or GameSideAction.JOIN on a team); bring a guest to a game they play in (GameAction.BRING_GUEST); and,
+  as the captain of a League's team, put in somebody of that team who has not answered (GameSideAction.ADD_PARTICIPANTS).
   A guest who was brought never waits for a place, and until the Game has started leaves it with whoever brought them. A
   guest added by who may add anybody belongs to the Game and stays.
   Everybody on a team counts toward its size, guests included.
   Each account added by someone else to a game whose result was entered after it was played is told with an
   AddedToGameNotification the first time it is added to that game.
   Refused when the Game or the team is gone, the team or the singles game is full, the Game is cancelled or forfeited, a
-  team is named in a singles game or none where one is needed, before the start when no place is free or the account
-  said they can't come and is not the caller, the caller may not add the account, a caller who may add only
-  themselves joins while on another team of the Game, the caller has brought two guests already, the account took itself
-  off a game whose result was entered after it was played, or the Game's League or Group is archived.
+  team is named in a singles game or none where one is needed, before the start when no place is free, the account
+  said they can't come or the caller has to answer themselves, the caller may not add the account, a caller who may add
+  only themselves joins while on another team of the Game, the caller has brought two guests already, the account took
+  itself off a game whose result was entered after it was played, or the Game's League or Group is archived.
   Not accepted when a caller who may add others adds an account that is on another team of the Game, their own
   included, when the caller's guest is on another team, or the guest's name cannot be used.
   An account or a guest that is on the team, or in the singles game, already counts as added. If an account is on no side
@@ -542,7 +546,8 @@ type Mutation {
   Put an athlete of a team game, who is on another team of that game or on none yet, on a team. They keep their place,
   so GameAthlete.id and their stats stay, and nobody counts as having left or been added.
   A caller who is not the Game's owner, an editor, or an admin of its League or Group may move only themselves, where the
-  team lets them join (GameSideAction.JOIN; for everybody else, guests included, GameAction.ADD_PARTICIPANTS).
+  team lets them join (GameSideAction.JOIN; for everybody else, guests included, GameAction.ADD_PARTICIPANTS). Before the
+  start they change teams with answerGame instead.
   Only a caller who may move just themselves needs room on the team: with the other right a full team takes one more, so
   that two partners can be exchanged.
   Refused when the athlete or the team is gone, they are not of one Game, the athlete waits for a place or can't come,
@@ -558,8 +563,9 @@ type Mutation {
   League's game. Only that person can say IN again. Everybody else has no place any more, also one who had said OUT, and
   can be added again.
   The Game's owner, its editors and the admins of its League or Group may take off anybody (GameAction.ADD_PARTICIPANTS).
-  Everybody else may take off themselves and the guests they brought (GameAction.LEAVE) and, as the captain of a League's
-  team, the people of that team until the game starts (GameSideAction.ADD_PARTICIPANTS).
+  Everybody else may take off themselves (GameAction.LEAVE; before the start this is the same as OUT with answerGame), the
+  guests they brought (GameAthlete.broughtByViewer) and, as the captain of a League's team, the people of that team until
+  the game starts (GameSideAction.ADD_PARTICIPANTS).
   The guests somebody brought go with them, unless the Game has started: then the guests stay, with their side, its score
   and their stats, and belong to the Game like guests an organizer added. A cancelled Game has not started.
   The stats of a place go with it: an athlete who is added again starts without any. Who keeps their place keeps them.

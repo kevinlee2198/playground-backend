@@ -88,6 +88,17 @@ class GameAnswers {
         return ComingGames.hasBegun(game, clock.instant());
     }
 
+    void putMakerIn(Game newGame, Long makerId) {
+        Instant now = clock.instant();
+        if (!ComingGames.isComing(newGame, now)) {
+            return;
+        }
+        GameAthlete maker = new GameAthlete(newGame, ownPerson(makerId), null);
+        maker.sayIn();
+        gameAthleteRepository.save(maker);
+        settle(newGame, now);
+    }
+
     void sayIn(LockedGame locked, Long userId, Long sideId) {
         Game game = locked.game();
         Instant now = clock.instant();
@@ -141,19 +152,12 @@ class GameAnswers {
                 .map(person -> Objects.requireNonNullElseGet(
                         roster.placeOf(person.getUserId()), () -> new GameAthlete(game, person, requestId)))
                 .toList();
-        boolean onlyThemself = athletes.size() == 1
-                && actorId.equals(athletes.getFirst().getPerson().getUserId());
         if (roster.attendance().coming()
-                && athletes.stream()
-                        .anyMatch(athlete -> athlete.getAnswer() == GameAnswer.OUT
-                                && !actorId.equals(athlete.getPerson().getUserId()))) {
+                && athletes.stream().anyMatch(athlete -> hasToAnswerThemselves(athlete, game, actorId))) {
             throw new WrongStateException();
         }
         long newcomers = athletes.stream().filter(athlete -> !athlete.isPlays()).count();
-        boolean hasRoom = onlyThemself && newcomers > 0
-                ? roster.attendance().letsTheNextOneIn()
-                : roster.attendance().hasRoomFor(newcomers);
-        if (!hasRoom) {
+        if (!roster.attendance().hasRoomFor(newcomers)) {
             throw new FullException();
         }
         for (GameAthlete athlete : athletes) {
@@ -163,6 +167,12 @@ class GameAnswers {
             }
         }
         gameAthleteRepository.saveAll(athletes);
+    }
+
+    private static boolean hasToAnswerThemselves(GameAthlete athlete, Game game, Long actorId) {
+        return actorId.equals(athlete.getPerson().getUserId())
+                ? game.getLeagueId() == null && !athlete.isPlays()
+                : athlete.getAnswer() == GameAnswer.OUT;
     }
 
     GameAthlete bring(LockedGame locked, GameSide side, Person guest, UUID requestId, Long hostUserId) {

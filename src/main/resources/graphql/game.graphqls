@@ -371,8 +371,9 @@ type GameAnswers {
 """What a person may do about a GameSide."""
 enum GameSideAction {
   """
-  Join this team, with addAthlete, or with moveAthlete for a viewer who is on another team of the game. False when it is
-  full, when no place in the game is free for the viewer, and always in a singles game: ask the game.
+  Join this team from the start of the game on, with addAthlete, or with moveAthlete for a viewer who is on another team
+  of the game. Before the start always false: ask for ANSWER. False when the team is full, and always in a singles game:
+  ask the game.
   """
   JOIN
   """
@@ -590,7 +591,10 @@ enum GameAction {
   ADD_MEDIA
   """Delete media that someone else added."""
   MODERATE_MEDIA
-  """Join a singles game. False when it is full, and always in a team game: ask the side."""
+  """
+  Join a singles game from its start on. Before the start always false: ask for ANSWER. False when it is full, and always
+  in a team game: ask the side.
+  """
   JOIN
   """
   Say "I'm in", with answerGame. False for a viewer who said so already, and once the game has started. Stays true when
@@ -605,9 +609,9 @@ enum GameAction {
   """
   BRING_GUEST
   """
-  Take oneself off the game. False in a league game that has begun: its start time has passed, or it was started,
-  finalized or forfeited before that. A cancelled game has not begun. Whoever may ADD_PARTICIPANTS can take themselves
-  off a game that has begun, too.
+  Take oneself off a game that has begun or was cancelled. Before the start always false: a viewer who does not come says
+  OUT with answerGame. False in a league game that has begun: its start time has passed, or it was started, finalized or
+  forfeited before that. Whoever may ADD_PARTICIPANTS can take themselves off such a game, too.
   """
   LEAVE
 }

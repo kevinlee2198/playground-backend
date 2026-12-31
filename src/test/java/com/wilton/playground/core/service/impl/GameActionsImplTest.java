@@ -422,18 +422,17 @@ class GameActionsImplTest {
                         true));
     }
 
-    static Stream<Arguments> leagueGamesBeforeAndAfterTheirStart() {
-        Set<GameStatus> leftBeforeTheStart = Set.of(GameStatus.SCHEDULED, GameStatus.CANCELLED);
+    static Stream<Arguments> gamesBeforeAndAfterTheirStart() {
         return Stream.of(GameStatus.values())
-                .flatMap(status -> Stream.of(
-                        Arguments.of(status, Duration.ofDays(1), leftBeforeTheStart.contains(status)),
-                        Arguments.of(status, Duration.ofMinutes(-1), status == GameStatus.CANCELLED)));
+                .flatMap(status -> Stream.of(Duration.ofDays(1), Duration.ofMinutes(-1))
+                        .map(untilTheStart -> Arguments.of(status, untilTheStart)));
     }
 
-    @ParameterizedTest(name = "{0}, starting in {1}: {2}")
-    @MethodSource("leagueGamesBeforeAndAfterTheirStart")
-    void anAthleteOfALeagueGame_leavesUntilItBegins_andACancelledOneAlways(
-            GameStatus status, Duration untilTheStart, boolean leaves) {
+    @ParameterizedTest(name = "{0}, starting in {1}")
+    @MethodSource("gamesBeforeAndAfterTheirStart")
+    void anAthlete_leavesAGameThatIsNotAhead_andOneOfALeagueOnlyWhenCancelled(
+            GameStatus status, Duration untilTheStart) {
+        boolean ahead = status == GameStatus.SCHEDULED && untilTheStart.isPositive();
         for (Long gameId : List.of(GAME_ID, OTHER_GAME_ID)) {
             game(gameId, status, row(TEAM_ID, VIEWER_ID));
             gamesById.get(gameId).setStartDate(Instant.now().plus(untilTheStart));
@@ -443,7 +442,8 @@ class GameActionsImplTest {
         GameQuestion withoutALeague = GameQuestion.ofGame(OTHER_GAME_ID, GameAction.LEAVE);
 
         assertThat(gameActions.can(Set.of(leagueGame, withoutALeague), viewer))
-                .containsExactlyInAnyOrderEntriesOf(Map.of(leagueGame, leaves, withoutALeague, true));
+                .containsExactlyInAnyOrderEntriesOf(
+                        Map.of(leagueGame, status == GameStatus.CANCELLED, withoutALeague, !ahead));
     }
 
     @Test

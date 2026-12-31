@@ -288,14 +288,21 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
         return sidesOf(gameId);
     }
 
-    static String comingGame(Account owner, String sport, String visibility, Duration untilTheStart, Integer places) {
+    String comingGame(Account owner, String sport, String visibility, Duration untilTheStart, Integer places) {
+        String gameId = createdGame(owner, createGame(sport, visibility, untilTheStart, places));
+        rosters.takeEverybodyOut(gameId);
+        return gameId;
+    }
+
+    static String createGame(String sport, String visibility, Duration untilTheStart, Integer places) {
         LocalDateTime start =
                 LocalDateTime.now(ZoneOffset.UTC).plus(untilTheStart).truncatedTo(ChronoUnit.SECONDS);
-        Map<String, Object> created = mutation(
-                owner,
-                "createGame(input: { sport: %s, requestId: \"%s\", localStart: \"%s\", timeZone: \"UTC\", visibility: %s, places: %s })"
-                        .formatted(sport, UUID.randomUUID(), start, visibility, places),
-                "... on CreateGameResponse { game { id } }");
+        return "createGame(input: { sport: %s, requestId: \"%s\", localStart: \"%s\", timeZone: \"UTC\", visibility: %s, places: %s })"
+                .formatted(sport, UUID.randomUUID(), start, visibility, places);
+    }
+
+    static String createdGame(Account maker, String call) {
+        Map<String, Object> created = mutation(maker, call, "... on CreateGameResponse { game { id } }");
         return (String) map(created.get("game")).get("id");
     }
 

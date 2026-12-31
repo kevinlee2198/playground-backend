@@ -373,8 +373,8 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
     private String plannedGame(String format) {
         Map<String, Object> created = mutation(
                 owner,
-                "createGame(input: { requestId: \"%s\", sport: { tennis: { format: %s } }, localStart: \"2036-04-01T18:00\", timeZone: \"UTC\", visibility: PUBLIC })"
-                        .formatted(UUID.randomUUID(), format),
+                "createGame(input: { requestId: \"%s\", sport: { tennis: { format: %s } }, localStart: \"%s\", timeZone: \"UTC\", visibility: PUBLIC })"
+                        .formatted(UUID.randomUUID(), format, anHourAgo()),
                 "... on CreateGameResponse { game { id } }");
         assertThat(created).containsEntry("__typename", "CreateGameResponse");
         return (String) map(created.get("game")).get("id");

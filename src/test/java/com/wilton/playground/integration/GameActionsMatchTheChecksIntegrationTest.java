@@ -43,6 +43,8 @@ import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegra
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.SELF_REPORT;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.SINGLES;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.STARTED_YESTERDAY;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.TOMORROW;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.TOMORROW_SINGLES;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.TWO_DAYS_AGO;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.TWO_DAYS_AGO_SINGLES;
 import static com.wilton.playground.integration.RosterMutations.addSide;
@@ -193,6 +195,8 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
         HALF_FULL_SINGLES,
         FULL_SINGLES,
         PROTECTED_SINGLES,
+        TOMORROW,
+        TOMORROW_SINGLES,
         TWO_DAYS_AGO,
         TWO_DAYS_AGO_SINGLES,
         STARTED_YESTERDAY,
@@ -384,6 +388,8 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
     private static Stream<Row> joiningATeam() {
         return Stream.of(
                 row(JOIN_TEAM, JOINING, STRANGER, PICKUP, SCHEDULED, ALLOWED),
+                row(JOIN_TEAM, JOINING, STRANGER, TOMORROW, SCHEDULED, REFUSED),
+                row(JOIN_TEAM, JOINING, INVITED, TOMORROW, SCHEDULED, REFUSED),
                 row(JOIN_TEAM, JOINING, STRANGER, MEMBER_AND_GUEST, SCHEDULED, REFUSED),
                 row(JOIN_TEAM, JOINING, INVITED, PROTECTED, SCHEDULED, ALLOWED),
                 row(JOIN_TEAM, JOINING, EDITOR, PICKUP, FINALIZED, ALLOWED),
@@ -406,6 +412,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
     private static Stream<Row> joiningSingles() {
         return Stream.of(
                 row(JOIN_SINGLES, JOINING, STRANGER, SINGLES, SCHEDULED, ALLOWED),
+                row(JOIN_SINGLES, JOINING, STRANGER, TOMORROW_SINGLES, SCHEDULED, REFUSED),
                 row(JOIN_SINGLES, JOINING, STRANGER, HALF_FULL_SINGLES, SCHEDULED, ALLOWED),
                 row(JOIN_SINGLES, JOINING, STRANGER, FULL_SINGLES, SCHEDULED, REFUSED),
                 row(JOIN_SINGLES, JOINING, STRANGER, PROTECTED_SINGLES, SCHEDULED, REFUSED),
@@ -483,6 +490,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
     private static Stream<Row> movingOneself() {
         return Stream.of(
                 row(MOVE_ONESELF, JOINING, ON_THE_OTHER_TEAM, PICKUP, SCHEDULED, ALLOWED),
+                row(MOVE_ONESELF, JOINING, ON_THE_OTHER_TEAM, TOMORROW, SCHEDULED, REFUSED),
                 row(MOVE_ONESELF, JOINING, ON_THE_OTHER_TEAM, PICKUP, COMPLETE, ALLOWED),
                 row(MOVE_ONESELF, JOINING, ON_THE_OTHER_TEAM, PICKUP, FINALIZED, REFUSED),
                 row(MOVE_ONESELF, JOINING, ON_THE_OTHER_TEAM, PICKUP, CANCELLED, REFUSED),
@@ -514,7 +522,6 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 row(LEAVE, LEAVING, PLAYER, PICKUP, IN_PROGRESS, ALLOWED),
                 row(LEAVE, LEAVING, PLAYER, PICKUP, COMPLETE, ALLOWED),
                 row(LEAVE, LEAVING, PLAYER, GROUP, COMPLETE, ALLOWED),
-                row(LEAVE, LEAVING, PLAYER, LEAGUE_TOMORROW, SCHEDULED, ALLOWED),
                 row(LEAVE, LEAVING, PLAYER, LEAGUE_TOMORROW, IN_PROGRESS, REFUSED),
                 row(LEAVE, LEAVING, PLAYER, LEAGUE, SCHEDULED, REFUSED),
                 row(LEAVE, LEAVING, PLAYER, LEAGUE, IN_PROGRESS, REFUSED),
@@ -704,6 +711,13 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 yield finished(gameId, row, people);
             }
             case PROTECTED_SINGLES -> finished(game(owner, "tennis", "SINGLES", "PROTECTED"), row, people);
+            case TOMORROW, TOMORROW_SINGLES -> {
+                String gameId = place == TOMORROW
+                        ? teamGame(owner, "basketball", "FIVE_ON_FIVE", "PUBLIC")
+                        : game(owner, "tennis", "SINGLES", "PUBLIC");
+                moveStart(gameId, Instant.now().plus(1, ChronoUnit.DAYS));
+                yield finished(gameId, row, people);
+            }
             case TWO_DAYS_AGO, TWO_DAYS_AGO_SINGLES -> {
                 String gameId = place == TWO_DAYS_AGO
                         ? teamGame(owner, "basketball", "FIVE_ON_FIVE", "PUBLIC")
