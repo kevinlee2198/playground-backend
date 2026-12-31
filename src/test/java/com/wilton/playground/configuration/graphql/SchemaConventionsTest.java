@@ -212,8 +212,14 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
 
     private static final String ON_SHARED_GAMES = "BlockedUsersOnSharedGamesIntegrationTest#";
 
+    private static final Set<String> PERSONS_WHO_MAY_NOT_EXIST = Set.of("GameAthlete.invitedBy");
+
     static final Map<String, UserFieldRule> USER_FIELDS = Map.ofEntries(
             pinned("GameAthlete.person", BlockTreatment.PERSON, ON_SIDES),
+            pinned(
+                    "GameAthlete.invitedBy",
+                    BlockTreatment.PERSON,
+                    "GameInvitationIntegrationTest.Inviting#somebodyInABlockWithWhoAsked_seesNoName"),
             pinned(
                     "Member.person",
                     BlockTreatment.PERSON,
@@ -302,8 +308,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             shown("ChatRoomMember.user"),
             shown("FollowRequestApprovedNotification.approver"),
             shown("FollowRequestReceivedNotification.requester"),
-            shown("GameInvitation.invitee"),
-            shown("GameInvitation.inviter"),
             shown("GameInvitationReceivedNotification.inviter"),
             shown("GameIssueReportedNotification.reporter"),
             shown("GameMember.user"),
@@ -452,7 +456,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     .allSatisfy(name -> assertThat(
                                     GraphQLTypeUtil.simplePrint(fieldNamed(name).getType()))
                             .as("%s: what is not shown is null inside the Person, not the Person", name)
-                            .isEqualTo("Person!"));
+                            .isEqualTo(PERSONS_WHO_MAY_NOT_EXIST.contains(name) ? "Person" : "Person!"));
         }
 
         @Test
@@ -728,7 +732,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
     @Nested
     class NotificationObjects {
 
-        private static final Set<String> REACHED_FROM_A_NOTIFICATION = Set.of("NotificationEvent", "GameInvitation");
+        private static final Set<String> REACHED_FROM_A_NOTIFICATION = Set.of("NotificationEvent");
 
         @Test
         void objectFieldsOnNotificationsAreNullable() {

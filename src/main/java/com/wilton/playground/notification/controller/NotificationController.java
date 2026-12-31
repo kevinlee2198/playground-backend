@@ -5,11 +5,8 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
-import com.wilton.playground.core.controller.dto.GameInvitationGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.GameInvitation;
-import com.wilton.playground.core.service.GameInvitationService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.notification.controller.dto.AddedToGameNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.AthleteCannotComeNotificationGraphQLDto;
@@ -68,7 +65,6 @@ class NotificationController {
     private final PlaygroundUserService playgroundUserService;
     private final GameService gameService;
     private final GameGraphQLDtoFactory gameGraphQLDtoFactory;
-    private final GameInvitationService gameInvitationService;
     private final ConversionService conversionService;
     private final FollowRequestRepository followRequestRepository;
 
@@ -78,14 +74,12 @@ class NotificationController {
             PlaygroundUserService playgroundUserService,
             GameService gameService,
             GameGraphQLDtoFactory gameGraphQLDtoFactory,
-            GameInvitationService gameInvitationService,
             ConversionService conversionService,
             FollowRequestRepository followRequestRepository) {
         this.notificationService = notificationService;
         this.playgroundUserService = playgroundUserService;
         this.gameService = gameService;
         this.gameGraphQLDtoFactory = gameGraphQLDtoFactory;
-        this.gameInvitationService = gameInvitationService;
         this.conversionService = conversionService;
         this.followRequestRepository = followRequestRepository;
     }
@@ -355,30 +349,6 @@ class NotificationController {
         Map<GameInvitationReceivedNotificationGraphQLDto, GameGraphQLDto> response = new HashMap<>();
         for (GameInvitationReceivedNotificationGraphQLDto notification : notifications) {
             response.put(notification, gameCache.get(notification.getGameId()));
-        }
-        return response;
-    }
-
-    @BatchMapping(typeName = "GameInvitationReceivedNotification", field = "invitation")
-    public Map<GameInvitationReceivedNotificationGraphQLDto, GameInvitationGraphQLDto> gameInvitationInvitation(
-            List<GameInvitationReceivedNotificationGraphQLDto> notifications) {
-        Set<Long> invitationIds = notifications.stream()
-                .map(GameInvitationReceivedNotificationGraphQLDto::getInvitationId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-
-        Map<Long, GameInvitationGraphQLDto> invitationCache = new HashMap<>();
-        if (!invitationIds.isEmpty()) {
-            List<GameInvitation> invitations = gameInvitationService.getInvitationsByIds(invitationIds);
-            for (GameInvitation invitation : invitations) {
-                invitationCache.put(
-                        invitation.getId(), conversionService.convert(invitation, GameInvitationGraphQLDto.class));
-            }
-        }
-
-        Map<GameInvitationReceivedNotificationGraphQLDto, GameInvitationGraphQLDto> response = new HashMap<>();
-        for (GameInvitationReceivedNotificationGraphQLDto notification : notifications) {
-            response.put(notification, invitationCache.get(notification.getInvitationId()));
         }
         return response;
     }

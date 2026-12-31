@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.repository.MembershipRows;
+import com.wilton.playground.common.test.TestConstants;
 import dev.cerbos.sdk.CerbosContainer;
 import jakarta.persistence.EntityManagerFactory;
 import java.io.IOException;
@@ -39,6 +40,7 @@ import org.springframework.graphql.client.WebSocketGraphQlClientInterceptor;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.graphql.test.tester.WebSocketGraphQlTester;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -117,6 +119,9 @@ public abstract class AbstractIntegrationTest {
     @Autowired
     private EntityManagerFactory entityManagerFactory;
 
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
     @LocalServerPort
     private int port;
 
@@ -149,14 +154,14 @@ public abstract class AbstractIntegrationTest {
                                 + " chat_room_member, community, event_publication, follow, follow_request,"
                                 + " football_defensive_stats, football_game_metadata,"
                                 + " football_offensive_stats, football_special_teams_stats,"
-                                + " game, game_invitation, game_media,"
+                                + " game, game_media,"
                                 + " game_member,"
                                 + " invitation, invite_link,"
                                 + " league,"
                                 + " league_team, league_team_player,"
                                 + " notification, organization,"
                                 + " pickleball_game_metadata, pickleball_stats, playground_user,"
-                                + " resource_metadata, soccer_game_metadata, soccer_stats,"
+                                + " resource_metadata, sign_in_removal, soccer_game_metadata, soccer_stats,"
                                 + " tennis_game_metadata,"
                                 + " tennis_stats, user_block, user_preferences, venue,"
                                 + " volleyball_game_metadata, volleyball_stats"
@@ -296,31 +301,71 @@ public abstract class AbstractIntegrationTest {
 
     protected HttpGraphQlTester authenticatedTester(
             String userId, String username, String email, boolean emailVerified, String firstName, String lastName) {
-        String token = TOKEN_PREFIX + userId;
-        when(jwtDecoder.decode(token))
-                .thenReturn(buildTestJwt(
-                        userId, username, email, emailVerified, firstName, lastName, Duration.ofSeconds(3600)));
-        return graphQlTester.mutate().header("Authorization", "Bearer " + token).build();
+        return withAccount(
+                userId,
+                buildTestJwt(userId, username, email, emailVerified, firstName, lastName, Duration.ofSeconds(3600)));
+    }
+
+    protected HttpGraphQlTester testerWithoutAccount(String userId) {
+        return withToken(userId, buildTestJwt(userId, userId, Duration.ofSeconds(3600)));
+    }
+
+    private HttpGraphQlTester withAccount(String userId, Jwt jwt) {
+        HttpGraphQlTester tester = withToken(userId, jwt);
+        if (!hasAccount(userId)) {
+            openAccount(tester);
+        }
+        return tester;
+    }
+
+    private HttpGraphQlTester withToken(String userId, Jwt jwt) {
+        when(jwtDecoder.decode(TOKEN_PREFIX + userId)).thenReturn(jwt);
+        return graphQlTester
+                .mutate()
+                .header("Authorization", authorizationOf(userId))
+                .build();
+    }
+
+    static String authorizationOf(String userId) {
+        return "Bearer " + TOKEN_PREFIX + userId;
+    }
+
+    private boolean hasAccount(String keycloakSub) {
+        return jdbcTemplate.queryForObject(
+                "select exists (select 1 from playground_user where keycloak_sub = ?)", Boolean.class, keycloakSub);
+    }
+
+    protected void openAccount(HttpGraphQlTester tester) {
+        tester.document("""
+                        mutation {
+                          openAccount(input: { birthDate: "%s" }) {
+                            ... on OpenAccountResponse { account { state } }
+                          }
+                        }
+                        """.formatted(TestConstants.BIRTH_DATE))
+                .execute()
+                .path("openAccount.account.state")
+                .entity(String.class)
+                .isEqualTo("ACTIVE");
     }
 
     protected HttpGraphQlTester authenticatedTesterWithRoles(String userId, Map<String, List<String>> rolesByClient) {
-        String token = TOKEN_PREFIX + userId;
         Map<String, Object> resourceAccess = new HashMap<>();
         rolesByClient.forEach((clientId, roles) -> resourceAccess.put(clientId, Map.of("roles", roles)));
-        when(jwtDecoder.decode(token))
-                .thenReturn(Jwt.withTokenValue(token)
+        return withAccount(
+                userId,
+                Jwt.withTokenValue(TOKEN_PREFIX + userId)
                         .headers(headers -> headers.put("alg", "none"))
                         .claims(claims -> claims.putAll(buildTestJwt(userId, userId, Duration.ofSeconds(3600))
                                 .getClaims()))
                         .claim("resource_access", resourceAccess)
                         .build());
-        return graphQlTester.mutate().header("Authorization", "Bearer " + token).build();
     }
 
     protected HttpGraphQlTester authenticatedTesterWithoutRoles(String userId) {
-        String token = TOKEN_PREFIX + userId;
-        when(jwtDecoder.decode(token))
-                .thenReturn(Jwt.withTokenValue(token)
+        return withAccount(
+                userId,
+                Jwt.withTokenValue(TOKEN_PREFIX + userId)
                         .header("alg", "none")
                         .subject(userId)
                         .claim("preferred_username", userId)
@@ -330,7 +375,6 @@ public abstract class AbstractIntegrationTest {
                         .issuedAt(Instant.now())
                         .expiresAt(Instant.now().plusSeconds(3600))
                         .build());
-        return graphQlTester.mutate().header("Authorization", "Bearer " + token).build();
     }
 
     protected void awaitNotificationCount(HttpGraphQlTester tester, int expectedCount) {
@@ -360,16 +404,13 @@ public abstract class AbstractIntegrationTest {
 
     protected WebSocketGraphQlTester authenticatedWsTester(
             String userId, String username, String email, boolean emailVerified) {
-        String token = TOKEN_PREFIX + userId;
-        when(jwtDecoder.decode(token))
-                .thenReturn(buildTestJwt(userId, username, email, emailVerified, Duration.ofSeconds(3600)));
-        return buildAndStartWsTester(token);
+        withAccount(userId, buildTestJwt(userId, username, email, emailVerified, Duration.ofSeconds(3600)));
+        return buildAndStartWsTester(TOKEN_PREFIX + userId);
     }
 
     protected WebSocketGraphQlTester shortLivedWsTester(String userId, Duration tokenValidity) {
-        String token = TOKEN_PREFIX + userId;
-        when(jwtDecoder.decode(token)).thenReturn(buildTestJwt(userId, userId, tokenValidity));
-        return buildAndStartWsTester(token);
+        withAccount(userId, buildTestJwt(userId, userId, tokenValidity));
+        return buildAndStartWsTester(TOKEN_PREFIX + userId);
     }
 
     protected WebSocketGraphQlTester unauthenticatedWsTester() {

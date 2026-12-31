@@ -145,30 +145,18 @@ class FeedIntegrationTest extends AbstractGameRecordingIntegrationTest {
         }
 
         @Test
-        void privateGame_presentOnlyThroughAnAcceptedInvitation() {
+        void privateGame_absentOnceTheInvitationIsTakenBack() {
             Account viewer = account("feed-viewer");
             Account followed = account("feed-followed");
             Account owner = account("feed-owner");
             followUser(viewer.tester(), followed.id());
             String gameId = basketballGame(owner, START, "PRIVATE", followed);
-            assertThat(feedIds(viewer)).isEmpty();
-
-            accept(viewer, invite(owner, gameId, viewer));
-
-            assertThat(feedIds(viewer)).containsExactly(gameId);
-        }
-
-        @Test
-        void privateGame_absentOnceTheInvitationIsCancelled() {
-            Account viewer = account("feed-viewer");
-            Account followed = account("feed-followed");
-            Account owner = account("feed-owner");
-            followUser(viewer.tester(), followed.id());
-            String gameId = basketballGame(owner, START, "PRIVATE", followed);
-            String invitationId = invite(owner, gameId, viewer);
+            invite(owner, gameId, viewer);
             assertThat(feedIds(viewer)).containsExactly(gameId);
 
-            cancel(owner, invitationId);
+            assertThat(mutationTypename(
+                            owner, RosterMutations.withdrawInvitations(gameId, rosters.placeOf(gameId, viewer.id()))))
+                    .isEqualTo("WithdrawGameInvitationsResponse");
 
             assertThat(feedIds(viewer)).isEmpty();
         }
@@ -292,16 +280,14 @@ class FeedIntegrationTest extends AbstractGameRecordingIntegrationTest {
         }
 
         @Test
-        void viewerIsInvitedButDoesNotPlayInABlockedOwnersGame_gameAbsent() {
+        void viewerIsInvitedButHasNotAnsweredInABlockedOwnersGame_gameAbsent() {
             Account viewer = account("feed-viewer");
             Account followed = account("feed-followed");
             Account owner = account("feed-owner");
             followUser(viewer.tester(), followed.id());
-            String pendingGameId = tennisGameAt(owner, START, followed);
-            invite(owner, pendingGameId, viewer);
-            String acceptedGameId = tennisGameAt(owner, START, followed);
-            accept(viewer, invite(owner, acceptedGameId, viewer));
-            assertThat(feedIds(viewer)).containsExactlyInAnyOrder(pendingGameId, acceptedGameId);
+            String gameId = tennisGameAt(owner, START, followed);
+            invite(owner, gameId, viewer);
+            assertThat(feedIds(viewer)).containsExactly(gameId);
 
             block(viewer, owner);
 
@@ -648,49 +634,11 @@ class FeedIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 .get();
     }
 
-    private static String invite(Account owner, String gameId, Account invitee) {
-        return owner.tester()
-                .document("""
-                        mutation {
-                          sendGameInvitations(input: { gameId: %s, userIds: [%d] }) {
-                            ... on SendGameInvitationsResponse { invitations { id } }
-                          }
-                        }
-                        """.formatted(gameId, invitee.id()))
-                .execute()
-                .path("sendGameInvitations.invitations[0].id")
-                .entity(String.class)
-                .get();
-    }
-
-    private static void accept(Account invitee, String invitationId) {
-        invitee.tester()
-                .document("""
-                        mutation {
-                          acceptGameInvitation(input: { invitationId: %s }) {
-                            ... on AcceptGameInvitationResponse { invitation { status } }
-                          }
-                        }
-                        """.formatted(invitationId))
-                .execute()
-                .path("acceptGameInvitation.invitation.status")
-                .entity(String.class)
-                .isEqualTo("ACCEPTED");
-    }
-
-    private static void cancel(Account owner, String invitationId) {
-        owner.tester()
-                .document("""
-                        mutation {
-                          cancelGameInvitation(input: { invitationId: %s }) {
-                            ... on CancelGameInvitationResponse { invitation { status } }
-                          }
-                        }
-                        """.formatted(invitationId))
-                .execute()
-                .path("cancelGameInvitation.invitation.status")
-                .entity(String.class)
-                .isEqualTo("CANCELLED");
+    private static void invite(Account owner, String gameId, Account invitee) {
+        assertThat(mutationTypename(
+                        owner,
+                        "sendGameInvitations(input: { gameId: %s, userIds: [%d] })".formatted(gameId, invitee.id())))
+                .isEqualTo("SendGameInvitationsResponse");
     }
 
     private static void addEditor(Account owner, String gameId, Account editor) {

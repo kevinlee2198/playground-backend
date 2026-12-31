@@ -1,381 +1,86 @@
 package com.wilton.playground.core.controller;
 
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.shared.GameStatus;
-import com.wilton.playground.common.shared.GameVisibility;
-import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
-import com.wilton.playground.core.controller.dto.GameGraphQLDto;
-import com.wilton.playground.core.controller.dto.GameInvitationGraphQLDto;
-import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
-import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.GameInvitation;
-import com.wilton.playground.core.domain.GameInvitationStatus;
-import com.wilton.playground.core.domain.StatEntryMode;
-import com.wilton.playground.core.repository.GameRepository;
-import com.wilton.playground.core.service.FollowingActivityFeedService;
 import com.wilton.playground.core.service.GameInvitationService;
-import com.wilton.playground.core.service.GameLifecycleService;
-import com.wilton.playground.core.service.GameMemberService;
-import com.wilton.playground.core.service.GameMetadataService;
-import com.wilton.playground.core.service.GameService;
-import com.wilton.playground.core.service.dto.SentGameInvitations;
-import com.wilton.playground.user.domain.PlaygroundUser;
-import com.wilton.playground.user.service.PlaygroundUserService;
-import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
-import org.springframework.core.convert.ConversionService;
-import org.springframework.data.domain.ScrollPosition;
-import org.springframework.data.domain.Window;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-@GraphQlTest({GameInvitationController.class, GameController.class})
+@GraphQlTest(GameInvitationController.class)
 class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private GameInvitationService gameInvitationService;
 
-    @MockitoBean
-    private GameMemberService gameMemberService;
+    private final PlaygroundPrincipal principal = TestConstants.principal(1L);
 
-    @MockitoBean
-    private GameService gameService;
-
-    @MockitoBean
-    private ConversionService conversionService;
-
-    @MockitoBean
-    private PlaygroundUserService playgroundUserService;
-
-    @MockitoBean
-    private GameLifecycleService gameLifecycleService;
-
-    @MockitoBean
-    private GameMetadataService gameMetadataService;
-
-    @MockitoBean
-    private FollowingActivityFeedService followingActivityFeedService;
-
-    @MockitoBean
-    private GameGraphQLDtoFactory gameGraphQLDtoFactory;
-
-    @MockitoBean
-    private GameRepository gameRepository;
-
-    private Game buildGame(Long gameId) {
-        Game game = new Game();
-        game.setId(gameId);
-        game.setSportType(SportType.BASKETBALL);
-        game.setGameStatus(GameStatus.SCHEDULED);
-        game.setStartDate(Instant.parse("2026-03-09T10:00:00Z"));
-        game.setVisibility(GameVisibility.PUBLIC);
-        game.setStatEntryMode(StatEntryMode.OPEN);
-        return game;
-    }
-
-    private GameInvitation buildInvitation(Long id, Long gameId, Long inviterId, Long inviteeId) {
-        PlaygroundUser inviter = new PlaygroundUser();
-        inviter.setId(inviterId);
-
-        PlaygroundUser invitee = new PlaygroundUser();
-        invitee.setId(inviteeId);
-
-        GameInvitation invitation = new GameInvitation();
-        invitation.setId(id);
-        invitation.setGame(buildGame(gameId));
-        invitation.setInviter(inviter);
-        invitation.setInvitee(invitee);
-        invitation.setStatus(GameInvitationStatus.PENDING);
-        invitation.setCreatedDate(Instant.parse("2026-03-01T10:00:00Z"));
-
-        return invitation;
-    }
-
-    private GameGraphQLDto buildGameDto(Long gameId) {
-        GameGraphQLDto gameDto = new GameGraphQLDto();
-        gameDto.setId(gameId);
-        gameDto.setSportType(SportType.BASKETBALL);
-        gameDto.setGameStatus(GameStatus.SCHEDULED);
-        gameDto.setStartDate(Instant.parse("2026-03-09T10:00:00Z"));
-        gameDto.setVisibility(GameVisibility.PUBLIC);
-        gameDto.setStatEntryMode(StatEntryMode.OPEN);
-        return gameDto;
-    }
-
-    private void stubConversionService() {
-        when(conversionService.convert(any(GameInvitation.class), eq(GameInvitationGraphQLDto.class)))
-                .thenAnswer(inv -> {
-                    GameInvitation i = inv.getArgument(0);
-                    return new GameInvitationGraphQLDto(
-                            i.getId(),
-                            i.getGame().getId(),
-                            i.getInviter().getId(),
-                            i.getInvitee().getId(),
-                            i.getStatus(),
-                            i.getAcceptedDate(),
-                            i.getCreatedDate());
-                });
-    }
-
-    private void stubGameQuery(Long gameId, PlaygroundPrincipal principal, GameGraphQLDto gameDto) {
-        Game game = buildGame(gameId);
-        when(gameService.getGameStrict(eq(gameId), eq(principal), isNull())).thenReturn(game);
-        when(gameGraphQLDtoFactory.create(game)).thenReturn(gameDto);
+    @BeforeEach
+    void signIn() {
+        setAuthentication(principal);
+        stubNoBlockedUsers(principal.id());
     }
 
     @Test
     void sendGameInvitations_100People_isNotRefusedByValidation() {
-        var principal = TestConstants.principal(1L);
-        setAuthentication(principal);
-        stubNoBlockedUsers(principal.id());
         when(gameInvitationService.sendInvitations(eq(7L), anyList(), eq(principal)))
-                .thenReturn(new SentGameInvitations(List.of(), List.of()));
+                .thenReturn(List.of(100L));
 
         graphQlTester
-                .document("mutation { " + sendToPeople(100) + " { __typename } }")
+                .document(
+                        "mutation { " + sendToPeople(100) + " { ... on SendGameInvitationsResponse { notInvited } } }")
                 .execute()
-                .path("sendGameInvitations.__typename")
-                .entity(String.class)
-                .isEqualTo("SendGameInvitationsResponse");
+                .path("sendGameInvitations.notInvited")
+                .entityList(String.class)
+                .containsExactly("100");
         verify(gameInvitationService).sendInvitations(eq(7L), argThat(ids -> ids.size() == 100), eq(principal));
     }
 
     @ParameterizedTest
     @ValueSource(ints = {0, 101})
     void sendGameInvitations_noneOrMoreThan100People_isTopLevelBadRequest(int people) {
-        var principal = TestConstants.principal(1L);
-        setAuthentication(principal);
-        stubNoBlockedUsers(principal.id());
+        isABadRequest("sendGameInvitations", sendToPeople(people));
+    }
 
+    @Test
+    void withdrawGameInvitations_moreThan100Athletes_isTopLevelBadRequest() {
+        isABadRequest(
+                "withdrawGameInvitations",
+                "withdrawGameInvitations(input: { gameId: 7, athleteIds: [%s] })".formatted(ids(101)));
+    }
+
+    private void isABadRequest(String field, String mutation) {
         graphQlTester
-                .document("mutation { " + sendToPeople(people) + " { __typename } }")
+                .document("mutation { " + mutation + " { __typename } }")
                 .execute()
                 .errors()
                 .expect(error -> error.getErrorType() != null
                         && "BAD_REQUEST".equals(error.getErrorType().toString()))
                 .verify()
-                .path("sendGameInvitations")
+                .path(field)
                 .pathDoesNotExist();
         verifyNoInteractions(gameInvitationService);
     }
 
     private static String sendToPeople(int count) {
-        String userIds =
-                IntStream.rangeClosed(1, count).mapToObj(Integer::toString).collect(Collectors.joining(", "));
-        return "sendGameInvitations(input: { gameId: 7, userIds: [%s] })".formatted(userIds);
+        return "sendGameInvitations(input: { gameId: 7, userIds: [%s] })".formatted(ids(count));
     }
 
-    @Test
-    void acceptGameInvitation_success_returnsAcceptGameInvitationResponse() {
-        var principal = TestConstants.principal(2L);
-        setAuthentication(principal);
-        stubNoBlockedUsers(principal.id());
-        stubConversionService();
-
-        GameInvitation invitation = buildInvitation(10L, 1L, 1L, 2L);
-        invitation.setStatus(GameInvitationStatus.ACCEPTED);
-        invitation.setAcceptedDate(Instant.parse("2026-03-05T12:00:00Z"));
-        when(gameInvitationService.acceptInvitation(eq(10L), eq(principal))).thenReturn(invitation);
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          acceptGameInvitation(input: { invitationId: 10 }) {
-                            __typename
-                            ... on AcceptGameInvitationResponse {
-                              invitation {
-                                id
-                                status
-                              }
-                            }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("acceptGameInvitation.__typename")
-                .entity(String.class)
-                .isEqualTo("AcceptGameInvitationResponse")
-                .path("acceptGameInvitation.invitation.id")
-                .entity(String.class)
-                .isEqualTo("10")
-                .path("acceptGameInvitation.invitation.status")
-                .entity(String.class)
-                .isEqualTo("ACCEPTED");
-    }
-
-    @Test
-    void declineGameInvitation_success_returnsDeclineGameInvitationResponse() {
-        var principal = TestConstants.principal(2L);
-        setAuthentication(principal);
-        stubNoBlockedUsers(principal.id());
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          declineGameInvitation(input: { invitationId: 10 }) {
-                            __typename
-                            ... on DeclineGameInvitationResponse {
-                              id
-                            }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("declineGameInvitation.__typename")
-                .entity(String.class)
-                .isEqualTo("DeclineGameInvitationResponse")
-                .path("declineGameInvitation.id")
-                .entity(String.class)
-                .isEqualTo("10");
-    }
-
-    @Test
-    void cancelGameInvitation_success_returnsCancelGameInvitationResponse() {
-        var principal = TestConstants.principal(1L);
-        setAuthentication(principal);
-        stubNoBlockedUsers(principal.id());
-        stubConversionService();
-
-        GameInvitation invitation = buildInvitation(10L, 1L, 1L, 2L);
-        invitation.setStatus(GameInvitationStatus.CANCELLED);
-        when(gameInvitationService.cancelInvitation(eq(10L), eq(principal))).thenReturn(invitation);
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          cancelGameInvitation(input: { invitationId: 10 }) {
-                            __typename
-                            ... on CancelGameInvitationResponse {
-                              invitation {
-                                id
-                                status
-                              }
-                            }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("cancelGameInvitation.__typename")
-                .entity(String.class)
-                .isEqualTo("CancelGameInvitationResponse")
-                .path("cancelGameInvitation.invitation.id")
-                .entity(String.class)
-                .isEqualTo("10")
-                .path("cancelGameInvitation.invitation.status")
-                .entity(String.class)
-                .isEqualTo("CANCELLED");
-    }
-
-    @Test
-    void invitations_viewerIsManager_returnsPaginatedInvitations() {
-        var principal = TestConstants.principal(1L);
-        setAuthentication(principal);
-        stubNoBlockedUsers(principal.id());
-        stubConversionService();
-
-        GameGraphQLDto gameDto = buildGameDto(1L);
-        stubGameQuery(1L, principal, gameDto);
-
-        GameInvitation invitation = buildInvitation(10L, 1L, 1L, 2L);
-        Window<GameInvitation> invitationsWindow = Window.from(List.of(invitation), ScrollPosition::offset, false);
-
-        when(gameInvitationService.getGameInvitations(eq(1L), eq(null), any(Scrollable.class), eq(principal)))
-                .thenReturn(invitationsWindow);
-
-        graphQlTester
-                .document("""
-                        query {
-                          game(id: 1) {
-                            invitations(first: 10) {
-                              edges {
-                                node {
-                                  id
-                                  status
-                                }
-                              }
-                            }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("game.invitations.edges[0].node.id")
-                .entity(String.class)
-                .isEqualTo("10")
-                .path("game.invitations.edges[0].node.status")
-                .entity(String.class)
-                .isEqualTo("PENDING");
-    }
-
-    @Test
-    void viewerInvitation_present_returnsInvitation() {
-        var principal = TestConstants.principal(2L);
-        setAuthentication(principal);
-        stubNoBlockedUsers(principal.id());
-        stubConversionService();
-
-        GameGraphQLDto gameDto = buildGameDto(1L);
-        stubGameQuery(1L, principal, gameDto);
-
-        GameInvitation invitation = buildInvitation(10L, 1L, 1L, 2L);
-        when(gameInvitationService.getViewerInvitationsByGameIds(any(), eq(2L))).thenReturn(Map.of(1L, invitation));
-
-        graphQlTester
-                .document("""
-                        query {
-                          game(id: 1) {
-                            viewerInvitation {
-                              id
-                              status
-                            }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("game.viewerInvitation.id")
-                .entity(String.class)
-                .isEqualTo("10")
-                .path("game.viewerInvitation.status")
-                .entity(String.class)
-                .isEqualTo("PENDING");
-    }
-
-    @Test
-    void viewerInvitation_absent_returnsNull() {
-        var principal = TestConstants.principal(2L);
-        setAuthentication(principal);
-        stubNoBlockedUsers(principal.id());
-
-        GameGraphQLDto gameDto = buildGameDto(1L);
-        stubGameQuery(1L, principal, gameDto);
-
-        when(gameInvitationService.getViewerInvitationsByGameIds(any(), eq(2L))).thenReturn(Map.of());
-
-        graphQlTester.document("""
-                        query {
-                          game(id: 1) {
-                            viewerInvitation {
-                              id
-                            }
-                          }
-                        }
-                        """).execute().path("game.viewerInvitation").valueIsNull();
+    private static String ids(int count) {
+        return IntStream.rangeClosed(1, count).mapToObj(Integer::toString).collect(Collectors.joining(", "));
     }
 }

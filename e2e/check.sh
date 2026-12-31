@@ -37,8 +37,15 @@ request "her token" 200 "$KEYCLOAK_URL/realms/$KEYCLOAK_REALM/protocol/openid-co
   -d grant_type=password -d client_id=e2e-setup -d "username=$username" -d "password=$password"
 echo "her token: ok"
 
+token=$(access_token)
+request "her birth date" 200 "$API_SERVER_URL/graphql" \
+  -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+  -d '{"query":"mutation { openAccount(input: { birthDate: \"1990-05-15\" }) { ... on OpenAccountResponse { account { state } } } }"}'
+[[ "$body" == *'"ACTIVE"'* ]] || fail
+echo "her birth date: ok"
+
 request "her account" 200 "$API_SERVER_URL/graphql" \
-  -H "Authorization: Bearer $(access_token)" -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
   -d '{"query":"{ me { username } }"}'
 [[ "$body" == *"\"$username\""* ]] || fail
 echo "her account: ok"

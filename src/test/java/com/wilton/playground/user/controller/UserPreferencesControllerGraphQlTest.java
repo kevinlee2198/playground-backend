@@ -23,8 +23,6 @@ import com.wilton.playground.user.repository.UserPreferencesRepository;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import com.wilton.playground.user.service.UserPreferencesService;
 import com.wilton.playground.user.service.dto.UpdateUserPreferencesRequest;
-import java.time.LocalDate;
-import java.time.Period;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -317,7 +315,6 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
 
         private static final Long TARGET_ID = 2L;
         private static final String TARGET_USERNAME = "target";
-        private static final LocalDate BIRTH_DATE = LocalDate.of(1990, 5, 15);
 
         private void stubTargetUser() {
             PlaygroundUser user = buildUser(TARGET_ID, TARGET_USERNAME);
@@ -325,7 +322,7 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
             dto.setId(TARGET_ID);
             dto.setUsername(TARGET_USERNAME);
             dto.setDisplayName("Test User");
-            dto.setBirthDate(BIRTH_DATE);
+            dto.setAge(36);
             dto.setHeight(180.5f);
             dto.setWeight(75.25f);
             when(playgroundUserService.getUserByUsernameStrict(eq(TARGET_USERNAME), any()))
@@ -337,7 +334,7 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
             return graphQlTester
                     .document("""
                             query {
-                              user(input: { username: "%s" }) { birthDate age height weight }
+                              user(input: { username: "%s" }) { age height weight }
                             }
                             """.formatted(TARGET_USERNAME))
                     .execute()
@@ -347,7 +344,7 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
         }
 
         @Test
-        void visible_returnsAllFour_fromOneLookup() {
+        void visible_returnsAllThree_fromOneLookup() {
             var principal = TestConstants.principal(1L);
             setAuthentication(principal);
             stubNoBlockedUsers(1L);
@@ -358,16 +355,14 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
             Map<String, Object> fields = queryAthleticFields();
 
             assertThat(fields)
-                    .containsEntry("birthDate", BIRTH_DATE.toString())
-                    .containsEntry(
-                            "age", Period.between(BIRTH_DATE, LocalDate.now()).getYears())
+                    .containsEntry("age", 36)
                     .containsEntry("height", 180.5)
                     .containsEntry("weight", 75.25);
             verify(userPreferencesService).filterAthleticProfileVisible(eq(Set.of(TARGET_ID)), eq(principal));
         }
 
         @Test
-        void hidden_returnsAllFourNull() {
+        void hidden_returnsAllThreeNull() {
             var principal = TestConstants.principal(1L);
             setAuthentication(principal);
             stubNoBlockedUsers(1L);
@@ -376,7 +371,6 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
                     .thenReturn(Set.of());
 
             assertThat(queryAthleticFields())
-                    .containsEntry("birthDate", null)
                     .containsEntry("age", null)
                     .containsEntry("height", null)
                     .containsEntry("weight", null);
@@ -391,7 +385,7 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
             when(userPreferencesService.filterAthleticProfileVisible(anyCollection(), any()))
                     .thenReturn(Set.of());
 
-            assertThat(queryAthleticFields()).containsEntry("birthDate", null);
+            assertThat(queryAthleticFields()).containsEntry("age", null);
 
             verify(userPreferencesService).filterAthleticProfileVisible(anyCollection(), isNull());
         }
@@ -402,7 +396,6 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
 
         private static final Long TARGET_ID = 2L;
         private static final String TARGET_USERNAME = "target";
-        private static final LocalDate BIRTH_DATE = LocalDate.of(1990, 5, 15);
 
         private UserGraphQLDto stubTargetUser() {
             PlaygroundUser user = buildUser(TARGET_ID, TARGET_USERNAME);
@@ -413,7 +406,7 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
             dto.setLastName("Smith");
             dto.setDisplayName("Alice Smith");
             dto.setBiography("A biography");
-            dto.setBirthDate(BIRTH_DATE);
+            dto.setAge(36);
             dto.setHeight(180.5f);
             dto.setWeight(75.25f);
             when(playgroundUserService.getUserByUsernameStrict(eq(TARGET_USERNAME), any()))
@@ -479,10 +472,9 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
             when(userPreferencesService.filterAthleticProfileVisible(anyCollection(), any()))
                     .thenReturn(Set.of());
 
-            assertThat(queryUser("firstName lastName biography birthDate age height weight"))
+            assertThat(queryUser("firstName lastName biography age height weight"))
                     .containsEntry("firstName", "Alice")
                     .containsEntry("biography", "A biography")
-                    .containsEntry("birthDate", null)
                     .containsEntry("age", null);
             verify(userPreferencesService, times(1)).filterProfileVisible(anyCollection(), any());
             verify(userPreferencesService, times(1)).filterAthleticProfileVisible(anyCollection(), any());
@@ -503,7 +495,7 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
         }
 
         @Test
-        void userWithoutAnId_hidesAllSeven_andNeverAsksAboutANullId() {
+        void userWithoutAnId_hidesAllSix_andNeverAsksAboutANullId() {
             var principal = TestConstants.principal(1L);
             setAuthentication(principal);
             stubNoBlockedUsers(1L);
@@ -513,11 +505,10 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
             when(userPreferencesService.filterAthleticProfileVisible(anyCollection(), any()))
                     .thenAnswer(invocation -> new HashSet<>(invocation.<Collection<Long>>getArgument(0)));
 
-            assertThat(queryUser("firstName lastName biography birthDate age height weight"))
+            assertThat(queryUser("firstName lastName biography age height weight"))
                     .containsEntry("firstName", null)
                     .containsEntry("lastName", null)
                     .containsEntry("biography", null)
-                    .containsEntry("birthDate", null)
                     .containsEntry("age", null)
                     .containsEntry("height", null)
                     .containsEntry("weight", null);

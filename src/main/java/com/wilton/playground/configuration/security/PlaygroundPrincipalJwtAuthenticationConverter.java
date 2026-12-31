@@ -3,6 +3,7 @@ package com.wilton.playground.configuration.security;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.SecurityUtil;
+import com.wilton.playground.common.security.SignedInWithoutAccount;
 import com.wilton.playground.configuration.properties.PlaygroundSecurityProperties;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.service.PlaygroundUserService;
@@ -34,11 +35,14 @@ public class PlaygroundPrincipalJwtAuthenticationConverter implements Converter<
 
     @Override
     public AbstractAuthenticationToken convert(Jwt source) {
-        PlaygroundUser playgroundUser = playgroundUserService
+        return playgroundUserService
                 .getByKeycloakSub(source.getSubject())
                 .map(user -> playgroundUserService.syncWithToken(user, source))
-                .orElseGet(() -> playgroundUserService.createUserIfMissing(source));
+                .map(user -> withAccount(source, user))
+                .orElseGet(() -> new SignedInWithoutAccount(source));
+    }
 
+    private AbstractAuthenticationToken withAccount(Jwt source, PlaygroundUser playgroundUser) {
         Set<GrantedAuthority> authorities = SecurityUtil.getPrincipalRoles(source, clientId).stream()
                 .map(role -> new SimpleGrantedAuthority(SecurityConstants.ROLE_PREFIX + role.toUpperCase()))
                 .collect(Collectors.toSet());

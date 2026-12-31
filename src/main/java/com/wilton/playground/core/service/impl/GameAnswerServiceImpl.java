@@ -44,7 +44,6 @@ class GameAnswerServiceImpl implements GameAnswerService {
 
     private final GameRepository gameRepository;
     private final GameAthleteRepository gameAthleteRepository;
-    private final StandingInvitations standingInvitations;
     private final GameWriteGate gameWriteGate;
     private final GameActions gameActions;
     private final GameAnswers gameAnswers;
@@ -56,7 +55,6 @@ class GameAnswerServiceImpl implements GameAnswerService {
     GameAnswerServiceImpl(
             GameRepository gameRepository,
             GameAthleteRepository gameAthleteRepository,
-            StandingInvitations standingInvitations,
             GameWriteGate gameWriteGate,
             GameActions gameActions,
             GameAnswers gameAnswers,
@@ -65,7 +63,6 @@ class GameAnswerServiceImpl implements GameAnswerService {
             GameEventPublisher gameEventPublisher) {
         this.gameRepository = gameRepository;
         this.gameAthleteRepository = gameAthleteRepository;
-        this.standingInvitations = standingInvitations;
         this.gameWriteGate = gameWriteGate;
         this.gameActions = gameActions;
         this.gameAnswers = gameAnswers;
@@ -91,7 +88,6 @@ class GameAnswerServiceImpl implements GameAnswerService {
             sayCannot(locked, principal.id());
         } else {
             gameAnswers.sayIn(locked, principal.id(), sideId);
-            standingInvitations.accept(gameId, principal.id());
             gameEventPublisher.pushGameChanged(gameId);
         }
         return locked.game();
@@ -99,14 +95,14 @@ class GameAnswerServiceImpl implements GameAnswerService {
 
     private void sayCannot(LockedGame locked, Long userId) {
         Long gameId = locked.game().getId();
-        boolean late = gameAthleteRepository
+        GameAthlete place = gameAthleteRepository
                 .findByGame_IdAndPerson_UserId(gameId, userId)
-                .filter(gameAnswers::playsOnTheLastDay)
-                .isPresent();
-        boolean placeChanged = gameAnswers.sayCannot(locked, userId);
-        Long inviterId = standingInvitations.deleteAndGetInviterId(gameId, userId);
-        gameAnswers.tellOfADropOut(gameId, userId, late, inviterId);
-        if (placeChanged || inviterId != null) {
+                .orElse(null);
+        boolean late = place != null && gameAnswers.playsOnTheLastDay(place);
+        if (gameAnswers.sayCannot(locked, userId)) {
+            if (place != null) {
+                gameAnswers.tellOfADropOut(place, late);
+            }
             gameEventPublisher.pushGameChanged(gameId);
         }
     }
@@ -201,6 +197,7 @@ class GameAnswerServiceImpl implements GameAnswerService {
                         .toList(),
                 known ? waiting : null,
                 known ? withAnswer(athletes, GameAnswer.OUT) : null,
+                known ? athletes.stream().filter(GameAthlete::isAsked).toList() : null,
                 placeUserIds);
     }
 

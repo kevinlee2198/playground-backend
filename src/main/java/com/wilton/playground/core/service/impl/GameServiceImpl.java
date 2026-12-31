@@ -45,8 +45,8 @@ import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameAthleteUserIdResolver;
 import com.wilton.playground.core.service.GameCommands;
+import com.wilton.playground.core.service.GameCommunityAccessLookup;
 import com.wilton.playground.core.service.GameEventPublisher;
-import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameLeagueTeams;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
@@ -100,7 +100,7 @@ class GameServiceImpl implements GameService {
     private final GameMetadataService gameMetadataService;
     private final GameOwnershipResolver gameOwnershipResolver;
     private final GameAthleteUserIdResolver gameAthleteUserIdResolver;
-    private final GameInviteeResolver gameInviteeResolver;
+    private final GameCommunityAccessLookup communityAccessLookup;
     private final GamePermissionPrincipals gamePermissionPrincipals;
     private final GameAccessSql gameAccessSql;
     private final GameWriteGate gameWriteGate;
@@ -123,7 +123,7 @@ class GameServiceImpl implements GameService {
             GameMetadataService gameMetadataService,
             GameOwnershipResolver gameOwnershipResolver,
             GameAthleteUserIdResolver gameAthleteUserIdResolver,
-            GameInviteeResolver gameInviteeResolver,
+            GameCommunityAccessLookup communityAccessLookup,
             GamePermissionPrincipals gamePermissionPrincipals,
             GameAccessSql gameAccessSql,
             GameWriteGate gameWriteGate,
@@ -143,7 +143,7 @@ class GameServiceImpl implements GameService {
         this.gameMetadataService = gameMetadataService;
         this.gameOwnershipResolver = gameOwnershipResolver;
         this.gameAthleteUserIdResolver = gameAthleteUserIdResolver;
-        this.gameInviteeResolver = gameInviteeResolver;
+        this.communityAccessLookup = communityAccessLookup;
         this.gamePermissionPrincipals = gamePermissionPrincipals;
         this.gameAccessSql = gameAccessSql;
         this.gameWriteGate = gameWriteGate;
@@ -191,7 +191,6 @@ class GameServiceImpl implements GameService {
     public boolean isReadable(Game game, PlaygroundPrincipal principal, String token) {
         var ownership = gameOwnershipResolver.resolve(game.getId());
         List<Long> placeUserIds = List.copyOf(gameAthleteUserIdResolver.resolvePlaceUserIds(game.getId()));
-        var invitees = gameInviteeResolver.resolve(game.getId());
         return SecurityUtil.canUserPerformAction(
                 permissionService,
                 gamePermissionPrincipals.build(principal),
@@ -204,8 +203,6 @@ class GameServiceImpl implements GameService {
                                 ownership.editorIds(),
                                 game.getAudience(),
                                 placeUserIds,
-                                invitees.pendingInviteeIds(),
-                                invitees.acceptedInviteeIds(),
                                 ShareTokens.matches(game.getShareToken(), token)),
                         game.getGroupId(),
                         game.getLeagueId()));
@@ -335,6 +332,7 @@ class GameServiceImpl implements GameService {
 
         if (principal != null) {
             request.setViewerUserId(principal.id());
+            request.setViewerGroupIds(communityAccessLookup.load(principal).memberGroupIds());
         }
 
         SqlQueryPlanResult cerbosResult = isLinkScoped(request, principal)

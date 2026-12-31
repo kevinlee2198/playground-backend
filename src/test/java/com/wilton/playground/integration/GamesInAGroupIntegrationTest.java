@@ -318,6 +318,20 @@ class GamesInAGroupIntegrationTest extends AbstractGameRecordingIntegrationTest 
     }
 
     @Test
+    void aMemberInvitedInPerson_whoCannotCome_stillOpensTheGameWithoutTheGroup_andMayChangeTheirMind() {
+        String gameId = pickupGame(member, "PRIVATE");
+        change(member, "sendGameInvitations(input: { gameId: %s, userIds: [%d] })".formatted(gameId, otherMember.id()));
+        change(member, moveInto(gameId, groupId));
+        change(otherMember, sayCannot(gameId));
+
+        change(admin, takeOut(gameId));
+
+        assertThat(canRead(otherMember, gameId, null)).isTrue();
+        change(otherMember, sayIn(gameId));
+        assertThat(answersOf(gameId)).containsEntry(otherMember.id(), "IN");
+    }
+
+    @Test
     void aGameNobodyOwns_isNotTakenOut_untilItHasAnOwner() {
         String gameId = pickupGame(member, "PUBLIC");
         change(member, moveInto(gameId, groupId));

@@ -13,7 +13,6 @@ import com.wilton.playground.user.repository.UserPreferencesRepository;
 import com.wilton.playground.user.service.UserPreferencesService;
 import com.wilton.playground.user.service.dto.UpdateUserPreferencesRequest;
 import graphql.schema.DataFetchingEnvironment;
-import java.time.LocalDate;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -145,11 +144,6 @@ class UserPreferencesController {
     @SchemaMapping(typeName = "User", field = "biography")
     public CompletableFuture<String> biography(UserGraphQLDto user, DataFetchingEnvironment environment) {
         return ifProfileVisible(user, environment, UserGraphQLDto::getBiography);
-    }
-
-    @SchemaMapping(typeName = "User", field = "birthDate")
-    public CompletableFuture<LocalDate> birthDate(UserGraphQLDto user, DataFetchingEnvironment environment) {
-        return ifVisible(ATHLETIC_PROFILE_VISIBLE_LOADER, user, environment, UserGraphQLDto::getBirthDate);
     }
 
     @SchemaMapping(typeName = "User", field = "age")

@@ -94,10 +94,9 @@ class ErrorMaskingIntegrationTest extends AbstractErrorIntegrationTest {
                         "query($after: DateTime) { games(input: { startAfter: $after }) { edges { cursor } } }",
                         Map.of("after", "callersDate")),
                 Arguments.of(
-                        "mutation { updateAthleticProfile(input: { birthDate: \"callersDate\" }) { __typename } }",
-                        Map.of()),
+                        "mutation { openAccount(input: { birthDate: \"callersDate\" }) { __typename } }", Map.of()),
                 Arguments.of(
-                        "mutation($day: Date) { updateAthleticProfile(input: { birthDate: $day }) { __typename } }",
+                        "mutation($day: Date!) { openAccount(input: { birthDate: $day }) { __typename } }",
                         Map.of("day", "callersDate")));
     }
 

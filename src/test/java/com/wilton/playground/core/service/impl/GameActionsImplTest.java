@@ -46,8 +46,6 @@ import com.wilton.playground.core.repository.SideIdRow;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameAthleteAction;
-import com.wilton.playground.core.service.GameInviteeResolver;
-import com.wilton.playground.core.service.GameInviteeResolver.GameInvitees;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameOwnershipResolver.GameOwnership;
@@ -108,9 +106,6 @@ class GameActionsImplTest {
     private GameOwnershipResolver gameOwnershipResolver;
 
     @Mock
-    private GameInviteeResolver gameInviteeResolver;
-
-    @Mock
     private GameResultRepository gameResultRepository;
 
     @Mock
@@ -143,7 +138,6 @@ class GameActionsImplTest {
                 gameAthleteRepository,
                 new GameSides(gameSideRepository, gameAthleteRepository, gameMetadataService),
                 gameOwnershipResolver,
-                gameInviteeResolver,
                 gameResultRepository,
                 gameWriteGate,
                 gamePermissionPrincipals,
@@ -163,7 +157,6 @@ class GameActionsImplTest {
         metadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
         when(gameMetadataService.getGameMetadata(any(Game.class))).thenReturn(metadata);
         when(gameOwnershipResolver.resolve(anyLong())).thenReturn(new GameOwnership(OWNER_ID, List.of()));
-        when(gameInviteeResolver.resolve(anyLong())).thenReturn(new GameInvitees(List.of(), List.of()));
         PermissionPrincipal signedIn = PermissionPrincipal.builder()
                 .id(VIEWER_ID.toString())
                 .roles(Set.of("user"))
@@ -300,7 +293,7 @@ class GameActionsImplTest {
                 .doesNotContainValue(true);
         assertThat(gameActions.can(Set.of(joinTeam(TEAM_ID)), viewer))
                 .containsExactly(Map.entry(joinTeam(TEAM_ID), false));
-        verifyNoInteractions(permissionService, gameOwnershipResolver, gameInviteeResolver);
+        verifyNoInteractions(permissionService, gameOwnershipResolver);
     }
 
     @Test
@@ -445,12 +438,11 @@ class GameActionsImplTest {
     }
 
     @Test
-    void thePolicyIsToldWhoRunsTheGame_whoPlays_andWhoIsInvited() {
+    void thePolicyIsToldWhoRunsTheGame_whoPlays_andWhoHasAPlace() {
         game(GAME_ID, GameStatus.IN_PROGRESS, row(TEAM_ID, 8L));
         LeagueOfGame.setLeagueId(gamesById.get(GAME_ID), 20L);
         gamesById.get(GAME_ID).setGroupId(21L);
         when(gameOwnershipResolver.resolve(GAME_ID)).thenReturn(new GameOwnership(OWNER_ID, List.of(2L)));
-        when(gameInviteeResolver.resolve(GAME_ID)).thenReturn(new GameInvitees(List.of(3L), List.of(4L)));
 
         gameActions.can(
                 Set.of(
@@ -478,8 +470,7 @@ class GameActionsImplTest {
         assertThat(told("game_side"))
                 .containsEntry("game_owner_id", "1")
                 .containsEntry("game_editor_ids", "2")
-                .containsEntry("game_pending_invitee_ids", "3")
-                .containsEntry("game_accepted_invitee_ids", "4")
+                .containsEntry("game_place_user_ids", "8")
                 .containsEntry("game_league_id", "20")
                 .containsEntry("game_group_id", "21");
     }

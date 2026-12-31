@@ -1,6 +1,7 @@
 package com.wilton.playground.user.controller.converter;
 
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
+import com.wilton.playground.user.domain.Age;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import org.springframework.core.convert.converter.Converter;
 
@@ -14,7 +15,7 @@ public class PlaygroundUserToUserGraphQLDto implements Converter<PlaygroundUser,
         destination.setLastName(source.getLastName());
         destination.setDisplayName(source.getDisplayName());
         destination.setBiography(source.getBiography());
-        destination.setBirthDate(source.getBirthDate());
+        destination.setAge(Age.inYears(source.getBirthDate()));
         destination.setHeight(source.getHeight());
         destination.setWeight(source.getWeight());
         destination.setAthleticProfileVisibility(source.getAthleticProfileVisibility());

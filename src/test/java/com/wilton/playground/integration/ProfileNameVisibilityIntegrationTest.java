@@ -191,11 +191,11 @@ class ProfileNameVisibilityIntegrationTest extends AbstractIntegrationTest {
             GraphQlTester.Response response =
                     reader.document("""
                             query {
-                              game(id: %s) { viewerInvitation { inviter { %s } } }
+                              game(id: %s) { viewerAthlete { invitedBy { user { %s } } } }
                             }
                             """.formatted(gameId, NAME_FIELDS)).execute();
             response.errors().verify();
-            return response.path("game.viewerInvitation.inviter")
+            return response.path("game.viewerAthlete.invitedBy.user")
                     .entity(USER_FIELDS)
                     .get();
         }
@@ -204,7 +204,7 @@ class ProfileNameVisibilityIntegrationTest extends AbstractIntegrationTest {
     @Nested
     class StatementCount {
 
-        private static final String ATHLETIC_FIELDS = "birthDate age height weight";
+        private static final String ATHLETIC_FIELDS = "age height weight";
 
         private record Mix(Account viewer, Set<Long> ids, Set<Long> visible) {}
 
@@ -293,7 +293,7 @@ class ProfileNameVisibilityIntegrationTest extends AbstractIntegrationTest {
                     .document("""
                             mutation {
                               updateAthleticProfile(input: {
-                                birthDate: "1990-05-15", height: 180.5, weight: 75.25, athleticProfileVisibility: PUBLIC
+                                height: 180.5, weight: 75.25, athleticProfileVisibility: PUBLIC
                               }) { __typename }
                             }
                             """)

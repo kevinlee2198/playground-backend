@@ -19,7 +19,6 @@ import com.wilton.playground.core.domain.GameAnswer;
 import com.wilton.playground.core.domain.GameAthlete;
 import com.wilton.playground.core.repository.GameAthleteRepository;
 import com.wilton.playground.core.repository.GameAuthRow;
-import com.wilton.playground.core.repository.GameInvitationRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.repository.SideIdRow;
@@ -69,9 +68,6 @@ class GameAnswerServiceImplTest {
     private GameAthleteRepository gameAthleteRepository;
 
     @Mock
-    private GameInvitationRepository gameInvitationRepository;
-
-    @Mock
     private GameWriteGate gameWriteGate;
 
     @Mock
@@ -106,7 +102,6 @@ class GameAnswerServiceImplTest {
         service = new GameAnswerServiceImpl(
                 gameRepository,
                 gameAthleteRepository,
-                new StandingInvitations(gameInvitationRepository),
                 gameWriteGate,
                 gameActions,
                 gameAnswers,

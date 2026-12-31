@@ -22,26 +22,22 @@ type User implements Node {
     Whether you may see this user's game list: their profile is visible to you (public, or private and you follow them)
     and their Show game history setting is on. Always true for yourself. When false, games filtered by this user's id
     return no games. Blocks are not considered: games filtered by this user's id still leave out games whose owner is
-    in a block with you, except games you play in.
+    in a block with you, except games you play in, wait for or have said you can't come to.
     """
     gameHistoryVisible: Boolean!
     """Null when the profile is private and viewer is not a follower. Always visible to yourself."""
     biography: String
     """
-    Birth date. Always visible to yourself. Others see it when the user's athleticProfileVisibility is PUBLIC and their
-    profile is visible to them, or FOLLOWERS_ONLY and they follow the user; otherwise null.
-    """
-    birthDate: Date
-    """
-    Age derived from birthDate. Null when birthDate is null.
+    Age in years. Always visible to yourself. Others see it when the user's athleticProfileVisibility is PUBLIC and
+    their profile is visible to them, or FOLLOWERS_ONLY and they follow the user; otherwise null.
     """
     age: Int
     """
-    Height in cm. Visible under the same rule as birthDate; otherwise null.
+    Height in cm. Visible under the same rule as age; otherwise null.
     """
     height: Float
     """
-    Weight in kg. Visible under the same rule as birthDate; otherwise null.
+    Weight in kg. Visible under the same rule as age; otherwise null.
     """
     weight: Float
     """
@@ -108,6 +104,28 @@ type Person {
     user: User
 }
 
+type MyAccount {
+    state: AccountState!
+}
+
+enum AccountState {
+    """There is no account yet: ask for the birth date and call openAccount."""
+    NEEDS_BIRTH_DATE
+    ACTIVE
+    """This sign-in has no account and can't open one. Sign the person out."""
+    SIGN_IN_ENDED
+}
+
+input OpenAccountInput {
+    birthDate: Date!
+}
+
+type OpenAccountResponse {
+    account: MyAccount!
+}
+
+union OpenAccountResult = OpenAccountResponse | InputError | RefusedError
+
 """
 The current authenticated user with private fields
 """
@@ -119,9 +137,7 @@ type CurrentUser implements Node {
     displayName: String!
     biography: String
     email: String!
-    """Birth date (owner always sees own data)."""
-    birthDate: Date
-    """Age derived from birthDate."""
+    """Age in years (owner always sees own data)."""
     age: Int
     """Height in cm (owner always sees own data)."""
     height: Float
@@ -274,8 +290,6 @@ type GameInvitationReceivedNotification implements Notification & Node {
     inviter: User!
     """The game the invitation is for. Null if it was deleted or you can no longer view it."""
     game: Game
-    """The invitation itself. Null if it was declined or its game was deleted."""
-    invitation: GameInvitation
 }
 
 type FollowRequestReceivedNotification implements Notification & Node {
@@ -364,7 +378,7 @@ union UnblockUserResult = UnblockUserResponse | RefusedError
 union ReadNotificationsResult = ReadNotificationsResponse | RefusedError
 
 """
-Controls who can see a user's athletic profile fields (birthDate, age, height, weight).
+Controls who can see a user's athletic profile fields (age, height, weight).
 """
 enum AthleticProfileVisibility {
   PUBLIC
@@ -377,7 +391,6 @@ Update the current user's athletic profile.
 Fields not specified will not be updated.
 """
 input UpdateAthleticProfileInput {
-  birthDate: Date
   height: Float
   weight: Float
   """Omit to leave unchanged. Cannot be set to null."""

@@ -4,7 +4,6 @@ import com.wilton.playground.common.api.geo.converter.PlaceDetailsToPlaceGraphQL
 import com.wilton.playground.configuration.properties.PlaygroundConfigurationProperties;
 import com.wilton.playground.core.controller.converter.CreateGameInputGraphQLDtoToCreateGameRequest;
 import com.wilton.playground.core.controller.converter.GameFilterInputGraphQLDtoToQueryGameRequest;
-import com.wilton.playground.core.controller.converter.GameInvitationToGameInvitationGraphQLDto;
 import com.wilton.playground.core.controller.converter.GameMediaToGameMediaGraphQLDto;
 import com.wilton.playground.core.controller.converter.GameToGameGraphQLDto;
 import com.wilton.playground.core.controller.converter.LogGameInputGraphQLDtoToLogGameRequest;
@@ -123,7 +122,6 @@ class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new FollowRequestToFollowRequestGraphQLDto());
         registry.addConverter(new FollowToFollowGraphQLDto());
         registry.addConverter(new GameFilterInputGraphQLDtoToQueryGameRequest());
-        registry.addConverter(new GameInvitationToGameInvitationGraphQLDto());
         registry.addConverter(new GameMediaToGameMediaGraphQLDto());
         registry.addConverter(new GameToGameGraphQLDto());
         registry.addConverter(new OwnedGuestToGuestGraphQLDto());

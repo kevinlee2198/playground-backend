@@ -6,9 +6,7 @@ import static com.wilton.playground.integration.ArchiveRaceSupport.typename;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.wilton.playground.core.domain.GameInvitation;
 import com.wilton.playground.core.service.GameInvitationService;
-import com.wilton.playground.core.service.dto.SentGameInvitations;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
 import java.util.ArrayList;
 import java.util.List;
@@ -31,6 +29,8 @@ class GameInvitationSendRaceIntegrationTest extends AbstractIntegrationTest {
 
     private static final int INVITEES = 6;
     private static final int ROUNDS = 15;
+    private static final String INVITED_USERS = "SELECT p.user_id FROM game_athlete ga"
+            + " JOIN person p ON p.id = ga.person_id WHERE ga.invited_by_id IS NOT NULL";
 
     @Autowired
     private GameInvitationService gameInvitationService;
@@ -60,68 +60,66 @@ class GameInvitationSendRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void twoManagersInvitingTheSamePeopleInOppositeOrders_neitherFails_andEachPersonIsInvitedOnce() throws Exception {
+    void twoManagersInvitingTheSamePeopleInOppositeOrders_neitherFails_andEachPersonIsInvitedAndToldOnce()
+            throws Exception {
         List<String> failures = new ArrayList<>();
         try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
             for (int round = 0; round < ROUNDS; round++) {
-                jdbc.update("DELETE FROM game_invitation");
+                jdbc.update("DELETE FROM game_athlete");
+                jdbc.update("DELETE FROM notification");
                 CyclicBarrier together = new CyclicBarrier(2);
-                List<Future<SentGameInvitations>> calls = List.of(
+                List<Future<List<Long>>> calls = List.of(
                         pool.submit(() -> sendTogether(together, owner, inviteeIds)),
                         pool.submit(() -> sendTogether(together, editor, inviteeIds.reversed())));
-                List<SentGameInvitations> answers = new ArrayList<>();
-                for (Future<SentGameInvitations> call : calls) {
+                List<List<Long>> notInvited = new ArrayList<>();
+                for (Future<List<Long>> call : calls) {
                     try {
-                        answers.add(call.get(30, TimeUnit.SECONDS));
+                        notInvited.add(call.get(30, TimeUnit.SECONDS));
                     } catch (ExecutionException e) {
                         failures.add(NestedExceptionUtils.getMostSpecificCause(e)
                                 .getClass()
                                 .getSimpleName());
                     }
                 }
-                List<Long> savedIds = jdbc.queryForList("SELECT id FROM game_invitation", Long.class);
-                assertThat(savedIds).hasSize(INVITEES);
-                assertThat(answers).allSatisfy(answer -> {
-                    assertThat(answer.invitations())
-                            .extracting(GameInvitation::getId)
-                            .containsExactlyInAnyOrderElementsOf(savedIds);
-                    assertThat(answer.notInvited()).isEmpty();
-                });
+                assertThat(notInvited).allSatisfy(ids -> assertThat(ids).isEmpty());
+                assertThat(jdbc.queryForList(INVITED_USERS, Long.class))
+                        .containsExactlyInAnyOrderElementsOf(inviteeIds);
+                awaitEventPublicationsDrained();
+                assertThat(jdbc.queryForList("SELECT user_id FROM notification", Long.class))
+                        .containsExactlyInAnyOrderElementsOf(inviteeIds);
             }
         }
         assertThat(failures).as("failed calls of " + 2 * ROUNDS).isEmpty();
     }
 
     @Test
-    void anInvitationTheDatabaseRefuses_failsTheWholeCall_andNobodyIsInvited() throws Exception {
+    void aPlaceTheDatabaseRefuses_failsTheWholeCall_andNobodyIsInvited() throws Exception {
         Long refused = inviteeIds.get(1);
 
         try (ExecutorService pool = Executors.newSingleThreadExecutor();
                 GameRowLockGate gate = GameRowLockGate.holding(
                         transactionManager,
                         jdbc,
-                        "invitation",
+                        "place",
                         () -> jdbc.update(
-                                "INSERT INTO game_invitation (game_id, inviter_id, invitee_id, status)"
-                                        + " VALUES (?, ?, ?, 'PENDING')",
+                                "INSERT INTO game_athlete (game_id, person_id, invited_by_id)"
+                                        + " SELECT ?, id, ? FROM person WHERE user_id = ?",
                                 gameId,
                                 editor.id(),
                                 refused))) {
             gate.hold();
             Future<?> call =
                     pool.submit(() -> gameInvitationService.sendInvitations(gameId, inviteeIds, principal(owner)));
-            gate.awaitWaiterOn("insert into game_invitation");
+            gate.awaitWaiterOn("insert into game_athlete");
             gate.release();
 
             assertThatThrownBy(() -> call.get(WAITER_SECONDS, TimeUnit.SECONDS))
                     .hasCauseInstanceOf(DataIntegrityViolationException.class);
         }
-        assertThat(jdbc.queryForList("SELECT invitee_id FROM game_invitation", Long.class))
-                .containsExactly(refused);
+        assertThat(jdbc.queryForList(INVITED_USERS, Long.class)).containsExactly(refused);
     }
 
-    private SentGameInvitations sendTogether(CyclicBarrier together, Caller manager, List<Long> userIds)
-            throws Exception {
+    private List<Long> sendTogether(CyclicBarrier together, Caller manager, List<Long> userIds) throws Exception {
         together.await(30, TimeUnit.SECONDS);
         return gameInvitationService.sendInvitations(gameId, userIds, principal(manager));
     }

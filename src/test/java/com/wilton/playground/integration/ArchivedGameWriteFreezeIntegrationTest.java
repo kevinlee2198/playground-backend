@@ -366,46 +366,26 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void sendGameInvitations_archived_owner_isRefused_noInvitationRow() {
-        Competition competition = competition("UNLISTED");
-        Long strangerId = getCurrentUserId(stranger);
-        archive(competition.leagueId());
+    void invitationsOfAnArchivedGroupsGame_areNeitherSentNorTakenBack() {
+        GroupGame groupGame = groupGame();
+        Long gameId = groupGame.gameId();
+        Long invitedId = getCurrentUserId(stranger);
+        Long newcomerId = getCurrentUserId(authenticatedTester("freeze-newcomer"));
+        String invite = "sendGameInvitations(input: { gameId: \"%d\", userIds: [\"%d\"] })";
+        assertThat(typename(admin, invite.formatted(gameId, invitedId), "sendGameInvitations"))
+                .isEqualTo("SendGameInvitationsResponse");
+        Long place = rosters.placeOf(gameId, invitedId);
+        archiveGroup(groupGame.groupId());
 
-        assertThat(typename(
-                        admin,
-                        "sendGameInvitations(input: { gameId: \"%d\", userIds: [\"%d\"] })"
-                                .formatted(competition.gameId(), strangerId),
-                        "sendGameInvitations"))
+        assertThat(typename(admin, invite.formatted(gameId, newcomerId), "sendGameInvitations"))
                 .isEqualTo("RefusedError");
-        assertThat(invitationStatuses(competition.gameId())).isEmpty();
-    }
-
-    @Test
-    void acceptGameInvitation_archived_invitee_stillAccepts() {
-        Competition competition = competition("UNLISTED");
-        Long invitationId = invite(competition, getCurrentUserId(stranger));
-        archive(competition.leagueId());
-
-        assertThat(typename(
-                        stranger,
-                        "acceptGameInvitation(input: { invitationId: \"%d\" })".formatted(invitationId),
-                        "acceptGameInvitation"))
-                .isEqualTo("AcceptGameInvitationResponse");
-        assertThat(invitationStatuses(competition.gameId())).containsExactly("ACCEPTED");
-    }
-
-    @Test
-    void cancelGameInvitation_archived_owner_stillCancels() {
-        Competition competition = competition("UNLISTED");
-        Long invitationId = invite(competition, getCurrentUserId(stranger));
-        archive(competition.leagueId());
-
         assertThat(typename(
                         admin,
-                        "cancelGameInvitation(input: { invitationId: \"%d\" })".formatted(invitationId),
-                        "cancelGameInvitation"))
-                .isEqualTo("CancelGameInvitationResponse");
-        assertThat(invitationStatuses(competition.gameId())).containsExactly("CANCELLED");
+                        RosterMutations.withdrawInvitations(gameId.toString(), place),
+                        "withdrawGameInvitations"))
+                .isEqualTo("RefusedError");
+        assertThat(rosters.placeOf(gameId, newcomerId)).isEqualTo(RosterTestFixtures.NO_PLACE);
+        assertThat(rosters.placeOf(gameId, invitedId)).isEqualTo(place);
     }
 
     @Test
@@ -567,18 +547,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("ArchiveLeagueResponse");
     }
 
-    private Long invite(Competition competition, Long inviteeId) {
-        return Long.parseLong(admin.document("""
-                        mutation { sendGameInvitations(input: { gameId: "%d", userIds: ["%d"] }) {
-                          ... on SendGameInvitationsResponse { invitations { id } }
-                        } }
-                        """.formatted(competition.gameId(), inviteeId))
-                .execute()
-                .path("sendGameInvitations.invitations[0].id")
-                .entity(String.class)
-                .get());
-    }
-
     private record GroupGame(Long groupId, Long gameId) {}
 
     private GroupGame groupGame() {
@@ -713,10 +681,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
 
     private int statsRows(Long gameId) {
         return rosters.statsIn("basketball_stats", gameId).size();
-    }
-
-    private List<String> invitationStatuses(Long gameId) {
-        return jdbcTemplate.queryForList("select status from game_invitation where game_id = ?", String.class, gameId);
     }
 
     private String gameRole(Long gameId, Long userId) {

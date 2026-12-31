@@ -50,30 +50,30 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void acceptedInvitee_addsSelf_privateGame_succeeds() {
+        void invitedPerson_addsSelf_privateGame_succeeds() {
             String privateGameId = createBasketballGame("PRIVATE");
             String privateTeamId = createTeam(privateGameId);
-            Account invitee = acceptedInvitee("rtb-invitee", privateGameId);
+            Account invitee = invited("rtb-invitee", privateGameId);
 
             assertAdded(addUser(invitee, privateTeamId, invitee.id()));
             assertThat(roster(privateGameId)).containsExactly(invitee.id());
         }
 
         @Test
-        void acceptedInvitee_addsAnotherAccount_privateGame_isRefused() {
+        void invitedPerson_addsAnotherAccount_privateGame_isRefused() {
             String privateGameId = createBasketballGame("PRIVATE");
             String privateTeamId = createTeam(privateGameId);
-            Account invitee = acceptedInvitee("rtb-invitee", privateGameId);
+            Account invitee = invited("rtb-invitee", privateGameId);
 
             assertRefusedError(addUser(invitee, privateTeamId, other.id()));
             assertThat(roster(privateGameId)).isEmpty();
         }
 
         @Test
-        void acceptedInvitee_addsAnotherAccount_protectedGame_isRefused() {
+        void invitedPerson_addsAnotherAccount_protectedGame_isRefused() {
             String protectedGameId = createBasketballGame("PROTECTED");
             String protectedTeamId = createTeam(protectedGameId);
-            Account invitee = acceptedInvitee("rtb-invitee", protectedGameId);
+            Account invitee = invited("rtb-invitee", protectedGameId);
 
             assertRefusedError(addUser(invitee, protectedTeamId, other.id()));
             assertThat(roster(protectedGameId)).isEmpty();
@@ -117,18 +117,18 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void acceptedInvitee_addsAnotherAccount_privateGame_isRefused() {
+        void invitedPerson_addsAnotherAccount_privateGame_isRefused() {
             String privateGameId = createTennisSinglesGame("PRIVATE");
-            Account invitee = acceptedInvitee("rtb-invitee", privateGameId);
+            Account invitee = invited("rtb-invitee", privateGameId);
 
             assertRefusedError(addIndividual(invitee, privateGameId, other.id()));
             assertThat(individuals(privateGameId)).isEmpty();
         }
 
         @Test
-        void acceptedInvitee_addsAnotherAccount_protectedGame_isRefused() {
+        void invitedPerson_addsAnotherAccount_protectedGame_isRefused() {
             String protectedGameId = createTennisSinglesGame("PROTECTED");
-            Account invitee = acceptedInvitee("rtb-invitee", protectedGameId);
+            Account invitee = invited("rtb-invitee", protectedGameId);
 
             assertRefusedError(addIndividual(invitee, protectedGameId, other.id()));
             assertThat(individuals(protectedGameId)).isEmpty();
@@ -233,32 +233,15 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
         return editor;
     }
 
-    private Account acceptedInvitee(String sub, String gameId) {
+    private Account invited(String sub, String gameId) {
         Account invitee = account(sub);
-        String invitationId = owner.tester()
-                .document("""
-                        mutation {
-                          sendGameInvitations(input: { gameId: %s, userIds: [%s] }) {
-                            ... on SendGameInvitationsResponse { invitations { id } }
-                          }
-                        }
-                        """.formatted(gameId, invitee.id()))
+        owner.tester()
+                .document("mutation { sendGameInvitations(input: { gameId: %s, userIds: [%s] }) { __typename } }"
+                        .formatted(gameId, invitee.id()))
                 .execute()
-                .path("sendGameInvitations.invitations[0].id")
+                .path("sendGameInvitations.__typename")
                 .entity(String.class)
-                .get();
-        invitee.tester()
-                .document("""
-                        mutation {
-                          acceptGameInvitation(input: { invitationId: %s }) {
-                            ... on AcceptGameInvitationResponse { invitation { status } }
-                          }
-                        }
-                        """.formatted(invitationId))
-                .execute()
-                .path("acceptGameInvitation.invitation.status")
-                .entity(String.class)
-                .isEqualTo("ACCEPTED");
+                .isEqualTo("SendGameInvitationsResponse");
         return invitee;
     }
 

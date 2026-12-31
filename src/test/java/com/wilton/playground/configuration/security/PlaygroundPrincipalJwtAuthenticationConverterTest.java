@@ -3,11 +3,14 @@ package com.wilton.playground.configuration.security;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.SecurityUtil;
+import com.wilton.playground.common.security.SignedInWithoutAccount;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.configuration.properties.PlaygroundSecurityProperties;
 import com.wilton.playground.user.domain.PlaygroundUser;
@@ -95,6 +98,18 @@ class PlaygroundPrincipalJwtAuthenticationConverterTest {
         AbstractAuthenticationToken token = converter.convert(jwt("new@example.com", true));
 
         assertThat(((PlaygroundPrincipal) token.getPrincipal()).email()).isEqualTo("new@example.com");
+    }
+
+    @Test
+    void aTokenWithoutAnAccount_isNobodyYet_whateverRolesItHas() {
+        when(playgroundUserService.getByKeycloakSub(SUB)).thenReturn(Optional.empty());
+
+        AbstractAuthenticationToken token =
+                converter.convert(jwtWithResourceAccess(Map.of(CLIENT_ID, Map.of("roles", List.of("staff")))));
+
+        assertThat(token).isInstanceOf(SignedInWithoutAccount.class);
+        assertThat(authorityNames(token)).containsExactly("ROLE_ANONYMOUS");
+        verify(playgroundUserService, never()).syncWithToken(any(), any());
     }
 
     @Test

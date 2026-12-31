@@ -38,8 +38,6 @@ public final class ResourceAttributeEnrichers {
     static final String GAME_VISIBILITY = "game_visibility";
     static final String GAME_PARTICIPANT_IDS = "game_participant_ids";
     static final String GAME_PLACE_USER_IDS = "game_place_user_ids";
-    static final String GAME_PENDING_INVITEE_IDS = "game_pending_invitee_ids";
-    static final String GAME_ACCEPTED_INVITEE_IDS = "game_accepted_invitee_ids";
     static final String SIDE_MEMBER_IDS = "side_member_ids";
     static final String SIDE_LEAGUE_TEAM_ID = "side_league_team_id";
     static final String SIDE_LEAGUE_TEAM_IDS = "side_league_team_ids";
@@ -128,30 +126,24 @@ public final class ResourceAttributeEnrichers {
     }
 
     /**
-     * Enricher that sets game_owner_id, game_editor_ids, game_visibility, game_place_user_ids,
-     * game_pending_invitee_ids, game_accepted_invitee_ids and link_access attributes.
+     * Enricher that sets game_owner_id, game_editor_ids, game_visibility, game_place_user_ids and link_access
+     * attributes.
      * Used to ask who may read the game and who may answer whether they come.
      *
-     * @param ownerUserId             user ID of the game owner
-     * @param editorUserIds           user IDs of game editors
-     * @param audience                who sees the game, which its league can narrow
-     * @param placeUserIds            user IDs of everybody with a place in the game, whatever they answered
-     * @param pendingInviteeUserIds   user IDs of users with PENDING invitations
-     * @param acceptedInviteeUserIds  user IDs of users with ACCEPTED invitations
-     * @param linkAccess              true only when the caller holds the game's link
+     * @param ownerUserId   user ID of the game owner
+     * @param editorUserIds user IDs of game editors
+     * @param audience      who sees the game, which its league can narrow
+     * @param placeUserIds  user IDs of everybody with a place in the game, whatever they answered
+     * @param linkAccess    true only when the caller holds the game's link
      */
     public static ResourceAttributeEnricher gameReadContext(
             Long ownerUserId,
             List<Long> editorUserIds,
             GameVisibility audience,
             List<Long> placeUserIds,
-            List<Long> pendingInviteeUserIds,
-            List<Long> acceptedInviteeUserIds,
             boolean linkAccess) {
         PermissionAttribute editors = toUserIdList(editorUserIds);
         PermissionAttribute places = toUserIdList(placeUserIds);
-        PermissionAttribute pendingInvitees = toUserIdList(pendingInviteeUserIds);
-        PermissionAttribute acceptedInvitees = toUserIdList(acceptedInviteeUserIds);
         return () -> withOwner(
                 ownerUserId,
                 Map.of(
@@ -161,10 +153,6 @@ public final class ResourceAttributeEnrichers {
                         PermissionAttribute.stringValue(audience.name()),
                         GAME_PLACE_USER_IDS,
                         places,
-                        GAME_PENDING_INVITEE_IDS,
-                        pendingInvitees,
-                        GAME_ACCEPTED_INVITEE_IDS,
-                        acceptedInvitees,
                         LINK_ACCESS,
                         PermissionAttribute.boolValue(linkAccess)));
     }
@@ -192,18 +180,16 @@ public final class ResourceAttributeEnrichers {
 
     /**
      * Enricher that sets game_owner_id, game_editor_ids, game_visibility, side_member_ids,
-     * game_pending_invitee_ids, game_accepted_invitee_ids, game_status, target_user_id, game_recorded and link_access
-     * attributes.
+     * game_place_user_ids, game_status, target_user_id, game_recorded and link_access attributes.
      * Used for a side of a game, a team or a single athlete, where authorization may depend on whether
-     * the acting user is on that side or an invitee, and on whether the account being
+     * the acting user is on that side or has a place in the game, and on whether the account being
      * added or removed is the acting user.
      *
      * @param ownerUserId            user ID of the game owner
      * @param editorUserIds          user IDs of game editors
      * @param audience               who sees the game, which its league can narrow
      * @param memberUserIds          user IDs of everybody on the side, or null
-     * @param pendingInviteeUserIds  user IDs of users with PENDING invitations
-     * @param acceptedInviteeUserIds user IDs of users with ACCEPTED invitations
+     * @param placeUserIds           user IDs of everybody with a place in the game, whatever they answered
      * @param gameStatus             the game's status name (e.g. "SCHEDULED", "IN_PROGRESS", "FINALIZED")
      * @param targetUserId           the account being added or removed, or null
      * @param gameRecorded           whether the game's result was entered after it was played
@@ -214,23 +200,20 @@ public final class ResourceAttributeEnrichers {
             List<Long> editorUserIds,
             GameVisibility audience,
             List<Long> memberUserIds,
-            List<Long> pendingInviteeUserIds,
-            List<Long> acceptedInviteeUserIds,
+            List<Long> placeUserIds,
             String gameStatus,
             Long targetUserId,
             boolean gameRecorded,
             boolean linkAccess) {
         PermissionAttribute editors = toUserIdList(editorUserIds);
-        PermissionAttribute pendingInvitees = toUserIdList(pendingInviteeUserIds);
-        PermissionAttribute acceptedInvitees = toUserIdList(acceptedInviteeUserIds);
+        PermissionAttribute places = toUserIdList(placeUserIds);
         return () -> {
             Map<String, PermissionAttribute> attrs = withOwner(ownerUserId, Map.of(GAME_EDITOR_IDS, editors));
             attrs.put(GAME_VISIBILITY, PermissionAttribute.stringValue(audience.name()));
             if (memberUserIds != null) {
                 attrs.put(SIDE_MEMBER_IDS, toUserIdList(memberUserIds));
             }
-            attrs.put(GAME_PENDING_INVITEE_IDS, pendingInvitees);
-            attrs.put(GAME_ACCEPTED_INVITEE_IDS, acceptedInvitees);
+            attrs.put(GAME_PLACE_USER_IDS, places);
             attrs.put(GAME_STATUS, PermissionAttribute.stringValue(gameStatus));
             if (targetUserId != null) {
                 attrs.put(TARGET_USER_ID, toUserIdAttribute(targetUserId));

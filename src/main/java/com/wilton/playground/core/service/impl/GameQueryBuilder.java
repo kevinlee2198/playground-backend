@@ -3,8 +3,10 @@ package com.wilton.playground.core.service.impl;
 import com.wilton.playground.common.security.queryplan.SqlFragment;
 import com.wilton.playground.common.security.queryplan.SqlQueryPlanResult;
 import com.wilton.playground.common.shared.GameStatus;
+import com.wilton.playground.core.domain.ComingGames;
 import com.wilton.playground.core.domain.GameAudience;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -30,8 +32,8 @@ final class GameQueryBuilder {
 
     static final String OWNER_NOT_IN_A_BLOCK = ownerNotInABlock("");
 
-    private static final String OWNER_NOT_IN_A_BLOCK_UNLESS_THE_VIEWER_HAS_A_PLACE =
-            ownerNotInABlock(" AND NOT " + hasAPlace("viewerUserId"));
+    private static final String OWNER_NOT_IN_A_BLOCK_UNLESS_THE_VIEWER_PLAYS_OR_ANSWERED =
+            ownerNotInABlock(" AND NOT " + hasAPlace("viewerUserId", " AND (gp.plays OR gp.answer IS NOT NULL)"));
 
     private GameQueryBuilder() {}
 
@@ -48,10 +50,10 @@ final class GameQueryBuilder {
                 + " WHERE gp.game_id = g.id AND p.user_id = :" + userIdParameter + condition + ")";
     }
 
-    private static String ownerNotInABlock(String unlessTheViewerHasAPlace) {
+    private static String ownerNotInABlock(String unlessTheViewerIsPartOfIt) {
         return "NOT EXISTS (SELECT 1 FROM game_member gm"
                 + " WHERE gm.game_id = g.id AND gm.role = 'OWNER' AND gm.user_id IN (:blockedUserIds)"
-                + unlessTheViewerHasAPlace + ")";
+                + unlessTheViewerIsPartOfIt + ")";
     }
 
     static SqlFragment outsideBlocks(Long viewerUserId, Set<Long> blockedUserIds) {
@@ -61,7 +63,7 @@ final class GameQueryBuilder {
         return viewerUserId == null
                 ? new SqlFragment(OWNER_NOT_IN_A_BLOCK, Map.of("blockedUserIds", blockedUserIds))
                 : new SqlFragment(
-                        OWNER_NOT_IN_A_BLOCK_UNLESS_THE_VIEWER_HAS_A_PLACE,
+                        OWNER_NOT_IN_A_BLOCK_UNLESS_THE_VIEWER_PLAYS_OR_ANSWERED,
                         Map.of("blockedUserIds", blockedUserIds, "viewerUserId", viewerUserId));
     }
 
@@ -79,7 +81,7 @@ final class GameQueryBuilder {
         List<String> whereClauses = new ArrayList<>();
 
         boolean needsViewer = (Boolean.TRUE.equals(request.getOrganizedByMe())
-                        || Boolean.TRUE.equals(request.getInvitedToMe())
+                        || Boolean.TRUE.equals(request.getNotAnsweredByMe())
                         || Boolean.TRUE.equals(request.getMyGames()))
                 && request.getViewerUserId() != null;
         if (needsViewer) {
@@ -122,9 +124,17 @@ final class GameQueryBuilder {
             parameters.put("userId", request.getUserId());
         }
 
-        if (Boolean.TRUE.equals(request.getInvitedToMe()) && request.getViewerUserId() != null) {
-            whereClauses.add("EXISTS (SELECT 1 FROM game_invitation gi"
-                    + " WHERE gi.game_id = g.id AND gi.invitee_id = :viewerUserId AND gi.status = 'PENDING')");
+        if (Boolean.TRUE.equals(request.getNotAnsweredByMe()) && request.getViewerUserId() != null) {
+            whereClauses.add(ComingGames.SQL);
+            parameters.put("now", Instant.now());
+            String askedInPerson = hasAPlace("viewerUserId", " AND gp.answer IS NULL AND NOT gp.plays");
+            if (CollectionUtils.isEmpty(request.getViewerGroupIds())) {
+                whereClauses.add(askedInPerson);
+            } else {
+                whereClauses.add("(" + askedInPerson + " OR (g.group_id IN (:viewerGroupIds) AND NOT "
+                        + hasAPlace("viewerUserId") + "))");
+                parameters.put("viewerGroupIds", request.getViewerGroupIds());
+            }
         }
 
         if (Boolean.TRUE.equals(request.getMyGames()) && request.getViewerUserId() != null) {
@@ -132,9 +142,6 @@ final class GameQueryBuilder {
                     + hasAPlace("viewerUserId", " AND gp.answer IS DISTINCT FROM 'OUT'")
                     + " OR EXISTS (SELECT 1 FROM game_member gm"
                     + " WHERE gm.game_id = g.id AND gm.user_id = :viewerUserId)"
-                    + " OR EXISTS (SELECT 1 FROM game_invitation gi"
-                    + " WHERE gi.game_id = g.id AND gi.invitee_id = :viewerUserId"
-                    + " AND gi.status IN ('PENDING', 'ACCEPTED'))"
                     + ")");
         }
 
@@ -163,7 +170,7 @@ final class GameQueryBuilder {
         boolean personScoped = request.getViewerUserId() != null
                 && (Boolean.TRUE.equals(request.getOrganizedByMe())
                         || request.getUserId() != null
-                        || Boolean.TRUE.equals(request.getInvitedToMe())
+                        || Boolean.TRUE.equals(request.getNotAnsweredByMe())
                         || Boolean.TRUE.equals(request.getMyGames()));
         if (!personScoped) {
             whereClauses.add(request.getVenueId() == null ? FOR_EVERYBODY : PLANNED);

@@ -7,6 +7,7 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameAnswer;
 import com.wilton.playground.core.domain.GameAthlete;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.repository.GameAthleteRepository;
@@ -257,13 +258,18 @@ class GameSideServiceImpl implements GameSideService {
         }
         if (gameAnswers.isComing(game)) {
             List<GameAthlete> athletes = gameAthleteRepository.findByGame_IdAndIdIn(gameId, athleteIds);
-            boolean late = athletes.stream()
-                    .filter(athlete -> principal.id().equals(athlete.getPerson().getUserId()))
-                    .anyMatch(gameAnswers::playsOnTheLastDay);
+            GameAthlete own = athletes.stream()
+                    .filter(athlete -> principal.id().equals(athlete.getPerson().getUserId())
+                            && athlete.getAnswer() != GameAnswer.OUT)
+                    .findFirst()
+                    .orElse(null);
+            boolean late = own != null && gameAnswers.playsOnTheLastDay(own);
             if (!gameAnswers.takeOff(locked, athletes, principal.id())) {
                 return;
             }
-            gameAnswers.tellOfADropOut(gameId, principal.id(), late, null);
+            if (own != null) {
+                gameAnswers.tellOfADropOut(own, late);
+            }
         } else {
             Set<Long> before = accountsBefore(game);
             if (!gameAnswers.hasBegun(game)) {
