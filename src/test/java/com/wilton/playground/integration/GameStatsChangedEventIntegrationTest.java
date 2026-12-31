@@ -262,17 +262,15 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
         Account invitee = account("gsce-invitee");
         String gameId = startedGame(owner, "basketball", FIVE_ON_FIVE, viewer, member);
         updateGame(gameId, "visibility: PRIVATE");
-        Map<String, Object> sent = mutation(
-                owner,
-                "sendGameInvitations(input: { gameId: %s, userIds: [%s] })".formatted(gameId, invitee.id()),
-                "... on SendGameInvitationsResponse { invitations { id } }");
-        Object invitationId =
-                map(((List<?>) sent.get("invitations")).getFirst()).get("id");
+        assertThat(mutationTypename(
+                        owner,
+                        "sendGameInvitations(input: { gameId: %s, userIds: [%s] })".formatted(gameId, invitee.id())))
+                .isEqualTo("SendGameInvitationsResponse");
 
         try (GameEventFeed feed = listen("gsce-invitee", gameId, "")) {
             assertThat(mutationTypename(
-                            owner, "cancelGameInvitation(input: { invitationId: %s })".formatted(invitationId)))
-                    .isEqualTo("CancelGameInvitationResponse");
+                            owner, RosterMutations.withdrawInvitations(gameId, rosters.placeOf(gameId, invitee.id()))))
+                    .isEqualTo("WithdrawGameInvitationsResponse");
 
             assertForbidden(feed);
         }

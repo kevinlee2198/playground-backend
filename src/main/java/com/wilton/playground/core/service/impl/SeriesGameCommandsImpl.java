@@ -7,6 +7,7 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.domain.ComingGames;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameAnswer;
+import com.wilton.playground.core.domain.GameAthlete;
 import com.wilton.playground.core.repository.GameAthleteRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameCommands;
@@ -50,7 +51,6 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
     private final GameMover gameMover;
     private final GameMetadataService gameMetadataService;
     private final GameAnswers gameAnswers;
-    private final StandingInvitations standingInvitations;
     private final GamePlaces gamePlaces;
     private final Venues venues;
     private final GameEventPublisher gameEventPublisher;
@@ -66,7 +66,6 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
             GameMover gameMover,
             GameMetadataService gameMetadataService,
             GameAnswers gameAnswers,
-            StandingInvitations standingInvitations,
             GamePlaces gamePlaces,
             Venues venues,
             GameEventPublisher gameEventPublisher,
@@ -79,7 +78,6 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
                 gameMover,
                 gameMetadataService,
                 gameAnswers,
-                standingInvitations,
                 gamePlaces,
                 venues,
                 gameEventPublisher,
@@ -95,7 +93,6 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
             GameMover gameMover,
             GameMetadataService gameMetadataService,
             GameAnswers gameAnswers,
-            StandingInvitations standingInvitations,
             GamePlaces gamePlaces,
             Venues venues,
             GameEventPublisher gameEventPublisher,
@@ -108,7 +105,6 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
         this.gameMover = gameMover;
         this.gameMetadataService = gameMetadataService;
         this.gameAnswers = gameAnswers;
-        this.standingInvitations = standingInvitations;
         this.gamePlaces = gamePlaces;
         this.venues = venues;
         this.gameEventPublisher = gameEventPublisher;
@@ -121,10 +117,8 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
     public void putRegularIn(Long seriesId, Person regular) {
         List<Long> ids = gameRepository.findComingIdsBySourceSeriesId(seriesId, clock.instant());
         for (LockedGame locked : gameWriteGate.lockForWrite(ids)) {
-            Long gameId = locked.game().getId();
             if (gameAnswers.putRegularsIn(locked.game(), List.of(regular))) {
-                standingInvitations.accept(gameId, regular.getUserId());
-                gameEventPublisher.pushGameChanged(gameId);
+                gameEventPublisher.pushGameChanged(locked.game().getId());
             }
         }
     }
@@ -227,12 +221,16 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
     }
 
     private Set<Long> gamesWithSomebody(List<Long> gameIds) {
-        Set<Long> result = new HashSet<>();
-        gameAthleteRepository.findByGame_IdInOrderByIdAsc(gameIds).stream()
-                .filter(athlete -> athlete.isPlays() || athlete.getAnswer() == GameAnswer.WAITING)
-                .forEach(athlete -> result.add(athlete.getGame().getId()));
-        result.addAll(standingInvitations.inviteeIdsByGameId(gameIds).keySet());
-        return result;
+        return gameAthleteRepository.findByGame_IdInOrderByIdAsc(gameIds).stream()
+                .filter(SeriesGameCommandsImpl::comesOrWasInvited)
+                .map(athlete -> athlete.getGame().getId())
+                .collect(Collectors.toSet());
+    }
+
+    private static boolean comesOrWasInvited(GameAthlete athlete) {
+        return athlete.isPlays()
+                || athlete.getAnswer() == GameAnswer.WAITING
+                || athlete.getAnswer() == null && athlete.getInvitedById() != null;
     }
 
     private void cancel(Game game) {

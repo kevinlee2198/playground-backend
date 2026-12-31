@@ -149,41 +149,48 @@ class GameChangedEventIntegrationTest extends AbstractIntegrationTest {
     void invitation_isPushed_andOnlyTheInviteeAndTheManagersSeeIt() throws InterruptedException {
         provisionedTester(BYSTANDER_SUB);
         String gameId = createPublicBasketballGameAndGetId(owner);
-        String selection = "viewerInvitation { id status } invitations(first: 10) { edges { node { id status } } }";
+        String selection =
+                "viewerAthlete { id answer } answers { asked { person { user { id } } } withoutSide { person { user { id } } } }";
 
         try (Watcher manager = watch(OWNER_SUB, gameId, selection);
                 Watcher invitee = watch(GUEST_SUB, gameId, selection);
                 Watcher bystander = watch(BYSTANDER_SUB, gameId, selection)) {
-            String invitationId = sendInvitation(gameId);
+            assertThat(mutate(
+                            owner,
+                            "sendGameInvitations(input: { gameId: %s, userIds: [%d] })".formatted(gameId, guestId)))
+                    .isEqualTo("SendGameInvitationsResponse");
 
-            assertThat(invitationStatuses(manager.nextUpdate(1))).containsExactly("PENDING");
+            assertThat(peopleIn("asked", manager.nextUpdate(1))).containsExactly(guestId);
             GraphQlTester.Response seenByInvitee = invitee.nextUpdate(1);
             seenByInvitee
-                    .path("gameEvents.game.viewerInvitation.id")
-                    .entity(String.class)
-                    .isEqualTo(invitationId);
-            assertThat(invitationStatuses(seenByInvitee)).isEmpty();
+                    .path("gameEvents.game.viewerAthlete.id")
+                    .entity(Long.class)
+                    .isEqualTo(rosters.placeOf(gameId, guestId));
+            seenByInvitee.path("gameEvents.game.answers.asked").valueIsNull();
             assertSeesNoInvitation(bystander.nextUpdate(1));
 
-            mutate(guest, "acceptGameInvitation(input: { invitationId: %s })".formatted(invitationId));
+            rosters.startIn(gameId, Duration.ofDays(2));
+            mutate(guest, RosterMutations.sayIn(gameId));
 
-            assertThat(invitationStatuses(manager.nextUpdate(2))).containsExactly("ACCEPTED");
+            GraphQlTester.Response afterTheAnswer = manager.nextUpdate(2);
+            assertThat(peopleIn("asked", afterTheAnswer)).isEmpty();
+            assertThat(peopleIn("withoutSide", afterTheAnswer)).containsExactly(guestId);
             invitee.nextUpdate(2)
-                    .path("gameEvents.game.viewerInvitation.status")
+                    .path("gameEvents.game.viewerAthlete.answer")
                     .entity(String.class)
-                    .isEqualTo("ACCEPTED");
+                    .isEqualTo("IN");
             assertSeesNoInvitation(bystander.nextUpdate(2));
         }
     }
 
     private static void assertSeesNoInvitation(GraphQlTester.Response push) {
-        push.path("gameEvents.game.viewerInvitation").valueIsNull();
-        assertThat(invitationStatuses(push)).isEmpty();
+        push.path("gameEvents.game.viewerAthlete").valueIsNull();
+        push.path("gameEvents.game.answers.asked").valueIsNull();
     }
 
-    private static List<String> invitationStatuses(GraphQlTester.Response push) {
-        return push.path("gameEvents.game.invitations.edges[*].node.status")
-                .entityList(String.class)
+    private static List<Long> peopleIn(String answer, GraphQlTester.Response push) {
+        return push.path("gameEvents.game.answers.%s[*].person.user.id".formatted(answer))
+                .entityList(Long.class)
                 .get();
     }
 
@@ -226,20 +233,6 @@ class GameChangedEventIntegrationTest extends AbstractIntegrationTest {
                         """.formatted(gameId, VIDEO_URL))
                 .execute()
                 .path("addGameMediaLink.gameMedia.id")
-                .entity(String.class)
-                .get();
-    }
-
-    private String sendInvitation(String gameId) {
-        return owner.document("""
-                        mutation {
-                          sendGameInvitations(input: { gameId: %s, userIds: [%d] }) {
-                            ... on SendGameInvitationsResponse { invitations { id } }
-                          }
-                        }
-                        """.formatted(gameId, guestId))
-                .execute()
-                .path("sendGameInvitations.invitations[0].id")
                 .entity(String.class)
                 .get();
     }

@@ -78,6 +78,10 @@ final class RosterMutations {
         return "removeAthletes(input: { gameId: %s, athleteIds: [%s] })".formatted(gameId, listed(athleteIds));
     }
 
+    static String withdrawInvitations(Object gameId, Object... athleteIds) {
+        return "withdrawGameInvitations(input: { gameId: %s, athleteIds: [%s] })".formatted(gameId, listed(athleteIds));
+    }
+
     static String removeSide(Object sideId) {
         return "removeSide(input: { id: %s })".formatted(sideId);
     }

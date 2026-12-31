@@ -236,9 +236,7 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
                         owner,
                         "sendGameInvitations(input: { gameId: %s, userIds: [%s] })".formatted(gameId, other.id())))
                 .isEqualTo("RefusedError");
-        assertThat(jdbcTemplate.queryForObject(
-                        "SELECT count(*) FROM game_invitation WHERE game_id = ?", Long.class, Long.parseLong(gameId)))
-                .isZero();
+        assertThat(rosters.placeOf(gameId, other.id())).isEqualTo(RosterTestFixtures.NO_PLACE);
     }
 
     @Test

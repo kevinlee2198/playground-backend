@@ -4,6 +4,7 @@ import static com.wilton.playground.integration.RosterMutations.sayCannot;
 import static com.wilton.playground.integration.RosterMutations.sayIn;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.entry;
 
 import com.wilton.playground.common.exception.InputNotAcceptedException;
 import com.wilton.playground.common.exception.WrongStateException;
@@ -80,7 +81,12 @@ class OnAfterAllIntegrationTest extends AbstractSeriesIntegrationTest {
         does(admin, resume(gameId));
 
         assertThat(toldWith("GAME_RESUMED")).containsExactlyElementsOf(ids(ann, ben, cat, eve));
-        assertThat(answersOf(gameId)).isEqualTo(Map.of(ann.id(), "IN", ben.id(), "WAITING", dan.id(), "OUT"));
+        assertThat(answersOf(gameId))
+                .containsOnly(
+                        entry(ann.id(), "IN"),
+                        entry(ben.id(), "WAITING"),
+                        entry(dan.id(), "OUT"),
+                        entry(eve.id(), null));
         assertThat(ann.tester()
                         .document("query { notifications(first: 1) { edges { node {"
                                 + " ... on GameResumedNotification { game { id } } } } } }")

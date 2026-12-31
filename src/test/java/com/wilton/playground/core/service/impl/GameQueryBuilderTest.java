@@ -6,6 +6,7 @@ import com.wilton.playground.common.security.queryplan.SqlFragment;
 import com.wilton.playground.common.security.queryplan.SqlQueryPlanResult;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.core.domain.ComingGames;
 import com.wilton.playground.core.domain.GameAudience;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.core.service.dto.QueryGameRequest.NearLocation;
@@ -231,23 +232,41 @@ class GameQueryBuilderTest {
         }
 
         @Test
-        void invitedToMe_addsPendingInvitationSubquery() {
+        void notAnsweredByMe_isAPlaceWithoutAnAnswer_inAComingGame() {
             QueryGameRequest request = emptyRequest();
-            request.setInvitedToMe(true);
+            request.setNotAnsweredByMe(true);
             request.setViewerUserId(456L);
+            request.setViewerGroupIds(Set.of());
             SqlQueryPlanResult cerbos = new SqlQueryPlanResult.AlwaysAllowed();
 
             GameQueryBuilder.Result result = GameQueryBuilder.build(request, cerbos, nearby(request), Set.of())
                     .orElseThrow();
 
             assertThat(result.sql())
-                    .contains(
-                            "EXISTS (SELECT 1 FROM game_invitation gi WHERE gi.game_id = g.id AND gi.invitee_id = :viewerUserId AND gi.status = 'PENDING')");
-            assertThat(result.parameters()).containsEntry("viewerUserId", 456L);
+                    .contains(ComingGames.SQL)
+                    .contains("p.user_id = :viewerUserId AND gp.answer IS NULL AND NOT gp.plays)")
+                    .doesNotContain("viewerGroupIds");
+            assertThat(result.parameters()).containsEntry("viewerUserId", 456L).containsKey("now");
         }
 
         @Test
-        void myGames_addsOrOfThreeSubqueries() {
+        void notAnsweredByMe_forAMemberOfAGroup_hasItsGamesWithoutAPlaceToo() {
+            QueryGameRequest request = emptyRequest();
+            request.setNotAnsweredByMe(true);
+            request.setViewerUserId(456L);
+            request.setViewerGroupIds(Set.of(7L));
+            SqlQueryPlanResult cerbos = new SqlQueryPlanResult.AlwaysAllowed();
+
+            GameQueryBuilder.Result result = GameQueryBuilder.build(request, cerbos, nearby(request), Set.of())
+                    .orElseThrow();
+
+            assertThat(result.sql())
+                    .contains("OR (g.group_id IN (:viewerGroupIds) AND NOT EXISTS (SELECT 1 FROM game_athlete gp");
+            assertThat(result.parameters()).containsEntry("viewerGroupIds", Set.of(7L));
+        }
+
+        @Test
+        void myGames_isAPlaceWithoutACannot_orRunningTheGame() {
             QueryGameRequest request = emptyRequest();
             request.setMyGames(true);
             request.setViewerUserId(789L);
@@ -262,11 +281,8 @@ class GameQueryBuilderTest {
             assertThat(result.sql())
                     .contains(
                             "EXISTS (SELECT 1 FROM game_member gm WHERE gm.game_id = g.id AND gm.user_id = :viewerUserId)");
-            assertThat(result.sql())
-                    .contains(
-                            "EXISTS (SELECT 1 FROM game_invitation gi WHERE gi.game_id = g.id AND gi.invitee_id = :viewerUserId AND gi.status IN ('PENDING', 'ACCEPTED'))");
             assertThat(result.parameters()).containsEntry("viewerUserId", 789L);
-            assertThat(result.sql()).containsSubsequence("(", " OR ", " OR ", ")");
+            assertThat(result.sql()).containsSubsequence("(", " OR ", ")");
         }
     }
 
@@ -347,7 +363,8 @@ class GameQueryBuilderTest {
                     .endsWith("\nWHERE NOT EXISTS (SELECT 1 FROM game_member gm"
                             + " WHERE gm.game_id = g.id AND gm.role = 'OWNER' AND gm.user_id IN (:blockedUserIds)"
                             + " AND NOT EXISTS (SELECT 1 FROM game_athlete gp JOIN person p ON p.id = gp.person_id"
-                            + " WHERE gp.game_id = g.id AND p.user_id = :viewerUserId))"
+                            + " WHERE gp.game_id = g.id AND p.user_id = :viewerUserId"
+                            + " AND (gp.plays OR gp.answer IS NOT NULL)))"
                             + "\nAND " + FOR_EVERYBODY);
             assertThat(result.parameters())
                     .containsOnlyKeys("viewerUserId", "blockedUserIds")
@@ -440,17 +457,17 @@ class GameQueryBuilderTest {
         }
 
         @Test
-        void viewerWithUserIdMyGamesOrganizedOrInvited_noOriginFilter() {
+        void viewerWithUserIdMyGamesOrganizedOrNotAnswered_noOriginFilter() {
             QueryGameRequest byUser = emptyRequest();
             byUser.setUserId(42L);
             QueryGameRequest mine = emptyRequest();
             mine.setMyGames(true);
             QueryGameRequest organized = emptyRequest();
             organized.setOrganizedByMe(true);
-            QueryGameRequest invited = emptyRequest();
-            invited.setInvitedToMe(true);
+            QueryGameRequest notAnswered = emptyRequest();
+            notAnswered.setNotAnsweredByMe(true);
 
-            for (QueryGameRequest request : List.of(byUser, mine, organized, invited)) {
+            for (QueryGameRequest request : List.of(byUser, mine, organized, notAnswered)) {
                 request.setViewerUserId(5L);
 
                 String sql = GameQueryBuilder.build(request, new SqlQueryPlanResult.AlwaysAllowed(), null, Set.of())
@@ -467,10 +484,10 @@ class GameQueryBuilderTest {
             mine.setMyGames(false);
             QueryGameRequest organized = emptyRequest();
             organized.setOrganizedByMe(false);
-            QueryGameRequest invited = emptyRequest();
-            invited.setInvitedToMe(false);
+            QueryGameRequest notAnswered = emptyRequest();
+            notAnswered.setNotAnsweredByMe(false);
 
-            for (QueryGameRequest request : List.of(mine, organized, invited)) {
+            for (QueryGameRequest request : List.of(mine, organized, notAnswered)) {
                 request.setViewerUserId(5L);
 
                 String sql = GameQueryBuilder.build(request, new SqlQueryPlanResult.AlwaysAllowed(), null, Set.of())
@@ -487,7 +504,7 @@ class GameQueryBuilderTest {
             request.setUserId(42L);
             request.setMyGames(true);
             request.setOrganizedByMe(true);
-            request.setInvitedToMe(true);
+            request.setNotAnsweredByMe(true);
 
             String sql = GameQueryBuilder.build(request, new SqlQueryPlanResult.AlwaysAllowed(), null, Set.of())
                     .orElseThrow()

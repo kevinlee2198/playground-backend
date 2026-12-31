@@ -2,6 +2,7 @@ package com.wilton.playground.core.domain;
 
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
 import com.wilton.playground.user.domain.Person;
+import com.wilton.playground.user.domain.PlaygroundUser;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -57,6 +58,10 @@ public class GameAthlete extends AbstractAuditingEntity<Long> {
     @JoinColumn(name = "brought_by_athlete_id", updatable = false)
     private GameAthlete broughtBy;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "invited_by_id", updatable = false)
+    private PlaygroundUser invitedBy;
+
     @Generated(event = {EventType.INSERT, EventType.UPDATE})
     @Column(name = "plays", insertable = false, updatable = false)
     private boolean plays;
@@ -80,6 +85,12 @@ public class GameAthlete extends AbstractAuditingEntity<Long> {
         return athlete;
     }
 
+    public static GameAthlete invited(Game game, Person person, PlaygroundUser inviter) {
+        GameAthlete athlete = new GameAthlete(game, person, null);
+        athlete.invitedBy = inviter;
+        return athlete;
+    }
+
     public void passTo(Person otherRowOfTheAccount) {
         this.person = otherRowOfTheAccount;
     }
@@ -94,6 +105,10 @@ public class GameAthlete extends AbstractAuditingEntity<Long> {
 
     public boolean isOn(Long sideId) {
         return side != null && sideId.equals(side.getId());
+    }
+
+    public boolean isAsked() {
+        return answer == null && !plays;
     }
 
     public void sayIn() {
@@ -142,6 +157,10 @@ public class GameAthlete extends AbstractAuditingEntity<Long> {
 
     public Long getBroughtById() {
         return broughtBy == null ? null : broughtBy.getId();
+    }
+
+    public Long getInvitedById() {
+        return invitedBy == null ? null : invitedBy.getId();
     }
 
     public boolean isPlays() {

@@ -9,8 +9,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.core.domain.GameInvitation;
-import com.wilton.playground.core.service.GameInvitationService;
+import com.wilton.playground.core.service.GameAthleteUserIdResolver;
 import com.wilton.playground.notification.domain.Notification;
 import com.wilton.playground.notification.domain.NotificationTemplate;
 import com.wilton.playground.notification.repository.NotificationRepository;
@@ -55,7 +54,7 @@ class NotificationPublisherImplTest {
     private FollowRequestRepository followRequestRepository;
 
     @Mock
-    private GameInvitationService gameInvitationService;
+    private GameAthleteUserIdResolver athletes;
 
     @BeforeEach
     void setUp() {
@@ -66,7 +65,7 @@ class NotificationPublisherImplTest {
                 playgroundUserRepository,
                 followRepository,
                 followRequestRepository,
-                gameInvitationService);
+                athletes);
         when(playgroundUserRepository.getReferenceById(any()))
                 .thenAnswer(invocation -> user(invocation.getArgument(0)));
         when(notificationRepository.saveAll(anyIterable())).thenAnswer(invocation -> {
@@ -134,16 +133,14 @@ class NotificationPublisherImplTest {
                 request(NotificationTemplate.NEW_FOLLOWER, Map.of("followerId", 2)),
                 request(NotificationTemplate.FOLLOW_REQUEST_APPROVED, Map.of("approverId", 3)),
                 request(NotificationTemplate.FOLLOW_REQUEST_RECEIVED, Map.of("requesterId", 4, "requestId", 40)),
-                request(
-                        NotificationTemplate.GAME_INVITATION_RECEIVED,
-                        Map.of("gameId", 5, "inviterId", 6, "invitationId", 50)));
+                request(NotificationTemplate.GAME_INVITATION_RECEIVED, Map.of("gameId", 5, "inviterId", 6)));
 
         @Test
         void theFollowTheRequestAndTheInvitationAreThere_allAreSaved() {
             when(followRepository.existsByFollower_IdAndFollowing_Id(2L, 1L)).thenReturn(true);
             when(followRepository.existsByFollower_IdAndFollowing_Id(1L, 3L)).thenReturn(true);
             when(followRequestRepository.existsById(40L)).thenReturn(true);
-            when(gameInvitationService.getInvitationsByIds(Set.of(50L))).thenReturn(List.of(new GameInvitation()));
+            when(athletes.resolvePlaceUserIds(5L)).thenReturn(Set.of(1L));
 
             publisher.publish(REQUESTS);
 
