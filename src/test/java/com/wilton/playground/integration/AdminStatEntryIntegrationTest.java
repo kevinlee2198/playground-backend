@@ -112,6 +112,7 @@ class AdminStatEntryIntegrationTest extends AbstractIntegrationTest {
         groups.changeRole(groupId, groupAdminId, "ADMIN");
 
         String gameId = groups.firstGameOwnedBy(groupOwnerId, groups.createGameSeries(groupId));
+        rosters.letTheStartPass(gameId);
 
         RosterMutations.sideFrom(groupOwner, RosterMutations.addSide(gameId, "Team A", groupOwnerId));
         startGame(groupOwner, gameId);

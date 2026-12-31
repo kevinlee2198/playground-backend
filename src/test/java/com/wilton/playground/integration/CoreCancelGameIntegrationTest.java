@@ -92,6 +92,7 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
         GroupTestFixtures groups = new GroupTestFixtures(groupAdmin);
         groups.addMember(groupId, member, getCurrentUserId(member));
         String gameId = groups.firstGameOwnedBy(getCurrentUserId(member), groups.createGameSeries(groupId));
+        rosters.letTheStartPass(gameId);
         addTeam(member, gameId, groupAdmin, member);
 
         cancel(groupAdmin, gameId)
