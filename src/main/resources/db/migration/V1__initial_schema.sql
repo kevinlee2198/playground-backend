@@ -1619,8 +1619,6 @@ CREATE TABLE invitation (
 );
 CREATE UNIQUE INDEX invitation_open_uidx ON invitation(community_id, invitee_user_id) WHERE status = 'SENT';
 CREATE INDEX invitation_community_invitee_idx ON invitation(community_id, invitee_user_id);
-CREATE INDEX invitation_open_community_newest_idx
-    ON invitation(community_id, created_date DESC, id DESC) WHERE status = 'SENT';
 CREATE INDEX invitation_open_invitee_newest_idx
     ON invitation(invitee_user_id, created_date DESC, id DESC) WHERE status = 'SENT';
 
