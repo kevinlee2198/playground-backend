@@ -33,7 +33,6 @@ import com.wilton.playground.core.controller.dto.GameSortFieldInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameSortInputGraphQLDto;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameKind;
-import com.wilton.playground.core.domain.GameOrigin;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
@@ -151,10 +150,12 @@ class GameServiceImpl implements GameService {
     @Override
     @Transactional(readOnly = true)
     public Optional<Game> getGame(Long id, PlaygroundPrincipal principal) {
-        return findReadable(id, principal, null);
+        return getGame(id, principal, null);
     }
 
-    private Optional<Game> findReadable(Long id, PlaygroundPrincipal principal, String token) {
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Game> getGame(Long id, PlaygroundPrincipal principal, String token) {
         Optional<Game> game = gameRepository.findById(id);
         if (game.isPresent()
                 && !isReadable(
@@ -196,7 +197,6 @@ class GameServiceImpl implements GameService {
                                 placeUserIds,
                                 invitees.pendingInviteeIds(),
                                 invitees.acceptedInviteeIds(),
-                                game.getOrigin().name(),
                                 linkAccess),
                         game.getGroupId(),
                         game.getLeagueId()));
@@ -211,7 +211,7 @@ class GameServiceImpl implements GameService {
     @Override
     @Transactional(readOnly = true)
     public Game getGameStrict(Long id, PlaygroundPrincipal principal, String token) throws ResourceNotFoundException {
-        return findReadable(id, principal, token)
+        return getGame(id, principal, token)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", id));
     }
 
@@ -298,6 +298,12 @@ class GameServiceImpl implements GameService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Set<Long> findGamesWithoutNamesAmong(Collection<Long> gameIds, PlaygroundPrincipal viewer) {
+        return viewer != null || gameIds.isEmpty() ? Set.of() : gameRepository.findIdsPlannedForTheLinkAmong(gameIds);
+    }
+
+    @Override
     public boolean isLinkScoped(QueryGameRequest request, PlaygroundPrincipal principal) {
         return principal != null && request.getUserId() != null;
     }
@@ -323,7 +329,7 @@ class GameServiceImpl implements GameService {
         }
 
         SqlQueryPlanResult cerbosResult = isLinkScoped(request, principal)
-                ? gameAccessSql.readableWithEveryLinkBy(principal)
+                ? gameAccessSql.readableWithTheLinksOfLoggedGamesBy(principal)
                 : gameAccessSql.readableBy(principal);
 
         Set<Long> blockedUserIds =
@@ -448,11 +454,6 @@ class GameServiceImpl implements GameService {
                 request.getVisibility(),
                 visibility -> {
                     GameVisibilityChoices.requireAllowed(game, visibility);
-                    if (game.getOrigin() == GameOrigin.LOGGED
-                            && game.getVisibility() == GameVisibility.PUBLIC
-                            && visibility == GameVisibility.PRIVATE) {
-                        gameRepository.rotateShareToken(game.getId(), ShareTokens.newToken());
-                    }
                     game.setVisibility(visibility);
                 },
                 "visibility");

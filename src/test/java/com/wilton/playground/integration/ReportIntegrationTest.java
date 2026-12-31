@@ -113,10 +113,12 @@ class ReportIntegrationTest extends AbstractReportIntegrationTest {
         }
 
         @Test
-        void aPrivateGame_andItsPicture_areRefusedLikeGone_alsoWithItsToken() {
-            String game = logTennisSingles(author, me(), guest("Casey"), false);
+        void aPrivateGame_andItsPicture_areRefusedLikeGone_alsoWithTheTokenItHadBefore() {
+            String game = loggedGame();
             Upload picture = addPicture(author, game);
-            String token = withToken(storedTokenOf(game));
+            String token = withToken(tokenOf(author, game));
+            assertThat(mutationTypename(author, "updateGame(input: { id: %s, visibility: PRIVATE })".formatted(game)))
+                    .isEqualTo("UpdateGameResponse");
 
             assertRefusedLikeGone(reporter, "gameId", game, token);
             assertRefusedLikeGone(reporter, "gameMediaId", picture.id(), token);
@@ -274,7 +276,7 @@ class ReportIntegrationTest extends AbstractReportIntegrationTest {
                     author,
                     input(
                             UUID.randomUUID(),
-                            GameVisibility.PUBLIC,
+                            GameVisibility.LINK,
                             BASKETBALL,
                             yesterdayInChicago(),
                             side(author, named("Team Red", me(), player(teammate)), null),

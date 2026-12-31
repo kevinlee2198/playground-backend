@@ -36,8 +36,9 @@ class GameAuthScopeTest {
     void ofGameAuthRow_mapsEveryFieldToItsOwnAccessor() {
         GameAuthRow row = new AuthRow(10L, GameStatus.COMPLETE, GameVisibility.PRIVATE, 40L, 50L, null);
 
-        GameAuthScope scope = GameAuthScope.of(row);
+        GameAuthScope scope = GameAuthScope.of(row, true);
 
+        assertThat(scope.linkAccess()).isTrue();
         assertThat(scope.gameId()).isEqualTo(10L);
         assertThat(scope.status()).isEqualTo(GameStatus.COMPLETE);
         assertThat(scope.audience()).isEqualTo(GameVisibility.PRIVATE);
@@ -56,11 +57,13 @@ class GameAuthScopeTest {
 
         assertThat(GameAuthScope.of(planned).recorded()).isFalse();
         assertThat(GameAuthScope.of(recorded).recorded()).isTrue();
-        assertThat(GameAuthScope.of(new AuthRow(10L, GameStatus.COMPLETE, GameVisibility.PRIVATE, null, null, null))
+        assertThat(GameAuthScope.of(
+                                new AuthRow(10L, GameStatus.COMPLETE, GameVisibility.PRIVATE, null, null, null), false)
                         .recorded())
                 .isFalse();
         assertThat(GameAuthScope.of(
-                                new AuthRow(11L, GameStatus.COMPLETE, GameVisibility.PRIVATE, null, null, recordedAt))
+                                new AuthRow(11L, GameStatus.COMPLETE, GameVisibility.PRIVATE, null, null, recordedAt),
+                                false)
                         .recorded())
                 .isTrue();
     }
@@ -72,5 +75,11 @@ class GameAuthScopeTest {
             Long getLeagueId,
             Long getGroupId,
             Instant getResultRecordedAt)
-            implements GameAuthRow {}
+            implements GameAuthRow {
+
+        @Override
+        public String getShareToken() {
+            return null;
+        }
+    }
 }

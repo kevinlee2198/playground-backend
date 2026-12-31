@@ -45,10 +45,9 @@ class AthleteStatsController {
                 .getContent();
 
         Map<AbstractStatisticGraphQLDto, GameGraphQLDto> gameByRow = new HashMap<>();
-        gameGraphQLDtoFactory.createMap(games).forEach((gameId, game) -> {
-            game.setLinkAuthorized(linkGrantedGameIds.contains(gameId));
-            rowsByGameId.get(gameId).forEach(row -> gameByRow.put(row, game));
-        });
+        gameGraphQLDtoFactory
+                .createMap(games)
+                .forEach((gameId, game) -> rowsByGameId.get(gameId).forEach(row -> gameByRow.put(row, game)));
         return gameByRow;
     }
 }

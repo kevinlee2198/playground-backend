@@ -20,6 +20,8 @@ import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -134,36 +136,43 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
     }
 
     @Test
-    void loggedPublic_isAccepted_loggedProtected_violatesShape() {
-        Map<String, Object> publicRow = loggedRow();
-        publicRow.put("visibility", "PUBLIC");
-        Map<String, Object> protectedRow = loggedRow();
-        protectedRow.put("visibility", "PROTECTED");
-        protectedRow.put("record_request_id", UUID.randomUUID());
+    void loggedForTheLinkOrPrivate_isAccepted() {
+        assertThat(insertGame(loggedRow())).isEqualTo(1);
+        assertThat(insertGame(loggedForTheLinkRow())).isEqualTo(1);
+    }
 
-        assertThat(insertGame(publicRow)).isEqualTo(1);
-        assertViolates(protectedRow, "game_logged_shape");
+    @ParameterizedTest
+    @ValueSource(strings = {"PUBLIC", "PROTECTED"})
+    void loggedWithAnotherAudience_violates_game_logged_shape(String visibility) {
+        Map<String, Object> row = loggedRow();
+        row.put("visibility", visibility);
+
+        assertViolates(row, "game_logged_shape");
     }
 
     @Test
-    void loggedWithoutToken_violates_game_share_token_iff_logged() {
-        Map<String, Object> row = loggedRow();
+    void linkWithoutToken_violates_game_share_token_iff_link() {
+        Map<String, Object> row = loggedForTheLinkRow();
         row.remove("share_token");
 
-        assertViolates(row, "game_share_token_iff_logged");
+        assertViolates(row, "game_share_token_iff_link");
     }
 
     @Test
-    void plannedWithToken_violates_game_share_token_iff_logged() {
+    void plannedForTheLink_accepted_andPrivateWithToken_violates_game_share_token_iff_link() {
         Map<String, Object> row = plannedRow();
+        row.put("visibility", "LINK");
         row.put("share_token", ShareTokens.newToken());
+        assertThat(insertGame(row)).isEqualTo(1);
 
-        assertViolates(row, "game_share_token_iff_logged");
+        row.put("visibility", "PRIVATE");
+        row.put("share_token", ShareTokens.newToken());
+        assertViolates(row, "game_share_token_iff_link");
     }
 
     @Test
     void token21Chars_violates_game_share_token_format() {
-        Map<String, Object> row = loggedRow();
+        Map<String, Object> row = loggedForTheLinkRow();
         row.put("share_token", ShareTokens.newToken().substring(1));
 
         assertViolates(row, "game_share_token_format");
@@ -171,7 +180,7 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
 
     @Test
     void token23Chars_violates_game_share_token_format() {
-        Map<String, Object> row = loggedRow();
+        Map<String, Object> row = loggedForTheLinkRow();
         row.put("share_token", ShareTokens.newToken() + "A");
 
         assertViolates(row, "game_share_token_format");
@@ -179,7 +188,7 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
 
     @Test
     void tokenWithAPlus_violates_game_share_token_format() {
-        Map<String, Object> row = loggedRow();
+        Map<String, Object> row = loggedForTheLinkRow();
         row.put("share_token", "+" + ShareTokens.newToken().substring(1));
 
         assertViolates(row, "game_share_token_format");
@@ -187,9 +196,8 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
 
     @Test
     void duplicateToken_violates_game_share_token_uidx() {
-        Map<String, Object> first = loggedRow();
-        Map<String, Object> second = loggedRow();
-        second.put("record_request_id", UUID.randomUUID());
+        Map<String, Object> first = loggedForTheLinkRow();
+        Map<String, Object> second = loggedForTheLinkRow();
         second.put("share_token", first.get("share_token"));
 
         insertGame(first);
@@ -386,6 +394,13 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
         row.put("result_recorded_at", RECORDED_AT);
         row.put("result_recorded_by_id", recorderId);
         row.put("record_request_id", REQUEST_ID);
+        return row;
+    }
+
+    private Map<String, Object> loggedForTheLinkRow() {
+        Map<String, Object> row = loggedRow();
+        row.put("record_request_id", UUID.randomUUID());
+        row.put("visibility", "LINK");
         row.put("share_token", ShareTokens.newToken());
         return row;
     }
@@ -393,7 +408,6 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
     private Map<String, Object> recordedPlannedRow() {
         Map<String, Object> row = loggedRow();
         row.put("origin", "PLANNED");
-        row.remove("share_token");
         return row;
     }
 

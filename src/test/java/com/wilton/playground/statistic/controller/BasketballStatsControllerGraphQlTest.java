@@ -158,8 +158,6 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
 
         assertThat(linkedDto.isLinkGranted()).isTrue();
         assertThat(ownDto.isLinkGranted()).isFalse();
-        assertThat(linkedGameDto.isLinkAuthorized()).isTrue();
-        assertThat(ownGameDto.isLinkAuthorized()).isFalse();
     }
 
     private static BasketballStatsGraphQLDto statDto(Long id, Long gameId) {

@@ -8,6 +8,7 @@ import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.domain.ComingGames;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameAnswer;
@@ -18,6 +19,7 @@ import com.wilton.playground.core.repository.GameResultRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.repository.SideIdRow;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
+import com.wilton.playground.core.security.ShareTokens;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameOwnershipResolver;
@@ -32,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
@@ -100,8 +103,9 @@ class GameActionsImpl implements GameActions {
             return answers(questions, Set.of());
         }
         FactsByGame<PolicyFacts> knownFacts = known(POLICY_FACTS_ATTRIBUTE, principal);
-        Map<Long, PolicyFacts> facts =
-                knownFacts.of(gameIdsOf(writable).stream().map(games::get).toList(), this::policyFactsOf);
+        Map<Long, PolicyFacts> facts = knownFacts.of(
+                gameIdsOf(writable).stream().map(games::get).toList(),
+                missing -> policyFactsOf(missing, game -> game.getAudience() == GameVisibility.LINK));
         Set<GameQuestion> permitted = permitted(writable, facts, states, principal);
         return answers(questions, withoutWhatABlockStops(permitted, facts, states, principal));
     }
@@ -113,13 +117,20 @@ class GameActionsImpl implements GameActions {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void require(Set<GameQuestion> anyOf, LockedGame lockedGame, PlaygroundPrincipal principal) {
-        requireOneOf(anyOf, lockedGame.game(), lockedGame.parentLock().readOnlyGameIds(), principal);
+        requireOneOf(anyOf, lockedGame.game(), lockedGame.parentLock().readOnlyGameIds(), principal, null);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireWithLink(
+            Set<GameQuestion> anyOf, LockedGame lockedGame, String token, PlaygroundPrincipal principal) {
+        requireOneOf(anyOf, lockedGame.game(), lockedGame.parentLock().readOnlyGameIds(), principal, token);
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void require(Set<GameQuestion> anyOf, Game game, GameParentLock parentLock, PlaygroundPrincipal principal) {
-        requireOneOf(anyOf, game, parentLock.readOnlyGameIds(), principal);
+        requireOneOf(anyOf, game, parentLock.readOnlyGameIds(), principal, null);
     }
 
     @Override
@@ -128,14 +139,18 @@ class GameActionsImpl implements GameActions {
         if (GameWriteGate.isRefusedWhenArchived(GameRules.ruleFor(question).write(), game.getGameStatus())) {
             throw new IllegalArgumentException("An archive refuses this action, so it needs the parent lock");
         }
-        requireOneOf(Set.of(question), game, Set.of(), principal);
+        requireOneOf(Set.of(question), game, Set.of(), principal, null);
     }
 
     private void requireOneOf(
-            Set<GameQuestion> anyOf, Game game, Set<Long> archivedGameIds, PlaygroundPrincipal principal) {
-        Long gameId = game.getId();
+            Set<GameQuestion> anyOf,
+            Game game,
+            Set<Long> archivedGameIds,
+            PlaygroundPrincipal principal,
+            String token) {
         Map<Long, GameState> states = statesOf(List.of(game), principal.id());
-        Map<Long, PolicyFacts> facts = policyFactsOf(List.of(game));
+        Map<Long, PolicyFacts> facts =
+                policyFactsOf(List.of(game), asked -> ShareTokens.matches(asked.getShareToken(), token));
 
         Set<GameQuestion> permitted = permitted(anyOf, facts, states, principal);
         if (permitted.isEmpty()) {
@@ -253,7 +268,7 @@ class GameActionsImpl implements GameActions {
                 .collect(Collectors.toSet());
     }
 
-    private Map<Long, PolicyFacts> policyFactsOf(List<Game> games) {
+    private Map<Long, PolicyFacts> policyFactsOf(List<Game> games, Predicate<Game> isLinkHeld) {
         Set<Long> gameIdsWithResult = gameResultRepository.findIdsByIdIn(
                 games.stream().map(Game::getId).collect(Collectors.toSet()));
         Map<Long, PolicyFacts> facts = new HashMap<>();
@@ -262,7 +277,7 @@ class GameActionsImpl implements GameActions {
             facts.put(
                     gameId,
                     new PolicyFacts(
-                            GameAuthScope.of(game),
+                            GameAuthScope.of(game, isLinkHeld.test(game)),
                             gameOwnershipResolver.resolve(gameId),
                             gameInviteeResolver.resolve(gameId),
                             gameIdsWithResult.contains(gameId),

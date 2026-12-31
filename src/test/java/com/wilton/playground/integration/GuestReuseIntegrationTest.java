@@ -97,8 +97,8 @@ class GuestReuseIntegrationTest extends AbstractGameRecordingIntegrationTest {
     void guests_otherOwnersGuests_neverListed() {
         Account ann = account("gr-ann");
         Account bob = account("gr-bob");
-        loggedPublic(ann, TENNIS_SINGLES, me(), guest("Annie"));
-        loggedPublic(bob, TENNIS_SINGLES, me(), guest("Bobby"));
+        loggedForTheLink(ann, TENNIS_SINGLES, me(), guest("Annie"));
+        loggedForTheLink(bob, TENNIS_SINGLES, me(), guest("Bobby"));
 
         assertThat(names(guests(ann))).containsExactly("Annie");
         assertThat(names(guests(bob))).containsExactly("Bobby");
@@ -210,7 +210,7 @@ class GuestReuseIntegrationTest extends AbstractGameRecordingIntegrationTest {
     void logGame_anotherOwnersGuestId_sameAnswerAsAMissingId_nothingSaved() {
         Account owner = account("gr-kim-owner");
         Account copier = account("gr-copier");
-        loggedPublic(owner, TENNIS_SINGLES, me(), guest("Kim"));
+        loggedForTheLink(owner, TENNIS_SINGLES, me(), guest("Kim"));
         Long kimId = onlyGuestId(owner);
         Long neverExisted = rosters.guestIdThatNeverExisted();
         long gamesBefore = gameCount();

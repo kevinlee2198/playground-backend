@@ -185,8 +185,8 @@ class NamelessAthleteRemovalIntegrationTest extends AbstractGameRecordingIntegra
 
     @Test
     void loggedGame_removed_isNotRecordedAsLeavingByThemselves() {
-        String gameId =
-                loggedPublic(owner, BASKETBALL, named("Hoopers", me(), player(member)), named("Rivals", guest("Ann")));
+        String gameId = loggedForTheLink(
+                owner, BASKETBALL, named("Hoopers", me(), player(member)), named("Rivals", guest("Ann")));
         String hoopersId = new LeagueTestFixtures(owner.tester()).sideId(gameId, "Hoopers");
         assertThat(tagsOf(gameId, member)).isOne();
         block(member, owner);

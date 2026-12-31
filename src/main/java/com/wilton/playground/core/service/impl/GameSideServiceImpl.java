@@ -122,7 +122,7 @@ class GameSideServiceImpl implements GameSideService {
         GameQuestion joining = request.sideId() == null
                 ? GameQuestion.ofGame(game.getId(), GameAction.JOIN)
                 : GameQuestion.ofSide(game.getId(), request.sideId(), GameSideAction.JOIN);
-        requireMayAdd(request.userId(), joining, locked, principal);
+        requireMayAdd(request.userId(), joining, locked, request.token(), principal);
 
         GameSide side = sideFor(request.sideId(), game);
         Person person = request.userId() == null
@@ -184,9 +184,9 @@ class GameSideServiceImpl implements GameSideService {
 
     @Override
     @Transactional
-    public GameSide moveAthlete(Long athleteId, Long sideId, PlaygroundPrincipal principal) {
+    public GameSide moveAthlete(Long athleteId, Long sideId, String token, PlaygroundPrincipal principal) {
         Long gameId = gameSideRepository.findGameIdById(sideId).orElseThrow(() -> sideNotFound(sideId));
-        GameAccess unlocked = sidePermissions.beforeTheLock(gameId).orElseThrow(() -> gameNotFound(gameId));
+        GameAccess unlocked = sidePermissions.beforeTheLock(gameId, token).orElseThrow(() -> gameNotFound(gameId));
         sidePermissions.requireAdding(accountAt(athleteId, gameId), unlocked, principal);
 
         LockedGame locked = gameWriteGate.lockForWrite(gameId).orElseThrow(() -> gameNotFound(gameId));
@@ -210,6 +210,7 @@ class GameSideServiceImpl implements GameSideService {
                 athlete.getPerson().getUserId(),
                 GameQuestion.ofSide(gameId, sideId, GameSideAction.JOIN),
                 locked,
+                token,
                 principal);
 
         athlete.moveTo(side);
@@ -387,10 +388,11 @@ class GameSideServiceImpl implements GameSideService {
         return recordedGameAthletes.selfRemovedVisibleTo(gameIds, SecurityUtil.signedInId(principal));
     }
 
-    private void requireMayAdd(Long userId, GameQuestion joining, LockedGame locked, PlaygroundPrincipal principal) {
+    private void requireMayAdd(
+            Long userId, GameQuestion joining, LockedGame locked, String token, PlaygroundPrincipal principal) {
         GameQuestion adding = GameQuestion.ofGame(locked.game().getId(), GameAction.ADD_PARTICIPANTS);
         Set<GameQuestion> anyOf = principal.id().equals(userId) ? Set.of(joining, adding) : Set.of(adding);
-        gameActions.require(anyOf, locked, principal);
+        gameActions.requireWithLink(anyOf, locked, token, principal);
     }
 
     private void requireMayLeave(LockedGame locked, PlaygroundPrincipal principal) {

@@ -5,6 +5,7 @@ import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.GameAthleteGraphQLDto;
 import com.wilton.playground.core.domain.GameAthlete;
+import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.user.controller.dto.PersonGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
@@ -18,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.stereotype.Component;
@@ -25,15 +27,18 @@ import org.springframework.stereotype.Component;
 @Component
 class AthletesAsShown {
 
+    private final GameService gameService;
     private final PlaygroundUserService playgroundUserService;
     private final PersonDisplay personDisplay;
     private final ConversionService conversionService;
 
     @Autowired
     AthletesAsShown(
+            GameService gameService,
             PlaygroundUserService playgroundUserService,
             PersonDisplay personDisplay,
             ConversionService conversionService) {
+        this.gameService = gameService;
         this.playgroundUserService = playgroundUserService;
         this.personDisplay = personDisplay;
         this.conversionService = conversionService;
@@ -47,13 +52,20 @@ class AthletesAsShown {
 
     Map<GameAthleteGraphQLDto, PersonGraphQLDto> persons(
             List<GameAthleteGraphQLDto> athletes, PlaygroundPrincipal viewer, BlockedUserContext blockedUserContext) {
+        Set<Long> withoutNames = gameService.findGamesWithoutNamesAmong(
+                athletes.stream().map(AthletesAsShown::gameIdOf).collect(Collectors.toSet()), viewer);
         List<Long> accountIds = athletes.stream()
+                .filter(athlete -> !withoutNames.contains(gameIdOf(athlete)))
                 .map(GameAthleteGraphQLDto::accountId)
                 .filter(Objects::nonNull)
                 .toList();
         Map<Long, UserGraphQLDto> accountsById = accounts(accountIds, viewer, blockedUserContext);
         Map<GameAthleteGraphQLDto, PersonGraphQLDto> persons = new HashMap<>();
         for (GameAthleteGraphQLDto athlete : athletes) {
+            if (withoutNames.contains(gameIdOf(athlete))) {
+                persons.put(athlete, new PersonGraphQLDto(null, null));
+                continue;
+            }
             UserGraphQLDto account = accountsById.get(athlete.accountId());
             ShownPerson shown = personDisplay.inGame(toShow(athlete, account), blockedUserContext);
             persons.put(athlete, PersonGraphQLDto.of(shown, account));
@@ -72,6 +84,10 @@ class AthletesAsShown {
             usersById.put(user.getId(), conversionService.convert(user, UserGraphQLDto.class));
         }
         return usersById;
+    }
+
+    private static Long gameIdOf(GameAthleteGraphQLDto athlete) {
+        return athlete.givenAnswer().gameId();
     }
 
     private static PersonToShow toShow(GameAthleteGraphQLDto athlete, UserGraphQLDto account) {

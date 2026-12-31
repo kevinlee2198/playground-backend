@@ -64,7 +64,7 @@ class StatsSaveConcurrencyIntegrationTest extends AbstractGameRecordingIntegrati
             playerIds.add(friend.id());
             players.add(player(friend));
         }
-        gameId = loggedPublic(
+        gameId = loggedForTheLink(
                 owner, BASKETBALL, named("Reds", players.toArray(LogSide[]::new)), named("Blues", guest("Ann")));
         ownersPlace = rosters.placeOf(gameId, owner.id());
     }
@@ -143,8 +143,8 @@ class StatsSaveConcurrencyIntegrationTest extends AbstractGameRecordingIntegrati
 
     @Test
     void savesOfTwoCategoriesForOnePlayer_doNotWaitOnEachOther_andBothAreKept() throws Exception {
-        String baseball =
-                loggedPublic(owner, "{ baseball: { innings: 9 } }", named("Reds", me()), named("Blues", guest("Ann")));
+        String baseball = loggedForTheLink(
+                owner, "{ baseball: { innings: 9 } }", named("Reds", me()), named("Blues", guest("Ann")));
         Long place = rosters.placeOf(baseball, owner.id());
         StatsSaveRequest batting =
                 new StatsSaveRequest(Long.valueOf(baseball), UUID.randomUUID(), List.of(change(place, "hits", 2)));

@@ -795,6 +795,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                                 competition.homeSideId(),
                                 added.id(),
                                 null,
+                                null,
                                 null),
                         principal(admin)),
                 LEAGUE_UPDATE,

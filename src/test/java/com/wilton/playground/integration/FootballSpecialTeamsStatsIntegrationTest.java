@@ -51,7 +51,7 @@ class FootballSpecialTeamsStatsIntegrationTest extends AbstractGameRecordingInte
     void byGameId_withToken() {
         Account logger = account("fb-st-link-logger");
         Account stranger = account("fb-st-link-stranger");
-        String gameId = loggedPublic(
+        String gameId = loggedForTheLink(
                 logger, "{ football: { format: FLAG_FOOTBALL } }", named("Hawks", me()), named("Owls", guest("Ann")));
         saveOwnStats(logger, FOOTBALL_SPECIAL_TEAMS, gameId, "fieldGoalsMade: 1");
 

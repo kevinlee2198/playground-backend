@@ -51,8 +51,8 @@ class BaseballFieldingStatsIntegrationTest extends AbstractGameRecordingIntegrat
     void byGameId_withToken() {
         Account logger = account("bb-field-link-logger");
         Account stranger = account("bb-field-link-stranger");
-        String gameId =
-                loggedPublic(logger, "{ baseball: { innings: 9 } }", named("Cubs", me()), named("Sox", guest("Ann")));
+        String gameId = loggedForTheLink(
+                logger, "{ baseball: { innings: 9 } }", named("Cubs", me()), named("Sox", guest("Ann")));
         saveOwnStats(logger, BASEBALL_FIELDING, gameId, "putouts: 3");
 
         assertStatsReadableOnlyWithToken(logger, stranger, "baseballFieldingStats", gameId);

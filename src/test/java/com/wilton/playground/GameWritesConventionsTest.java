@@ -207,7 +207,6 @@ class GameWritesConventionsTest {
     void theTextsThatTheCoreWritesWithAreFound() {
         assertThat(textsThatWrite(insideTheCore()))
                 .as("No text outside the core writes a game today, so the texts inside it show that the search works")
-                .anyMatch(text -> text.startsWith("GameRepository has the text \"UPDATE game SET"))
                 .anyMatch(text -> text.startsWith("GameRepository has the text \"INSERT INTO game_revision"))
                 .anyMatch(text -> text.startsWith("GameAthleteRepository has the text \"delete from GameAthlete"))
                 .anyMatch(text -> text.startsWith("GameTagRepository has the text \"delete from GameTag"));

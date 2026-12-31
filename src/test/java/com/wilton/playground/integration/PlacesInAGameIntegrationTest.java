@@ -43,7 +43,7 @@ class PlacesInAGameIntegrationTest extends AbstractGameRecordingIntegrationTest 
 
         @BeforeEach
         void logAGameWithTheGuest() {
-            gameId = loggedPublic(owner, BASKETBALL, named("Home", me(), guest("Cy")), named("Away", guest("Dee")));
+            gameId = loggedForTheLink(owner, BASKETBALL, named("Home", me(), guest("Cy")), named("Away", guest("Dee")));
             sides = sidesOf(gameId);
         }
 

@@ -12,7 +12,7 @@ import java.util.Set;
 
 public interface GameAnswerService {
 
-    Game answer(Long gameId, GameAnswer answer, Long sideId, PlaygroundPrincipal principal);
+    Game answer(Long gameId, GameAnswer answer, Long sideId, String token, PlaygroundPrincipal principal);
 
     /** One entry for each game that exists. The caller has checked that the viewer may read them. */
     Map<Long, AnswersOfGame> answersByGameId(Set<Long> gameIds, PlaygroundPrincipal viewer);

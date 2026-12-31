@@ -6,25 +6,37 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameAuthRow;
 
 record GameAuthScope(
-        Long gameId, GameStatus status, GameVisibility audience, Long leagueId, Long groupId, boolean recorded) {
+        Long gameId,
+        GameStatus status,
+        GameVisibility audience,
+        Long leagueId,
+        Long groupId,
+        boolean recorded,
+        boolean linkAccess) {
 
     static GameAuthScope of(Game game) {
+        return of(game, false);
+    }
+
+    static GameAuthScope of(Game game, boolean linkAccess) {
         return new GameAuthScope(
                 game.getId(),
                 game.getGameStatus(),
                 game.getAudience(),
                 game.getLeagueId(),
                 game.getGroupId(),
-                game.isRecorded());
+                game.isRecorded(),
+                linkAccess);
     }
 
-    static GameAuthScope of(GameAuthRow row) {
+    static GameAuthScope of(GameAuthRow row, boolean linkAccess) {
         return new GameAuthScope(
                 row.getId(),
                 row.getGameStatus(),
                 row.getAudience(),
                 row.getLeagueId(),
                 row.getGroupId(),
-                row.getResultRecordedAt() != null);
+                row.getResultRecordedAt() != null,
+                linkAccess);
     }
 }

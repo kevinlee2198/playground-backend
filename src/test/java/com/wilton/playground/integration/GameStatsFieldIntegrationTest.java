@@ -107,7 +107,7 @@ class GameStatsFieldIntegrationTest extends AbstractGameRecordingIntegrationTest
 
     @Test
     void loggedGameByItsToken_hasItsRows_andTheirGame() {
-        String gameId = logTennisSingles(owner, me(), guest("Dave"), true, GameVisibility.PUBLIC);
+        String gameId = logTennisSingles(owner, me(), guest("Dave"), true, GameVisibility.LINK);
         saveOwnStats(owner, StatsMutation.TENNIS, gameId, "aces: 3");
         String token = tokenOf(owner, gameId);
 

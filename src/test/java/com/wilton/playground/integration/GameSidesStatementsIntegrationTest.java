@@ -80,7 +80,7 @@ class GameSidesStatementsIntegrationTest extends AbstractGameRecordingIntegratio
         followUser(follower.tester(), owner.id());
         block(follower, other);
         for (int number = 0; number < MANY_GAMES; number++) {
-            loggedPublic(
+            loggedForTheLink(
                     owner,
                     BASKETBALL,
                     named("Home", me(), guest("Teammate")),

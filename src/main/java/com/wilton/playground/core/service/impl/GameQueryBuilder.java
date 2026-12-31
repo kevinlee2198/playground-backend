@@ -166,17 +166,15 @@ final class GameQueryBuilder {
                         || Boolean.TRUE.equals(request.getInvitedToMe())
                         || Boolean.TRUE.equals(request.getMyGames()));
         if (!personScoped) {
-            whereClauses.add(PLANNED);
-            if (request.getVenueId() == null) {
-                whereClauses.add(FOR_EVERYBODY);
-            }
+            whereClauses.add(request.getVenueId() == null ? FOR_EVERYBODY : PLANNED);
         }
 
         // No DISTINCT: PostgreSQL would then refuse to ORDER BY an expression that is not in the select list, which
         // keyset pagination on the distance needs.
         String select = """
                 SELECT g.id, %s AS playedAt,
-                       %s AS distance
+                       %s AS distance,
+                       g.origin = 'LOGGED' AS logged
                 FROM %s g
                 """.formatted(
                         PLAYED_AT,

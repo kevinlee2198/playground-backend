@@ -18,9 +18,14 @@ final class GameVisibilityChoices {
     }
 
     private static Set<GameVisibility> allowedFor(Game game) {
-        boolean belongsToNothing = game.getSeasonId() == null && game.getGroupId() == null;
-        return belongsToNothing && game.getOrigin() == GameOrigin.PLANNED
+        if (game.getSeasonId() != null) {
+            return EnumSet.of(GameVisibility.PUBLIC, GameVisibility.PRIVATE);
+        }
+        if (game.getOrigin() == GameOrigin.LOGGED) {
+            return EnumSet.of(GameVisibility.LINK, GameVisibility.PRIVATE);
+        }
+        return game.getGroupId() == null
                 ? EnumSet.allOf(GameVisibility.class)
-                : EnumSet.of(GameVisibility.PUBLIC, GameVisibility.PRIVATE);
+                : EnumSet.of(GameVisibility.PUBLIC, GameVisibility.LINK, GameVisibility.PRIVATE);
     }
 }

@@ -18,7 +18,6 @@ import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Propagation;
@@ -157,30 +156,20 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
     List<GameParentRow> findParentsByIdIn(@Param("ids") Collection<Long> ids);
 
     @Query("select g.id as id, g.gameStatus as gameStatus, g.audience as audience, g.leagueId as leagueId,"
-            + " g.groupId as groupId, g.resultRecordedAt as resultRecordedAt from Game g where g.id in :ids")
+            + " g.groupId as groupId, g.resultRecordedAt as resultRecordedAt, g.shareToken as shareToken"
+            + " from Game g where g.id in :ids")
     List<GameAuthRow> findAuthRowsByIdIn(@Param("ids") Collection<Long> ids);
 
-    @Query(
-            value = "SELECT gm.game_id FROM game_member gm WHERE gm.game_id IN (:ids) AND gm.user_id = :userId"
-                    + " UNION SELECT gp.game_id FROM game_athlete gp JOIN person p ON p.id = gp.person_id"
-                    + " WHERE gp.game_id IN (:ids) AND p.user_id = :userId AND gp.plays",
-            nativeQuery = true)
-    List<Long> findMemberGameIds(@Param("ids") Collection<Long> ids, @Param("userId") Long userId);
-
-    @Query("select g.id as id, g.shareToken as shareToken from Game g where g.id in :ids and g.shareToken is not null"
-            + " and g.visibility = com.wilton.playground.common.shared.GameVisibility.PUBLIC")
-    List<GameShareTokenRow> findPublicShareTokenRowsByIdIn(@Param("ids") Collection<Long> ids);
+    @Query("select g.id from Game g where g.id in :ids"
+            + " and g.visibility = com.wilton.playground.common.shared.GameVisibility.LINK"
+            + " and g.origin = com.wilton.playground.core.domain.GameOrigin.PLANNED")
+    Set<Long> findIdsPlannedForTheLinkAmong(@Param("ids") Collection<Long> ids);
 
     @Query("select g.id as id, g.gameStatus as gameStatus, g.startDate as startDate, g.endDate as endDate,"
             + " g.startedAt as startedAt, g.place as place from Game g where g.id in :ids")
     List<GamePlaceRow> findPlaceRowsByIdIn(@Param("ids") Collection<Long> ids);
 
-    @Modifying
-    @Query(value = "UPDATE game SET share_token = :token WHERE id = :id", nativeQuery = true)
-    void rotateShareToken(@Param("id") Long id, @Param("token") String token);
-
-    @Query("select g.id from Game g where g.shareToken in :tokens"
-            + " and g.origin = com.wilton.playground.core.domain.GameOrigin.LOGGED")
+    @Query("select g.id from Game g where g.shareToken in :tokens")
     List<Long> findLinkedGameIds(@Param("tokens") Collection<String> tokens);
 
     @Query("select g.id from Game g where g.groupId = :groupId and " + ComingGames.JPQL + " order by g.id")

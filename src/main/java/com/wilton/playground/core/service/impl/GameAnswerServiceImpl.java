@@ -76,7 +76,7 @@ class GameAnswerServiceImpl implements GameAnswerService {
 
     @Override
     @Transactional
-    public Game answer(Long gameId, GameAnswer answer, Long sideId, PlaygroundPrincipal principal) {
+    public Game answer(Long gameId, GameAnswer answer, Long sideId, String token, PlaygroundPrincipal principal) {
         if (answer == GameAnswer.WAITING || answer == GameAnswer.OUT && sideId != null) {
             throw new InvalidRequestException();
         }
@@ -86,7 +86,7 @@ class GameAnswerServiceImpl implements GameAnswerService {
         if (isAlreadySo(gameId, answer, sideId, principal)) {
             return locked.game();
         }
-        gameActions.require(questionsFor(gameId, answer, sideId), locked, principal);
+        gameActions.requireWithLink(questionsFor(gameId, answer, sideId), locked, token, principal);
         boolean placeChanged = true;
         if (answer == GameAnswer.IN) {
             gameAnswers.sayIn(locked, principal.id(), sideId);

@@ -55,10 +55,11 @@ class GameStatsController {
                                 gameStatsService.rowsOf(category, gameIds).stream()
                                         .collect(Collectors.groupingBy(AbstractStatistic::getGameId));
                         for (GameGraphQLDto game : gamesOfSport) {
-                            List<AbstractStatisticGraphQLDto> rows =
-                                    toDtos(category, rowsByGameId.getOrDefault(game.getId(), List.of()));
-                            rows.forEach(row -> row.setLinkGranted(game.isLinkAuthorized()));
-                            stats.get(game).put(category.fieldName(), rows);
+                            stats.get(game)
+                                    .put(
+                                            category.fieldName(),
+                                            rowsOfAReadGame(
+                                                    category, rowsByGameId.getOrDefault(game.getId(), List.of())));
                         }
                     }
                 });
@@ -67,13 +68,16 @@ class GameStatsController {
 
     @SchemaMapping(typeName = "GameStatsChangedEvent", field = "stats")
     public Map<String, List<AbstractStatisticGraphQLDto>> changedStats(GameStatsChangedEventGraphQLDto event) {
-        return Map.of(event.category().fieldName(), toDtos(event.category(), event.rows()));
+        return Map.of(event.category().fieldName(), rowsOfAReadGame(event.category(), event.rows()));
     }
 
-    private List<AbstractStatisticGraphQLDto> toDtos(StatCategory category, List<? extends AthleteStats> rows) {
-        return rows.stream()
+    private List<AbstractStatisticGraphQLDto> rowsOfAReadGame(
+            StatCategory category, List<? extends AthleteStats> rows) {
+        List<AbstractStatisticGraphQLDto> dtos = rows.stream()
                 .<AbstractStatisticGraphQLDto>map(row -> conversionService.convert(row, rowType(category)))
                 .toList();
+        dtos.forEach(row -> row.setLinkGranted(true));
+        return dtos;
     }
 
     static Class<? extends AbstractStatisticGraphQLDto> rowType(StatCategory category) {

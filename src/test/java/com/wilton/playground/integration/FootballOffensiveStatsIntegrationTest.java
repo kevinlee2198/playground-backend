@@ -51,7 +51,7 @@ class FootballOffensiveStatsIntegrationTest extends AbstractGameRecordingIntegra
     void byGameId_withToken() {
         Account logger = account("fb-off-link-logger");
         Account stranger = account("fb-off-link-stranger");
-        String gameId = loggedPublic(
+        String gameId = loggedForTheLink(
                 logger, "{ football: { format: FLAG_FOOTBALL } }", named("Hawks", me()), named("Owls", guest("Ann")));
         saveOwnStats(logger, FOOTBALL_OFFENSIVE, gameId, "completions: 3");
 

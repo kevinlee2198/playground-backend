@@ -40,6 +40,7 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.repository.SideRosterRow;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
+import com.wilton.playground.core.security.ShareTokens;
 import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameEventPublisher;
@@ -78,6 +79,7 @@ class GameSideServiceImplTest {
 
     private static final Long GAME_ID = 1L;
     private static final Long SIDE_ID = 10L;
+    private static final String TOKEN = ShareTokens.newToken();
     private static final Long OWNER_ID = 1L;
     private static final Long ATHLETE_USER_ID = 9L;
     private static final Long ATHLETE_ID = 90L;
@@ -220,7 +222,7 @@ class GameSideServiceImplTest {
 
         @Test
         void oneself_isJoiningOrAdding_andAnybodyElseIsAdding() {
-            doThrow(new AccessDeniedException("no")).when(gameActions).require(anySet(), any(), any());
+            doThrow(new AccessDeniedException("no")).when(gameActions).requireWithLink(anySet(), any(), any(), any());
 
             assertDenied(() -> service.addAthlete(locked(game), athlete(ATHLETE_USER_ID, null), ATHLETE));
             assertDenied(() -> service.addAthlete(locked(game), athlete(5L, null), ATHLETE));
@@ -228,16 +230,18 @@ class GameSideServiceImplTest {
 
             InOrder order = inOrder(gameActions);
             order.verify(gameActions)
-                    .require(
+                    .requireWithLink(
                             eq(Set.of(GameQuestion.ofSide(GAME_ID, SIDE_ID, GameSideAction.JOIN), ADDING)),
                             lockOf(game),
+                            eq(TOKEN),
                             eq(ATHLETE));
-            order.verify(gameActions, times(2)).require(eq(Set.of(ADDING)), lockOf(game), eq(ATHLETE));
+            order.verify(gameActions, times(2))
+                    .requireWithLink(eq(Set.of(ADDING)), lockOf(game), eq(TOKEN), eq(ATHLETE));
             verifyNoInteractions(gameAthleteAdder, personService, gameEventPublisher);
         }
 
         private AddAthleteRequest athlete(Long userId, String guestName) {
-            return new AddAthleteRequest(REQUEST_ID, GAME_ID, SIDE_ID, userId, guestName, null);
+            return new AddAthleteRequest(REQUEST_ID, GAME_ID, SIDE_ID, userId, guestName, null, TOKEN);
         }
     }
 
@@ -259,9 +263,9 @@ class GameSideServiceImplTest {
         void aCallerWithoutTheRight_waitsForNoLock() {
             permit(false);
 
-            assertDenied(() -> service.moveAthlete(ATHLETE_ID, SIDE_ID, OWNER));
-            assertDenied(() -> service.moveAthlete(ATHLETE_ID, SIDE_ID, ATHLETE));
-            assertDenied(() -> service.moveAthlete(91L, SIDE_ID, OWNER));
+            assertDenied(() -> service.moveAthlete(ATHLETE_ID, SIDE_ID, TOKEN, OWNER));
+            assertDenied(() -> service.moveAthlete(ATHLETE_ID, SIDE_ID, TOKEN, ATHLETE));
+            assertDenied(() -> service.moveAthlete(91L, SIDE_ID, TOKEN, OWNER));
 
             verifyNoInteractions(gameWriteGate);
         }
@@ -269,24 +273,25 @@ class GameSideServiceImplTest {
         @Test
         void oneself_isJoiningOrAdding_andAnybodyElseIsAdding_askedBehindTheLock() {
             GameAthlete athlete = athleteOnTheOtherSide(Person.ofAccount(ATHLETE_USER_ID));
-            doThrow(new AccessDeniedException("no")).when(gameActions).require(anySet(), any(), any());
+            doThrow(new AccessDeniedException("no")).when(gameActions).requireWithLink(anySet(), any(), any(), any());
 
-            assertDenied(() -> service.moveAthlete(ATHLETE_ID, SIDE_ID, ATHLETE));
-            assertDenied(() -> service.moveAthlete(ATHLETE_ID, SIDE_ID, OWNER));
+            assertDenied(() -> service.moveAthlete(ATHLETE_ID, SIDE_ID, TOKEN, ATHLETE));
+            assertDenied(() -> service.moveAthlete(ATHLETE_ID, SIDE_ID, TOKEN, OWNER));
             GameAthlete guest = athleteOnTheOtherSide(Person.guest("Dave", OWNER_ID));
-            assertDenied(() -> service.moveAthlete(ATHLETE_ID, SIDE_ID, OWNER));
+            assertDenied(() -> service.moveAthlete(ATHLETE_ID, SIDE_ID, TOKEN, OWNER));
 
             InOrder order = inOrder(gameWriteGate, gameActions);
             order.verify(gameWriteGate).lockForWrite(GAME_ID);
             order.verify(gameActions)
-                    .require(
+                    .requireWithLink(
                             eq(Set.of(GameQuestion.ofSide(GAME_ID, SIDE_ID, GameSideAction.JOIN), ADDING)),
                             lockOf(game),
+                            eq(TOKEN),
                             eq(ATHLETE));
             order.verify(gameWriteGate).lockForWrite(GAME_ID);
-            order.verify(gameActions).require(eq(Set.of(ADDING)), lockOf(game), eq(OWNER));
+            order.verify(gameActions).requireWithLink(eq(Set.of(ADDING)), lockOf(game), eq(TOKEN), eq(OWNER));
             order.verify(gameWriteGate).lockForWrite(GAME_ID);
-            order.verify(gameActions).require(eq(Set.of(ADDING)), lockOf(game), eq(OWNER));
+            order.verify(gameActions).requireWithLink(eq(Set.of(ADDING)), lockOf(game), eq(TOKEN), eq(OWNER));
             assertThat(List.of(athlete, guest)).extracting(GameAthlete::getSide).containsOnly(otherSide);
             verifyNoInteractions(gameEventPublisher);
         }
@@ -471,11 +476,12 @@ class GameSideServiceImplTest {
             GameVisibility getAudience,
             Long getLeagueId,
             Long getGroupId,
-            Instant getResultRecordedAt)
+            Instant getResultRecordedAt,
+            String getShareToken)
             implements GameAuthRow {
 
         AuthRow(Long id) {
-            this(id, GameStatus.SCHEDULED, GameVisibility.PUBLIC, null, null, null);
+            this(id, GameStatus.SCHEDULED, GameVisibility.PUBLIC, null, null, null, null);
         }
     }
 }
