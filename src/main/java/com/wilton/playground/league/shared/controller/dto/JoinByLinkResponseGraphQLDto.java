@@ -1,3 +1,5 @@
 package com.wilton.playground.league.shared.controller.dto;
 
-public record JoinByLinkResponseGraphQLDto(CommunityGraphQLDto community) {}
+import com.wilton.playground.league.competition.controller.dto.LeagueTeamGraphQLDto;
+
+public record JoinByLinkResponseGraphQLDto(CommunityGraphQLDto community, LeagueTeamGraphQLDto team) {}

@@ -59,7 +59,9 @@ class AfterCommitWorkConventionsTest {
                 "InvitationSentEvent",
                 "LeagueArchivedEvent",
                 "MembershipChanged",
-                "SeasonStatusChangedEvent")) {
+                "SeasonStatusChangedEvent",
+                "TeamPlayerChanged",
+                "TeamsCopiedEvent")) {
             reasons.put("LeagueNotificationFanoutListener(" + event + ")", oncePerCause);
         }
         for (String event : List.of(

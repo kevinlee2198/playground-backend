@@ -74,7 +74,7 @@ class PrivateGameSourcesIntegrationTest extends AbstractGameRecordingIntegration
 
     @Test
     void aLeagueNotification_losesThePrivateGameOnceItsReaderIsOutOfTheLeague() {
-        awaitNotificationCount(player.tester(), 3);
+        awaitNotificationCount(player.tester(), 4);
         assertThat(scheduledGames().containsAll(List.of(publicGame, privateGame)))
                 .isTrue();
 

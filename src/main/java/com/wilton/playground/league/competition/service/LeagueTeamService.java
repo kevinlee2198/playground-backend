@@ -24,6 +24,8 @@ public interface LeagueTeamService {
 
     List<LeagueTeam> copyTeams(Long fromSeasonId, Long toSeasonId, PlaygroundPrincipal principal);
 
+    Long lockLeagueToInvite(Long teamId, PlaygroundPrincipal principal);
+
     Map<LeagueTeamQuestion, Boolean> can(Set<LeagueTeamQuestion> questions, PlaygroundPrincipal principal);
 
     Optional<LeagueTeam> findInLeague(Long teamId, Long leagueId);
