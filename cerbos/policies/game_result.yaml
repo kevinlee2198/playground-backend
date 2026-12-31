@@ -37,7 +37,7 @@ resourcePolicy:
       effect: EFFECT_ALLOW
       derivedRoles:
         - community_member
-        - team_captain_for_game
+        - team_captain
 
     - actions:
         - confirm
@@ -49,7 +49,7 @@ resourcePolicy:
         - confirm
       effect: EFFECT_ALLOW
       derivedRoles:
-        - team_captain_for_game
+        - team_captain
       condition:
         match:
           all:
@@ -66,7 +66,7 @@ resourcePolicy:
         - dispute
       effect: EFFECT_ALLOW
       derivedRoles:
-        - team_captain_for_game
+        - team_captain
         - community_admin
 
     - actions:

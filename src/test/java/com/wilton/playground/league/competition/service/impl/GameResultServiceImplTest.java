@@ -44,7 +44,7 @@ import com.wilton.playground.league.competition.event.GameResultReportedEvent;
 import com.wilton.playground.league.competition.repository.GameResultAuditRepository;
 import com.wilton.playground.league.competition.repository.LeagueAuthRow;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
-import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
+import com.wilton.playground.league.competition.repository.LeagueTeamPlayerRepository;
 import com.wilton.playground.league.competition.service.dto.ConfirmedGameResult;
 import com.wilton.playground.league.exception.GameNotReportableException;
 import com.wilton.playground.league.exception.GameResultAlreadyConfirmedException;
@@ -120,7 +120,7 @@ class GameResultServiceImplTest {
     private GameLifecycleService gameLifecycleService;
 
     @Mock
-    private LeagueTeamRepository leagueTeamRepository;
+    private LeagueTeamPlayerRepository teamPlayerRepository;
 
     @Mock
     private LeagueRateLimiter rateLimiter;
@@ -146,7 +146,7 @@ class GameResultServiceImplTest {
                 leagueRepository,
                 gameScoreService,
                 permissionContext,
-                leagueTeamRepository,
+                teamPlayerRepository,
                 rateLimiter,
                 eventPublisher,
                 leagueGameReadGate,

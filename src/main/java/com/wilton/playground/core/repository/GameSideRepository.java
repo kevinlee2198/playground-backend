@@ -1,7 +1,9 @@
 package com.wilton.playground.core.repository;
 
+import com.wilton.playground.core.domain.ComingGames;
 import com.wilton.playground.core.domain.GameSide;
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -51,6 +53,11 @@ public interface GameSideRepository extends JpaRepository<GameSide, Long> {
     long countByGame_Id(Long gameId);
 
     long countByLeagueTeamId(Long leagueTeamId);
+
+    @Query("select distinct s.leagueTeamId from GameSide s join s.game g where s.leagueTeamId in :leagueTeamIds and "
+            + ComingGames.JPQL)
+    Set<Long> findLeagueTeamIdsWithAComingGame(
+            @Param("leagueTeamIds") Collection<Long> leagueTeamIds, @Param("now") Instant now);
 
     List<GameSide> findByGame_IdIn(Collection<Long> gameIds);
 

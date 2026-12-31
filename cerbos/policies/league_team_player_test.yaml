@@ -1,0 +1,88 @@
+---
+name: LeagueTeamPlayerSuite
+description: >-
+  A team's captain and the admins of its league take people off it and name its captain. Everybody takes themselves off.
+  Only an admin moves somebody to another team.
+
+principals:
+  admin:
+    id: "1"
+    roles: [user]
+    attr:
+      communityRoles: { "40": ADMIN }
+      captainOfLeagueTeamIds: []
+  captain:
+    id: "2"
+    roles: [user]
+    attr:
+      communityRoles: { "40": MEMBER }
+      captainOfLeagueTeamIds: ["70"]
+  otherCaptain:
+    id: "3"
+    roles: [user]
+    attr:
+      communityRoles: { "40": MEMBER }
+      captainOfLeagueTeamIds: ["71"]
+  player:
+    id: "9"
+    roles: [user]
+    attr:
+      communityRoles: { "40": MEMBER }
+      captainOfLeagueTeamIds: []
+  visitor:
+    id: anonymous
+    roles: [anonymous]
+
+resources:
+  withAnAccount:
+    kind: league_team_player
+    id: withAnAccount
+    attr:
+      communityId: "40"
+      teamIds: ["70"]
+      userId: "9"
+  typedName:
+    kind: league_team_player
+    id: typedName
+    attr:
+      communityId: "40"
+      teamIds: ["70"]
+
+tests:
+  - name: somebody with an account
+    input:
+      principals: [admin, captain, otherCaptain, player, visitor]
+      resources: [withAnAccount]
+      actions: [remove, move, make_captain]
+    expected:
+      - principal: admin
+        resource: withAnAccount
+        actions: { remove: EFFECT_ALLOW, move: EFFECT_ALLOW, make_captain: EFFECT_ALLOW }
+      - principal: captain
+        resource: withAnAccount
+        actions: { remove: EFFECT_ALLOW, move: EFFECT_DENY, make_captain: EFFECT_ALLOW }
+      - principal: otherCaptain
+        resource: withAnAccount
+        actions: { remove: EFFECT_DENY, move: EFFECT_DENY, make_captain: EFFECT_DENY }
+      - principal: player
+        resource: withAnAccount
+        actions: { remove: EFFECT_ALLOW, move: EFFECT_DENY, make_captain: EFFECT_DENY }
+      - principal: visitor
+        resource: withAnAccount
+        actions: { remove: EFFECT_DENY, move: EFFECT_DENY, make_captain: EFFECT_DENY }
+
+  - name: a name without an account
+    input:
+      principals: [captain, player, visitor]
+      resources: [typedName]
+      actions: [remove, move]
+    expected:
+      - principal: captain
+        resource: typedName
+        actions: { remove: EFFECT_ALLOW, move: EFFECT_DENY }
+      - principal: player
+        resource: typedName
+        actions: { remove: EFFECT_DENY, move: EFFECT_DENY }
+      - principal: visitor
+        resource: typedName
+        actions: { remove: EFFECT_DENY, move: EFFECT_DENY }

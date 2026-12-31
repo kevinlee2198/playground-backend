@@ -21,6 +21,8 @@ public interface MembershipService {
     Membership addTypedName(
             CommunityKind kind, Long communityId, String name, UUID requestId, PlaygroundPrincipal principal);
 
+    Membership createTypedNameUnchecked(Long communityId, String name, UUID requestId, Long actorUserId);
+
     Membership rename(Long membershipId, String name, PlaygroundPrincipal principal);
 
     Membership changeRole(Long membershipId, MembershipRole role, PlaygroundPrincipal principal);
@@ -48,8 +50,6 @@ public interface MembershipService {
     Set<Long> findReadableLists(Collection<Long> communityIds, PlaygroundPrincipal principal);
 
     List<Membership> findActive(Collection<Long> communityIds, Collection<Long> personIds);
-
-    boolean seesDeparted(Long leagueId, PlaygroundPrincipal principal);
 
     Map<Long, Membership> findActive(Collection<Long> communityIds, Long userId);
 

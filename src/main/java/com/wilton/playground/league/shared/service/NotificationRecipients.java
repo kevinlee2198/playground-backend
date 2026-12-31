@@ -3,12 +3,10 @@ package com.wilton.playground.league.shared.service;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.service.GameAthleteUserIdResolver;
-import com.wilton.playground.league.competition.domain.LeagueTeam;
-import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
+import com.wilton.playground.league.competition.repository.LeagueTeamPlayerRepository;
 import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.repository.MembershipRepository;
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,7 +17,7 @@ public class NotificationRecipients {
 
     private final GameAthleteUserIdResolver athletes;
     private final GameSideRepository gameSideRepository;
-    private final LeagueTeamRepository leagueTeamRepository;
+    private final LeagueTeamPlayerRepository teamPlayerRepository;
     private final MembershipRepository membershipRepository;
     private final GameMemberRepository gameMemberRepository;
 
@@ -27,12 +25,12 @@ public class NotificationRecipients {
     public NotificationRecipients(
             GameAthleteUserIdResolver athletes,
             GameSideRepository gameSideRepository,
-            LeagueTeamRepository leagueTeamRepository,
+            LeagueTeamPlayerRepository teamPlayerRepository,
             MembershipRepository membershipRepository,
             GameMemberRepository gameMemberRepository) {
         this.athletes = athletes;
         this.gameSideRepository = gameSideRepository;
-        this.leagueTeamRepository = leagueTeamRepository;
+        this.teamPlayerRepository = teamPlayerRepository;
         this.membershipRepository = membershipRepository;
         this.gameMemberRepository = gameMemberRepository;
     }
@@ -43,13 +41,7 @@ public class NotificationRecipients {
 
     public Set<Long> gameCaptains(Long gameId) {
         List<Long> leagueTeamIds = gameSideRepository.findLeagueTeamIdsByGameId(gameId);
-        if (leagueTeamIds.isEmpty()) {
-            return Set.of();
-        }
-        return leagueTeamRepository.findByIdIn(leagueTeamIds).stream()
-                .map(LeagueTeam::getCaptainUserId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
+        return leagueTeamIds.isEmpty() ? Set.of() : teamPlayerRepository.findUserIdsOfCaptains(leagueTeamIds);
     }
 
     public Set<Long> communityMembers(Long communityId) {

@@ -25,6 +25,18 @@ principals:
     roles: [user]
     attr:
       communityRoles: { "60": ADMIN }
+  captain:
+    id: "5"
+    roles: [user]
+    attr:
+      communityRoles: { "40": MEMBER }
+      captainOfLeagueTeamIds: ["70"]
+  otherCaptain:
+    id: "6"
+    roles: [user]
+    attr:
+      communityRoles: { "40": MEMBER }
+      captainOfLeagueTeamIds: ["71"]
   visitor:
     id: anonymous
     roles: [anonymous]
@@ -53,6 +65,12 @@ resources:
     id: typedNameInTheLeague
     attr:
       communityId: "40"
+  typedNameOnATeam:
+    kind: membership
+    id: typedNameOnATeam
+    attr:
+      communityId: "40"
+      teamIds: ["70"]
   theScorekeepersOwn:
     kind: membership
     id: theScorekeepersOwn
@@ -65,14 +83,13 @@ tests:
     input:
       principals: [admin, member, stranger, visitor]
       resources: [inTheOrganization]
-      actions: [read, list, list_departed, add, update, remove, change_role, leave]
+      actions: [read, list, add, update, remove, change_role, leave]
     expected:
       - principal: admin
         resource: inTheOrganization
         actions: &runsIt
           read: EFFECT_ALLOW
           list: EFFECT_ALLOW
-          list_departed: EFFECT_ALLOW
           add: EFFECT_ALLOW
           update: EFFECT_ALLOW
           remove: EFFECT_ALLOW
@@ -83,7 +100,6 @@ tests:
         actions: &isNotIn
           read: EFFECT_DENY
           list: EFFECT_DENY
-          list_departed: EFFECT_DENY
           add: EFFECT_DENY
           update: EFFECT_DENY
           remove: EFFECT_DENY
@@ -100,7 +116,7 @@ tests:
     input:
       principals: [admin, scorekeeper, member, stranger, visitor]
       resources: [inTheLeague]
-      actions: [read, list, list_departed, add, update, remove, change_role, leave]
+      actions: [read, list, add, update, remove, change_role, leave]
     expected:
       - principal: admin
         resource: inTheLeague
@@ -110,7 +126,6 @@ tests:
         actions: &isIn
           read: EFFECT_ALLOW
           list: EFFECT_ALLOW
-          list_departed: EFFECT_DENY
           add: EFFECT_DENY
           update: EFFECT_DENY
           remove: EFFECT_DENY
@@ -130,7 +145,7 @@ tests:
     input:
       principals: [admin, member, stranger, visitor]
       resources: [inTheGroup]
-      actions: [read, list, list_departed, add, update, remove, change_role, leave]
+      actions: [read, list, add, update, remove, change_role, leave]
     expected:
       - principal: admin
         resource: inTheGroup
@@ -160,6 +175,25 @@ tests:
       - principal: visitor
         resource: typedNameInTheLeague
         actions: { update: EFFECT_DENY, remove: EFFECT_DENY, leave: EFFECT_DENY }
+
+  - name: the captain of their team changes the name, and does nothing else
+    input:
+      principals: [admin, captain, otherCaptain, visitor]
+      resources: [typedNameOnATeam]
+      actions: [add, update, remove, change_role]
+    expected:
+      - principal: admin
+        resource: typedNameOnATeam
+        actions: { add: EFFECT_ALLOW, update: EFFECT_ALLOW, remove: EFFECT_ALLOW, change_role: EFFECT_ALLOW }
+      - principal: captain
+        resource: typedNameOnATeam
+        actions: { add: EFFECT_DENY, update: EFFECT_ALLOW, remove: EFFECT_DENY, change_role: EFFECT_DENY }
+      - principal: otherCaptain
+        resource: typedNameOnATeam
+        actions: { add: EFFECT_DENY, update: EFFECT_DENY, remove: EFFECT_DENY, change_role: EFFECT_DENY }
+      - principal: visitor
+        resource: typedNameOnATeam
+        actions: { add: EFFECT_DENY, update: EFFECT_DENY, remove: EFFECT_DENY, change_role: EFFECT_DENY }
 
   - name: one's own
     input:

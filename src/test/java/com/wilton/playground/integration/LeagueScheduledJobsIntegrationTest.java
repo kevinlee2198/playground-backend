@@ -255,15 +255,7 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
     }
 
     private Long createLeagueTeam(HttpGraphQlTester admin, Long seasonId, String name) {
-        return Long.parseLong(admin.document("""
-                        mutation { createLeagueTeam(input: { seasonId: "%d", name: "%s" }) {
-                          ... on CreateLeagueTeamResponse { team { id } }
-                        } }
-                        """.formatted(seasonId, name))
-                .execute()
-                .path("createLeagueTeam.team.id")
-                .entity(String.class)
-                .get());
+        return Long.parseLong(new LeagueTestFixtures(admin).createTeam(seasonId.toString(), name));
     }
 
     private Long createScheduledGame(

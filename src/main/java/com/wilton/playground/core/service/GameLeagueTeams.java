@@ -8,7 +8,7 @@ public interface GameLeagueTeams {
 
     Set<Long> captainOfLeagueTeamIds(PlaygroundPrincipal principal);
 
-    /** The teams whose roster the person is on now. A captain who does not play is not on it. */
+    /** The teams the person is on now, those they are captain of among them. */
     Set<Long> playsForLeagueTeamIds(PlaygroundPrincipal principal);
 
     /** The teams that stand in the division, archived ones among them, because their games stay. */

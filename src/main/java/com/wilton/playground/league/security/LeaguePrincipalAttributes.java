@@ -11,8 +11,6 @@ public interface LeaguePrincipalAttributes {
 
     String ATTR_READABLE_LEAGUES = "league.readableLeagues";
 
-    String ATTR_DEPARTED_VISIBLE_LEAGUES = "league.departedVisibleLeagues";
-
     CommunityRoles communityRoles(PlaygroundPrincipal principal);
 
     Set<Long> captainOfLeagueTeamIds(PlaygroundPrincipal principal);

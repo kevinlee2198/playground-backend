@@ -28,7 +28,7 @@ import com.wilton.playground.league.competition.event.GameResultVoidedEvent;
 import com.wilton.playground.league.competition.repository.GameResultAuditRepository;
 import com.wilton.playground.league.competition.repository.LeagueAuthRow;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
-import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
+import com.wilton.playground.league.competition.repository.LeagueTeamPlayerRepository;
 import com.wilton.playground.league.competition.service.GameResultService;
 import com.wilton.playground.league.competition.service.GameResultStateRules;
 import com.wilton.playground.league.competition.service.dto.ConfirmedGameResult;
@@ -73,7 +73,7 @@ class GameResultServiceImpl implements GameResultService {
     private final LeagueRepository leagueRepository;
     private final GameScoreService gameScoreService;
     private final LeaguePermissionContext permissionContext;
-    private final LeagueTeamRepository leagueTeamRepository;
+    private final LeagueTeamPlayerRepository teamPlayerRepository;
     private final LeagueRateLimiter rateLimiter;
     private final ApplicationEventPublisher eventPublisher;
     private final LeagueGameReadGate leagueGameReadGate;
@@ -90,7 +90,7 @@ class GameResultServiceImpl implements GameResultService {
             LeagueRepository leagueRepository,
             GameScoreService gameScoreService,
             LeaguePermissionContext permissionContext,
-            LeagueTeamRepository leagueTeamRepository,
+            LeagueTeamPlayerRepository teamPlayerRepository,
             LeagueRateLimiter rateLimiter,
             ApplicationEventPublisher eventPublisher,
             LeagueGameReadGate leagueGameReadGate,
@@ -104,7 +104,7 @@ class GameResultServiceImpl implements GameResultService {
         this.leagueRepository = leagueRepository;
         this.gameScoreService = gameScoreService;
         this.permissionContext = permissionContext;
-        this.leagueTeamRepository = leagueTeamRepository;
+        this.teamPlayerRepository = teamPlayerRepository;
         this.rateLimiter = rateLimiter;
         this.eventPublisher = eventPublisher;
         this.leagueGameReadGate = leagueGameReadGate;
@@ -390,7 +390,7 @@ class GameResultServiceImpl implements GameResultService {
 
     private Set<Long> leagueTeamIdsOfUser(Long userId, Long gameId, List<GameSide> sides) {
         Set<Long> teamIds = new HashSet<>(gameSideRepository.findLeagueTeamIdsByGameIdAndUserId(gameId, userId));
-        teamIds.addAll(leagueTeamRepository.findIdsWhereCaptainOrPlayer(leagueTeamIds(sides), userId));
+        teamIds.addAll(teamPlayerRepository.findTeamIdsWherePlayer(leagueTeamIds(sides), userId));
         return teamIds;
     }
 

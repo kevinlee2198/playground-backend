@@ -10,8 +10,7 @@ import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.service.GameAthleteUserIdResolver;
-import com.wilton.playground.league.competition.domain.LeagueTeam;
-import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
+import com.wilton.playground.league.competition.repository.LeagueTeamPlayerRepository;
 import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.repository.MembershipRepository;
 import com.wilton.playground.user.domain.PlaygroundUser;
@@ -35,7 +34,7 @@ class NotificationRecipientsTest {
     private GameSideRepository gameSideRepository;
 
     @Mock
-    private LeagueTeamRepository leagueTeamRepository;
+    private LeagueTeamPlayerRepository teamPlayerRepository;
 
     @Mock
     private MembershipRepository membershipRepository;
@@ -49,7 +48,7 @@ class NotificationRecipientsTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         recipients = new NotificationRecipients(
-                athletes, gameSideRepository, leagueTeamRepository, membershipRepository, gameMemberRepository);
+                athletes, gameSideRepository, teamPlayerRepository, membershipRepository, gameMemberRepository);
     }
 
     @Nested
@@ -58,18 +57,10 @@ class NotificationRecipientsTest {
         @Test
         void resolvesCaptainsThroughTheLeagueTeams() {
             when(gameSideRepository.findLeagueTeamIdsByGameId(GAME_ID)).thenReturn(List.of(100L, 101L));
-            when(leagueTeamRepository.findByIdIn(List.of(100L, 101L)))
-                    .thenReturn(List.of(leagueTeam(100L, 7L), leagueTeam(101L, 8L)));
+            when(teamPlayerRepository.findUserIdsOfCaptains(List.of(100L, 101L)))
+                    .thenReturn(Set.of(7L, 8L));
 
             assertThat(recipients.gameCaptains(GAME_ID)).containsExactlyInAnyOrder(7L, 8L);
-        }
-
-        @Test
-        void skipsTeamWithoutCaptain() {
-            when(gameSideRepository.findLeagueTeamIdsByGameId(GAME_ID)).thenReturn(List.of(100L));
-            when(leagueTeamRepository.findByIdIn(List.of(100L))).thenReturn(List.of(leagueTeam(100L, null)));
-
-            assertThat(recipients.gameCaptains(GAME_ID)).isEmpty();
         }
 
         @Test
@@ -77,7 +68,7 @@ class NotificationRecipientsTest {
             when(gameSideRepository.findLeagueTeamIdsByGameId(GAME_ID)).thenReturn(List.of());
 
             assertThat(recipients.gameCaptains(GAME_ID)).isEmpty();
-            verify(leagueTeamRepository, never()).findByIdIn(any());
+            verify(teamPlayerRepository, never()).findUserIdsOfCaptains(any());
         }
     }
 
@@ -105,13 +96,6 @@ class NotificationRecipientsTest {
 
             assertThat(recipients.gameManagers(GAME_ID)).containsExactlyInAnyOrder(5L, 6L);
         }
-    }
-
-    private static LeagueTeam leagueTeam(Long id, Long captainUserId) {
-        LeagueTeam team = new LeagueTeam();
-        team.setId(id);
-        team.setCaptainUserId(captainUserId);
-        return team;
     }
 
     private static GameMember gameMember(Long userId) {

@@ -74,10 +74,10 @@ class WhoConfirmsAResultIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void aCaptainWhoTakesOverTheReportingTeam_isRefused_evenOnceTheReporterHasLeftIt() {
-        fixtures.removePlayerFromTeam(redsId, playerId(redsCaptain));
-        refreshTeamOfTheGame(redsSideId);
         report(redsCaptain);
         setCaptain(redsId, redsPlayer);
+        fixtures.removePlayerFromTeam(redsId, playerId(redsCaptain));
+        refreshTeamOfTheGame(redsSideId);
 
         assertThat(confirm(redsPlayer)).isEqualTo(NOT_ALLOWED);
         assertThat(confirm(bluesCaptain)).isEqualTo(CONFIRMED);
@@ -150,13 +150,7 @@ class WhoConfirmsAResultIntegrationTest extends AbstractIntegrationTest {
     }
 
     private void setCaptain(String teamId, HttpGraphQlTester captain) {
-        owner.document("""
-                        mutation { setLeagueTeamCaptain(input: { teamId: "%s", captainUserId: "%d" }) { __typename } }
-                        """.formatted(teamId, getCurrentUserId(captain)))
-                .execute()
-                .path("setLeagueTeamCaptain.__typename")
-                .entity(String.class)
-                .isEqualTo("SetLeagueTeamCaptainResponse");
+        fixtures.makeCaptain(fixtures.addPlayerToTeam(teamId, playerId(captain)));
     }
 
     private void refreshTeamOfTheGame(String sideId) {

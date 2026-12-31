@@ -410,15 +410,7 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String createTeam(String seasonId, String name) {
-        return admin.document("""
-                        mutation { createLeagueTeam(input: { seasonId: "%s", name: "%s" }) {
-                          ... on CreateLeagueTeamResponse { team { id } }
-                        } }
-                        """.formatted(seasonId, name))
-                .execute()
-                .path("createLeagueTeam.team.id")
-                .entity(String.class)
-                .get();
+        return new LeagueTestFixtures(admin).createTeam(seasonId, name);
     }
 
     private record TestLeague(Long id) {
