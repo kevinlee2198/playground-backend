@@ -7,6 +7,7 @@ import com.wilton.playground.core.controller.dto.WithdrawGameInvitationsInputGra
 import com.wilton.playground.core.controller.dto.WithdrawGameInvitationsResponseGraphQLDto;
 import com.wilton.playground.core.service.GameInvitationService;
 import jakarta.validation.Valid;
+import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
@@ -29,8 +30,8 @@ class GameInvitationController {
     public Object sendGameInvitations(
             @Argument @Valid SendGameInvitationsInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        return new SendGameInvitationsResponseGraphQLDto(
-                gameInvitationService.sendInvitations(input.gameId(), input.userIds(), principal));
+        List<Long> notInvited = gameInvitationService.sendInvitations(input.gameId(), input.userIds(), principal);
+        return new SendGameInvitationsResponseGraphQLDto(notInvited);
     }
 
     @PreAuthorize("isAuthenticated()")

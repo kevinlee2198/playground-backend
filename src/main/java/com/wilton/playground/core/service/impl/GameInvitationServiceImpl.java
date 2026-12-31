@@ -5,6 +5,7 @@ import static com.wilton.playground.core.security.GameVisibilityAttributeMaps.GA
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameAnswer;
 import com.wilton.playground.core.domain.GameAthlete;
 import com.wilton.playground.core.repository.GameAthleteRepository;
@@ -88,7 +89,7 @@ class GameInvitationServiceImpl implements GameInvitationService {
         List<Long> notInvited = new ArrayList<>();
         for (Long userId : new LinkedHashSet<>(userIds)) {
             GameAthlete place = places.get(userId);
-            if (isAsked(place)) {
+            if (place != null && place.isAsked()) {
                 continue;
             }
             if (place == null && !organizerIds.contains(userId) && mayBeInvitedBy(principal.id(), userId)) {
@@ -124,7 +125,7 @@ class GameInvitationServiceImpl implements GameInvitationService {
         if (places.isEmpty()) {
             return;
         }
-        if (!places.stream().allMatch(place -> isAsked(place) || isTheAnswerOfAGuest(place, locked))) {
+        if (!places.stream().allMatch(place -> place.isAsked() || cannotComeAndIsNotExpected(place, locked.game()))) {
             throw new WrongStateException();
         }
         gameAthleteRepository.deleteAll(places);
@@ -140,12 +141,8 @@ class GameInvitationServiceImpl implements GameInvitationService {
         return locked;
     }
 
-    private static boolean isAsked(GameAthlete place) {
-        return place != null && place.getAnswer() == null && !place.isPlays();
-    }
-
-    private boolean isTheAnswerOfAGuest(GameAthlete place, LockedGame locked) {
+    private boolean cannotComeAndIsNotExpected(GameAthlete place, Game game) {
         return place.getAnswer() == GameAnswer.OUT
-                && !gameAnswers.isExpectedIn(locked.game(), place.getPerson().getUserId());
+                && !gameAnswers.isExpectedIn(game, place.getPerson().getUserId());
     }
 }

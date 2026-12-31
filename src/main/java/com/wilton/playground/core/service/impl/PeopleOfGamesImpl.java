@@ -90,19 +90,18 @@ class PeopleOfGamesImpl implements PeopleOfGames {
     @Override
     @Transactional(readOnly = true)
     public Set<Long> accountsWithoutAnAnswer(Long gameId) {
-        List<Long> gameIds = List.of(gameId);
-        Set<Long> accounts = new HashSet<>(groupMembersByGameId(gameIds).getOrDefault(gameId, Set.of()));
-        for (AthletePlaceRow place : gameAthleteRepository.findPlaceRowsByGameIdIn(gameIds)) {
-            if (place.userId() == null) {
+        Set<Long> accounts = new HashSet<>(groupMembersByGameId(List.of(gameId)).getOrDefault(gameId, Set.of()));
+        for (GameAthlete place : gameAthleteRepository.findByGame_IdOrderByIdAsc(gameId)) {
+            Long userId = place.getPerson().getUserId();
+            if (userId == null) {
                 continue;
             }
-            if (place.answer() == null) {
-                accounts.add(place.userId());
+            if (place.getAnswer() == null && place.getInvitedById() == null) {
+                accounts.add(userId);
             } else {
-                accounts.remove(place.userId());
+                accounts.remove(userId);
             }
         }
-        accounts.removeAll(gameAthleteRepository.findInvitedUserIdsWithoutAnAnswer(gameId));
         return accounts;
     }
 

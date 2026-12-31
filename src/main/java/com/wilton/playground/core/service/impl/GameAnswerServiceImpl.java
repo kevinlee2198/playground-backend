@@ -100,7 +100,9 @@ class GameAnswerServiceImpl implements GameAnswerService {
                 .orElse(null);
         boolean late = place != null && gameAnswers.playsOnTheLastDay(place);
         if (gameAnswers.sayCannot(locked, userId)) {
-            gameAnswers.tellOfADropOut(gameId, userId, late, place == null ? null : place.getInvitedById());
+            if (place != null) {
+                gameAnswers.tellOfADropOut(place, late);
+            }
             gameEventPublisher.pushGameChanged(gameId);
         }
     }
@@ -195,11 +197,7 @@ class GameAnswerServiceImpl implements GameAnswerService {
                         .toList(),
                 known ? waiting : null,
                 known ? withAnswer(athletes, GameAnswer.OUT) : null,
-                known
-                        ? withAnswer(athletes, null).stream()
-                                .filter(athlete -> !athlete.isPlays())
-                                .toList()
-                        : null,
+                known ? athletes.stream().filter(GameAthlete::isAsked).toList() : null,
                 placeUserIds);
     }
 

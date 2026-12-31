@@ -265,7 +265,7 @@ class GameSideServiceImpl implements GameSideService {
                 return;
             }
             if (own != null) {
-                gameAnswers.tellOfADropOut(gameId, principal.id(), late, own.getInvitedById());
+                gameAnswers.tellOfADropOut(own, late);
             }
         } else {
             Set<Long> before = accountsBefore(game);

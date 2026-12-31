@@ -105,9 +105,11 @@ class GameAnswers {
         return athlete.isPlays() && Attendance.isLastDay(athlete.getGame(), clock.instant());
     }
 
-    void tellOfADropOut(Long gameId, Long userId, boolean late, Long inviterId) {
+    void tellOfADropOut(GameAthlete athlete, boolean late) {
+        Long inviterId = athlete.getInvitedById();
         if (late || inviterId != null) {
-            applicationEventPublisher.publishEvent(new AthleteCannotComeEvent(gameId, userId, late, inviterId));
+            applicationEventPublisher.publishEvent(new AthleteCannotComeEvent(
+                    athlete.getGame().getId(), athlete.getPerson().getUserId(), late, inviterId));
         }
     }
 

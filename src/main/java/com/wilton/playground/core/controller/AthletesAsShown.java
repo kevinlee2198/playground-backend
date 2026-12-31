@@ -85,9 +85,8 @@ class AthletesAsShown {
         Map<GameAthleteGraphQLDto, PersonGraphQLDto> inviters = new HashMap<>();
         for (GameAthleteGraphQLDto athlete : invited) {
             UserGraphQLDto account = accountsById.get(athlete.invitedById());
-            PersonToShow inviter =
-                    new PersonToShow(null, athlete.invitedById(), account == null ? null : account.getDisplayName());
-            inviters.put(athlete, PersonGraphQLDto.of(personDisplay.inGame(inviter, blockedUserContext), account));
+            ShownPerson shown = personDisplay.inGame(toShow(null, athlete.invitedById(), account), blockedUserContext);
+            inviters.put(athlete, PersonGraphQLDto.of(shown, account));
         }
         return inviters;
     }
@@ -110,7 +109,10 @@ class AthletesAsShown {
     }
 
     private static PersonToShow toShow(GameAthleteGraphQLDto athlete, UserGraphQLDto account) {
-        return new PersonToShow(
-                athlete.typedName(), athlete.accountId(), account == null ? null : account.getDisplayName());
+        return toShow(athlete.typedName(), athlete.accountId(), account);
+    }
+
+    private static PersonToShow toShow(String typedName, Long accountId, UserGraphQLDto account) {
+        return new PersonToShow(typedName, accountId, account == null ? null : account.getDisplayName());
     }
 }
