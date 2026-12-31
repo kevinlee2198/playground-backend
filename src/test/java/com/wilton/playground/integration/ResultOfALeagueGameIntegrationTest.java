@@ -596,8 +596,9 @@ class ResultOfALeagueGameIntegrationTest extends AbstractGameRecordingIntegratio
     private List<String> history() {
         return jdbcTemplate.queryForList("""
                 SELECT concat_ws(' ', c.action, coalesce(array_to_string(c.score_before, '-'), 'none'),
-                    coalesce(array_to_string(c.score_after, '-'), 'none'), 'for ' || s.name, c.note)
-                FROM game_change c LEFT JOIN game_side s ON s.id = c.side_id
+                    coalesce(array_to_string(c.score_after, '-'), 'none'), 'for ' || t.name, c.note)
+                FROM game_change c
+                LEFT JOIN game_side s ON s.id = c.side_id LEFT JOIN league_team t ON t.id = s.league_team_id
                 WHERE c.game_id = ? ORDER BY c.id
                 """, String.class, Long.valueOf(gameId));
     }

@@ -438,6 +438,21 @@ class GameRulesTest {
                     .isFalse();
         }
 
+        @ParameterizedTest
+        @CsvSource({"IN_PROGRESS,true", "COMPLETE,true", "FINALIZED,false", "FORFEITED,false", "CANCELLED,false"})
+        void whoPlayedOnASideOfALeague_isCorrectedUntilTheResultIsSettled(GameStatus status, boolean expected) {
+            GameResult result =
+                    switch (status) {
+                        case COMPLETE -> reported();
+                        case FINALIZED -> confirmed();
+                        case FORFEITED -> forfeited();
+                        default -> null;
+                    };
+            GameState game = withResult(ofALeague(teamGame(status, false, null, Map.of(TEAM_ID, Set.of()))), result);
+
+            assertThat(sideTakesParticipants(game)).isEqualTo(expected);
+        }
+
         private static boolean sideTakesParticipants(GameState state) {
             GameQuestion question = GameQuestion.ofSide(GAME_ID, TEAM_ID, GameSideAction.ADD_PARTICIPANTS);
             return GameRules.ruleFor(question).possibleNow().test(question, state);

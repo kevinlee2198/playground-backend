@@ -2,26 +2,20 @@ package com.wilton.playground.league.competition.controller;
 
 import com.wilton.playground.common.controller.dto.error.RefusedError;
 import com.wilton.playground.common.domain.geo.Place;
-import com.wilton.playground.common.exception.GameNotFoundException;
 import com.wilton.playground.common.exception.InputNotAcceptedException;
 import com.wilton.playground.common.exception.RefusedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
-import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.logging.FailureLog;
 import com.wilton.playground.common.reference.RequestReference;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.core.controller.dto.GameSideGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.service.MapPlaces;
 import com.wilton.playground.league.competition.controller.dto.CreateScheduledGameInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.CreateScheduledGameResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.CreateScheduledGameRowOutcomeGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.CreateScheduledGamesBatchInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.CreateScheduledGamesBatchResponseGraphQLDto;
-import com.wilton.playground.league.competition.controller.dto.RefreshSideInputGraphQLDto;
-import com.wilton.playground.league.competition.controller.dto.RefreshSideResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.error.ArchivedLeagueTeamError;
 import com.wilton.playground.league.competition.controller.dto.error.InsufficientLeagueRoleError;
 import com.wilton.playground.league.competition.controller.dto.error.InvalidScheduleInputError;
@@ -152,22 +146,6 @@ class LeagueScheduleController {
                         failure.rowIndex(), mapCreateScheduledGameError(failure.error(), rowInput.seasonId()));
             }
         };
-    }
-
-    @PreAuthorize("isAuthenticated()")
-    @MutationMapping
-    public Object refreshSideFromTeam(
-            @Argument RefreshSideInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            GameSide side = scheduleService.refreshSideFromTeam(input.sideId(), principal);
-            return new RefreshSideResponseGraphQLDto(GameSideGraphQLDto.of(side));
-        } catch (GameNotFoundException | ResourceNotFoundException | WrongStateException e) {
-            return refused("a side's refresh", e);
-        } catch (LeagueArchivedException e) {
-            return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
-        } catch (InsufficientLeagueRoleException e) {
-            return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
-        }
     }
 
     private static RefusedError refused(String what, RefusedException e) {

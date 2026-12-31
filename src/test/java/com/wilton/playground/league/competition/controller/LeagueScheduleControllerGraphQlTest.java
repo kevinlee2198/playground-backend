@@ -6,16 +6,12 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.common.exception.RefusedException;
-import com.wilton.playground.common.exception.ResourceNotFoundException;
-import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.league.competition.service.LeagueScheduleService;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGameRequest;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGamesServiceResult;
@@ -28,11 +24,8 @@ import com.wilton.playground.league.exception.LeagueTeamNotFoundException;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -49,7 +42,6 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
     private static final Long AWAY_TEAM_ID = 51L;
     private static final Long GAME_ID = 200L;
     private static final Long GAME_2_ID = 201L;
-    private static final Long SIDE_ID = 300L;
 
     @MockitoBean
     private LeagueScheduleService scheduleService;
@@ -70,13 +62,6 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
         Game game = new Game();
         game.setId(id);
         return game;
-    }
-
-    private GameSide buildSide(Long id) {
-        GameSide side = new GameSide();
-        side.setId(id);
-        side.setGame(buildGame(GAME_ID));
-        return side;
     }
 
     private void stubGameConverter(Long gameId) {
@@ -500,87 +485,5 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("createScheduledGames.results[1].result.__typename")
                 .entity(String.class)
                 .isEqualTo("CreateScheduledGameResponse");
-    }
-
-    @Test
-    void refreshSideFromTeam_happyPath_returnsRefreshSideResponse() {
-        PlaygroundPrincipal p = TestConstants.principal1();
-        setAuthentication(p);
-        stubNoBlockedUsers(p.id());
-        when(scheduleService.refreshSideFromTeam(eq(SIDE_ID), any(PlaygroundPrincipal.class)))
-                .thenReturn(buildSide(SIDE_ID));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          refreshSideFromTeam(input: { sideId: "300" }) {
-                            __typename
-                            ... on RefreshSideResponse { side { id } }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("refreshSideFromTeam.__typename")
-                .entity(String.class)
-                .isEqualTo("RefreshSideResponse")
-                .path("refreshSideFromTeam.side.id")
-                .entity(String.class)
-                .isEqualTo("300");
-    }
-
-    static Stream<RefusedException> refusalsOfARefresh() {
-        return Stream.of(new ResourceNotFoundException("game-side", "id", SIDE_ID), new WrongStateException());
-    }
-
-    @ParameterizedTest
-    @MethodSource("refusalsOfARefresh")
-    void refreshSideFromTeam_theSideIsGoneOrTheGameHasNumbers_isRefused(RefusedException refusal) {
-        PlaygroundPrincipal p = TestConstants.principal1();
-        setAuthentication(p);
-        stubNoBlockedUsers(p.id());
-        when(scheduleService.refreshSideFromTeam(eq(SIDE_ID), any(PlaygroundPrincipal.class)))
-                .thenThrow(refusal);
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          refreshSideFromTeam(input: { sideId: "300" }) {
-                            __typename
-                          }
-                        }
-                        """)
-                .execute()
-                .path("refreshSideFromTeam.__typename")
-                .entity(String.class)
-                .isEqualTo("RefusedError");
-    }
-
-    @Test
-    void refreshSideFromTeam_leagueArchived_returnsLeagueArchivedError() {
-        PlaygroundPrincipal p = TestConstants.principal1();
-        setAuthentication(p);
-        stubNoBlockedUsers(p.id());
-        when(scheduleService.refreshSideFromTeam(eq(SIDE_ID), any(PlaygroundPrincipal.class)))
-                .thenThrow(new LeagueArchivedException(7L));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          refreshSideFromTeam(input: { sideId: "300" }) {
-                            __typename
-                            ... on LeagueArchivedError { message leagueId }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("refreshSideFromTeam.__typename")
-                .entity(String.class)
-                .isEqualTo("LeagueArchivedError")
-                .path("refreshSideFromTeam.leagueId")
-                .entity(String.class)
-                .isEqualTo("7")
-                .path("refreshSideFromTeam.message")
-                .entity(String.class)
-                .isEqualTo("League 7 is archived");
     }
 }

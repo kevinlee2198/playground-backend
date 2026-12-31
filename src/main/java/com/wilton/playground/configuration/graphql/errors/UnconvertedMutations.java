@@ -10,7 +10,6 @@ final class UnconvertedMutations {
             "createScheduledGame",
             "createScheduledGames",
             "endGameSeries",
-            "refreshSideFromTeam",
             "removeGameSeriesSkipDate",
             "reportGameIssue",
             "updateGameSeries");

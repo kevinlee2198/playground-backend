@@ -4,15 +4,12 @@ import com.wilton.playground.common.exception.InputNotAcceptedException;
 import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.core.domain.ComingGames;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.GameAthlete;
 import com.wilton.playground.core.domain.GameSide;
-import com.wilton.playground.core.repository.GameAthleteRepository;
 import com.wilton.playground.core.repository.GameMediaRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameEventPublisher;
-import com.wilton.playground.core.service.GameStatsPresence;
 import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.event.GameResumedEvent;
@@ -24,9 +21,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -46,10 +41,8 @@ class GameCommandsImpl implements GameCommands {
     private final GameRepository gameRepository;
     private final GameSideRepository gameSideRepository;
     private final GameMediaRepository gameMediaRepository;
-    private final GameAthleteRepository gameAthleteRepository;
-    private final GameAthleteAdder gameAthleteAdder;
+    private final LineUps lineUps;
     private final GameEventPublisher gameEventPublisher;
-    private final GameStatsPresence gameStatsPresence;
     private final GameAnswers gameAnswers;
     private final GameMover gameMover;
     private final GameReminderMarks gameReminderMarks;
@@ -62,10 +55,8 @@ class GameCommandsImpl implements GameCommands {
             GameRepository gameRepository,
             GameSideRepository gameSideRepository,
             GameMediaRepository gameMediaRepository,
-            GameAthleteRepository gameAthleteRepository,
-            GameAthleteAdder gameAthleteAdder,
+            LineUps lineUps,
             GameEventPublisher gameEventPublisher,
-            GameStatsPresence gameStatsPresence,
             GameAnswers gameAnswers,
             GameMover gameMover,
             GameReminderMarks gameReminderMarks,
@@ -75,10 +66,8 @@ class GameCommandsImpl implements GameCommands {
         this.gameRepository = gameRepository;
         this.gameSideRepository = gameSideRepository;
         this.gameMediaRepository = gameMediaRepository;
-        this.gameAthleteRepository = gameAthleteRepository;
-        this.gameAthleteAdder = gameAthleteAdder;
+        this.lineUps = lineUps;
         this.gameEventPublisher = gameEventPublisher;
-        this.gameStatsPresence = gameStatsPresence;
         this.gameAnswers = gameAnswers;
         this.gameMover = gameMover;
         this.gameReminderMarks = gameReminderMarks;
@@ -116,44 +105,38 @@ class GameCommandsImpl implements GameCommands {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public GameSide refreshSide(LockedGame locked, Long sideId, String name, String color, Set<Long> userIds) {
-        Long gameId = locked.game().getId();
-        if (gameStatsPresence.hasNumbers(gameId)) {
-            throw new WrongStateException();
-        }
-        GameSide side = gameSideRepository.findWithLockById(sideId).orElseThrow();
-        Set<Long> joining = new HashSet<>(userIds);
-        Set<Long> leaving = new HashSet<>();
-        boolean placed = false;
-        for (GameAthlete athlete : gameAthleteRepository.findByGame_IdOrderByIdAsc(gameId)) {
-            Long userId = athlete.getPerson().getUserId();
-            if (userId == null) {
-                continue;
-            }
-            joining.remove(userId);
-            if (athlete.getSide() == null && userIds.contains(userId)) {
-                athlete.moveTo(side);
-                placed = true;
-            } else if (athlete.isOn(sideId) && !userIds.contains(userId)) {
-                leaving.add(userId);
-            }
-        }
-        boolean differs = placed
-                || !leaving.isEmpty()
-                || !joining.isEmpty()
-                || !Objects.equals(side.getName(), name)
-                || !Objects.equals(side.getColor(), color);
-        side.setName(name);
-        side.setColor(color);
-        if (!leaving.isEmpty()) {
-            gameAthleteRepository.deleteBySideIdAndUserIdIn(sideId, leaving);
-        }
-        gameAthleteAdder.addAccounts(side, joining);
+    public void put(LockedGame locked, GameSide side, Collection<Person> persons) {
+        lineUps.put(locked, side, persons);
+    }
 
-        if (differs) {
-            gameEventPublisher.pushGameChanged(gameId);
-        }
-        return side;
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void joined(Long leagueTeamId, Person person) {
+        lineUps.joined(leagueTeamId, person);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void left(Long leagueTeamId, Person person, Set<Long> stillOnLeagueTeamIds) {
+        lineUps.left(leagueTeamId, person, stillOnLeagueTeamIds);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void leftLeague(Long leagueId, Person person) {
+        lineUps.leftLeague(leagueId, person);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void sameAccount(Person from, Person to) {
+        lineUps.sameAccount(from, to);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void teamLooksDifferent(Long leagueTeamId) {
+        gameSideRepository.findGameIdsByLeagueTeamId(leagueTeamId).forEach(gameEventPublisher::pushGameChanged);
     }
 
     @Override

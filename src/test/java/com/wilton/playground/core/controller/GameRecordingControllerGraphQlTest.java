@@ -109,8 +109,8 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
         assertThat(sent.metadata()).isEqualTo(new TennisGameMetadataRequest(TennisFormat.SINGLES, null, null));
         assertThat(sent.start()).isEqualTo(new GameStart(LocalDate.of(2026, 6, 14), null, "America/Chicago"));
         assertThat(sent.sides()).hasSize(2);
-        assertThat(sent.sides().get(0).athletes()).containsExactly(new LogGameAthleteRequest(1L, null, null));
-        assertThat(sent.sides().get(1).athletes()).containsExactly(new LogGameAthleteRequest(null, null, "Dave"));
+        assertThat(sent.sides().get(0).athletes()).containsExactly(new LogGameAthleteRequest(1L, null, null, null));
+        assertThat(sent.sides().get(1).athletes()).containsExactly(new LogGameAthleteRequest(null, null, "Dave", null));
         assertThat(sent.description()).isEqualTo("Sunday hit");
         assertThat(sent.place()).isNull();
         assertThat(sent.visibility()).isEqualTo(GameVisibility.PRIVATE);
@@ -201,7 +201,7 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
         ArgumentCaptor<LogGameRequest> request = ArgumentCaptor.forClass(LogGameRequest.class);
         verify(gameRecordingService).logGame(request.capture(), eq(principal));
         assertThat(request.getValue().sides().get(1).athletes())
-                .containsExactly(new LogGameAthleteRequest(null, null, "   "));
+                .containsExactly(new LogGameAthleteRequest(null, null, "   ", null));
     }
 
     @Test
@@ -220,7 +220,7 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
         ArgumentCaptor<LogGameRequest> request = ArgumentCaptor.forClass(LogGameRequest.class);
         verify(gameRecordingService).logGame(request.capture(), eq(principal));
         assertThat(request.getValue().sides().get(1).athletes())
-                .containsExactly(new LogGameAthleteRequest(null, 12L, null));
+                .containsExactly(new LogGameAthleteRequest(null, 12L, null, null));
     }
 
     @Test

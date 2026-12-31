@@ -102,6 +102,10 @@ public class LeagueTeamPlayer extends AbstractAuditingEntity<Long> {
         this.number = number;
     }
 
+    public Instant getJoinedAt() {
+        return joinedAt;
+    }
+
     public Instant getEndedAt() {
         return endedAt;
     }

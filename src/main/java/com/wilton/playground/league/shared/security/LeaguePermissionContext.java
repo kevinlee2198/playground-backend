@@ -10,7 +10,6 @@ import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueTeamPlayer;
-import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.exception.InsufficientGroupRoleException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.security.CommunityRoles;
@@ -243,24 +242,18 @@ public class LeaguePermissionContext {
     }
 
     public static Map<String, PermissionAttribute> leagueAttributes(League league) {
-        return leagueAttributes(league.getId(), league.getVisibility());
-    }
-
-    private static Map<String, PermissionAttribute> leagueAttributes(Long leagueId, LeagueVisibility visibility) {
-        Map<String, PermissionAttribute> attrs = communityAttributes(leagueId);
-        attrs.put("leagueVisibility", PermissionAttribute.stringValue(visibility.name()));
+        Map<String, PermissionAttribute> attrs = communityAttributes(league.getId());
+        attrs.put(
+                "leagueVisibility",
+                PermissionAttribute.stringValue(league.getVisibility().name()));
         return attrs;
     }
 
     public PermissionResource leagueResource(League league) {
-        return leagueResource(league.getId(), league.getVisibility());
-    }
-
-    public PermissionResource leagueResource(Long leagueId, LeagueVisibility visibility) {
         return PermissionResource.builder()
                 .kind(ResourceKinds.LEAGUE)
-                .id(leagueId.toString())
-                .attributes(leagueAttributes(leagueId, visibility))
+                .id(league.getId().toString())
+                .attributes(leagueAttributes(league))
                 .build();
     }
 

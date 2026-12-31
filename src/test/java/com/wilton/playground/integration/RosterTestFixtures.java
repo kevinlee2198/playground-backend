@@ -15,6 +15,8 @@ class RosterTestFixtures {
 
     static final String SIDES = "game_side";
     static final Long NO_PLACE = 999_999_999L;
+    private static final String NAMED_SIDE = "SELECT s.id, s.game_id, s.side_number, coalesce(s.name, t.name) AS name"
+            + " FROM game_side s LEFT JOIN league_team t ON t.id = s.league_team_id";
 
     private final JdbcTemplate jdbc;
 
@@ -67,7 +69,9 @@ class RosterTestFixtures {
 
     List<String> teamNamesOf(Long gameId) {
         return jdbc.queryForList(
-                "SELECT name FROM game_side WHERE game_id = ? ORDER BY side_number", String.class, gameId);
+                "SELECT name FROM (%s) WHERE game_id = ? ORDER BY side_number".formatted(NAMED_SIDE),
+                String.class,
+                gameId);
     }
 
     void putOnFirstSinglesSide(Long userId, Long gameId) {
@@ -77,7 +81,8 @@ class RosterTestFixtures {
     }
 
     Long teamNamed(String name, Long gameId) {
-        return jdbc.queryForObject("SELECT id FROM game_side WHERE game_id = ? AND name = ?", Long.class, gameId, name);
+        return jdbc.queryForObject(
+                "SELECT id FROM (%s) WHERE game_id = ? AND name = ?".formatted(NAMED_SIDE), Long.class, gameId, name);
     }
 
     Long sideOrNull(Long userId, Long gameId) {
@@ -156,10 +161,6 @@ class RosterTestFixtures {
 
     Long gameOfTeam(Long teamId) {
         return jdbc.queryForObject("SELECT game_id FROM game_side WHERE id = ?", Long.class, teamId);
-    }
-
-    String nameOfTeam(Long teamId) {
-        return jdbc.queryForObject("SELECT name FROM game_side WHERE id = ?", String.class, teamId);
     }
 
     List<Long> leagueTeamsIn(Long gameId) {
@@ -250,13 +251,6 @@ class RosterTestFixtures {
                         + " WHERE gp.side_id = ? AND p.user_id = ?",
                 teamId,
                 userId);
-    }
-
-    List<Map<String, Object>> guestRows(Long teamId) {
-        return jdbc.queryForList(
-                "SELECT gp.xmin::text AS written_by, gp.* FROM game_athlete gp JOIN person p ON p.id = gp.person_id"
-                        + " WHERE gp.side_id = ? AND p.user_id IS NULL ORDER BY gp.person_id",
-                teamId);
     }
 
     List<String> guestNamesOnTeam(Long teamId) {

@@ -5,6 +5,7 @@ import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitt
 
 import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.exception.InputNotAcceptedException;
+import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.util.TimeZones;
 import com.wilton.playground.core.domain.ComingGames;
@@ -17,6 +18,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Predicate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
@@ -29,6 +31,8 @@ class GameMover {
     private final PlaceTimeZones placeTimeZones;
     private final GameAnswers gameAnswers;
     private final GameReminderMarks gameReminderMarks;
+    private final PlayedGames playedGames;
+    private final LineUps lineUps;
     private final ApplicationEventPublisher applicationEventPublisher;
 
     @Autowired
@@ -36,10 +40,14 @@ class GameMover {
             PlaceTimeZones placeTimeZones,
             GameAnswers gameAnswers,
             GameReminderMarks gameReminderMarks,
+            PlayedGames playedGames,
+            LineUps lineUps,
             ApplicationEventPublisher applicationEventPublisher) {
         this.placeTimeZones = placeTimeZones;
         this.gameAnswers = gameAnswers;
         this.gameReminderMarks = gameReminderMarks;
+        this.playedGames = playedGames;
+        this.lineUps = lineUps;
         this.applicationEventPublisher = applicationEventPublisher;
     }
 
@@ -52,6 +60,8 @@ class GameMover {
             ArgumentValue<String> newCourt,
             ArgumentValue<LocalDateTime> newLocalStart) {
         Game game = locked.game();
+        Instant oldStart = game.getStartDate();
+        boolean wasComing = gameAnswers.isComing(game);
         Movement movement = change(game, actorId, gameAnswers::isComing, () -> {
             callIfNotOmitted(
                     newPlace,
@@ -63,10 +73,23 @@ class GameMover {
                     localStart -> changeStart(game, TimeZones.momentOf(localStart, game.getTimeZone())),
                     "localStart");
         });
+        if (game.getStartDate().isAfter(oldStart) && game.getStartDate().isAfter(Instant.now())) {
+            putOff(locked, oldStart, wasComing);
+        }
         if (movement.isNews()) {
             applicationEventPublisher.publishEvent(new GameMovedEvent(game.getId(), actorId, movement.previousStart()));
         }
         return movement;
+    }
+
+    private void putOff(LockedGame locked, Instant oldStart, boolean wasComing) {
+        Game game = locked.game();
+        if (!playedGames.among(Set.of(game.getId())).isEmpty()) {
+            throw new WrongStateException();
+        }
+        if (!wasComing && gameAnswers.isComing(game) && game.getLeagueId() != null) {
+            lineUps.catchUp(locked, oldStart);
+        }
     }
 
     Movement moveWithSeries(

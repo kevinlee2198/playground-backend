@@ -1363,15 +1363,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
 
         @Test
         void competitionWriteUnions_carryLeagueArchivedError() {
-            GraphQLSchema schema = graphQlSource.schema();
-            List<String> unions = List.of("RefreshSideResult", "CreateScheduledGameResult");
-
-            unions.forEach(unionName -> {
-                GraphQLUnionType union = (GraphQLUnionType) schema.getType(unionName);
-                assertThat(union.getTypes().stream().map(GraphQLNamedType::getName))
-                        .as(unionName)
-                        .contains("LeagueArchivedError");
-            });
+            assertThat(memberNames("CreateScheduledGameResult")).contains("LeagueArchivedError");
         }
 
         @Test

@@ -6,6 +6,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
@@ -46,11 +47,15 @@ class TeamPlacesImplTest {
     private LeagueSeasons leagueSeasons;
 
     @Mock
+    private GameCommands gameCommands;
+
+    @Mock
     private GameEventPublisher gameEventPublisher;
 
     @Mock
     private ApplicationEventPublisher eventPublisher;
 
+    private final Person person = Person.ofAccount(500L);
     private TeamPlacesImpl teamPlaces;
     private LeagueTeamPlayer place;
 
@@ -58,8 +63,14 @@ class TeamPlacesImplTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         teamPlaces = new TeamPlacesImpl(
-                playerRepository, inviteLinkRepository, leagueSeasons, gameEventPublisher, eventPublisher);
-        place = new LeagueTeamPlayer(TEAM_ID, Person.ofAccount(500L), Instant.EPOCH);
+                playerRepository,
+                inviteLinkRepository,
+                leagueSeasons,
+                gameCommands,
+                gameEventPublisher,
+                eventPublisher);
+        person.setId(PERSON_ID);
+        place = new LeagueTeamPlayer(TEAM_ID, person, Instant.EPOCH);
         when(playerRepository.findActiveInLeague(PERSON_ID, LEAGUE_ID)).thenReturn(List.of(place));
     }
 
@@ -67,7 +78,7 @@ class TeamPlacesImplTest {
     void leavingTheLeague_endsTheirPlacesWithIt_withoutAReasonOfTheirOwn() {
         seasonIs(SeasonStatus.ACTIVE);
 
-        teamPlaces.leaveLeague(LEAGUE_ID, PERSON_ID, ENDED_AT, ADMIN_ID);
+        teamPlaces.leaveLeague(LEAGUE_ID, person, ENDED_AT, ADMIN_ID);
 
         assertThat(place.getEndedAt()).isEqualTo(ENDED_AT);
         assertThat(place.getEndReason()).isNull();
@@ -79,7 +90,7 @@ class TeamPlacesImplTest {
     void leavingTheLeague_afterTheSeason_tellsNobodyOfTheTeam() {
         seasonIs(SeasonStatus.COMPLETED);
 
-        teamPlaces.leaveLeague(LEAGUE_ID, PERSON_ID, ENDED_AT, ADMIN_ID);
+        teamPlaces.leaveLeague(LEAGUE_ID, person, ENDED_AT, ADMIN_ID);
 
         assertThat(place.getEndedAt()).isEqualTo(ENDED_AT);
         verifyNoInteractions(eventPublisher);

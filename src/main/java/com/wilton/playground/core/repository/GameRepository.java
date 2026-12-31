@@ -43,16 +43,16 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * editors, which write no {@code game} row but decide on the members the lock protects. Inviting to a game and
      * taking an invitation back take it too, so that two senders never invite one person twice, and nobody loses a
      * place that they are just accepting. Roster writers (adds through {@code UserRosterCommands}, moves and removals of
-     * athletes, deletes of a side, the refresh of a side from its league team), answers to a game, so that two people never get its last place, and score writers take this lock
-     * before loading any side. The mutations of a game's sides, a
-     * report of a league game's result and that refresh authorize on scalar rows before taking it, so that a caller without
-     * rights does not wait for a game, and again after it, with the caller's roles read again
+     * athletes, deletes of a side, the league's changes of a team's players through {@code GameCommands}), answers to a
+     * game, so that two people never get its last place, and score writers take this lock before loading any side. The
+     * mutations of a game's sides and a report of a league game's result authorize on scalar rows before taking it, so
+     * that a caller without rights does not wait for a game, and again after it, with the caller's roles read again
      * ({@code PlaygroundPrincipal.getAttribute} keeps none in a transaction that can write). The other acts on a result
      * ({@code GameResults}) and the changes of the game itself, its score included, authorize only after it. Writers of
-     * one game in the core, and the league's refresh of a side, come here through {@code GameWriteGate.lockForWrite},
-     * which locks the parent first. {@code game_change} takes no lock: its lines are only inserted, after everything
-     * they tell of.
-     * The methods of {@code GameSideService} that add a side or an athlete and {@code GameCommands.refreshSide}
+     * one game in the core, and the league's changes of a team's players, which lock all games of the team that may
+     * still change (id order), come here through {@code GameWriteGate.lockForWrite}, which locks the parent first.
+     * {@code game_change} takes no lock: its lines are only inserted, after everything they tell of.
+     * The methods of {@code GameSideService} that add a side or an athlete and {@code GameCommands.put}
      * take the {@code LockedGame} it returns. An add to a team locks the side after the game, before it counts the
      * athletes there. {@code deleteSeason} locks league (share) →
      * season ({@code FOR UPDATE}) → the season's games (id order), deletes these like {@code deleteGame}, and then
@@ -182,8 +182,40 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
     List<Long> findComingOrCancelledIdsOfPersonByGroupId(
             @Param("groupId") Long groupId, @Param("userId") Long userId, @Param("now") Instant now);
 
+    @Query("select g.id from GameAthlete a join a.game g where g.groupId = :groupId and a.person.id = :personId and "
+            + ComingGames.JPQL_OR_CANCELLED + " order by g.id")
+    List<Long> findComingOrCancelledIdsOfTypedNameByGroupId(
+            @Param("groupId") Long groupId, @Param("personId") Long personId, @Param("now") Instant now);
+
     @Query("select g.id from Game g where " + ComingGames.JPQL_OR_CANCELLED + " and " + HAS_A_PLACE + " order by g.id")
     List<Long> findComingOrCancelledIdsOfPerson(@Param("userId") Long userId, @Param("now") Instant now);
+
+    @Query("select g.id from GameSide s join s.game g where s.leagueTeamId = :leagueTeamId and "
+            + ComingGames.JPQL_OR_CANCELLED + " order by g.id")
+    List<Long> findComingOrCancelledIdsByLeagueTeamId(
+            @Param("leagueTeamId") Long leagueTeamId, @Param("now") Instant now);
+
+    @Query("select distinct g.id from GameAthlete a join a.game g where g.leagueId = :leagueId and "
+            + ComingGames.JPQL_OR_CANCELLED
+            + " and (a.person.id = :personId or a.person.userId = :userId) order by g.id")
+    List<Long> findComingOrCancelledIdsOfPersonByLeagueId(
+            @Param("leagueId") Long leagueId,
+            @Param("personId") Long personId,
+            @Param("userId") Long userId,
+            @Param("now") Instant now);
+
+    @Query("select g.id from GameAthlete a join a.game g where a.person.id = :personId and ("
+            + "g.gameStatus = com.wilton.playground.common.shared.GameStatus.CANCELLED or " + ComingGames.JPQL
+            + ") order by g.id")
+    List<Long> findComingOrEverCancelledIdsOfPerson(@Param("personId") Long personId, @Param("now") Instant now);
+
+    @Query("""
+            select g.id from Game g where g.id in :ids and (
+                exists (select 1 from GameResult result where result.id = g.id)
+                or exists (select 1 from PointsScore points where points.side.game = g)
+                or exists (select 1 from SetsScore sets where sets.side.game = g)
+                or exists (select 1 from TennisScore tennis where tennis.side.game = g))""")
+    Set<Long> findIdsWithAResultOrAScoreAmong(@Param("ids") Collection<Long> ids);
 
     Window<Game> findByIdIn(Set<Long> ids, ScrollPosition position, Limit limit, Sort sort);
 

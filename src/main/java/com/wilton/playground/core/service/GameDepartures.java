@@ -10,5 +10,8 @@ public interface GameDepartures {
     /** Precondition: the caller holds the lock on the group. */
     void leaveGamesOfGroup(Long groupId, Long userId);
 
+    /** The same for somebody without an account. Precondition: the caller holds the lock on the group. */
+    void takeTypedNameOffGamesOfGroup(Long groupId, Long personId, Long actorUserId);
+
     void leaveAllGames(Long userId);
 }

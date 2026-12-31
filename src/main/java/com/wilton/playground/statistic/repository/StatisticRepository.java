@@ -17,5 +17,6 @@ public interface StatisticRepository<T extends AbstractStatistic>
     @EntityGraph(attributePaths = "athlete.person")
     List<T> findByAthlete_Game_IdInAndAthlete_PlaysTrueOrderByAthlete_IdAsc(Collection<Long> gameIds);
 
-    List<T> findByAthlete_Game_Id(Long gameId);
+    @EntityGraph(attributePaths = "athlete")
+    List<T> findByAthlete_Game_IdIn(Collection<Long> gameIds);
 }

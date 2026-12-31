@@ -492,21 +492,19 @@ class GuestsAndTheCaptainIntegrationTest extends AbstractGameRecordingIntegratio
         }
 
         @Test
-        void addsNobodyWhoIsNotOnTheTeam_andNoGuest() {
+        void addsNobodyFromOutsideTheLeague_andBringsNoGuestOfTheirOwn() {
             Account stranger = account("guests-stranger");
             answers(ann, sayIn(gameId));
 
             assertRefused(ann, addToTeam(gameId, home, stranger.id()));
-            assertRefused(ann, addGuestToTeam(gameId, home, "Dave"));
             assertThat(mayBring(ann, gameId)).isFalse();
         }
 
         @Test
         void aCaptainWithoutAPlaceInTheGame_opensThePrivateGameWhosePlayersTheyLookAfter() {
-            leagues.removePlayerFromTeam(homeTeam, leagues.memberId(leagueId, ann.id()));
             gameId = leagues.scheduleGame(seasonId, homeTeam, awayTeam, "PRIVATE");
             home = leagues.sideId(gameId, "Home");
-            leagues.rosterAndCaptain(homeTeam, leagues.memberId(leagueId, ann.id()), ann.id());
+            jdbcTemplate.update("DELETE FROM game_athlete WHERE id = ?", placeOf(ann));
 
             assertThat(placeOf(ann)).isEqualTo(RosterTestFixtures.NO_PLACE);
             assertThat(mayPutIn(ann, home)).isTrue();
@@ -514,12 +512,12 @@ class GuestsAndTheCaptainIntegrationTest extends AbstractGameRecordingIntegratio
         }
 
         @Test
-        void changesNobody_onceTheGameHasStarted() {
+        void onceTheGameHasStarted_whoIsTakenOff_hasNoPlaceAnyMore() {
             moveStart(gameId, Instant.now().minusSeconds(60));
 
-            assertThat(mayPutIn(ann, home)).isFalse();
-            assertRefused(ann, removeAthletes(gameId, placeOf(ben)));
-            assertThat(placeOf(ben)).isNotEqualTo(RosterTestFixtures.NO_PLACE);
+            assertThat(mayPutIn(ann, home)).isTrue();
+            takesOff(ann, gameId, placeOf(ben));
+            assertThat(placeOf(ben)).isEqualTo(RosterTestFixtures.NO_PLACE);
         }
 
         @Test

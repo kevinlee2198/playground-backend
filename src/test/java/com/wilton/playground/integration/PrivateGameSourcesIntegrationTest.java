@@ -82,8 +82,6 @@ class PrivateGameSourcesIntegrationTest extends AbstractGameRecordingIntegration
                 .isEqualTo(RosterMutations.ANSWERED);
         assertThat(scheduledGames().contains(privateGame)).isTrue();
         leagues.removePlayerFromTeam(homeId, leagues.memberId(leagueId, player.id()));
-        assertThat(mutationTypename(admin, RosterMutations.refreshSide(leagues.sideId(privateGame, "Home"))))
-                .isEqualTo("RefreshSideResponse");
         assertThat(scheduledGames().contains(privateGame)).isTrue();
         leagues.removeMember(leagueId, player.id());
 

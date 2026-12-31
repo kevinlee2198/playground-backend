@@ -97,7 +97,7 @@ class GameSideController {
     public Object addSide(
             @Argument @Valid AddSideInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         AddSideRequest request = new AddSideRequest(
-                input.requestId(), input.gameId(), input.name(), input.description(), input.userIds(), null, null);
+                input.requestId(), input.gameId(), input.name(), input.description(), input.userIds(), null);
         return new AddSideResponseGraphQLDto(GameSideGraphQLDto.of(userRosterCommands.addSide(request, principal)));
     }
 
@@ -112,6 +112,7 @@ class GameSideController {
                 input.athlete().userId(),
                 input.athlete().guestName(),
                 input.athlete().guestId(),
+                input.athlete().memberId(),
                 input.token());
         GameSide side = userRosterCommands.addAthlete(request, principal);
         return new AddAthleteResponseGraphQLDto(side == null ? null : GameSideGraphQLDto.of(side));

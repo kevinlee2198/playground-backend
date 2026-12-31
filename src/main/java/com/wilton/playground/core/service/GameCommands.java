@@ -35,19 +35,33 @@ public interface GameCommands {
      */
     List<Long> cancelForOwnerArchive(Collection<Long> gameIds, Instant archivedAt);
 
+    /** Gives each of these persons a place on this side, unless their account has one in the game already. */
+    void put(LockedGame locked, GameSide side, Collection<Person> persons);
+
     /**
-     * Gives a side this name, this color and these members. Whoever is not in {@code userIds} is taken off, whoever is
-     * new to the game is added; somebody who plays for the other side stays there. The place of a member who stays and
-     * the side's guests without an account are not touched. Tells the open pages of the game after commit if anything
-     * changed. Refused with a {@code WrongStateException} when anybody in the game, on either side, has a number,
-     * because the numbers of whoever is taken off would go with them.
-     *
-     * <p>Precondition: the side is one of the locked game, and the caller has not loaded it in this transaction. The
-     * caller has refused an archived league or group.
-     *
-     * @param userIds the accounts that belong on the side; empty for none
+     * Gives somebody who joined a league team a place in its games that are open to the roster: ahead, also if
+     * cancelled, and without a result, a score or a number. Whoever has a place in such a game keeps it as it is. Like
+     * the three commands below, it locks the games itself; the caller holds the lock of the league.
      */
-    GameSide refreshSide(LockedGame locked, Long sideId, String name, String color, Set<Long> userIds);
+    void joined(Long leagueTeamId, Person person);
+
+    /**
+     * Takes somebody who left a league team off its side in the games that are open to the roster. If they still play
+     * for the other side's team, they change to that side.
+     */
+    void left(Long leagueTeamId, Person person, Set<Long> stillOnLeagueTeamIds);
+
+    /** Takes somebody out of all games of the league that are open to the roster, also where they were a stand-in. */
+    void leftLeague(Long leagueId, Person person);
+
+    /**
+     * Gives an account's own row the places of a name it took, in the games ahead and in cancelled ones. Where the
+     * account has a place of its own already, the other one goes. Games that were played keep the name's place.
+     */
+    void sameAccount(Person from, Person to);
+
+    /** Tells the open pages of all games of a league team, whose sides show its new name or color. */
+    void teamLooksDifferent(Long leagueTeamId);
 
     Game resume(LockedGame locked, Long actorId);
 

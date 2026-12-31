@@ -76,7 +76,6 @@ class WhoConfirmsAResultIntegrationTest extends AbstractIntegrationTest {
         report(redsCaptain);
         setCaptain(redsId, redsPlayer);
         fixtures.removePlayerFromTeam(redsId, playerId(redsCaptain));
-        refreshTeamOfTheGame(redsSideId);
 
         assertThat(confirm(redsPlayer)).isEqualTo(NOT_ALLOWED);
         assertThat(confirm(bluesCaptain)).isEqualTo(CONFIRMED);
@@ -160,14 +159,6 @@ class WhoConfirmsAResultIntegrationTest extends AbstractIntegrationTest {
 
     private void setCaptain(String teamId, HttpGraphQlTester captain) {
         fixtures.makeCaptain(fixtures.addPlayerToTeam(teamId, playerId(captain)));
-    }
-
-    private void refreshTeamOfTheGame(String sideId) {
-        owner.document("mutation { %s { __typename } }".formatted(RosterMutations.refreshSide(sideId)))
-                .execute()
-                .path("refreshSideFromTeam.__typename")
-                .entity(String.class)
-                .isEqualTo("RefreshSideResponse");
     }
 
     private void addToTeamOfTheGame(HttpGraphQlTester person, String gameId, String sideId) {

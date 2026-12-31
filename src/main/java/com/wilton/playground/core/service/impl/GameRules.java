@@ -174,8 +174,9 @@ final class GameRules {
                     GameSideAction.ADD_PARTICIPANTS,
                     GameRules::changeSide,
                     ROSTER,
-                    coming().and((question, state) ->
-                            question instanceof OfSide side && state.sideIds().contains(side.sideId()))));
+                    coming().or(beingCorrectedInALeague())
+                            .and((question, state) -> question instanceof OfSide side
+                                    && state.sideIds().contains(side.sideId()))));
 
     static final Map<GameAthleteAction, GameRule> ATHLETE_RULES = Map.ofEntries(rule(
             GameAthleteAction.ENTER_STATS,
@@ -264,6 +265,10 @@ final class GameRules {
 
     private static BiPredicate<GameQuestion, GameState> coming() {
         return when(state -> state.attendance().coming());
+    }
+
+    private static BiPredicate<GameQuestion, GameState> beingCorrectedInALeague() {
+        return when(state -> state.inLeague() && state.begun() && !state.hasASettledLeagueResult());
     }
 
     private static BiPredicate<GameQuestion, GameState> roomForTheViewer() {
