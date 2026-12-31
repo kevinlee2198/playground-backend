@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -128,13 +130,18 @@ class SeasonGamesVisibilityIntegrationTest extends AbstractGameRecordingIntegrat
     @ParameterizedTest
     @ValueSource(strings = {"SCHEDULED_AT_ASC", "SCHEDULED_AT_DESC", "CREATED_AT_DESC"})
     void privateGamesInBetween_leaveEveryPageFull_withoutAGapOrARepeat(String sort) {
-        List<String> readable = new ArrayList<>();
+        Map<String, Instant> startsInCreationOrder = new LinkedHashMap<>();
         String thirdId = leagues.createTeam(seasonId, "Third");
         for (int pair = 0; pair < 5; pair++) {
             schedule("PRIVATE", pair / 2);
             leagues.scheduleGame(seasonId, awayId, thirdId, "PUBLIC", startOn(pair / 2));
-            readable.add(schedule("PUBLIC", pair / 2));
+            startsInCreationOrder.put(schedule("PUBLIC", pair / 2), startOn(pair / 2));
             schedule("PRIVATE", pair / 2);
+        }
+        List<String> readable = new ArrayList<>(startsInCreationOrder.keySet());
+        if (sort.startsWith("SCHEDULED_AT")) {
+            readable.sort(Comparator.<String, Instant>comparing(startsInCreationOrder::get)
+                    .thenComparingLong(Long::parseLong));
         }
         if (sort.endsWith("DESC")) {
             readable = readable.reversed();

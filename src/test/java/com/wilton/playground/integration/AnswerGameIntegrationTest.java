@@ -581,6 +581,23 @@ class AnswerGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
         }
 
         @Test
+        void aVisitor_readsWhoIsInWithoutASide_asAStrangerDoes_untilTheGameIsPrivate() {
+            String gameId = comingGame(owner, THREES, "PUBLIC", IN_A_WEEK, null);
+            answers(ann, sayIn(gameId));
+            answers(ben, sayIn(gameId));
+            Account visitor = new Account(graphQlTester, null);
+
+            Object forAVisitor = answersOf(visitor, gameId).get("withoutSide");
+
+            assertThat(userIdsIn(forAVisitor))
+                    .containsExactly(ann.id().toString(), ben.id().toString());
+            assertThat(forAVisitor)
+                    .isEqualTo(answersOf(account("answer-stranger"), gameId).get("withoutSide"));
+            setVisibility(gameId, "PRIVATE");
+            assertThat(reads(visitor, gameId)).isFalse();
+        }
+
+        @Test
         void membersOfTheGroup_seeWhoHasNotAnswered_untilTheGameWasPlayed() {
             GroupTestFixtures groups = new GroupTestFixtures(owner.tester());
             String groupId = groups.createGroup("Answering Group");
