@@ -48,8 +48,8 @@ class WhoEntersNumbersInALeagueIntegrationTest extends AbstractGameRecordingInte
     void inANewLeague_aPlayerEntersTheirOwnNumbers_andNobodyElses() {
         assertThat(leagueMode()).isEqualTo("SELF_REPORT");
         assertThat(modeOf(gameId)).isEqualTo("SELF_REPORT");
-        assertPlayerMayEnter(gameId, true, false);
-        assertThat(entersFor(admin, teammate, gameId)).isEqualTo(SAVED);
+        assertPlayerMayEnter(true, false);
+        assertThat(entersFor(admin, teammate)).isEqualTo(SAVED);
     }
 
     @Test
@@ -58,12 +58,12 @@ class WhoEntersNumbersInALeagueIntegrationTest extends AbstractGameRecordingInte
 
         assertThat(leagueMode()).isEqualTo("MANAGER_ONLY");
         assertThat(modeOf(gameId)).isEqualTo("MANAGER_ONLY");
-        assertPlayerMayEnter(gameId, false, false);
-        assertThat(entersFor(admin, teammate, gameId)).isEqualTo(SAVED);
+        assertPlayerMayEnter(false, false);
+        assertThat(entersFor(admin, teammate)).isEqualTo(SAVED);
 
         setLeagueMode("OPEN");
 
-        assertPlayerMayEnter(gameId, true, true);
+        assertPlayerMayEnter(true, true);
     }
 
     @Test
@@ -126,18 +126,16 @@ class WhoEntersNumbersInALeagueIntegrationTest extends AbstractGameRecordingInte
         });
     }
 
-    private void assertPlayerMayEnter(String gameId, boolean own, boolean anyones) {
+    private void assertPlayerMayEnter(boolean own, boolean anyones) {
         SoftAssertions.assertSoftly(softly -> {
             softly.assertThat(can(player, "ENTER_OWN_STATS")).as("own: can").isEqualTo(own);
             softly.assertThat(can(player, "ENTER_STATS")).as("anyone's: can").isEqualTo(anyones);
-            softly.assertThat(entersFor(player, player, gameId)).as("own: save").isEqualTo(own ? SAVED : REFUSED);
-            softly.assertThat(entersFor(player, teammate, gameId))
-                    .as("anyone's: save")
-                    .isEqualTo(anyones ? SAVED : REFUSED);
+            softly.assertThat(entersFor(player, player)).as("own: save").isEqualTo(own ? SAVED : REFUSED);
+            softly.assertThat(entersFor(player, teammate)).as("anyone's: save").isEqualTo(anyones ? SAVED : REFUSED);
         });
     }
 
-    private String entersFor(Account saver, Account athlete, String gameId) {
+    private String entersFor(Account saver, Account athlete) {
         return outcome(saveAssists(saver.tester(), rosters.placeOf(gameId, athlete.id()), gameId, 3));
     }
 

@@ -80,27 +80,6 @@ class ResourceAttributeEnrichersTest {
     }
 
     @Test
-    void withGameGroup_addsGameGroupIdWhenGameBelongsToAGroup() {
-        Map<String, PermissionAttribute> attrs = ResourceAttributeEnrichers.withGameGroup(
-                        ResourceAttributeEnrichers.gameOwnership(1L, List.of()), 42L)
-                .enrich();
-
-        assertEquals(
-                "42", attrs.get("game_group_id").getAttributeValue().toValue().getStringValue());
-        assertTrue(attrs.containsKey("game_owner_id"));
-    }
-
-    @Test
-    void withGameGroup_omitsGameGroupIdForNonGroupGames() {
-        Map<String, PermissionAttribute> attrs = ResourceAttributeEnrichers.withGameGroup(
-                        ResourceAttributeEnrichers.gameOwnership(1L, List.of()), null)
-                .enrich();
-
-        assertTrue(!attrs.containsKey("game_group_id"));
-        assertTrue(attrs.containsKey("game_owner_id"));
-    }
-
-    @Test
     void withGameScope_addsGroupAndLeagueWhenBothSet() {
         Map<String, PermissionAttribute> attrs = ResourceAttributeEnrichers.withGameScope(
                         ResourceAttributeEnrichers.gameOwnership(1L, List.of()), 42L, 7L)

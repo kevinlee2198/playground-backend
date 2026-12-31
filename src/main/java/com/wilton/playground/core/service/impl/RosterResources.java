@@ -19,10 +19,10 @@ final class RosterResources {
                 scope.leagueId());
     }
 
-    static ResourceAttributeEnricher bringingAGuest(
-            GameAuthScope scope, GameOwnership ownership, List<Long> playingUserIds) {
+    static ResourceAttributeEnricher gameWithAthletes(
+            GameAuthScope scope, GameOwnership ownership, List<Long> athleteUserIds) {
         return ResourceAttributeEnrichers.withGameScope(
-                ResourceAttributeEnrichers.gameContext(ownership.ownerId(), ownership.editorIds(), playingUserIds),
+                ResourceAttributeEnrichers.gameContext(ownership.ownerId(), ownership.editorIds(), athleteUserIds),
                 scope.groupId(),
                 scope.leagueId());
     }

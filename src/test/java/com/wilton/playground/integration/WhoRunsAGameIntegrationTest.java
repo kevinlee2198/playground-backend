@@ -193,19 +193,17 @@ class WhoRunsAGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     private static void assertMayRun(Account person, Scene scene) {
-        List<String> calls = new ArrayList<>(callsThatRun(scene));
-        calls.add(delete(scene));
-        SoftAssertions.assertSoftly(softly -> calls.forEach(call -> softly.assertThat(mutationTypename(person, call))
-                .as(call.substring(0, call.indexOf('(')))
-                .endsWith("Response")));
+        SoftAssertions.assertSoftly(softly -> callsThatRun(scene)
+                .forEach(call -> softly.assertThat(mutationTypename(person, call))
+                        .as(call.substring(0, call.indexOf('(')))
+                        .endsWith("Response")));
     }
 
     private void assertMayNotRun(Account person, Scene scene) {
-        List<String> calls = new ArrayList<>(callsThatRun(scene));
-        calls.add(delete(scene));
-        SoftAssertions.assertSoftly(softly -> calls.forEach(call -> softly.assertThat(mutationTypename(person, call))
-                .as(call.substring(0, call.indexOf('(')))
-                .isEqualTo("RefusedError")));
+        SoftAssertions.assertSoftly(softly -> callsThatRun(scene)
+                .forEach(call -> softly.assertThat(mutationTypename(person, call))
+                        .as(call.substring(0, call.indexOf('(')))
+                        .isEqualTo("RefusedError")));
         assertThat(jdbcTemplate.queryForObject(
                         "SELECT status FROM game_invitation WHERE id = ?",
                         String.class,
@@ -220,7 +218,8 @@ class WhoRunsAGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 "cancelGameInvitation(input: { invitationId: %s })".formatted(scene.invitationId()),
                 "deleteGameMedia(input: { id: %d })".formatted(scene.mediaId()),
                 "startGame(input: { id: %s })".formatted(scene.gameId()),
-                "endGame(input: { id: %s })".formatted(scene.gameId()));
+                "endGame(input: { id: %s })".formatted(scene.gameId()),
+                delete(scene));
     }
 
     private static String describe(Scene scene) {

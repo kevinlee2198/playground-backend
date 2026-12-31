@@ -53,9 +53,10 @@ class SelfJoinOrganizerPolicyConventionsTest {
                 .as(
                         "Roles allowed %s on someone other than the caller in %s. SelfJoinAcrossABlock refuses a"
                                 + " self-join across a block with every organizer (the owner and the editors, also where"
-                                + " they no longer run the game, and GameParentAdmins.adminIds); update SelfJoinAcrossABlock and GameParentAdmins to"
-                                + " match the policy. The captain of a league team is no organizer: nobody joins a"
-                                + " league game by themselves, so no such join has to be stopped for a captain.",
+                                + " they no longer run the game, and GameParentAdmins.adminIds); update"
+                                + " SelfJoinAcrossABlock and GameParentAdmins to match the policy. The captain of a"
+                                + " league team is no organizer: nobody joins a league game by themselves, so"
+                                + " no such join has to be stopped for a captain.",
                         action, POLICY)
                 .containsExactlyInAnyOrderElementsOf(roles);
     }

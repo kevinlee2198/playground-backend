@@ -231,10 +231,7 @@ final class GameRules {
                 question,
                 GAME_MEDIA,
                 action,
-                scoped(
-                        facts,
-                        ResourceAttributeEnrichers.gameContext(
-                                facts.ownership().ownerId(), facts.ownership().editorIds(), state.athleteUserIds())));
+                RosterResources.gameWithAthletes(facts.scope(), facts.ownership(), state.athleteUserIds()));
     }
 
     private static PermissionActionsOnResource readWholePlace(
@@ -251,7 +248,7 @@ final class GameRules {
                 question,
                 GAME,
                 PlaygroundResourceAction.BRING_GUEST,
-                RosterResources.bringingAGuest(facts.scope(), facts.ownership(), state.athleteUserIds()));
+                RosterResources.gameWithAthletes(facts.scope(), facts.ownership(), state.athleteUserIds()));
     }
 
     private static PermissionActionsOnResource changeSide(GameQuestion question, PolicyFacts facts, GameState state) {

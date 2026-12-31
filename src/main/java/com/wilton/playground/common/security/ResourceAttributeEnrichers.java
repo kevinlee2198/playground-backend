@@ -47,29 +47,7 @@ public final class ResourceAttributeEnrichers {
     static final String GAME_ORIGIN = "game_origin";
     static final String LINK_ACCESS = "link_access";
 
-    public static ResourceAttributeEnricher withGameGroup(ResourceAttributeEnricher base, Long groupId) {
-        if (groupId == null) {
-            return base;
-        }
-        return () -> {
-            Map<String, PermissionAttribute> attrs = new HashMap<>(base.enrich());
-            attrs.put(GAME_GROUP_ID, PermissionAttribute.stringValue(groupId.toString()));
-            return attrs;
-        };
-    }
-
     public static final String GAME_LEAGUE_ID = "game_league_id";
-
-    public static ResourceAttributeEnricher withGameLeague(ResourceAttributeEnricher base, Long leagueId) {
-        if (leagueId == null) {
-            return base;
-        }
-        return () -> {
-            Map<String, PermissionAttribute> attrs = new HashMap<>(base.enrich());
-            attrs.put(GAME_LEAGUE_ID, PermissionAttribute.stringValue(leagueId.toString()));
-            return attrs;
-        };
-    }
 
     public static ResourceAttributeEnricher withSideLeagueTeam(ResourceAttributeEnricher base, Long leagueTeamId) {
         if (leagueTeamId == null) {
@@ -92,10 +70,15 @@ public final class ResourceAttributeEnrichers {
      * @param leagueId the league of the game's season, or null
      */
     public static ResourceAttributeEnricher withGameScope(ResourceAttributeEnricher base, Long groupId, Long leagueId) {
-        ResourceAttributeEnricher inItsParent = withGameLeague(withGameGroup(base, groupId), leagueId);
         return () -> {
-            Map<String, PermissionAttribute> attrs = new HashMap<>(inItsParent.enrich());
+            Map<String, PermissionAttribute> attrs = new HashMap<>(base.enrich());
             attrs.put(GAME_BELONGS_TO, PermissionAttribute.stringValue(belongsTo(groupId, leagueId)));
+            if (groupId != null) {
+                attrs.put(GAME_GROUP_ID, PermissionAttribute.stringValue(groupId.toString()));
+            }
+            if (leagueId != null) {
+                attrs.put(GAME_LEAGUE_ID, PermissionAttribute.stringValue(leagueId.toString()));
+            }
             return attrs;
         };
     }
