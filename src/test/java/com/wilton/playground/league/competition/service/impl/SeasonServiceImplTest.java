@@ -561,6 +561,88 @@ class SeasonServiceImplTest {
     }
 
     @Nested
+    class FindCurrentByLeagues {
+
+        private static final LocalDate SEP_1 = LocalDate.of(2026, 9, 1);
+        private static final LocalDate OCT_1 = LocalDate.of(2026, 10, 1);
+        private static final LocalDate DEC_1 = LocalDate.of(2026, 12, 1);
+        private static final LocalDate DEC_31 = LocalDate.of(2026, 12, 31);
+        private static final LocalDate JAN_15 = LocalDate.of(2027, 1, 15);
+        private static final LocalDate MAR_1 = LocalDate.of(2027, 3, 1);
+
+        @Test
+        void aSeasonThatRunsToday_beforeAnEndedOne_andBeforeOneToCome() {
+            assertThat(currentOf(season(1L, SEP_1, DEC_1), season(2L, OCT_1, NOV_30), season(3L, JAN_15, null)))
+                    .isEqualTo(1L);
+        }
+
+        @Test
+        void aSeasonWithoutDates_runsToday() {
+            assertThat(currentOf(season(1L, null, null), season(2L, OCT_1, NOV_30), season(3L, JAN_15, null)))
+                    .isEqualTo(1L);
+        }
+
+        @Test
+        void ofSeveralThatRunToday_theOneThatStartedLast_andOneWithoutAStartComesAfterThem() {
+            assertThat(currentOf(season(1L, OCT_1, DEC_31), season(2L, SEP_1, null), season(3L, null, null)))
+                    .isEqualTo(1L);
+        }
+
+        @Test
+        void noneRunsToday_theOneThatStartedLast_beforeOneToCome() {
+            assertThat(currentOf(season(1L, OCT_1, NOV_29), season(2L, SEP_1, NOV_30), season(3L, JAN_15, null)))
+                    .isEqualTo(1L);
+        }
+
+        @Test
+        void noneHasStarted_theNextToStart() {
+            assertThat(currentOf(season(1L, JAN_15, null), season(2L, MAR_1, null)))
+                    .isEqualTo(1L);
+        }
+
+        @Test
+        void equalDates_theOneMadeLast_thenTheHighestId() {
+            Season madeLast = season(1L, SEP_1, null);
+            madeLast.setCreatedDate(NOW);
+            Season madeBefore = season(2L, SEP_1, null);
+            madeBefore.setCreatedDate(NOW.minusSeconds(1));
+            Season madeAtTheSameTime = season(3L, SEP_1, null);
+            madeAtTheSameTime.setCreatedDate(NOW);
+
+            assertThat(currentOf(madeLast, madeBefore)).isEqualTo(1L);
+            assertThat(currentOf(madeLast, madeAtTheSameTime)).isEqualTo(3L);
+        }
+
+        @Test
+        void todayIsTheLeaguesOwn() {
+            Season ending = season(1L, SEP_1, NOV_30);
+            Season starting = season(2L, DEC_1, null);
+
+            assertThat(currentIn("UTC", ending, starting)).isEqualTo(2L);
+            assertThat(currentIn("America/Los_Angeles", ending, starting)).isEqualTo(1L);
+        }
+
+        private Long currentOf(Season... seasons) {
+            return currentIn("UTC", seasons);
+        }
+
+        private Long currentIn(String timezone, Season... seasons) {
+            stubLeagues(league(LEAGUE_ID, timezone));
+            when(seasonRepository.findByLeagueIdInAndStatus(Set.of(LEAGUE_ID), SeasonStatus.ACTIVE))
+                    .thenReturn(List.of(seasons));
+            return service.findCurrentByLeagues(Set.of(LEAGUE_ID))
+                    .get(LEAGUE_ID)
+                    .getId();
+        }
+
+        private static Season season(Long id, LocalDate startDate, LocalDate endDate) {
+            Season s = SeasonServiceImplTest.season(id, LEAGUE_ID, SeasonStatus.ACTIVE, endDate);
+            s.setStartDate(startDate);
+            return s;
+        }
+    }
+
+    @Nested
     class FindGamesForSeason {
 
         @Test

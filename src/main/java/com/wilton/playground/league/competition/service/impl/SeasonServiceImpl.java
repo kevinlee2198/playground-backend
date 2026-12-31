@@ -40,8 +40,11 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -49,6 +52,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.function.ToLongFunction;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -380,11 +385,34 @@ class SeasonServiceImpl implements SeasonService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<Season> findByLeaguesAndStatus(Collection<Long> leagueIds, SeasonStatus status) {
+    public Map<Long, Season> findCurrentByLeagues(Collection<Long> leagueIds) {
         if (leagueIds.isEmpty()) {
-            return List.of();
+            return Map.of();
         }
-        return seasonRepository.findByLeagueIdInAndStatus(leagueIds, status);
+        Map<Long, List<Season>> activeByLeagueId =
+                seasonRepository.findByLeagueIdInAndStatus(leagueIds, SeasonStatus.ACTIVE).stream()
+                        .collect(Collectors.groupingBy(Season::getLeagueId));
+        Map<Long, Season> currentByLeagueId = new HashMap<>();
+        for (League league : leagueRepository.findAllById(activeByLeagueId.keySet())) {
+            Comparator<Season> order = mostCurrentFirst(ZoneId.of(league.getTimezone()), clock.instant());
+            currentByLeagueId.put(league.getId(), Collections.min(activeByLeagueId.get(league.getId()), order));
+        }
+        return currentByLeagueId;
+    }
+
+    private static Comparator<Season> mostCurrentFirst(ZoneId zone, Instant now) {
+        LocalDate today = LocalDate.ofInstant(now, zone);
+        Predicate<Season> started = season ->
+                season.getStartDate() == null || !season.getStartDate().isAfter(today);
+        Predicate<Season> runsToday = started.and(season -> !endDatePassed(season, zone, now));
+        ToLongFunction<Season> daysBetweenStartAndToday = season -> season.getStartDate() == null
+                ? Long.MAX_VALUE
+                : Math.abs(ChronoUnit.DAYS.between(season.getStartDate(), today));
+        return Comparator.comparing(runsToday::test, Comparator.<Boolean>reverseOrder())
+                .thenComparing(started::test, Comparator.reverseOrder())
+                .thenComparingLong(daysBetweenStartAndToday)
+                .thenComparing(Season::getCreatedDate, Comparator.reverseOrder())
+                .thenComparing(Season::getId, Comparator.reverseOrder());
     }
 
     @Override

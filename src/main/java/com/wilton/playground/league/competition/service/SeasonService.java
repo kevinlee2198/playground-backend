@@ -40,7 +40,7 @@ public interface SeasonService {
 
     Window<Season> findByLeaguePaged(Long leagueId, SeasonStatus status, Scrollable scrollable);
 
-    List<Season> findByLeaguesAndStatus(Collection<Long> leagueIds, SeasonStatus status);
+    Map<Long, Season> findCurrentByLeagues(Collection<Long> leagueIds);
 
     Window<Game> findGamesForSeason(
             Long seasonId, Long leagueId, GamesOfFilter filter, Scrollable scrollable, PlaygroundPrincipal principal);

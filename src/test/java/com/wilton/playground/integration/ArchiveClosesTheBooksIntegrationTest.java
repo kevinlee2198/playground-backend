@@ -235,7 +235,7 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
         currentSeason(books.leagueId())
                 .path("league.currentSeason.id")
                 .entity(String.class)
-                .isEqualTo(nextSeason.toString());
+                .isEqualTo(books.seasonId().toString());
 
         archive(books.leagueId());
 
