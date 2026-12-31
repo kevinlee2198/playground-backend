@@ -161,6 +161,19 @@ class SeasonGamesVisibilityIntegrationTest extends AbstractGameRecordingIntegrat
     }
 
     @Test
+    void aCursorOfAnotherOrder_isRefused() {
+        schedule("PUBLIC", 0);
+        String cursor =
+                page(creator.tester(), "sort: SCHEDULED_AT_ASC, first: 1").endCursor();
+
+        assertThat(errorClassifications(
+                        creator,
+                        "query { league(idOrSlug: \"%s\") { season(id: %s) { games(sort: CREATED_AT_DESC, first: 1, after: \"%s\") { edges { node { id } } } } } }"
+                                .formatted(leagueId, seasonId, cursor)))
+                .containsExactly("BAD_REQUEST");
+    }
+
+    @Test
     void aGameStartedBeforeItsPlannedDay_keepsItsPlaceInTheSchedule() {
         String first = schedule("PUBLIC", 0);
         String second = schedule("PUBLIC", 1);
