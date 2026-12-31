@@ -116,21 +116,6 @@ class GameAthleteRepositoryTest extends AbstractDataJpaTest {
         assertThat(gameAthleteRepository.findUserIdsByGameId(insertGame())).isEmpty();
     }
 
-    @Test
-    void deletingAccountsFromASide_takesThemOffItOnly_howeverTheyCameThere() {
-        long otherGameId = insertGame();
-        insertAthlete(gameId, sideId, alicePersonId);
-        insertAthlete(gameId, sideId, insertGuest("Bo", bobId));
-        insertAthlete(gameId, sideId, insertGuest("Cy", null));
-        insertAthlete(otherGameId, insertSide(otherGameId), alicePersonId);
-
-        gameAthleteRepository.deleteBySideIdAndUserIdIn(sideId, Set.of(aliceId, bobId));
-
-        assertThat(gameAthleteRepository.findUserIdsByGameId(gameId)).isEmpty();
-        assertThat(gameAthleteRepository.countBySide_IdAndPlaysTrue(sideId)).isEqualTo(1);
-        assertThat(gameAthleteRepository.findUserIdsByGameId(otherGameId)).containsExactly(aliceId);
-    }
-
     private long countAthletes() {
         return jdbc.queryForObject("SELECT count(*) FROM game_athlete", Long.class);
     }

@@ -299,7 +299,7 @@ class MembershipServiceImpl implements MembershipService {
         membership.end(now, reason);
         Membership saved = membershipRepository.save(membership);
         if (community.getKind() == CommunityKind.LEAGUE) {
-            teamPlaces.leaveLeague(community.getId(), membership.getPerson().getId(), now, actorUserId);
+            teamPlaces.leaveLeague(community.getId(), membership.getPerson(), now, actorUserId);
         }
         if (userId != null) {
             eventPublisher.publishEvent(new MembershipChanged(

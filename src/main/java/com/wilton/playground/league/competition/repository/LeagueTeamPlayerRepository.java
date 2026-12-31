@@ -1,6 +1,7 @@
 package com.wilton.playground.league.competition.repository;
 
 import com.wilton.playground.league.competition.domain.LeagueTeamPlayer;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -23,6 +24,13 @@ public interface LeagueTeamPlayerRepository extends JpaRepository<LeagueTeamPlay
 
     @EntityGraph(attributePaths = "person")
     List<LeagueTeamPlayer> findByTeamIdInAndEndedAtIsNullOrderByJoinedAtAscIdAsc(Collection<Long> teamIds);
+
+    @Query("""
+            select p from LeagueTeamPlayer p join fetch p.person
+            where p.teamId in :teamIds and (p.endedAt is null or p.endedAt > :since)
+            order by p.joinedAt, p.id""")
+    List<LeagueTeamPlayer> findNotEndedBefore(
+            @Param("teamIds") Collection<Long> teamIds, @Param("since") Instant since);
 
     @EntityGraph(attributePaths = "person")
     List<LeagueTeamPlayer> findByTeamIdInAndCaptainTrueAndEndedAtIsNull(Collection<Long> teamIds);

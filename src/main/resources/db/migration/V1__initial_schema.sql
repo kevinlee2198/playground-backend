@@ -403,7 +403,6 @@ CREATE TABLE game_side
     side_number        INTEGER NOT NULL,
     name               TEXT,
     description        TEXT,
-    color              TEXT,
     request_id         UUID,
     created_by         BIGINT,
     last_modified_by   BIGINT,
@@ -1762,7 +1761,8 @@ CREATE UNIQUE INDEX game_series_occurrence_uidx
 CREATE UNIQUE INDEX game_create_request_uidx ON game (created_by, create_request_id)
     WHERE create_request_id IS NOT NULL;
 
-ALTER TABLE game_side ADD COLUMN league_team_id BIGINT REFERENCES league_team(id) ON DELETE SET NULL;
+ALTER TABLE game_side ADD COLUMN league_team_id BIGINT REFERENCES league_team(id);
+ALTER TABLE game_side ADD CONSTRAINT game_side_named_by_its_league_team CHECK (league_team_id IS NULL OR name IS NULL);
 CREATE INDEX game_side_league_team_idx ON game_side(league_team_id) WHERE league_team_id IS NOT NULL;
 
 CREATE TABLE user_ical_token (

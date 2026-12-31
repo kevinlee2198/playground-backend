@@ -603,7 +603,7 @@ class MembershipServiceImplTest {
             service.remove(MEMBERSHIP_ID, principal);
 
             assertThat(typed.getEndedAt()).isNotNull();
-            verify(teamPlaces).leaveLeague(COMMUNITY_ID, PERSON_ID, typed.getEndedAt(), CALLER_ID);
+            verify(teamPlaces).leaveLeague(COMMUNITY_ID, typed.getPerson(), typed.getEndedAt(), CALLER_ID);
             verifyNoInteractions(eventPublisher);
         }
 

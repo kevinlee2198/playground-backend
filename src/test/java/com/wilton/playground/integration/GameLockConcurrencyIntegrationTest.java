@@ -17,7 +17,8 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -208,13 +209,8 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({
-        "REPORT,PUBLIC,RefusedError",
-        "ROSTER_REFRESH,PUBLIC,InsufficientLeagueRoleError",
-        "REPORT,PRIVATE,RefusedError"
-    })
-    void aCallerWithoutRights_isRefused_withoutWaitingForTheGame(LeagueWrite write, String visibility, String refusal)
-            throws Exception {
+    @ValueSource(strings = {"PUBLIC", "PRIVATE"})
+    void aReportWithoutRights_isRefused_withoutWaitingForTheGame(String visibility) throws Exception {
         HttpGraphQlTester stranger = provisionedTester("glc-stranger");
         jdbcTemplate.update("update game set visibility = ? where id = ?", visibility, Long.valueOf(gameId));
 
@@ -223,33 +219,22 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
                         new GameRowLockGate(transactionManager, gameRepository, jdbcTemplate, Long.valueOf(gameId))) {
             gate.hold();
 
-            assertThat(withoutWaiting(pool.submit(() -> send(stranger, write)), "the write"))
-                    .isEqualTo(refusal);
+            assertThat(withoutWaiting(pool.submit(() -> reportAs(stranger)), "the report"))
+                    .isEqualTo("RefusedError");
         }
         assertThat(resultRows()).isZero();
         assertThat(scoreRows()).isZero();
     }
 
     @ParameterizedTest
-    @CsvSource({
-        "REPORT,ORGANIZATION_ADMIN,RefusedError",
-        "REPORT,MEMBER,RefusedError",
-        "ROSTER_REFRESH,ORGANIZATION_ADMIN,InsufficientLeagueRoleError",
-        "ROSTER_REFRESH,LEAGUE_ADMIN,InsufficientLeagueRoleError"
-    })
-    void aCallerWhoLosesTheRoleWhileWaiting_isRefused(LeagueWrite write, LeagueStanding standing, String refusal)
-            throws Exception {
+    @EnumSource
+    void aReporterWhoLosesTheRoleWhileWaiting_isRefused(LeagueStanding standing) throws Exception {
         assertThat(savePoints(owner, gameId, homeSideId, 3, awaySideId, 0)).isEqualTo("SaveGameScoreResponse");
-        jdbcTemplate.update("update league_team set name = 'Crimson' where id = ?", Long.valueOf(redsId));
         HttpGraphQlTester caller = provisionedTester("glc-caller");
         Long callerId = getCurrentUserId(caller);
         switch (standing) {
             case ORGANIZATION_ADMIN -> fixtures.addOrgAdmin(orgId, caller, callerId);
             case MEMBER -> fixtures.addMember(leagueId, caller, callerId);
-            case LEAGUE_ADMIN -> {
-                fixtures.addMember(leagueId, caller, callerId);
-                fixtures.changeRole(leagueId, callerId, "ADMIN");
-            }
         }
         long before = gameRevision(owner, gameId);
 
@@ -257,9 +242,8 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
                 switch (standing) {
                     case ORGANIZATION_ADMIN -> MemberTestFixtures.remove(fixtures.orgAdminId(orgId, callerId));
                     case MEMBER -> MemberTestFixtures.remove(fixtures.memberId(leagueId, callerId));
-                    case LEAGUE_ADMIN -> MemberTestFixtures.changeRole(fixtures.memberId(leagueId, callerId), "MEMBER");
                 };
-        Callable<String> refused = () -> send(caller, write);
+        Callable<String> refused = () -> reportAs(caller);
         Callable<String> lose = () -> MemberTestFixtures.answer(owner, takeTheRole);
 
         List<String> answers;
@@ -276,35 +260,22 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
         }
 
         assertThat(answers.getFirst()).endsWith("Response");
-        assertThat(answers.getLast()).isEqualTo(refusal);
+        assertThat(answers.getLast()).isEqualTo("RefusedError");
         assertThat(resultRows()).isZero();
         assertThat(gameRevision(owner, gameId)).isEqualTo(before);
-        assertThat(rosters.nameOfTeam(Long.valueOf(homeSideId))).isEqualTo("Reds");
         assertThat(rosters.pointsOfTeams(Long.valueOf(homeSideId))).containsExactly(3);
     }
 
-    private String send(HttpGraphQlTester caller, LeagueWrite write) {
-        return switch (write) {
-            case REPORT ->
-                typename(
-                        caller,
-                        "reportGameResult",
-                        ("gameId: \"%s\", totals: ["
-                                        + " { sideId: \"%s\", total: 5 },"
-                                        + " { sideId: \"%s\", total: 1 } ]")
-                                .formatted(gameId, homeSideId, awaySideId));
-            case ROSTER_REFRESH -> typename(caller, "refreshSideFromTeam", "sideId: %s".formatted(homeSideId));
-        };
-    }
-
-    private enum LeagueWrite {
-        REPORT,
-        ROSTER_REFRESH
+    private String reportAs(HttpGraphQlTester caller) {
+        return typename(
+                caller,
+                "reportGameResult",
+                "gameId: \"%s\", totals: [{ sideId: \"%s\", total: 5 }, { sideId: \"%s\", total: 1 }]"
+                        .formatted(gameId, homeSideId, awaySideId));
     }
 
     private enum LeagueStanding {
         ORGANIZATION_ADMIN,
-        LEAGUE_ADMIN,
         MEMBER
     }
 
@@ -335,7 +306,7 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String report() {
-        return send(owner, LeagueWrite.REPORT);
+        return reportAs(owner);
     }
 
     private String confirm() {

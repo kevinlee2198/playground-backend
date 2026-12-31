@@ -21,9 +21,8 @@ public interface GameSideRepository extends JpaRepository<GameSide, Long> {
     @Query("select s.game.id from GameSide s where s.id = :id")
     Optional<Long> findGameIdById(@Param("id") Long id);
 
-    /** Empty for a side without a league team, and for no such side. */
-    @Query("select s.leagueTeamId from GameSide s where s.id = :id")
-    Optional<Long> findLeagueTeamIdById(@Param("id") Long id);
+    @Query("select s.game.id from GameSide s where s.leagueTeamId = :leagueTeamId")
+    List<Long> findGameIdsByLeagueTeamId(@Param("leagueTeamId") Long leagueTeamId);
 
     @Query("select s.leagueTeamId from GameSide s where s.game.id = :gameId and s.leagueTeamId is not null")
     List<Long> findLeagueTeamIdsByGameId(@Param("gameId") Long gameId);

@@ -166,6 +166,7 @@ class ShirtNumbersIntegrationTest extends AbstractFollowIntegrationTest {
         void staysAfterTheirTimeOnTheTeam_andIsTheLatest_ifTheyCameBack() {
             change(admin, captainOnReds, "\"7\"");
             String game = leagues.scheduleGame(seasonId, reds, blues, "PUBLIC");
+            rosters.letTheStartPass(game);
             leagues.removeTeamPlayer(captainOnReds);
             assertThat(numbersIn(game, "Reds", admin.tester())).containsExactly("7");
 
@@ -190,9 +191,9 @@ class ShirtNumbersIntegrationTest extends AbstractFollowIntegrationTest {
         void aStandIn_hasNone() {
             change(admin, captainOnReds, "\"7\"");
             String game = leagues.scheduleGame(seasonId, reds, blues, "PUBLIC");
-            leagues.addPlayerToTeam(blues, memberIdOf(member));
             MemberTestFixtures.does(
                     admin.tester(), RosterMutations.addToTeam(game, leagues.sideId(game, "Reds"), member.id()));
+            leagues.addPlayerToTeam(blues, memberIdOf(member));
 
             assertThat(numbersIn(game, "Reds", admin.tester())).containsExactly("7", null);
         }

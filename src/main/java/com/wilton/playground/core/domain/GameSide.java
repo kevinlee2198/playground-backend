@@ -13,6 +13,7 @@ import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
 import java.util.UUID;
+import org.hibernate.annotations.Formula;
 
 @Entity
 @Table(name = "game_side")
@@ -41,8 +42,8 @@ public class GameSide extends AbstractAuditingEntity<Long> {
     @Column(name = "league_team_id")
     private Long leagueTeamId;
 
-    @Column(name = "color")
-    private String color;
+    @Formula("(select t.name from league_team t where t.id = league_team_id)")
+    private String leagueTeamName;
 
     @Column(name = "request_id", updatable = false)
     private UUID requestId;
@@ -71,8 +72,9 @@ public class GameSide extends AbstractAuditingEntity<Long> {
         this.sideNumber = sideNumber;
     }
 
+    /** A side of a league team has no name of its own: it always bears the one the team has now. */
     public String getName() {
-        return name;
+        return leagueTeamId == null ? name : leagueTeamName;
     }
 
     public void setName(String name) {
@@ -93,14 +95,6 @@ public class GameSide extends AbstractAuditingEntity<Long> {
 
     public void setLeagueTeamId(Long leagueTeamId) {
         this.leagueTeamId = leagueTeamId;
-    }
-
-    public String getColor() {
-        return color;
-    }
-
-    public void setColor(String color) {
-        this.color = color;
     }
 
     public UUID getRequestId() {

@@ -10,7 +10,6 @@ import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -99,9 +98,4 @@ public interface GameAthleteRepository extends JpaRepository<GameAthlete, Long> 
             group by p.person.id, coalesce(g.leagueId, g.groupId)""")
     List<CommunityGamesRow> countGamesInCommunities(
             @Param("personIds") Collection<Long> personIds, @Param("communityIds") Collection<Long> communityIds);
-
-    @Modifying
-    @Query("delete from GameAthlete p where p.side.id = :sideId"
-            + " and p.person.id in (select person.id from Person person where person.userId in :userIds)")
-    void deleteBySideIdAndUserIdIn(@Param("sideId") Long sideId, @Param("userIds") Collection<Long> userIds);
 }

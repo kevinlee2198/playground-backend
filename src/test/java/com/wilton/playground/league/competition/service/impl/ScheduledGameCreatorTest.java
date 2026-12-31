@@ -23,6 +23,7 @@ import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.domain.sport.TennisFormat;
+import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.GameSideService;
 import com.wilton.playground.core.service.GameWriteGate;
@@ -95,6 +96,9 @@ class ScheduledGameCreatorTest {
     private GameSideService gameSideService;
 
     @Mock
+    private GameCommands gameCommands;
+
+    @Mock
     private LeaguePermissionContext permissionContext;
 
     @Mock
@@ -117,6 +121,7 @@ class ScheduledGameCreatorTest {
                 gameService,
                 gameWriteGate,
                 gameSideService,
+                gameCommands,
                 permissionContext,
                 ownerArchiveGate,
                 eventPublisher);

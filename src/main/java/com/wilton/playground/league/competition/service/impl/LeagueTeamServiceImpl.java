@@ -125,9 +125,14 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
     public LeagueTeam updateTeam(UpdateLeagueTeamRequest request, PlaygroundPrincipal principal) {
         LeagueTeam team = lockOpenTeam(request.teamId(), PlaygroundResourceAction.UPDATE, principal)
                 .team();
+        String nameBefore = team.getName();
+        String colorBefore = team.getColor();
         callIfNotOmittedRejectNull(request.name(), name -> team.setName(accepted(name)), "name");
         callIfNotOmitted(request.color(), team::setColor);
         callIfNotOmitted(request.divisionId(), divisionId -> moveTo(divisionId, team));
+        if (!nameBefore.equals(team.getName()) || !Objects.equals(colorBefore, team.getColor())) {
+            gameSideRepository.findGameIdsByLeagueTeamId(team.getId()).forEach(gameEventPublisher::pushGameChanged);
+        }
         return teamRepository.save(team);
     }
 

@@ -302,7 +302,7 @@ extend type Mutation {
   can be used.
   Afterwards league competition writes are refused: result
   reports, confirmations, disputes and voids, scheduling, forfeits,
-  side refreshes, and every season, team and player write.
+  and every season, team and player write.
   Afterwards changes to its games are refused:
   editing, deleting, starting, ending, cancelling, finalizing and reopening
   them, score and stat edits, roster changes and new game invitations. Adding

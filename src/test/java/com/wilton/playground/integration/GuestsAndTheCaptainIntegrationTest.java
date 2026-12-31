@@ -503,10 +503,9 @@ class GuestsAndTheCaptainIntegrationTest extends AbstractGameRecordingIntegratio
 
         @Test
         void aCaptainWithoutAPlaceInTheGame_opensThePrivateGameWhosePlayersTheyLookAfter() {
-            leagues.removePlayerFromTeam(homeTeam, leagues.memberId(leagueId, ann.id()));
             gameId = leagues.scheduleGame(seasonId, homeTeam, awayTeam, "PRIVATE");
             home = leagues.sideId(gameId, "Home");
-            leagues.rosterAndCaptain(homeTeam, leagues.memberId(leagueId, ann.id()), ann.id());
+            jdbcTemplate.update("DELETE FROM game_athlete WHERE id = ?", placeOf(ann));
 
             assertThat(placeOf(ann)).isEqualTo(RosterTestFixtures.NO_PLACE);
             assertThat(mayPutIn(ann, home)).isTrue();

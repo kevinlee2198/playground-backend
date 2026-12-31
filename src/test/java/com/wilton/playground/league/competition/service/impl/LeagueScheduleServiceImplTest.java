@@ -1,57 +1,41 @@
 package com.wilton.playground.league.competition.service.impl;
 
-import static com.wilton.playground.core.service.GameParentLocks.locked;
-import static com.wilton.playground.core.service.GameParentLocks.lockedReadOnly;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.exception.GameNotFoundException;
 import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameResult;
-import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.domain.LeagueOfGame;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameResultRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
-import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameLifecycleService;
-import com.wilton.playground.core.service.GameWriteGate;
-import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueStatus;
-import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.event.GameForfeitedEvent;
-import com.wilton.playground.league.competition.repository.LeagueAuthRow;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
-import com.wilton.playground.league.competition.repository.LeagueTeamPlayerRepository;
-import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGameRequest;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGamesServiceResult;
 import com.wilton.playground.league.exception.BatchCapExceededException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
-import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate.GameLeagueLock;
@@ -93,12 +77,6 @@ class LeagueScheduleServiceImplTest {
     private LeagueRepository leagueRepository;
 
     @Mock
-    private LeagueTeamRepository teamRepository;
-
-    @Mock
-    private LeagueTeamPlayerRepository playerRepository;
-
-    @Mock
     private GameRepository gameRepository;
 
     @Mock
@@ -117,12 +95,6 @@ class LeagueScheduleServiceImplTest {
     private ApplicationEventPublisher eventPublisher;
 
     @Mock
-    private GameWriteGate gameWriteGate;
-
-    @Mock
-    private GameCommands gameCommands;
-
-    @Mock
     private OwnerArchiveGate ownerArchiveGate;
 
     @Mock
@@ -136,16 +108,12 @@ class LeagueScheduleServiceImplTest {
         service = new LeagueScheduleServiceImpl(
                 scheduledGameCreator,
                 leagueRepository,
-                teamRepository,
-                playerRepository,
                 gameRepository,
                 gameSideRepository,
                 gameResultRepository,
                 permissionContext,
                 leagueGameReadGate,
                 eventPublisher,
-                gameWriteGate,
-                gameCommands,
                 ownerArchiveGate,
                 gameLifecycleService);
         when(ownerArchiveGate.lockLeagueOfGame(any())).thenReturn(new GameLeagueLock(LEAGUE_ID, false));
@@ -177,15 +145,6 @@ class LeagueScheduleServiceImplTest {
         return l;
     }
 
-    private LeagueTeam team(Long teamId, Long seasonId) {
-        LeagueTeam t = new LeagueTeam();
-        t.setId(teamId);
-        t.setSeasonId(seasonId);
-        t.setName("Team " + teamId);
-        t.setColor("blue");
-        return t;
-    }
-
     private Game game(Long id, Long leagueId, Long seasonId, GameStatus status) {
         Game g = new Game();
         g.setId(id);
@@ -195,15 +154,6 @@ class LeagueScheduleServiceImplTest {
         g.setSportType(SportType.BASKETBALL);
         g.setVisibility(GameVisibility.PUBLIC);
         return g;
-    }
-
-    private GameSide side(Long id, Long gameId) {
-        GameSide side = new GameSide();
-        side.setId(id);
-        Game g = new Game();
-        g.setId(gameId);
-        side.setGame(g);
-        return side;
     }
 
     private void stubArchivedLeagueOfGame() {
@@ -552,121 +502,6 @@ class LeagueScheduleServiceImplTest {
             }
 
             verify(gameLifecycleService, never()).forfeit(any());
-        }
-    }
-
-    @Nested
-    class RefreshSideFromTeam {
-
-        private final LockedGame active = locked(game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.SCHEDULED));
-        private final LockedGame archived = lockedReadOnly(active.game());
-
-        @BeforeEach
-        void aSideOfALeagueTeam() {
-            when(gameSideRepository.findGameIdById(HOME_SIDE_ID)).thenReturn(Optional.of(GAME_ID));
-            when(gameWriteGate.lockForWrite(GAME_ID)).thenReturn(Optional.of(active));
-            when(gameSideRepository.findLeagueTeamIdById(HOME_SIDE_ID)).thenReturn(Optional.of(HOME_TEAM_ID));
-            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
-            when(teamRepository.findById(HOME_TEAM_ID)).thenReturn(Optional.of(team(HOME_TEAM_ID, SEASON_ID)));
-        }
-
-        @Test
-        void checksTheRole_thenLocksTheGame_thenChecksItAgain_andLoadsNoSide() {
-            LeagueAuthRow leagueRow = mock(LeagueAuthRow.class);
-            when(leagueRow.getId()).thenReturn(LEAGUE_ID);
-            when(gameRepository.findLeagueIdById(GAME_ID)).thenReturn(Optional.of(LEAGUE_ID));
-            when(leagueRepository.findAuthRowById(LEAGUE_ID)).thenReturn(Optional.of(leagueRow));
-
-            service.refreshSideFromTeam(HOME_SIDE_ID, principal());
-
-            InOrder order = inOrder(gameWriteGate, gameSideRepository, permissionContext);
-            order.verify(gameSideRepository).findGameIdById(HOME_SIDE_ID);
-            order.verify(permissionContext)
-                    .assertOwnerAdmin(
-                            any(), any(), eq(OwnerType.LEAGUE), eq(LEAGUE_ID), eq(PlaygroundResourceAction.UPDATE));
-            order.verify(gameWriteGate).lockForWrite(GAME_ID);
-            order.verify(gameSideRepository).findLeagueTeamIdById(HOME_SIDE_ID);
-            order.verify(permissionContext).assertLeagueAdmin(any(), any(), any());
-            verifyNoMoreInteractions(gameSideRepository);
-        }
-
-        @Test
-        void givesTheSideTheNameTheColorAndThePlayersOfItsLeagueTeam() {
-            GameSide refreshed = side(HOME_SIDE_ID, GAME_ID);
-            when(playerRepository.findUserIdsOnTeam(HOME_TEAM_ID)).thenReturn(Set.of(1L, 2L));
-            when(gameCommands.refreshSide(active, HOME_SIDE_ID, "Team " + HOME_TEAM_ID, "blue", Set.of(1L, 2L)))
-                    .thenReturn(refreshed);
-
-            assertThat(service.refreshSideFromTeam(HOME_SIDE_ID, principal())).isSameAs(refreshed);
-        }
-
-        @Test
-        void sideNotFound_throwsNotFound() {
-            when(gameSideRepository.findGameIdById(HOME_SIDE_ID)).thenReturn(Optional.empty());
-
-            assertThatThrownBy(() -> service.refreshSideFromTeam(HOME_SIDE_ID, principal()))
-                    .isInstanceOf(ResourceNotFoundException.class);
-        }
-
-        @Test
-        void aGameGoneOnceLocked_throwsNotFound() {
-            when(gameWriteGate.lockForWrite(GAME_ID)).thenReturn(Optional.empty());
-
-            assertThatThrownBy(() -> service.refreshSideFromTeam(HOME_SIDE_ID, principal()))
-                    .isInstanceOf(ResourceNotFoundException.class);
-        }
-
-        @Test
-        void aSideWithoutALeagueTeam_throwsNotFound_inAnArchivedLeagueToo() {
-            when(gameWriteGate.lockForWrite(GAME_ID)).thenReturn(Optional.of(archived));
-            when(gameSideRepository.findLeagueTeamIdById(HOME_SIDE_ID)).thenReturn(Optional.empty());
-
-            assertThatThrownBy(() -> service.refreshSideFromTeam(HOME_SIDE_ID, principal()))
-                    .isInstanceOf(ResourceNotFoundException.class);
-
-            verifyNoInteractions(gameCommands);
-        }
-
-        @Test
-        void aSideWhoseLeagueTeamIsGone_throwsNotFound() {
-            when(teamRepository.findById(HOME_TEAM_ID)).thenReturn(Optional.empty());
-
-            assertThatThrownBy(() -> service.refreshSideFromTeam(HOME_SIDE_ID, principal()))
-                    .isInstanceOf(ResourceNotFoundException.class);
-        }
-
-        @Test
-        void cerbosDenial_propagates() {
-            denyLeagueAdmin();
-
-            assertThatThrownBy(() -> service.refreshSideFromTeam(HOME_SIDE_ID, principal()))
-                    .isInstanceOf(InsufficientLeagueRoleException.class);
-
-            verifyNoInteractions(gameCommands);
-        }
-
-        @Test
-        void archived_admin_throwsLeagueArchived_sideUnchanged() {
-            when(gameWriteGate.lockForWrite(GAME_ID)).thenReturn(Optional.of(archived));
-
-            assertThatThrownBy(() -> service.refreshSideFromTeam(HOME_SIDE_ID, principal()))
-                    .isInstanceOfSatisfying(
-                            LeagueArchivedException.class,
-                            e -> assertThat(e.getLeagueId()).isEqualTo(LEAGUE_ID));
-
-            verify(permissionContext).assertLeagueAdmin(any(), any(), any());
-            verifyNoInteractions(teamRepository, gameCommands);
-        }
-
-        @Test
-        void archived_roleDenied_throwsInsufficientRole_notArchived() {
-            when(gameWriteGate.lockForWrite(GAME_ID)).thenReturn(Optional.of(archived));
-            denyLeagueAdmin();
-
-            assertThatThrownBy(() -> service.refreshSideFromTeam(HOME_SIDE_ID, principal()))
-                    .isInstanceOf(InsufficientLeagueRoleException.class);
-
-            verifyNoInteractions(gameCommands);
         }
     }
 }

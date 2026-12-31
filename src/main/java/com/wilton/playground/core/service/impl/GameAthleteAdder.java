@@ -5,7 +5,6 @@ import com.wilton.playground.core.domain.GameAthlete;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.repository.GameAthleteRepository;
 import com.wilton.playground.user.domain.Person;
-import com.wilton.playground.user.service.PersonService;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -20,16 +19,10 @@ import org.springframework.stereotype.Component;
 class GameAthleteAdder {
 
     private final GameAthleteRepository gameAthleteRepository;
-    private final PersonService personService;
 
     @Autowired
-    GameAthleteAdder(GameAthleteRepository gameAthleteRepository, PersonService personService) {
+    GameAthleteAdder(GameAthleteRepository gameAthleteRepository) {
         this.gameAthleteRepository = gameAthleteRepository;
-        this.personService = personService;
-    }
-
-    void addAccounts(GameSide side, Collection<Long> userIds) {
-        add(side, personService.getOwnPersons(userIds));
     }
 
     void add(GameSide side, Collection<Person> persons) {

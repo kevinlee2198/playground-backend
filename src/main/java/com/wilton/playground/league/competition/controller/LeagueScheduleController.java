@@ -8,15 +8,12 @@ import com.wilton.playground.common.exception.InputNotAcceptedException;
 import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
 import com.wilton.playground.common.exception.RefusedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
-import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.logging.FailureLog;
 import com.wilton.playground.common.reference.RequestReference;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.core.controller.dto.GameSideGraphQLDto;
 import com.wilton.playground.core.controller.dto.error.InvalidGameStatusTransitionError;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.service.MapPlaces;
 import com.wilton.playground.league.competition.controller.dto.CreateScheduledGameInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.CreateScheduledGameResponseGraphQLDto;
@@ -25,8 +22,6 @@ import com.wilton.playground.league.competition.controller.dto.CreateScheduledGa
 import com.wilton.playground.league.competition.controller.dto.CreateScheduledGamesBatchResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.ForfeitGameInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.ForfeitGameResponseGraphQLDto;
-import com.wilton.playground.league.competition.controller.dto.RefreshSideInputGraphQLDto;
-import com.wilton.playground.league.competition.controller.dto.RefreshSideResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.error.ArchivedLeagueTeamError;
 import com.wilton.playground.league.competition.controller.dto.error.InsufficientLeagueRoleError;
 import com.wilton.playground.league.competition.controller.dto.error.InvalidScheduleInputError;
@@ -174,22 +169,6 @@ class LeagueScheduleController {
             return refused("a forfeit", e);
         } catch (InvalidGameStatusTransitionException e) {
             return new InvalidGameStatusTransitionError(e.getMessage(), e.getCurrentStatus());
-        } catch (InsufficientLeagueRoleException e) {
-            return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
-        }
-    }
-
-    @PreAuthorize("isAuthenticated()")
-    @MutationMapping
-    public Object refreshSideFromTeam(
-            @Argument RefreshSideInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            GameSide side = scheduleService.refreshSideFromTeam(input.sideId(), principal);
-            return new RefreshSideResponseGraphQLDto(GameSideGraphQLDto.of(side));
-        } catch (GameNotFoundException | ResourceNotFoundException | WrongStateException e) {
-            return refused("a side's refresh", e);
-        } catch (LeagueArchivedException e) {
-            return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
         } catch (InsufficientLeagueRoleException e) {
             return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
         }

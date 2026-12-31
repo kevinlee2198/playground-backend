@@ -211,26 +211,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void refreshSide_archived_admin_returnsLeagueArchivedError() {
-        Competition competition = competition("UNLISTED");
-        assertThat(answer(
-                        admin,
-                        "updateLeagueTeam(input: { teamId: \"%d\", name: \"Renamed\" })"
-                                .formatted(competition.homeTeamId()),
-                        "updateLeagueTeam"))
-                .containsEntry("__typename", "UpdateLeagueTeamResponse");
-        archive(competition.leagueId());
-
-        assertLeagueArchived(
-                answer(
-                        admin,
-                        "refreshSideFromTeam(input: { sideId: \"%d\" })".formatted(competition.homeSideId()),
-                        "refreshSideFromTeam"),
-                competition);
-        assertThat(rosters.nameOfTeam(competition.homeSideId())).isEqualTo("Home");
-    }
-
-    @Test
     void forfeitGame_member_sameAnswerForArchivedAndActiveLeague() {
         Competition archived = competition("UNLISTED");
         Competition active = competition("UNLISTED");

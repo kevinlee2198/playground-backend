@@ -104,18 +104,6 @@ class LeagueScheduleReadFirstIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void refreshSide_strangerOnAPublicGameOfAnUnlistedLeague_isRefusedAsForAMissingSide() {
-        assertThat(refreshSide(stranger, unlistedLeagueSideId))
-                .containsEntry("__typename", "RefusedError")
-                .isEqualTo(refreshSide(stranger, MISSING_GAME_ID));
-    }
-
-    @Test
-    void refreshSide_strangerOnAPublicGame_getsInsufficientLeagueRole() {
-        assertThat(refreshSide(stranger, publicGameSideId)).containsEntry("__typename", "InsufficientLeagueRoleError");
-    }
-
-    @Test
     void forfeitAndMove_captainOfAPlayingTeam_isRefused() {
         String leagueId = fixtures.createLeague(fixtures.createOrganization("Captains Org"), "Captains", "PUBLIC");
         String seasonId = fixtures.createSeason(leagueId);
@@ -162,15 +150,6 @@ class LeagueScheduleReadFirstIntegrationTest extends AbstractIntegrationTest {
                         """.formatted(gameId, NEW_START))
                 .execute()
                 .path("updateGame")
-                .entity(ERROR_SHAPE)
-                .get();
-    }
-
-    private Map<String, Object> refreshSide(HttpGraphQlTester tester, String sideId) {
-        return tester.document("mutation { %s { __typename ... on Error { message } } }"
-                        .formatted(RosterMutations.refreshSide(sideId)))
-                .execute()
-                .path("refreshSideFromTeam")
                 .entity(ERROR_SHAPE)
                 .get();
     }

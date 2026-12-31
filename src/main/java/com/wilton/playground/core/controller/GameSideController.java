@@ -97,7 +97,7 @@ class GameSideController {
     public Object addSide(
             @Argument @Valid AddSideInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         AddSideRequest request = new AddSideRequest(
-                input.requestId(), input.gameId(), input.name(), input.description(), input.userIds(), null, null);
+                input.requestId(), input.gameId(), input.name(), input.description(), input.userIds(), null);
         return new AddSideResponseGraphQLDto(GameSideGraphQLDto.of(userRosterCommands.addSide(request, principal)));
     }
 

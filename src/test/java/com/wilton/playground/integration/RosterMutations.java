@@ -82,10 +82,6 @@ final class RosterMutations {
         return "removeSide(input: { id: %s })".formatted(sideId);
     }
 
-    static String refreshSide(Object sideId) {
-        return "refreshSideFromTeam(input: { sideId: %s })".formatted(sideId);
-    }
-
     static String sideFrom(HttpGraphQlTester caller, String call) {
         String field = call.substring(0, call.indexOf('('));
         String response = field.equals("addSide") ? SIDE_ADDED : ATHLETE_ADDED;

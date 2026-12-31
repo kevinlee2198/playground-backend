@@ -64,6 +64,11 @@ public class Person extends AbstractAuditingEntity<Long> {
         return person;
     }
 
+    /** Whether both are the same row, or belong to the same account: an account can have taken a typed name. */
+    public boolean isSameAs(Person other) {
+        return id != null && id.equals(other.getId()) || userId != null && userId.equals(other.getUserId());
+    }
+
     public Long getId() {
         return id;
     }

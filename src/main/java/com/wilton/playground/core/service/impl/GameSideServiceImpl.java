@@ -45,7 +45,6 @@ class GameSideServiceImpl implements GameSideService {
 
     private final GameSideRepository gameSideRepository;
     private final GameAthleteRepository gameAthleteRepository;
-    private final GameAthleteAdder gameAthleteAdder;
     private final SidePermissions sidePermissions;
     private final GameSides gameSides;
     private final GameAnswers gameAnswers;
@@ -59,7 +58,6 @@ class GameSideServiceImpl implements GameSideService {
     GameSideServiceImpl(
             GameSideRepository gameSideRepository,
             GameAthleteRepository gameAthleteRepository,
-            GameAthleteAdder gameAthleteAdder,
             SidePermissions sidePermissions,
             GameSides gameSides,
             GameAnswers gameAnswers,
@@ -70,7 +68,6 @@ class GameSideServiceImpl implements GameSideService {
             GameActions gameActions) {
         this.gameSideRepository = gameSideRepository;
         this.gameAthleteRepository = gameAthleteRepository;
-        this.gameAthleteAdder = gameAthleteAdder;
         this.sidePermissions = sidePermissions;
         this.gameSides = gameSides;
         this.gameAnswers = gameAnswers;
@@ -97,12 +94,9 @@ class GameSideServiceImpl implements GameSideService {
         side.setName(request.name());
         side.setDescription(request.description());
         side.setLeagueTeamId(request.leagueTeamId());
-        side.setColor(request.color());
         side.setRequestId(request.requestId());
         GameSide saved = gameSideRepository.save(side);
-        if (request.leagueTeamId() != null) {
-            gameAthleteAdder.addAccounts(saved, request.userIds());
-        } else if (!request.userIds().isEmpty()) {
+        if (!request.userIds().isEmpty()) {
             gameAnswers.putIn(locked, saved, personService.getOwnPersons(request.userIds()), null, principal.id());
         }
 

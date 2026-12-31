@@ -115,24 +115,6 @@ class GameScoreIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     @Test
-    void aRefreshedLeagueTeam_keepsItsScore() {
-        LeagueTestFixtures fixtures = new LeagueTestFixtures(owner.tester());
-        String leagueId = fixtures.createLeague(fixtures.createOrganization("Score Org"), "Score League", "PUBLIC");
-        String seasonId = fixtures.createSeason(leagueId);
-        String gameId = fixtures.scheduleGame(
-                seasonId, fixtures.createTeam(seasonId, "Home"), fixtures.createTeam(seasonId, "Away"), "PUBLIC");
-        Sides sides = sidesOf(gameId);
-        save(owner, sides, "{ points: 21 }", "{ points: 15 }");
-
-        Map<String, Object> refreshed = mutation(
-                owner,
-                RosterMutations.refreshSide(sides.first()),
-                "... on RefreshSideResponse { side { score { __typename ... on PointsScore { points } } } }");
-
-        assertThat(map(refreshed.get("side"))).containsEntry("score", points(21));
-    }
-
-    @Test
     void theHighestNumbers_areSaved() {
         Sides basketball = basketball("PUBLIC");
         Sides volleyball = plannedTeams(owner, "volleyball", "{ format: INDOOR }", "PUBLIC");

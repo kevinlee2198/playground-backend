@@ -315,7 +315,7 @@ class UserRosterCommandsImplTest {
     }
 
     private static AddSideRequest side(Long... userIds) {
-        return new AddSideRequest(REQUEST_ID, GAME_ID, "Home", null, Set.of(userIds), null, null);
+        return new AddSideRequest(REQUEST_ID, GAME_ID, "Home", null, Set.of(userIds), null);
     }
 
     private void permit(boolean allowed) {
