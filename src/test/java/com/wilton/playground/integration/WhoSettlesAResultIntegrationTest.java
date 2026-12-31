@@ -102,27 +102,28 @@ class WhoSettlesAResultIntegrationTest extends AbstractGameRecordingIntegrationT
     }
 
     @Test
-    void theOtherCaptainAndAnAdminOfNeitherTeamConfirm() {
-        assertOnly(
-                EnumSet.of(Person.ORGANIZATION_ADMIN, Person.LEAGUE_ADMIN, Person.BLUES_CAPTAIN),
-                CONFIRM,
-                confirm(),
-                () -> reportedBy(Person.REDS_CAPTAIN));
+    void theOtherCaptainAndEveryAdminConfirm() {
+        assertOnly(with(ADMINS, Person.BLUES_CAPTAIN), CONFIRM, confirm(), () -> reportedBy(Person.REDS_CAPTAIN));
     }
 
     @Test
-    void reportedByAPlayerOfBothTeams_onlyAnAdminOfNeitherConfirms() {
-        assertOnly(
-                EnumSet.of(Person.ORGANIZATION_ADMIN, Person.LEAGUE_ADMIN),
-                CONFIRM,
-                confirm(),
-                () -> reportedBy(Person.PLAYER_OF_BOTH));
+    void reportedByAPlayerOfBothTeams_onlyAnAdminConfirms() {
+        assertOnly(ADMINS, CONFIRM, confirm(), () -> reportedBy(Person.PLAYER_OF_BOTH));
     }
 
     @Test
-    void reportedByAnAdminOfNeitherTeam_eitherCaptainConfirms_andNoAdminWhoPlays() {
+    void reportedByAnAdminWhoPlays_everyAdminConfirms_andTheOtherCaptain() {
         assertOnly(
-                EnumSet.of(Person.ORGANIZATION_ADMIN, Person.LEAGUE_ADMIN, Person.REDS_CAPTAIN, Person.BLUES_CAPTAIN),
+                with(ADMINS, Person.BLUES_CAPTAIN),
+                CONFIRM,
+                confirm(),
+                () -> reportedBy(Person.ADMIN_WHO_PLAYS_FOR_THE_REDS));
+    }
+
+    @Test
+    void reportedByAnAdminOfNeitherTeam_eitherCaptainConfirms() {
+        assertOnly(
+                with(ADMINS, Person.REDS_CAPTAIN, Person.BLUES_CAPTAIN),
                 CONFIRM,
                 confirm(),
                 () -> reportedBy(Person.LEAGUE_ADMIN));

@@ -2,7 +2,7 @@
 name: GameResultSuite
 description: >-
   Both teams, the league's admins and its scorekeepers report a result. The captain of the team that did not report it
-  confirms it, or an admin or a scorekeeper who plays for neither team.
+  confirms it, or an admin, or a scorekeeper who plays for neither team.
 
 principals:
   reporter:
@@ -306,7 +306,7 @@ tests:
         resource: notReported
         actions: { report: EFFECT_DENY }
 
-  - name: the other team's captain confirms, or an admin of neither team
+  - name: the other team's captain confirms, or any admin of the league
     input:
       principals: *everybody
       resources: [reportedByTheReds]
@@ -341,7 +341,7 @@ tests:
         actions: { confirm: EFFECT_ALLOW }
       - principal: adminWhoPlaysForTheReds
         resource: reportedByTheReds
-        actions: { confirm: EFFECT_DENY }
+        actions: { confirm: EFFECT_ALLOW }
       - principal: adminWhoCaptainsTheBlues
         resource: reportedByTheReds
         actions: { confirm: EFFECT_ALLOW }
@@ -362,7 +362,7 @@ tests:
         actions: { confirm: EFFECT_DENY }
       - principal: adminWhoseTeamsAreNotKnown
         resource: reportedByTheReds
-        actions: { confirm: EFFECT_DENY }
+        actions: { confirm: EFFECT_ALLOW }
       - principal: visitor
         resource: reportedByTheReds
         actions: { confirm: EFFECT_DENY }
@@ -420,7 +420,7 @@ tests:
         resource: reportedForTheRedsByTheNowBluesCaptain
         actions: { confirm: EFFECT_DENY }
 
-  - name: an admin or a scorekeeper who reported for a team and has left it does not confirm their own report
+  - name: a scorekeeper who reported for a team and has left it does not confirm their own report, an admin does
     input:
       principals: [admin, scorekeeper]
       resources: [reportedForTheRedsByTheAdmin, reportedForTheRedsByTheScorekeeper]
@@ -428,7 +428,7 @@ tests:
     expected:
       - principal: admin
         resource: reportedForTheRedsByTheAdmin
-        actions: { confirm: EFFECT_DENY }
+        actions: { confirm: EFFECT_ALLOW }
       - principal: admin
         resource: reportedForTheRedsByTheScorekeeper
         actions: { confirm: EFFECT_ALLOW }
@@ -453,7 +453,7 @@ tests:
         actions: { confirm: EFFECT_DENY }
       - principal: adminWhoCaptainsTheBlues
         resource: reportedByAPlayerOfBoth
-        actions: { confirm: EFFECT_DENY }
+        actions: { confirm: EFFECT_ALLOW }
       - principal: admin
         resource: reportedByAPlayerOfBoth
         actions: { confirm: EFFECT_ALLOW }
@@ -475,7 +475,7 @@ tests:
         actions: { confirm: EFFECT_DENY }
       - principal: adminWhoPlaysForTheReds
         resource: reportedByTheAdmin
-        actions: { confirm: EFFECT_DENY }
+        actions: { confirm: EFFECT_ALLOW }
       - principal: admin
         resource: reportedByTheAdmin
         actions: { confirm: EFFECT_ALLOW }

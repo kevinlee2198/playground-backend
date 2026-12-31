@@ -56,9 +56,9 @@ extend type Mutation {
   reportGameResult(input: ReportGameResultInput!): ReportGameResultResult!
 
   """
-  Confirms a previously reported result, a win or a tie. Only the captain of the team that did not report it, or a league
-  admin or scorekeeper who plays for neither team, may; such an admin or scorekeeper also confirms their own report,
-  unless they were on one of the teams, or stood in for it, when they sent it.
+  Confirms a previously reported result, a win or a tie. Only the captain of the team that did not report it, a league
+  admin, or a scorekeeper who plays for neither team, may. An admin also confirms what they or their own team reported; a
+  scorekeeper their own report, unless they were on one of the teams, or stood in for it, when they sent it.
   The reporter who may not gets `SelfConfirmBlockedError`; anyone else who may not, the captain of the team that reported
   included, gets `InsufficientLeagueRoleError`.
   The result is read from the current scores, so a missing score returns `ScoreNotEnteredError`.
@@ -161,7 +161,7 @@ type GameResultAlreadyConfirmedError implements Error {
 }
 
 """
-The viewer reported the result, so they cannot confirm it. The captain of the other team, or a league admin or
+The viewer reported the result, so they cannot confirm it. The captain of the other team, a league admin, or a
 scorekeeper who plays for neither team, must confirm.
 """
 type SelfConfirmBlockedError implements Error {

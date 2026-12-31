@@ -650,8 +650,8 @@ enum GameAction {
   """
   REPORT_RESULT
   """
-  Confirm the result that waits, with confirmGameResult. For the captain of the team that did not report it, and for the
-  League's admins and scorekeepers who play for neither team.
+  Confirm the result that waits, with confirmGameResult. For the captain of the team that did not report it, for the
+  League's admins, also when they play, and for its scorekeepers who play for neither team.
   """
   CONFIRM_RESULT
   """Take the waiting result away, with disputeGameResult. For both captains, and for the League's admins."""

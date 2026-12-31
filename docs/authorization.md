@@ -198,7 +198,7 @@ When each operation is possible is in the table of actions below.
 | `FINALIZE_RESULTS` | Owner, editor or admin; the game is `COMPLETE` and was not logged after it was played | `finalizeGameResults` |
 | `UNFINALIZE_RESULTS` | Owner, editor or admin; the game is `FINALIZED` | `unfinalizeGameResults` |
 | `REPORT_RESULT` | In a league only: whoever is on the roster of either team, an admin or a scorekeeper; the game is `SCHEDULED`, `IN_PROGRESS` or `COMPLETE` and its result is not confirmed. For this and the next four see [League Game Results](#league-game-results) | `reportGameResult` |
-| `CONFIRM_RESULT` | The captain of the team that did not report, or an admin or scorekeeper who plays for neither team; as `REPORT_RESULT`, and a report waits | `confirmGameResult` |
+| `CONFIRM_RESULT` | The captain of the team that did not report, an admin, or a scorekeeper who plays for neither team; as `REPORT_RESULT`, and a report waits | `confirmGameResult` |
 | `DISPUTE_RESULT` | The captain of either team, or an admin; as `CONFIRM_RESULT` | `disputeGameResult` |
 | `REOPEN_RESULT` | An admin of the league; the game is `FINALIZED` with a confirmed result | `voidGameResult` |
 | `FORFEIT` | An admin of the league; when `REPORT_RESULT` is possible | `forfeitGame` |
@@ -496,7 +496,7 @@ One side reports the result of a league game and the other side confirms it. "Ad
 | Operation | Who Can Do It                                                 | GraphQL             |
 | --------- | ------------------------------------------------------------- | ------------------- |
 | Report    | Whoever is on the roster of either team, an admin or a scorekeeper | `reportGameResult` |
-| Confirm   | The captain of the team that did not report it, or an admin or scorekeeper who plays for neither team | `confirmGameResult` |
+| Confirm   | The captain of the team that did not report it, an admin, or a scorekeeper who plays for neither team | `confirmGameResult` |
 | Dispute   | The captain of either team, or an admin                       | `disputeGameResult` |
 | Void      | An admin                                                      | `voidGameResult`    |
 | Forfeit   | An admin                                                      | `forfeitGame`       |
@@ -505,8 +505,9 @@ One side reports the result of a league game and the other side confirms it. "Ad
 
 **Which team reported** is settled when the result is reported: every team of the game whose captain the reporter is, or that they play for in the league or in this game. Changing teams or captains afterwards does not change it. Reporting again does: the rule follows the latest report.
 
-- Nobody who plays for a team that reported may confirm, whoever on the team reported it, and neither may the reporter. A captain who also plays for the other team may therefore not confirm that team's report.
-- An admin or a scorekeeper who plays for neither team may confirm, also their own report, unless they sent it for a team, as a player who has left it since or as a stand-in. One who plays for a team has the rights of a player or captain here: they confirm only as the captain of the team that did not report.
+- An admin may confirm every result, also when they play for one of the teams, and also what their own team or they themselves reported.
+- Nobody else who plays for a team that reported may confirm, whoever on the team reported it, and neither may the reporter. A captain who also plays for the other team may therefore not confirm that team's report.
+- A scorekeeper who plays for neither team may confirm, also their own report, unless they sent it for a team, as a player who has left it since or as a stand-in. One who plays for a team has the rights of a player or captain here: they confirm only as the captain of the team that did not report.
 - A report by someone of neither team, such as an admin who does not play, may be confirmed by the captain of either team.
 - A report by someone of both teams, and a report by a team whose captain also captains the other team, can be confirmed only by an admin or a scorekeeper who plays for neither.
 
