@@ -4,5 +4,6 @@ public enum GroupAction implements CommunityAction {
     UPDATE,
     ADD_MEMBER,
     INVITE,
+    ADD_GAME,
     LEAVE
 }

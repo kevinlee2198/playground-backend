@@ -19,5 +19,6 @@ public record LogGameInputGraphQLDto(
         String description,
         @Valid PlaceInputGraphQLDto place,
         @Size(max = 50) String court,
-        @NotNull GameVisibility visibility)
+        @NotNull GameVisibility visibility,
+        Long groupId)
         implements HasPlaceInput {}

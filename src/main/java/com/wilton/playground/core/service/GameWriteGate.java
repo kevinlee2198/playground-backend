@@ -22,6 +22,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -61,7 +62,12 @@ public class GameWriteGate {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<LockedGame> lockForWrite(Long gameId) {
-        GameParentLock parentLock = lockParentsOf(List.of(gameId));
+        return lockForWrite(gameId, null);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<LockedGame> lockForWrite(Long gameId, Long newGroupId) {
+        GameParentLock parentLock = lockParentsOf(List.of(gameId), newGroupId);
         return gameRepository.findWithLockById(gameId).map(game -> new LockedGame(game, parentLock));
     }
 
@@ -85,12 +91,19 @@ public class GameWriteGate {
         if (gameIds.isEmpty()) {
             return new GameParentLock(Map.of(), Set.of());
         }
+        return lockParentsOf(gameIds, null);
+    }
+
+    private GameParentLock lockParentsOf(Collection<Long> gameIds, Long newGroupId) {
         Map<Long, GameParent> parentsByGameId = new HashMap<>();
         for (GameParentRow row : gameRepository.findParentsByIdIn(gameIds)) {
             parentsByGameId.put(row.getId(), new GameParent(row.getLeagueId(), row.getGroupId()));
         }
-        ArchivedParents archived =
-                lookup.lockArchived(leagueIds(parentsByGameId.values()), groupIds(parentsByGameId.values()));
+        Set<Long> groupIds = new HashSet<>(groupIds(parentsByGameId.values()));
+        if (newGroupId != null) {
+            groupIds.add(newGroupId);
+        }
+        ArchivedParents archived = lookup.lockArchived(leagueIds(parentsByGameId.values()), groupIds);
         return new GameParentLock(parentsByGameId, readOnly(parentsByGameId, archived));
     }
 
@@ -160,14 +173,14 @@ public class GameWriteGate {
 
         /**
          * Throws {@link GameParentLockMismatchException} unless the pre-read covered the loaded {@code game} with the
-         * parent it has now. Call right after the game is loaded (locked or not). Parent columns are written only at
-         * insert, so this fires only for a game inserted between the pre-read and the load; the transaction then
-         * rolls back with nothing written.
+         * parent it has now. Call right after the game is loaded (locked or not). It fires for a game that moved into a
+         * group or out of one, or was inserted, between the pre-read and the load. It is a refusal, so the person tries
+         * again; the transaction rolls back with nothing written.
          */
         public void requireCovers(Game game) {
             GameParent parent = parentsByGameId.get(game.getId());
             if (!new GameParent(game.getLeagueId(), game.getGroupId()).equals(parent)) {
-                throw new GameParentLockMismatchException(game.getId());
+                throw new GameParentLockMismatchException();
             }
         }
     }

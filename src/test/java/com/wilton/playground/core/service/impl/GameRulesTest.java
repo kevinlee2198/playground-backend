@@ -60,6 +60,7 @@ class GameRulesTest {
     private static final Map<GameAction, Set<GameStatus>> POSSIBLE_WHEN = Map.ofEntries(
             entry(GameAction.UPDATE, NOT_CALLED_OFF),
             entry(GameAction.SET_VISIBILITY, NOT_CALLED_OFF),
+            entry(GameAction.CHANGE_GROUP, NOT_CALLED_OFF),
             entry(GameAction.DELETE, EVERY_STATUS),
             entry(GameAction.START, EnumSet.of(GameStatus.SCHEDULED)),
             entry(GameAction.END, EnumSet.of(GameStatus.IN_PROGRESS)),
@@ -225,6 +226,7 @@ class GameRulesTest {
         void anAthlete_leavesAGameThatHasBegun_butNoneOfALeague(boolean inLeague, boolean begun, boolean expected) {
             GameState state = new GameState(
                     GameStatus.SCHEDULED,
+                    false,
                     false,
                     inLeague,
                     false,
@@ -513,6 +515,7 @@ class GameRulesTest {
             return Stream.of(
                     Arguments.of(GameAction.UPDATE, "game", PlaygroundResourceAction.UPDATE),
                     Arguments.of(GameAction.SET_VISIBILITY, "game", PlaygroundResourceAction.SET_VISIBILITY),
+                    Arguments.of(GameAction.CHANGE_GROUP, "game", PlaygroundResourceAction.CHANGE_GROUP),
                     Arguments.of(GameAction.DELETE, "game", PlaygroundResourceAction.DELETE),
                     Arguments.of(GameAction.START, "game", PlaygroundResourceAction.START),
                     Arguments.of(GameAction.END, "game", PlaygroundResourceAction.END),
@@ -559,6 +562,7 @@ class GameRulesTest {
         void puttingInOnASide_andTheResult_nameTheLeagueTeams() {
             GameState leagueGame = new GameState(
                     GameStatus.SCHEDULED,
+                    false,
                     false,
                     true,
                     false,
@@ -637,6 +641,7 @@ class GameRulesTest {
         private static GameState inALeague(AthletePlaceRow athlete) {
             return new GameState(
                     GameStatus.IN_PROGRESS,
+                    false,
                     false,
                     true,
                     false,
@@ -824,6 +829,7 @@ class GameRulesTest {
         return new GameState(
                 state.status(),
                 state.recorded(),
+                state.ofSeries(),
                 state.inLeague(),
                 state.closedByItsLeague(),
                 state.begun(),
@@ -842,6 +848,7 @@ class GameRulesTest {
         return new GameState(
                 state.status(),
                 state.recorded(),
+                state.ofSeries(),
                 state.inLeague(),
                 state.closedByItsLeague(),
                 state.begun(),
@@ -864,6 +871,7 @@ class GameRulesTest {
         return new GameState(
                 state.status(),
                 state.recorded(),
+                state.ofSeries(),
                 true,
                 closed,
                 state.begun(),
@@ -893,6 +901,7 @@ class GameRulesTest {
                 recorded,
                 false,
                 false,
+                false,
                 begun,
                 !begun,
                 true,
@@ -909,6 +918,7 @@ class GameRulesTest {
         return new GameState(
                 scheduled.status(),
                 scheduled.recorded(),
+                scheduled.ofSeries(),
                 scheduled.inLeague(),
                 scheduled.closedByItsLeague(),
                 true,
@@ -927,6 +937,7 @@ class GameRulesTest {
         return new GameState(
                 state.status(),
                 state.recorded(),
+                state.ofSeries(),
                 state.inLeague(),
                 state.closedByItsLeague(),
                 state.begun(),

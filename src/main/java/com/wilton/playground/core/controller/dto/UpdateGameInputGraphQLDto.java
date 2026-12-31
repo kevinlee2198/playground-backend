@@ -21,4 +21,5 @@ public record UpdateGameInputGraphQLDto(
         ArgumentValue<GameVisibility> visibility,
         ArgumentValue<StatEntryMode> statEntryMode,
         ArgumentValue<Integer> places,
-        ArgumentValue<GameKind> kind) {}
+        ArgumentValue<GameKind> kind,
+        ArgumentValue<Long> groupId) {}

@@ -1,6 +1,7 @@
 package com.wilton.playground.core.controller.converter;
 
 import com.wilton.playground.common.api.geo.converter.PlaceInputs;
+import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.controller.dto.CreateGameInputGraphQLDto;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
 import org.springframework.core.convert.converter.Converter;
@@ -17,8 +18,11 @@ public class CreateGameInputGraphQLDtoToCreateGameRequest
         destination.setDescription(source.description());
         destination.setPlace(PlaceInputs.toPlace(source));
         destination.setPlaces(source.places());
+        destination.setGroupId(source.groupId());
         if (source.visibility() != null) {
             destination.setVisibility(source.visibility());
+        } else if (source.groupId() != null) {
+            destination.setVisibility(GameVisibility.PRIVATE);
         }
         if (source.statEntryMode() != null) {
             destination.setStatEntryMode(source.statEntryMode());

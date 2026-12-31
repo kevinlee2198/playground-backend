@@ -483,8 +483,8 @@ type Game implements Node {
   localStart: LocalDateTime!
   """
   IANA time zone of the place where the game is played, e.g. "America/New_York".
-  From the coordinates of the place; without them the zone of the league or group, or else of the device that made
-  the game.
+  From the coordinates of the place; without them the zone of the league, or of the group for a weekly game, or else of
+  the device that made the game.
   """
   timeZone: String!
   """The planned end. Null when none was planned. Ending the game does not change it."""
@@ -616,6 +616,12 @@ enum GameAction {
   admins, and for nobody while the League is UNLISTED.
   """
   SET_VISIBILITY
+  """
+  Change what Group the game is in, with updateGame. While the game belongs to nothing, for its owner: move it into a
+  Group. In a Group, for the Group's admins: take it out, but not while the game has no owner, because then nobody would
+  run it. False for a game made by a weekly series, a League's game and a cancelled one.
+  """
+  CHANGE_GROUP
   """
   For the owner, and for the admins of the game's League or Group. In a League only for its admins, and for nobody once
   the result is final or the game was forfeited.
@@ -1009,7 +1015,8 @@ input CreateGameInput {
   """Where at the place, such as "Court 3". At most 50 characters, and only together with a place."""
   court: String
   """
-  Defaults to PUBLIC if not provided.
+  Defaults to PUBLIC if not provided, and to PRIVATE in a Group. A Group's game accepts PUBLIC, LINK or PRIVATE; anything
+  else returns an InputError. Only the Group's admins may choose PUBLIC or LINK.
   """
   visibility: GameVisibility
   """
@@ -1018,6 +1025,11 @@ input CreateGameInput {
   statEntryMode: StatEntryMode
   """How many people can be in. Omit for no limit."""
   places: PositiveInt
+  """
+  The Group the game is planned in, for a viewer with Group.can(action: ADD_GAME). Its members then answer the game
+  without an invitation, and the viewer owns it but is not in it until they answer. Omit for a game of no Group.
+  """
+  groupId: ID
 }
 
 """When a game was played, at the place."""
@@ -1065,8 +1077,13 @@ input LogGameInput {
   place: PlaceInput
   """Where at the place, such as "Court 3". At most 50 characters, and only together with a place."""
   court: String
-  """LINK or PRIVATE; any other returns an InputError."""
+  """LINK or PRIVATE; any other returns an InputError. In a Group only its admins may choose LINK."""
   visibility: GameVisibility!
+  """
+  The Group whose game this was, for a viewer with Group.can(action: ADD_GAME). Everybody in it sees the game. Omit for a
+  game of no Group.
+  """
+  groupId: ID
 }
 
 type LogGameResponse {
@@ -1127,6 +1144,12 @@ input UpdateGameInput {
   InputError.
   """
   kind: GameKind
+  """
+  Omit to leave unchanged. A Group moves the game into it, null takes the game out of its Group. Either needs
+  can(action: CHANGE_GROUP), and moving in also Group.can(action: ADD_GAME). A game of one Group goes into another only
+  after it was taken out. Moving in turns PROTECTED into PRIVATE; otherwise who can view the game stays as chosen.
+  """
+  groupId: ID
 }
 
 """
@@ -1258,7 +1281,7 @@ type ResumeGameResponse {
   game: Game!
 }
 
-union CreateGameResult = CreateGameResponse | RefusedError
+union CreateGameResult = CreateGameResponse | RefusedError | InputError
 union LogGameResult = LogGameResponse | RefusedError | InputError | RateLimitedError
 union UpdateGameResult = UpdateGameResponse | RefusedError | InputError
 union SaveGameScoreResult = SaveGameScoreResponse | RefusedError | InputError

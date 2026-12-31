@@ -58,6 +58,11 @@ final class GameRules {
                     EDIT,
                     notCalledOff().and(when(state -> !state.closedByItsLeague()))),
             rule(
+                    GameAction.CHANGE_GROUP,
+                    game(PlaygroundResourceAction.CHANGE_GROUP),
+                    EDIT,
+                    notCalledOff().and(when(state -> !state.ofSeries()))),
+            rule(
                     GameAction.DELETE,
                     game(PlaygroundResourceAction.DELETE),
                     DELETE,

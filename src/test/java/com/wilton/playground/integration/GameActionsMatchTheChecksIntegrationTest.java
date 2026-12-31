@@ -24,6 +24,7 @@ import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegra
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.ARCHIVED_GROUP;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.ARCHIVED_LEAGUE;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.ARCHIVED_ONE_TEAM;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.ARCHIVED_PLANNED_IN_A_GROUP;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.ARCHIVED_SINGLES;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.FOOTBALL;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.FULL_SINGLES;
@@ -37,6 +38,7 @@ import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegra
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.MEMBER_AND_GUEST;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.ONE_TEAM;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.PICKUP;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.PLANNED_IN_A_GROUP;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.PROTECTED;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.PROTECTED_SINGLES;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.PUBLIC_GROUP;
@@ -63,6 +65,7 @@ import com.wilton.playground.core.service.UrlResolutionService;
 import com.wilton.playground.core.service.dto.UrlResolutionResult;
 import com.wilton.playground.resource.domain.FileFormat;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -90,6 +93,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
 
     private static final String UPDATE = "updateGame(input: { id: %1$s, description: \"Later\" })";
     private static final String SET_VISIBILITY = "updateGame(input: { id: %1$s, visibility: PRIVATE })";
+    private static final String TAKE_OUT = "updateGame(input: { id: %1$s, groupId: null })";
     private static final String DELETE = "deleteGame(input: { id: %1$s })";
     private static final String START = "startGame(input: { id: %1$s })";
     private static final String END = "endGame(input: { id: %1$s })";
@@ -217,7 +221,9 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
         ARCHIVED_LEAGUE,
         GROUP,
         PUBLIC_GROUP,
+        PLANNED_IN_A_GROUP,
         ARCHIVED_GROUP,
+        ARCHIVED_PLANNED_IN_A_GROUP,
         ARCHIVED_ONE_TEAM,
         ARCHIVED_SINGLES
     }
@@ -343,6 +349,11 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 row(SET_VISIBILITY, GameAction.SET_VISIBILITY, PLAYER, PICKUP, SCHEDULED, REFUSED),
                 row(SET_VISIBILITY, GameAction.SET_VISIBILITY, OWNER, PICKUP, CANCELLED, REFUSED),
                 row(SET_VISIBILITY, GameAction.SET_VISIBILITY, OWNER, ARCHIVED_LEAGUE, SCHEDULED, REFUSED),
+                row(TAKE_OUT, GameAction.CHANGE_GROUP, GROUP_ADMIN, PLANNED_IN_A_GROUP, SCHEDULED, ALLOWED),
+                row(TAKE_OUT, GameAction.CHANGE_GROUP, OWNER, PLANNED_IN_A_GROUP, SCHEDULED, REFUSED),
+                row(TAKE_OUT, GameAction.CHANGE_GROUP, GROUP_ADMIN, PLANNED_IN_A_GROUP, CANCELLED, REFUSED),
+                row(TAKE_OUT, GameAction.CHANGE_GROUP, GROUP_ADMIN, GROUP, SCHEDULED, REFUSED),
+                row(TAKE_OUT, GameAction.CHANGE_GROUP, GROUP_ADMIN, ARCHIVED_PLANNED_IN_A_GROUP, SCHEDULED, REFUSED),
                 row(UPDATE, GameAction.UPDATE, PLAYER, PICKUP, SCHEDULED, REFUSED),
                 row(UPDATE, GameAction.UPDATE, OWNER, PICKUP, CANCELLED, REFUSED),
                 row(UPDATE, GameAction.UPDATE, OWNER, LEAGUE, FORFEITED, REFUSED),
@@ -839,7 +850,13 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 }
                 yield scene;
             }
-            case GROUP, PUBLIC_GROUP, ARCHIVED_GROUP, ARCHIVED_ONE_TEAM, ARCHIVED_SINGLES -> {
+            case GROUP,
+                    PUBLIC_GROUP,
+                    PLANNED_IN_A_GROUP,
+                    ARCHIVED_GROUP,
+                    ARCHIVED_PLANNED_IN_A_GROUP,
+                    ARCHIVED_ONE_TEAM,
+                    ARCHIVED_SINGLES -> {
                 Account groupOwner = account("match-group-owner");
                 GroupTestFixtures groups = new GroupTestFixtures(groupOwner.tester());
                 String groupId = groups.createGroup("Match");
@@ -851,11 +868,17 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 Account member = account("match-group-member");
                 groups.addMember(groupId, member.tester(), member.id());
                 people.put(GROUP_MEMBER, member);
-                String gameId = groups.firstGameOwnedBy(
-                        owner.id(),
-                        place == ARCHIVED_SINGLES
-                                ? groups.createSinglesSeries(groupId)
-                                : groups.createGameSeries(groupId));
+                String gameId =
+                        switch (place) {
+                            case PLANNED_IN_A_GROUP, ARCHIVED_PLANNED_IN_A_GROUP ->
+                                createdGame(
+                                        owner,
+                                        createGame(BASKETBALL, "PRIVATE", Duration.ofDays(1), null)
+                                                .replace("places: null", "groupId: " + groupId));
+                            case ARCHIVED_SINGLES ->
+                                groups.firstGameOwnedBy(owner.id(), groups.createSinglesSeries(groupId));
+                            default -> groups.firstGameOwnedBy(owner.id(), groups.createGameSeries(groupId));
+                        };
                 if (place == ARCHIVED_ONE_TEAM) {
                     addTeam(owner, gameId, "Home");
                 } else if (place != ARCHIVED_SINGLES) {
@@ -866,7 +889,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                     change(groupOwner, "updateGame(input: { id: %s, visibility: PUBLIC })".formatted(gameId));
                 }
                 Scene scene = finished(gameId, row, people);
-                if (place != GROUP && place != PUBLIC_GROUP) {
+                if (place != GROUP && place != PUBLIC_GROUP && place != PLANNED_IN_A_GROUP) {
                     change(groupOwner, "archiveGroup(groupId: %s)".formatted(groupId));
                 }
                 yield scene;

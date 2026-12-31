@@ -331,6 +331,15 @@ class GameAnswers {
         return gameGroupMembers.accountIdsByGroupId(Set.of(groupId)).getOrDefault(groupId, Set.of())::contains;
     }
 
+    void forgetMembersWhoCannotCome(Game gameOfAGroup) {
+        Predicate<Long> isMember = accountsExpectedIn(gameOfAGroup);
+        gameAthleteRepository.deleteAll(gameAthleteRepository.findByGame_IdOrderByIdAsc(gameOfAGroup.getId()).stream()
+                .filter(athlete -> athlete.getAnswer() == GameAnswer.OUT)
+                .filter(athlete -> athlete.getPerson().getUserId() != null
+                        && isMember.test(athlete.getPerson().getUserId()))
+                .toList());
+    }
+
     void takeSideAway(LockedGame locked, GameSide side, Long actorId) {
         Game game = locked.game();
         List<GameAthlete> onSide = gameAthleteRepository.findByGame_IdOrderByIdAsc(game.getId()).stream()

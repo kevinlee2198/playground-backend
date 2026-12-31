@@ -19,6 +19,7 @@ public class UpdateGameRequest {
     private ArgumentValue<StatEntryMode> statEntryMode = ArgumentValue.omitted();
     private ArgumentValue<Integer> places = ArgumentValue.omitted();
     private ArgumentValue<GameKind> kind = ArgumentValue.omitted();
+    private ArgumentValue<Long> groupId = ArgumentValue.omitted();
 
     public Long getId() {
         return id;
@@ -98,5 +99,13 @@ public class UpdateGameRequest {
 
     public void setKind(ArgumentValue<GameKind> kind) {
         this.kind = kind;
+    }
+
+    public ArgumentValue<Long> getGroupId() {
+        return groupId;
+    }
+
+    public void setGroupId(ArgumentValue<Long> groupId) {
+        this.groupId = groupId;
     }
 }

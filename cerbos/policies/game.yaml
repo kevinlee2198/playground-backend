@@ -143,6 +143,24 @@ resourcePolicy:
           expr: request.resource.attr.game_belongs_to == "NOTHING"
 
     - actions:
+        - change_group
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_owner
+      condition:
+        match:
+          expr: request.resource.attr.game_belongs_to == "NOTHING"
+
+    - actions:
+        - change_group
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_group_admin
+      condition:
+        match:
+          expr: has(request.resource.attr.game_owner_id)
+
+    - actions:
         - set_visibility
         - delete
       effect: EFFECT_ALLOW
