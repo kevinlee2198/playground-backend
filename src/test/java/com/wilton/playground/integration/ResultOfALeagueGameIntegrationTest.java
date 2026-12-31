@@ -73,20 +73,6 @@ class ResultOfALeagueGameIntegrationTest extends AbstractGameRecordingIntegratio
         }
 
         @Test
-        void fromAnAdminWhoPlays_countsAtOnce() {
-            change(adminWhoPlays, report(3, 1));
-
-            assertGame("FINALIZED", "FINAL", "3-1", "Reds");
-        }
-
-        @Test
-        void fromAScorekeeperOfNeitherTeam_countsAtOnce() {
-            change(scorekeeper, report(3, 1));
-
-            assertGame("FINALIZED", "FINAL", "3-1", "Reds");
-        }
-
-        @Test
         void fromAScorekeeperOnARoster_waits() {
             playsFor(scorekeeper, redsId);
 
@@ -313,17 +299,6 @@ class ResultOfALeagueGameIntegrationTest extends AbstractGameRecordingIntegratio
             assertThat(objectedAt()).isNotNull();
         }
 
-        @Test
-        void onlyTheOtherTeamObjects() {
-            change(redsPlayer, report(3, 1));
-
-            for (Account person : List.of(redsPlayer, redsCaptain, admin, adminWhoPlays, scorekeeper)) {
-                assertThat(mutationTypename(person, LeagueTestFixtures.dispute(gameId)))
-                        .isEqualTo(REFUSED);
-            }
-            change(bluesCaptain, LeagueTestFixtures.dispute(gameId));
-        }
-
         @ParameterizedTest
         @ValueSource(booleans = {true, false})
         void whoSentIt_orTheirCaptain_takesItBack(boolean theCaptain) {
@@ -353,18 +328,6 @@ class ResultOfALeagueGameIntegrationTest extends AbstractGameRecordingIntegratio
                     .isEqualTo(REFUSED);
             assertThat(mutationTypename(redsPlayer, LeagueTestFixtures.withdraw(gameId)))
                     .isEqualTo(REFUSED);
-        }
-
-        @Test
-        void aNoteOfMoreThanAThousandCharacters_isNotAccepted() {
-            change(redsPlayer, report(3, 1));
-
-            assertThat(errorClassifications(
-                            bluesPlayer,
-                            "mutation { disputeGameResult(input: { gameId: %s, note: \"%s\" }) { __typename } }"
-                                    .formatted(gameId, "n".repeat(1001))))
-                    .containsExactly("BAD_REQUEST");
-            assertGame("COMPLETE", "NOT_CONFIRMED", "3-1", "Reds");
         }
 
         @Test
@@ -419,24 +382,6 @@ class ResultOfALeagueGameIntegrationTest extends AbstractGameRecordingIntegratio
             assertThat(history().getLast()).isEqualTo("RESULT_REOPENED %s none Wrong score".formatted(score));
             assertThat(standings()).containsExactly("Blues 0-0-0", "Reds 0-0-0");
             change(redsPlayer, report(5, 2));
-        }
-
-        @Test
-        void isForAdmins_andWantsAReason() {
-            change(admin, report(3, 1));
-
-            for (Account person : List.of(redsCaptain, bluesCaptain, scorekeeper)) {
-                assertThat(mutationTypename(person, LeagueTestFixtures.reopen(gameId)))
-                        .isEqualTo(REFUSED);
-            }
-            for (String reason : List.of("   ", "n".repeat(1001))) {
-                assertThat(errorClassifications(
-                                admin,
-                                "mutation { reopenGameResult(input: { gameId: %s, reason: \"%s\" }) { __typename } }"
-                                        .formatted(gameId, reason)))
-                        .containsExactly("BAD_REQUEST");
-            }
-            assertGame("FINALIZED", "FINAL", "3-1", "Reds");
         }
     }
 

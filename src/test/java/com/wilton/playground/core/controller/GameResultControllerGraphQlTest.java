@@ -28,7 +28,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.graphql.ResponseError;
@@ -86,10 +85,11 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
         verify(gameResults).forfeit(GAME_ID, null, principal);
     }
 
-    @ParameterizedTest
-    @ValueSource(ints = {0, 1001})
-    void aReasonThatIsMissingOrTooLong_isABadRequest(int length) {
-        assertBadRequest("reopenGameResult(input: { gameId: 200, reason: \"%s\" })".formatted("x".repeat(length)));
+    @Test
+    void aReasonThatIsBlankOrTooLong_isABadRequest() {
+        for (String reason : List.of("", "   ", "x".repeat(1001))) {
+            assertBadRequest("reopenGameResult(input: { gameId: 200, reason: \"%s\" })".formatted(reason));
+        }
     }
 
     @Test

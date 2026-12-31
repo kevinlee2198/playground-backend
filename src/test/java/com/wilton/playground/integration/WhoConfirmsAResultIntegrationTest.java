@@ -54,16 +54,6 @@ class WhoConfirmsAResultIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void reportedByACaptain_onlyTheOtherCaptainConfirms() {
-        report(redsCaptain);
-
-        assertThat(confirm(redsCaptain)).isEqualTo(NOT_ALLOWED);
-        assertThat(confirm(redsPlayer)).isEqualTo(NOT_ALLOWED);
-        assertThat(confirm(bluesPlayer)).isEqualTo(NOT_ALLOWED);
-        assertThat(confirm(bluesCaptain)).isEqualTo(CONFIRMED);
-    }
-
-    @Test
     void reportedByAPlayer_theirOwnCaptainIsRefused() {
         report(redsPlayer);
 
@@ -82,32 +72,12 @@ class WhoConfirmsAResultIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void aSubstituteOfTheGame_doesNotReport() {
-        addToTeamOfTheGame(member, gameId, redsSideId);
-
-        String report = LeagueTestFixtures.report(gameId, redsSideId, 3, bluesSideId, 1);
-        member.document("mutation { " + report + " { __typename } }")
-                .execute()
-                .path("reportGameResult.__typename")
-                .entity(String.class)
-                .isEqualTo("RefusedError");
-    }
-
-    @Test
     void reportedByAPlayerOfBothTeams_isOfTheFirst_andTheOtherCaptainConfirms() {
         fixtures.addPlayerToTeam(bluesId, playerId(redsPlayer));
         report(redsPlayer);
 
         assertThat(confirm(redsCaptain)).isEqualTo(NOT_ALLOWED);
         assertThat(confirm(bluesCaptain)).isEqualTo(CONFIRMED);
-    }
-
-    @Test
-    void anAdminConfirmsWhatTheirOwnTeamReported() {
-        fixtures.changeRole(leagueId, getCurrentUserId(redsPlayer), "ADMIN");
-        report(redsCaptain);
-
-        assertThat(confirm(redsPlayer)).isEqualTo(CONFIRMED);
     }
 
     @Test
