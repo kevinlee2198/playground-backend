@@ -8,6 +8,7 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.league.casual.service.SeriesRegulars;
 import com.wilton.playground.league.competition.domain.LeagueTeamPlayer;
+import com.wilton.playground.league.competition.event.TeamPlayerLeftEvent;
 import com.wilton.playground.league.competition.repository.LeagueTeamPlayerRepository;
 import com.wilton.playground.league.exception.LastAdminException;
 import com.wilton.playground.league.shared.domain.Community;
@@ -316,6 +317,11 @@ class MembershipServiceImpl implements MembershipService {
         places.stream()
                 .filter(LeagueTeamPlayer::isCaptain)
                 .forEach(captain -> inviteLinkRepository.revokeOfTeam(captain.getTeamId(), now, actorUserId));
+        Set<Long> openTeamIds = teamPlayerRepository.findOpenTeamIds(
+                places.stream().map(LeagueTeamPlayer::getTeamId).collect(Collectors.toSet()));
+        places.stream()
+                .filter(place -> openTeamIds.contains(place.getTeamId()))
+                .forEach(place -> eventPublisher.publishEvent(new TeamPlayerLeftEvent(leagueId, place, actorUserId)));
     }
 
     private Community lockedCommunityOf(Long membershipId, PlaygroundPrincipal principal) {

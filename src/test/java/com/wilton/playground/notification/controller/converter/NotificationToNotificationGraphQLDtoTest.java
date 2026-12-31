@@ -1,6 +1,7 @@
 package com.wilton.playground.notification.controller.converter;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.wilton.playground.notification.controller.dto.AddedToGameNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameCancelledNotificationGraphQLDto;
@@ -22,6 +23,8 @@ import com.wilton.playground.notification.controller.dto.MemberRemovedNotificati
 import com.wilton.playground.notification.controller.dto.NotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ReportDecidedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.SeasonStatusChangedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.TeamPlayerJoinedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.TeamPlayerLeftNotificationGraphQLDto;
 import com.wilton.playground.notification.domain.Notification;
 import com.wilton.playground.notification.domain.NotificationTemplate;
 import java.time.Instant;
@@ -79,6 +82,19 @@ class NotificationToNotificationGraphQLDtoTest {
                     convert(NotificationTemplate.MEMBER_REMOVED, Map.of("communityId", 11));
             assertThat(dto.getCommunityId()).isEqualTo(11L);
             assertThat(dto.getActorId()).isNull();
+        }
+
+        @Test
+        void teamPlayerJoinedAndLeft() {
+            Map<String, Object> tokens = Map.of("teamPlayerId", 12, "actorId", 1);
+
+            assertThat(List.of(
+                            convert(NotificationTemplate.TEAM_PLAYER_JOINED, tokens),
+                            convert(NotificationTemplate.TEAM_PLAYER_LEFT, tokens)))
+                    .hasExactlyElementsOfTypes(
+                            TeamPlayerJoinedNotificationGraphQLDto.class, TeamPlayerLeftNotificationGraphQLDto.class)
+                    .extracting("teamPlayerId", "actorId")
+                    .containsOnly(tuple(12L, 1L));
         }
 
         @Test

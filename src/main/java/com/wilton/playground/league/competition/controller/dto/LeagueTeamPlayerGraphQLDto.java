@@ -16,7 +16,7 @@ public record LeagueTeamPlayerGraphQLDto(
                 player.getPerson().getId(),
                 player.getUserId(),
                 player.getPerson().getName(),
-                player.isCaptain(),
+                player.isCaptain() && player.getEndedAt() == null,
                 player.getNumber());
     }
 

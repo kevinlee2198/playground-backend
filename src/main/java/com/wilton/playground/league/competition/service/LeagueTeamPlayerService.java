@@ -42,6 +42,9 @@ public interface LeagueTeamPlayerService {
 
     Map<Long, List<LeagueTeamPlayer>> findPlayers(Collection<Long> teamIds);
 
+    /** Also those who are no longer on their team. */
+    Map<Long, LeagueTeamPlayer> findAllByIds(Collection<Long> teamPlayerIds);
+
     Map<Long, LeagueTeamPlayer> findCaptains(Collection<Long> teamIds);
 
     /** The other team of the season that keeps the account from joining this one. */

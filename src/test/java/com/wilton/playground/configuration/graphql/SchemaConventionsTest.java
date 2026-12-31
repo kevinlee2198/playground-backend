@@ -234,6 +234,14 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     "MemberJoinedNotification.person",
                     BlockTreatment.PERSON,
                     "InviteLinksIntegrationTest#whoSharedTheLink_isTold_andSeesNoNameInABlock"),
+            pinned(
+                    "TeamPlayerJoinedNotification.by",
+                    BlockTreatment.PERSON,
+                    "TeamNoticesIntegrationTest#somebodyInABlock_isToldOfWithoutNameAndAccount"),
+            pinned(
+                    "TeamPlayerLeftNotification.by",
+                    BlockTreatment.PERSON,
+                    "TeamNoticesIntegrationTest#somebodyInABlock_isToldOfWithoutNameAndAccount"),
             pinned("Person.user", BlockTreatment.NULL_WHEN_HIDDEN, ON_SIDES),
             pinned(
                     "GameRecording.recordedBy",

@@ -18,6 +18,8 @@ import com.wilton.playground.league.competition.event.GameResultVoidedEvent;
 import com.wilton.playground.league.competition.event.GameScheduledEvent;
 import com.wilton.playground.league.competition.event.LeagueArchivedEvent;
 import com.wilton.playground.league.competition.event.SeasonStatusChangedEvent;
+import com.wilton.playground.league.competition.event.TeamsCopiedEvent;
+import com.wilton.playground.league.competition.event.TeamsCopiedEvent.CopiedPlayer;
 import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.domain.GameIssueConcernType;
 import com.wilton.playground.league.shared.domain.MembershipRole;
@@ -358,10 +360,17 @@ class LeagueNotificationFanoutListenerTest {
         when(recipients.gameManagers(any())).thenReturn(someone);
         when(recipients.communityMembers(any())).thenReturn(someone);
         when(recipients.communityAdmins(any())).thenReturn(someone);
+        when(recipients.whoeverRuns(any())).thenReturn(someone);
+        when(recipients.whoeverRunsTeam(any(), any())).thenReturn(someone);
         Class<?> eventType = handler.getParameterTypes()[0];
-        Object event = eventType == MembershipChanged.class
-                ? new MembershipChanged(CommunityKind.LEAGUE, LEAGUE_ID, -1L, MembershipRole.MEMBER, null, 1L)
-                : SampleRecords.sample(eventType);
+        Object event;
+        if (eventType == MembershipChanged.class) {
+            event = new MembershipChanged(CommunityKind.LEAGUE, LEAGUE_ID, -1L, MembershipRole.MEMBER, null, 1L);
+        } else if (eventType == TeamsCopiedEvent.class) {
+            event = new TeamsCopiedEvent(LEAGUE_ID, List.of(new CopiedPlayer(-1L, 5L)), 1L);
+        } else {
+            event = SampleRecords.sample(eventType);
+        }
 
         handler.invoke(listener, event);
 
