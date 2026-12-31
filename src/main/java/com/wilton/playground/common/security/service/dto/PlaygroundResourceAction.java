@@ -34,6 +34,7 @@ public enum PlaygroundResourceAction {
     LIST,
     MOVE,
     MAKE_CAPTAIN,
+    END_CAPTAINCY,
     ARCHIVE,
     SET_STATUS,
     REPORT,

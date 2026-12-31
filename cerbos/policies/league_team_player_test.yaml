@@ -2,7 +2,8 @@
 name: LeagueTeamPlayerSuite
 description: >-
   A team's captain and the admins of its league take people off it, change the numbers on their shirts and name its
-  captain. Everybody takes themselves off. Only an admin moves somebody to another team.
+  captain. Everybody takes themselves off and ends their own captaincy. Only an admin moves somebody to another team or
+  ends somebody else's captaincy.
 
 principals:
   admin:
@@ -70,6 +71,28 @@ tests:
       - principal: visitor
         resource: withAnAccount
         actions: { remove: EFFECT_DENY, move: EFFECT_DENY, make_captain: EFFECT_DENY, update: EFFECT_DENY }
+
+  - name: ending the captaincy of somebody, their own or another's
+    input:
+      principals: [admin, captain, otherCaptain, player, visitor]
+      resources: [withAnAccount]
+      actions: [end_captaincy]
+    expected:
+      - principal: admin
+        resource: withAnAccount
+        actions: { end_captaincy: EFFECT_ALLOW }
+      - principal: captain
+        resource: withAnAccount
+        actions: { end_captaincy: EFFECT_DENY }
+      - principal: otherCaptain
+        resource: withAnAccount
+        actions: { end_captaincy: EFFECT_DENY }
+      - principal: player
+        resource: withAnAccount
+        actions: { end_captaincy: EFFECT_ALLOW }
+      - principal: visitor
+        resource: withAnAccount
+        actions: { end_captaincy: EFFECT_DENY }
 
   - name: a name without an account
     input:

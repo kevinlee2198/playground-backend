@@ -21,6 +21,14 @@ public interface LeagueTeamPlayerService {
 
     LeagueTeam makeCaptain(Long teamPlayerId, PlaygroundPrincipal principal);
 
+    LeagueTeam endCaptaincy(Long teamPlayerId, PlaygroundPrincipal principal);
+
+    /**
+     * Leaves the person captain of no team, whichever of their names they are on it by; their places stay. Each league
+     * in a transaction of its own.
+     */
+    void endCaptaincies(Long personId);
+
     LeagueTeamPlayer changeNumber(Long teamPlayerId, String number, PlaygroundPrincipal principal);
 
     Map<LeagueTeamPlayerQuestion, Boolean> can(Set<LeagueTeamPlayerQuestion> questions, PlaygroundPrincipal principal);

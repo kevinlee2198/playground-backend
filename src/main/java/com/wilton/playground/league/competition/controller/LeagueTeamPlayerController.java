@@ -6,6 +6,7 @@ import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.core.controller.dto.GameAthleteGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.AddTeamPlayerResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.ChangeTeamPlayerNumberResponseGraphQLDto;
+import com.wilton.playground.league.competition.controller.dto.EndLeagueTeamCaptaincyResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.LeagueTeamGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.LeagueTeamPlayerGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.MoveTeamPlayerResponseGraphQLDto;
@@ -127,6 +128,14 @@ class LeagueTeamPlayerController {
             @Argument Long teamPlayerId, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         return new SetLeagueTeamCaptainResponseGraphQLDto(conversionService.convert(
                 playerService.makeCaptain(teamPlayerId, principal), LeagueTeamGraphQLDto.class));
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public Object endLeagueTeamCaptaincy(
+            @Argument Long teamPlayerId, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        return new EndLeagueTeamCaptaincyResponseGraphQLDto(conversionService.convert(
+                playerService.endCaptaincy(teamPlayerId, principal), LeagueTeamGraphQLDto.class));
     }
 
     @PreAuthorize("isAuthenticated()")

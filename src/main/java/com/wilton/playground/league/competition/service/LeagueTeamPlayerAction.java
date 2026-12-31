@@ -4,5 +4,6 @@ public enum LeagueTeamPlayerAction {
     REMOVE,
     MOVE,
     MAKE_CAPTAIN,
+    END_CAPTAINCY,
     UPDATE
 }

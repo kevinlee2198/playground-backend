@@ -23,6 +23,7 @@ import com.wilton.playground.league.shared.domain.Membership;
 import com.wilton.playground.league.shared.domain.MembershipEndReason;
 import com.wilton.playground.league.shared.repository.MembershipRepository;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.service.Communities;
 import com.wilton.playground.league.shared.service.MembershipService;
 import com.wilton.playground.user.domain.Person;
 import java.time.Instant;
@@ -38,7 +39,10 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
@@ -51,6 +55,8 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
     private final LeagueSeasons leagueSeasons;
     private final LeaguePermissionContext permissionContext;
     private final GameEventPublisher gameEventPublisher;
+    private final Communities communities;
+    private final TransactionTemplate transaction;
 
     @Autowired
     LeagueTeamPlayerServiceImpl(
@@ -59,13 +65,17 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
             MembershipService membershipService,
             LeagueSeasons leagueSeasons,
             LeaguePermissionContext permissionContext,
-            GameEventPublisher gameEventPublisher) {
+            GameEventPublisher gameEventPublisher,
+            Communities communities,
+            PlatformTransactionManager transactionManager) {
         this.playerRepository = playerRepository;
         this.membershipRepository = membershipRepository;
         this.membershipService = membershipService;
         this.leagueSeasons = leagueSeasons;
         this.permissionContext = permissionContext;
         this.gameEventPublisher = gameEventPublisher;
+        this.communities = communities;
+        this.transaction = new TransactionTemplate(transactionManager);
     }
 
     @Override
@@ -163,16 +173,43 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
         if (!player.isCaptain()) {
             playerRepository
                     .findByTeamIdInAndCaptainTrueAndEndedAtIsNull(Set.of(player.getTeamId()))
-                    .forEach(before -> {
-                        before.setCaptain(false);
-                        playerRepository.saveAndFlush(before);
-                        gameEventPublisher.pushRoleLost(before.getUserId());
-                    });
+                    .forEach(this::demote);
             player.setCaptain(true);
             playerRepository.save(player);
             principal.attributes().clear();
         }
         return team.team();
+    }
+
+    @Override
+    @Transactional
+    public LeagueTeam endCaptaincy(Long teamPlayerId, PlaygroundPrincipal principal) {
+        TeamInLeague team = lockTeamOf(teamPlayerId);
+        LeagueTeamPlayer player = activePlayer(teamPlayerId);
+        permissionContext.assertAllowed(principal, team.resourceOf(player), PlaygroundResourceAction.END_CAPTAINCY);
+        team.requireOpen();
+        if (player.isCaptain()) {
+            demote(player);
+            principal.attributes().clear();
+        }
+        return team.team();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.NEVER)
+    public void endCaptaincies(Long personId) {
+        for (Long leagueId : playerRepository.findLeagueIdsWhereCaptain(personId)) {
+            transaction.executeWithoutResult(_ -> {
+                communities.lock(leagueId);
+                playerRepository.findCaptainciesIn(leagueId, personId).forEach(this::demote);
+            });
+        }
+    }
+
+    private void demote(LeagueTeamPlayer captain) {
+        captain.setCaptain(false);
+        playerRepository.saveAndFlush(captain);
+        gameEventPublisher.pushRoleLost(captain.getUserId());
     }
 
     @Override
@@ -206,6 +243,7 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
                             case REMOVE -> PlaygroundResourceAction.REMOVE;
                             case MOVE -> PlaygroundResourceAction.MOVE;
                             case MAKE_CAPTAIN -> PlaygroundResourceAction.MAKE_CAPTAIN;
+                            case END_CAPTAINCY -> PlaygroundResourceAction.END_CAPTAINCY;
                             case UPDATE -> PlaygroundResourceAction.UPDATE;
                         };
                 requests.put(question, new PermissionActionsOnResource(team.resourceOf(player), action));
@@ -215,7 +253,11 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
     }
 
     private static boolean isPossible(LeagueTeamPlayerAction action, LeagueTeamPlayer player) {
-        return action != LeagueTeamPlayerAction.MAKE_CAPTAIN || (player.getUserId() != null && !player.isCaptain());
+        return switch (action) {
+            case MAKE_CAPTAIN -> player.getUserId() != null && !player.isCaptain();
+            case END_CAPTAINCY -> player.isCaptain();
+            case REMOVE, MOVE, UPDATE -> true;
+        };
     }
 
     @Override

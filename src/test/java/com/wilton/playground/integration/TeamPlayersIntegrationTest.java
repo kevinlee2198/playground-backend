@@ -4,6 +4,7 @@ import static com.wilton.playground.integration.StatementCounter.preparedStateme
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.integration.StatementCounter.Statements;
+import com.wilton.playground.league.competition.service.LeagueTeamPlayerService;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -13,6 +14,7 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.GraphQlTester;
 
 class TeamPlayersIntegrationTest extends AbstractFollowIntegrationTest {
@@ -21,7 +23,11 @@ class TeamPlayersIntegrationTest extends AbstractFollowIntegrationTest {
     private static final String REMOVED = "RemoveTeamPlayerResponse";
     private static final String MOVED = "MoveTeamPlayerResponse";
     private static final String CAPTAIN_SET = "SetLeagueTeamCaptainResponse";
+    private static final String CAPTAINCY_ENDED = "EndLeagueTeamCaptaincyResponse";
     private static final String CAPTAIN_SUB = "team-captain";
+
+    @Autowired
+    private LeagueTeamPlayerService playerService;
 
     private Account admin;
     private Account captain;
@@ -185,6 +191,97 @@ class TeamPlayersIntegrationTest extends AbstractFollowIntegrationTest {
         }
     }
 
+    @Nested
+    class EndingACaptaincy {
+
+        @Test
+        void theCaptainStepsDown_andStaysOnTheTeam() {
+            String gameId = leagues.scheduleGame(seasonId, reds, blues, "PUBLIC");
+            assertThat(playerActions(captain, reds, captainOnReds)).contains("END_CAPTAINCY");
+
+            try (GameEventFeed feed = GameEventFeed.listening(authenticatedWsTester(CAPTAIN_SUB), gameId, "")) {
+                assertThat(mutation(
+                                        captain,
+                                        endCaptaincy(captainOnReds),
+                                        "... on EndLeagueTeamCaptaincyResponse { team { captain { id } can(action: ADD_PLAYER) } }")
+                                .get("team"))
+                        .hasToString("{captain=null, can=false}");
+                assertThat(feed.next()).containsEntry("__typename", GameEventFeed.GAME_CHANGED);
+            }
+
+            assertThat(playersOf(reds)).extracting(player -> player.get("id")).containsExactly(captainOnReds);
+            assertThat(answer(captain, addName(reds, "Sam", UUID.randomUUID()))).isEqualTo(REFUSED);
+            assertThat(playerActions(captain, reds, captainOnReds)).containsExactly("REMOVE");
+            assertThat(answer(captain, endCaptaincy(captainOnReds)))
+                    .as("already so")
+                    .isEqualTo(CAPTAINCY_ENDED);
+        }
+
+        @Test
+        void anOrganizerDoesItToo_andNobodyElse() {
+            leagues.addPlayerToTeam(reds, memberIdOf(member));
+            for (Account other : List.of(member, otherCaptain, stranger)) {
+                assertThat(playerActions(other, reds, captainOnReds)).doesNotContain("END_CAPTAINCY");
+                assertThat(answer(other, endCaptaincy(captainOnReds))).isEqualTo(REFUSED);
+            }
+            assertThat(captainOf(reds)).isEqualTo(captainOnReds);
+
+            assertThat(playerActions(admin, reds, captainOnReds)).contains("END_CAPTAINCY");
+            assertThat(answer(admin, endCaptaincy(captainOnReds))).isEqualTo(CAPTAINCY_ENDED);
+            assertThat(captainOf(reds)).isNull();
+        }
+
+        @Test
+        void steppingDownBesideBeingRemoved_leavesNoCaptain_inEitherOrder() throws Exception {
+            assertThat(inQueueOrder(
+                            () -> answer(captain, endCaptaincy(captainOnReds)),
+                            () -> answer(admin, remove(captainOnReds))))
+                    .containsExactly(CAPTAINCY_ENDED, REMOVED);
+            assertThat(playersOf(reds)).isEmpty();
+
+            String onBlues = captainOf(blues);
+            assertThat(inQueueOrder(
+                            () -> answer(admin, remove(onBlues)), () -> answer(otherCaptain, endCaptaincy(onBlues))))
+                    .containsExactly(REMOVED, REFUSED);
+            assertThat(playersOf(blues)).isEmpty();
+        }
+
+        @Test
+        void steppingDownBesideANewCaptain_leavesTheNewOne() throws Exception {
+            String memberOnReds = leagues.addPlayerToTeam(reds, memberIdOf(member));
+
+            assertThat(inQueueOrder(
+                            () -> answer(admin, makeCaptain(memberOnReds)),
+                            () -> answer(captain, endCaptaincy(captainOnReds))))
+                    .containsExactly(CAPTAIN_SET, CAPTAINCY_ENDED);
+            assertThat(captainOf(reds)).isEqualTo(memberOnReds);
+        }
+
+        @Test
+        void endingAllOfSomebody_leavesThemOnEveryTeam_alsoInAnArchivedLeagueAndUnderATakenName() {
+            String elsewhere = leagues.createLeague(null, "Closed", "PUBLIC");
+            leagues.addMember(elsewhere, captain.tester(), captain.id());
+            String greens = leagues.createTeam(leagues.createSeason(elsewhere), "Greens");
+            leagues.makeCaptain(leagues.addPlayerToTeam(greens, leagues.memberId(elsewhere, captain.id())));
+            MemberTestFixtures.does(admin.tester(), "archiveLeague(leagueId: %s)".formatted(elsewhere));
+            String whites = leagues.createTeam(seasonId, "Whites");
+            leagues.addPlayerToTeam(whites, leagues.addTypedName(leagueId, "Sam"));
+            jdbcTemplate.update("update person set user_id = ? where name = 'Sam'", captain.id());
+            jdbcTemplate.update("update league_team_player set captain = true where team_id = ?", Long.valueOf(whites));
+
+            playerService.endCaptaincies(jdbcTemplate.queryForObject(
+                    "select id from person where user_id = ? and source is null", Long.class, captain.id()));
+
+            assertThat(jdbcTemplate.queryForList(
+                            "select p.captain from league_team_player p join person q on q.id = p.person_id"
+                                    + " where q.user_id = ? and p.ended_at is null",
+                            Boolean.class,
+                            captain.id()))
+                    .containsExactly(false, false, false);
+            assertThat(captainOf(blues)).isNotNull();
+        }
+    }
+
     @Test
     void anArchivedTeam_keepsItsPlayers_andTakesNobody() {
         leagues.scheduleGame(seasonId, reds, blues, "PUBLIC");
@@ -208,7 +305,8 @@ class TeamPlayersIntegrationTest extends AbstractFollowIntegrationTest {
 
             assertThat(teamActions(admin, reds)).contains("UPDATE", "DELETE", "ADD_PLAYER");
             assertThat(playerActions(admin, reds, sam)).containsExactlyInAnyOrder("REMOVE", "MOVE");
-            assertThat(playerActions(admin, reds, captainOnReds)).containsExactlyInAnyOrder("REMOVE", "MOVE");
+            assertThat(playerActions(admin, reds, captainOnReds))
+                    .containsExactlyInAnyOrder("REMOVE", "MOVE", "END_CAPTAINCY");
         }
 
         @Test
@@ -396,6 +494,7 @@ class TeamPlayersIntegrationTest extends AbstractFollowIntegrationTest {
                 "deleteLeagueTeam(teamId: %s)".formatted(reds),
                 addName(reds, "Sam", UUID.randomUUID()),
                 makeCaptain(memberOnReds),
+                endCaptaincy(captainOnReds),
                 move(memberOnReds, blues),
                 remove(memberOnReds))) {
             assertThat(answer(admin, call)).as(call).isEqualTo(REFUSED);
@@ -521,6 +620,10 @@ class TeamPlayersIntegrationTest extends AbstractFollowIntegrationTest {
         return "moveTeamPlayer(teamPlayerId: %s, teamId: %s)".formatted(teamPlayerId, teamId);
     }
 
+    private static String endCaptaincy(String teamPlayerId) {
+        return "endLeagueTeamCaptaincy(teamPlayerId: %s)".formatted(teamPlayerId);
+    }
+
     private static String makeCaptain(String teamPlayerId) {
         return "setLeagueTeamCaptain(teamPlayerId: %s)".formatted(teamPlayerId);
     }
@@ -584,6 +687,7 @@ class TeamPlayersIntegrationTest extends AbstractFollowIntegrationTest {
                           REMOVE: can(action: REMOVE)
                           MOVE: can(action: MOVE)
                           MAKE_CAPTAIN: can(action: MAKE_CAPTAIN)
+                          END_CAPTAINCY: can(action: END_CAPTAINCY)
                         } } } }
                         """.formatted(leagueId, teamId))
                 .execute()

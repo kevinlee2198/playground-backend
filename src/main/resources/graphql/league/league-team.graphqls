@@ -8,8 +8,8 @@ type LeagueTeam implements Node {
   name: String!
   color: String
   """
-  Who runs the team: one of its players, with an account. Null when it has none. Leaving the team ends it, and coming
-  back does not bring it back.
+  Who runs the team: one of its players, with an account. Null when it has none; the League's admins then run it alone.
+  Leaving the team ends it, and coming back does not bring it back.
   """
   captain: LeagueTeamPlayer
   """Who is on the team now, in the order in which they came."""

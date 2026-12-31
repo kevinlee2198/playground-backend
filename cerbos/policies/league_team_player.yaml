@@ -23,12 +23,14 @@ resourcePolicy:
 
     - actions:
         - move
+        - end_captaincy
       effect: EFFECT_ALLOW
       derivedRoles:
         - community_admin
 
     - actions:
         - remove
+        - end_captaincy
       effect: EFFECT_ALLOW
       roles:
         - user

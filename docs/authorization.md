@@ -434,9 +434,10 @@ When results are finalized (`gameStatus == FINALIZED`), the game is closed to it
 | Move somebody to another team of the season | An admin | `moveTeamPlayer` |
 | Change the number on a player's shirt | The team's captain, or an admin | `changeTeamPlayerNumber` |
 | Name the captain | The team's captain, or an admin | `setLeagueTeamCaptain` |
+| End a captaincy, so that the team has no captain | The captain for themselves, or an admin | `endLeagueTeamCaptaincy` |
 | Change the name of a member without an account | The captain of a team they are on, or an admin | `renameMember` |
 
-- A captain is a player of the team with an account. Whoever leaves the team, or the league, is no longer its captain.
+- A captain is a player of the team with an account. Whoever leaves the team, or the league, is no longer its captain. A captain who ends the captaincy stays on the team.
 - A captain adds nobody who is on another team of the season. An admin may.
 - The number on a shirt is shown to everybody who is shown the name. Members of the league get it also beside a person whose name they are not shown. The same holds in a game (`GameAthlete.number`).
 - Everything in this table but the last row is refused once the season is over, or the team or the league is archived.

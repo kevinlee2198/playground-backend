@@ -27,6 +27,11 @@ enum LeagueTeamPlayerAction {
   MOVE
   """Make them captain, for the captain and the League's admins. False for who has no account or is captain already."""
   MAKE_CAPTAIN
+  """
+  End their captaincy without anybody in their place, for the captain themselves and the League's admins. False for who
+  is not captain.
+  """
+  END_CAPTAINCY
   """Change the number on their shirt, for the captain and the League's admins."""
   UPDATE
 }
@@ -56,6 +61,12 @@ type MoveTeamPlayerResponse {
 type SetLeagueTeamCaptainResponse {
   team: LeagueTeam!
 }
+
+type EndLeagueTeamCaptaincyResponse {
+  team: LeagueTeam!
+}
+
+union EndLeagueTeamCaptaincyResult = EndLeagueTeamCaptaincyResponse | RefusedError
 
 type ChangeTeamPlayerNumberResponse {
   player: LeagueTeamPlayer!
@@ -103,4 +114,10 @@ extend type Mutation {
   Refused once the team or the League is archived or the Season is over.
   """
   setLeagueTeamCaptain(teamPlayerId: ID!): SetLeagueTeamCaptainResult!
+  """
+  Leaves the team without a captain; who was it stays on the team. The captain for themselves, and League admins. For a
+  player who is not captain it changes nothing.
+  Refused once the team or the League is archived or the Season is over.
+  """
+  endLeagueTeamCaptaincy(teamPlayerId: ID!): EndLeagueTeamCaptaincyResult!
 }
