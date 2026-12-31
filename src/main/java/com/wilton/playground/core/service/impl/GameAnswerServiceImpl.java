@@ -201,6 +201,11 @@ class GameAnswerServiceImpl implements GameAnswerService {
                         .toList(),
                 known ? waiting : null,
                 known ? withAnswer(athletes, GameAnswer.OUT) : null,
+                known
+                        ? withAnswer(athletes, null).stream()
+                                .filter(athlete -> !athlete.isPlays())
+                                .toList()
+                        : null,
                 placeUserIds);
     }
 

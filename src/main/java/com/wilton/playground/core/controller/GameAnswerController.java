@@ -16,6 +16,7 @@ import com.wilton.playground.core.service.GameAnswerService;
 import com.wilton.playground.core.service.dto.AnswerCount;
 import com.wilton.playground.core.service.dto.AnswersOfGame;
 import com.wilton.playground.core.service.dto.GivenAnswer;
+import com.wilton.playground.user.controller.dto.PersonGraphQLDto;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -105,6 +106,13 @@ class GameAnswerController {
         return athletes(answers, AnswersOfGame::cannot, blockedUserContext);
     }
 
+    @BatchMapping(typeName = "GameAnswers", field = "asked")
+    public Map<GameAnswersGraphQLDto, List<GameAthleteGraphQLDto>> asked(
+            List<GameAnswersGraphQLDto> answers,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        return athletes(answers, AnswersOfGame::asked, blockedUserContext);
+    }
+
     private Map<GameAnswersGraphQLDto, List<GameAthleteGraphQLDto>> athletes(
             List<GameAnswersGraphQLDto> answers,
             Function<AnswersOfGame, List<GameAthlete>> list,
@@ -163,6 +171,14 @@ class GameAnswerController {
             result.put(athlete, athlete.broughtById() != null && own.contains(athlete.broughtById()));
         }
         return result;
+    }
+
+    @BatchMapping(typeName = "GameAthlete", field = "invitedBy")
+    public Map<GameAthleteGraphQLDto, PersonGraphQLDto> invitedBy(
+            List<GameAthleteGraphQLDto> athletes,
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        return athletesAsShown.invitersOfTheViewer(athletes, principal, blockedUserContext);
     }
 
     @BatchMapping(typeName = "GameAthlete", field = "answer")

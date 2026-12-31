@@ -356,8 +356,9 @@ type AnswerCount {
   """Said they come, guests included."""
   in: Int!
   """
-  Have not answered: who was put on a team by a League and, for a whole game, every member of its Group with an account
-  who has no place in the game. Null when it is not for the viewer, and when the game is no longer ahead.
+  Have not answered: who was put on a team by a League and, for a whole game, GameAnswers.asked and every member of its
+  Group with an account who has no place in the game. Null when it is not for the viewer, and when the game is no longer
+  ahead.
   """
   notAnswered: Int
   """Said they can't come. Null when it is not for the viewer."""
@@ -379,6 +380,11 @@ type GameAnswers {
   waiting: [GameAthlete!]
   """Null when it is not for the viewer."""
   cannot: [GameAthlete!]
+  """
+  Asked in person and has not answered: invited, or asked again after the game moved to another day. Members of its Group
+  who have no place in the game are in notAnswered. Null when it is not for the viewer.
+  """
+  asked: [GameAthlete!]
 }
 
 """What a person may do about a GameSide."""
@@ -421,6 +427,8 @@ type GameAthlete {
   was brought by nobody.
   """
   broughtByViewer: Boolean!
+  """Who invited the viewer. Null for a place that is not the viewer's, and when nobody invited them."""
+  invitedBy: Person
   """Whether the viewer may do this for this person right now. False for a visitor."""
   can(action: GameAthleteAction!): Boolean!
 }

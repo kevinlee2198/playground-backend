@@ -73,6 +73,25 @@ class AthletesAsShown {
         return persons;
     }
 
+    Map<GameAthleteGraphQLDto, PersonGraphQLDto> invitersOfTheViewer(
+            List<GameAthleteGraphQLDto> athletes, PlaygroundPrincipal viewer, BlockedUserContext blockedUserContext) {
+        List<GameAthleteGraphQLDto> invited = athletes.stream()
+                .filter(athlete -> viewer != null
+                        && athlete.invitedById() != null
+                        && viewer.id().equals(athlete.accountId()))
+                .toList();
+        Map<Long, UserGraphQLDto> accountsById = accounts(
+                invited.stream().map(GameAthleteGraphQLDto::invitedById).toList(), viewer, blockedUserContext);
+        Map<GameAthleteGraphQLDto, PersonGraphQLDto> inviters = new HashMap<>();
+        for (GameAthleteGraphQLDto athlete : invited) {
+            UserGraphQLDto account = accountsById.get(athlete.invitedById());
+            PersonToShow inviter =
+                    new PersonToShow(null, athlete.invitedById(), account == null ? null : account.getDisplayName());
+            inviters.put(athlete, PersonGraphQLDto.of(personDisplay.inGame(inviter, blockedUserContext), account));
+        }
+        return inviters;
+    }
+
     Map<Long, UserGraphQLDto> accounts(
             Collection<Long> userIds, PlaygroundPrincipal viewer, BlockedUserContext blockedUserContext) {
         Set<Long> shown = PersonDisplay.shown(userIds, blockedUserContext);
