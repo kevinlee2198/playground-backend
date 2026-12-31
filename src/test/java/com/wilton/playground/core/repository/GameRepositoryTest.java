@@ -8,6 +8,7 @@ import com.wilton.playground.common.repository.CommunityRows;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameAudience;
 import com.wilton.playground.core.domain.GameOrigin;
 import com.wilton.playground.core.domain.sport.BaseballGameMetadata;
 import com.wilton.playground.core.domain.sport.BasketballGameMetadata;
@@ -32,7 +33,9 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -68,11 +71,7 @@ class GameRepositoryTest extends AbstractDataJpaTest {
                 .setParameter("id", USER_ID)
                 .executeUpdate();
         groupId = insertGroup("game-repo");
-        seriesId = id(entityManager
-                .createNativeQuery("INSERT INTO game_series (group_id, rrule, dtstart, duration_minutes,"
-                        + " sport_type, game_defaults) VALUES (:groupId, 'FREQ=WEEKLY;BYDAY=MO',"
-                        + " NOW(), 90, 'BASKETBALL', '{}'::jsonb) RETURNING id")
-                .setParameter("groupId", groupId));
+        seriesId = new CommunityRows(jdbc).gameSeries(groupId, "BASKETBALL");
         orgId = new CommunityRows(jdbc).organization(USER_ID, "Org");
         leagueId = insertLeague("game-repo-league");
         seasonId = new CommunityRows(jdbc).season(leagueId, "Season");
@@ -225,10 +224,56 @@ class GameRepositoryTest extends AbstractDataJpaTest {
     }
 
     @Nested
+    class Audience {
+
+        @ParameterizedTest
+        @CsvSource({"PUBLIC, PUBLIC", "PUBLIC, PRIVATE", "UNLISTED, PUBLIC", "UNLISTED, PRIVATE"})
+        void aGameOfALeague_isPrivateWhileTheLeagueIsClosed_andAsChosenOtherwise(String league, String chosen) {
+            Long game = insertLeagueGame(NOW, "SCHEDULED");
+            change("league", league, leagueId);
+            change("game", chosen, game);
+
+            GameVisibility expected =
+                    "UNLISTED".equals(league) ? GameVisibility.PRIVATE : GameVisibility.valueOf(chosen);
+            assertThat(gameRepository.findById(game)).map(Game::getAudience).contains(expected);
+            assertThat(audienceInSql(game)).isEqualTo(expected.name());
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"PUBLIC", "PROTECTED", "PRIVATE"})
+        void anyOtherGame_isAsChosen(String chosen) {
+            Long game = id(entityManager
+                    .createNativeQuery("INSERT INTO game (sport_type, game_status, start_date, time_zone)"
+                            + " VALUES ('BASKETBALL', 'SCHEDULED', :startDate, 'UTC') RETURNING id")
+                    .setParameter("startDate", Timestamp.from(NOW)));
+            change("league", "UNLISTED", leagueId);
+            change("game", chosen, game);
+
+            assertThat(gameRepository.findById(game)).map(Game::getAudience).contains(GameVisibility.valueOf(chosen));
+            assertThat(audienceInSql(game)).isEqualTo(chosen);
+        }
+
+        private void change(String table, String visibility, Long id) {
+            entityManager
+                    .createNativeQuery("UPDATE " + table + " SET visibility = :visibility WHERE id = :id")
+                    .setParameter("visibility", visibility)
+                    .setParameter("id", id)
+                    .executeUpdate();
+        }
+
+        private Object audienceInSql(Long game) {
+            return entityManager
+                    .createNativeQuery("SELECT " + GameAudience.SQL + " FROM game g WHERE g.id = :id")
+                    .setParameter("id", game)
+                    .getSingleResult();
+        }
+    }
+
+    @Nested
     class AuthRowLookup {
 
         @Test
-        void findAuthRowsByIdIn_returnsStatusVisibilityAndParents() {
+        void findAuthRowsByIdIn_returnsStatusAudienceAndParents() {
             Long leagueGame = insertLeagueGame(NOW, "SCHEDULED");
             Long groupGame = insertGame("group_id", groupId, NOW, "COMPLETE");
             entityManager
@@ -242,7 +287,7 @@ class GameRepositoryTest extends AbstractDataJpaTest {
                     .extracting(
                             GameAuthRow::getId,
                             GameAuthRow::getGameStatus,
-                            GameAuthRow::getVisibility,
+                            GameAuthRow::getAudience,
                             GameAuthRow::getLeagueId,
                             GameAuthRow::getGroupId)
                     .containsExactlyInAnyOrder(

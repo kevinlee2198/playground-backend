@@ -54,6 +54,7 @@ resourcePolicy:
       effect: EFFECT_ALLOW
       derivedRoles:
         - game_place_holder
+        - game_league_member
 
     - actions:
         - read_whole_place
@@ -147,6 +148,15 @@ resourcePolicy:
       effect: EFFECT_ALLOW
       derivedRoles:
         - game_owner
+
+    - actions:
+        - manage_editors
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_group_admin
+      condition:
+        match:
+          expr: "!has(request.resource.attr.game_owner_id)"
 
     - actions:
         - "*"

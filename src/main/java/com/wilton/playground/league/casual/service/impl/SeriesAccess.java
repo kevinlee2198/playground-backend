@@ -30,35 +30,10 @@ class SeriesAccess {
         this.ownerArchiveGate = ownerArchiveGate;
     }
 
-    GameSeries lockAsMemberOfActiveGroup(
-            Long seriesId, PlaygroundResourceAction action, PlaygroundPrincipal principal) {
-        Long groupId = authorizeMember(seriesId, action, principal);
-        ownerArchiveGate.requireNotArchived(OwnerType.GROUP, groupId);
-        return lock(seriesId);
-    }
-
-    private Long authorizeMember(Long seriesId, PlaygroundResourceAction action, PlaygroundPrincipal principal) {
-        Long groupId = requireGroupId(seriesId);
-        if (!permissionContext.isAllowed(principal, GameSeriesServiceImpl.resource(groupId, seriesId), action)) {
-            throw new GameSeriesNotFoundException(seriesId);
-        }
-        return groupId;
-    }
-
-    GameSeries lockAsAdmin(Long seriesId, PlaygroundResourceAction action, PlaygroundPrincipal principal) {
-        Long groupId = authorizeAdmin(seriesId, action, principal);
-        ownerArchiveGate.lockArchived(groupId);
-        return lock(seriesId);
-    }
-
     GameSeries lockAsAdminOfActiveGroup(Long seriesId, PlaygroundResourceAction action, PlaygroundPrincipal principal) {
-        Long groupId = authorizeAdmin(seriesId, action, principal);
-        ownerArchiveGate.requireNotArchived(OwnerType.GROUP, groupId);
-        return lock(seriesId);
-    }
-
-    private Long authorizeAdmin(Long seriesId, PlaygroundResourceAction action, PlaygroundPrincipal principal) {
-        Long groupId = requireGroupId(seriesId);
+        Long groupId = gameSeriesRepository
+                .findGroupIdById(seriesId)
+                .orElseThrow(() -> new GameSeriesNotFoundException(seriesId));
         PermissionResource resource = GameSeriesServiceImpl.resource(groupId, seriesId);
         if (!permissionContext.isAllowed(principal, resource, action)) {
             if (!permissionContext.isAllowed(principal, resource, PlaygroundResourceAction.READ)) {
@@ -66,16 +41,7 @@ class SeriesAccess {
             }
             throw new InsufficientGroupRoleException(groupId, "GROUP_ADMIN");
         }
-        return groupId;
-    }
-
-    private Long requireGroupId(Long seriesId) {
-        return gameSeriesRepository
-                .findGroupIdById(seriesId)
-                .orElseThrow(() -> new GameSeriesNotFoundException(seriesId));
-    }
-
-    private GameSeries lock(Long seriesId) {
+        ownerArchiveGate.requireNotArchived(OwnerType.GROUP, groupId);
         return gameSeriesRepository
                 .findByIdForUpdate(seriesId)
                 .orElseThrow(() -> new GameSeriesNotFoundException(seriesId));

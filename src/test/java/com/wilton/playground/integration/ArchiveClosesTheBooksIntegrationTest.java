@@ -315,7 +315,7 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void archiveGroup_cancelsItsMaterializedUpcomingGame() {
+    void archiveGroup_cancelsItsUpcomingGame() {
         GroupGame groupGame = groupGame();
 
         archiveGroup(groupGame.groupId());
@@ -362,17 +362,7 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
         String groupId = groups.createGroup("Pickup");
         String seriesId = groups.createGameSeries(groupId);
         groups.addMember(groupId, member, memberId);
-        LocalDate occurrenceDate = jdbcTemplate.queryForObject(
-                "select dtstart::date from game_series where id = ?", LocalDate.class, Long.parseLong(seriesId));
-        String gameId = member.document("""
-                        mutation { createGameFromSeriesOccurrence(input: { seriesId: %s, occurrenceDate: "%s" }) {
-                          ... on CreateGameFromSeriesOccurrenceResponse { game { id } }
-                        } }
-                        """.formatted(seriesId, occurrenceDate))
-                .execute()
-                .path("createGameFromSeriesOccurrence.game.id")
-                .entity(String.class)
-                .get();
+        String gameId = groups.firstGameOwnedBy(memberId, seriesId);
         assertThat(gameStatus(Long.parseLong(gameId))).isEqualTo("SCHEDULED");
         return new GroupGame(Long.parseLong(groupId), Long.parseLong(gameId));
     }

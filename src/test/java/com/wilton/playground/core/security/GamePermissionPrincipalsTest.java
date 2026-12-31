@@ -43,7 +43,7 @@ class GamePermissionPrincipalsTest {
     void buildWithLeagueTeams_addsTheTeamsToWhatBuildGives_andOnlyThere() {
         PlaygroundPrincipal principal = TestConstants.principal(7L);
         when(communityAccessLookup.load(principal))
-                .thenReturn(new CommunityAccess(Set.of(10L), Set.of(), Set.of(), Set.of()));
+                .thenReturn(new CommunityAccess(Set.of(10L), Set.of(), Set.of(), Set.of(), Set.of()));
         when(gameLeagueTeams.captainOfLeagueTeamIds(principal)).thenReturn(Set.of(60L));
         when(gameLeagueTeams.playsForLeagueTeamIds(principal)).thenReturn(Set.of(60L, 61L));
 
@@ -73,7 +73,8 @@ class GamePermissionPrincipalsTest {
     void build_addsWhatThePersonRunsAndBelongsToAsStringLists() {
         PlaygroundPrincipal principal = TestConstants.principal(7L);
         when(communityAccessLookup.load(principal))
-                .thenReturn(new CommunityAccess(Set.of(10L, 11L), Set.of(11L), Set.of(12L, 13L), Set.of(14L)));
+                .thenReturn(new CommunityAccess(
+                        Set.of(10L, 11L), Set.of(11L), Set.of(12L, 13L, 14L, 15L), Set.of(12L, 13L), Set.of(14L)));
 
         PermissionPrincipal result = principals.build(principal);
 
@@ -85,6 +86,8 @@ class GamePermissionPrincipalsTest {
                 .containsExactlyInAnyOrder("10", "11");
         assertThat(stringList(result.getAttributes().get(GamePermissionPrincipals.GROUP_ADMIN_IDS)))
                 .containsExactly("11");
+        assertThat(stringList(result.getAttributes().get(GamePermissionPrincipals.LEAGUE_MEMBER_IDS)))
+                .containsExactlyInAnyOrder("12", "13", "14", "15");
         assertThat(stringList(result.getAttributes().get(GamePermissionPrincipals.LEAGUE_ADMIN_IDS)))
                 .containsExactlyInAnyOrder("12", "13");
         assertThat(stringList(result.getAttributes().get(GamePermissionPrincipals.LEAGUE_SCOREKEEPER_IDS)))

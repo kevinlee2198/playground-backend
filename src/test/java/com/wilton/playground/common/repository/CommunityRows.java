@@ -48,6 +48,14 @@ public final class CommunityRows {
         return id;
     }
 
+    public Long gameSeries(Long groupId, String sportType) {
+        return jdbc.queryForObject("""
+                        insert into game_series (group_id, every_weeks, days, first_day, start_time, duration_minutes,
+                                                 sport_type, game_defaults, request_id)
+                        values (?, 1, '{MONDAY}', '2026-04-20', '18:00', 90, ?, '{}', gen_random_uuid()) returning id
+                        """, Long.class, groupId, sportType);
+    }
+
     private Long community(String kind, Long creatorId, String name) {
         return jdbc.queryForObject(
                 "insert into community (kind, name, created_by_id) values (?, ?, ?) returning id",

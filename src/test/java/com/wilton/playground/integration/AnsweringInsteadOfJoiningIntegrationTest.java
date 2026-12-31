@@ -98,7 +98,8 @@ class AnsweringInsteadOfJoiningIntegrationTest extends AbstractGameRecordingInte
         @Test
         void isAskedLikeEverybodyElse_inAGameOfAGroupOrALeague() {
             GroupTestFixtures groups = new GroupTestFixtures(maker.tester());
-            String ofAGroup = gameFromSeries(maker, groups.createGameSeries(groups.createGroup("Asked Group")));
+            String ofAGroup =
+                    groups.firstGameOwnedBy(maker.id(), groups.createGameSeries(groups.createGroup("Asked Group")));
 
             assertThat(peopleIn(ofAGroup)).isEmpty();
             assertThat(peopleIn(leagueGameOfAnn().gameId())).containsExactly(ann.id());

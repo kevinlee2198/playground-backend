@@ -12,7 +12,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.wilton.playground.core.repository.GameLockSql;
 import com.wilton.playground.core.repository.GameRepository;
 import java.sql.SQLException;
-import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
@@ -454,25 +453,8 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
     private Long groupSinglesGameWithTheOwnerPlaying() {
         GroupTestFixtures groups = new GroupTestFixtures(owner);
         String groupId = groups.createGroup("Lock Group");
-        Long seriesId = Long.parseLong(groups.createSinglesSeries(groupId));
-        LocalDate occurrence =
-                jdbc.queryForObject("select dtstart::date from game_series where id = ?", LocalDate.class, seriesId);
-        owner.document("""
-                        mutation {
-                          createGameFromSeriesOccurrence(input: { seriesId: "%d", occurrenceDate: "%s" }) {
-                            __typename
-                          }
-                        }
-                        """.formatted(seriesId, occurrence))
-                .execute()
-                .path("createGameFromSeriesOccurrence.__typename")
-                .entity(String.class)
-                .isEqualTo("CreateGameFromSeriesOccurrenceResponse");
-        Long groupGameId = jdbc.queryForObject(
-                "select id from game where source_series_id = ? and source_occurrence_date = ?",
-                Long.class,
-                seriesId,
-                occurrence);
+        Long groupGameId =
+                Long.valueOf(groups.firstGameOwnedBy(getCurrentUserId(owner), groups.createSinglesSeries(groupId)));
         rosters.letTheStartPass(groupGameId.toString());
         addOwnerAsAthlete(groupGameId);
         return groupGameId;

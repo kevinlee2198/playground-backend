@@ -4,7 +4,6 @@ import static com.wilton.playground.integration.CalendarFeedUrls.groupFeedPath;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.shared.GameVisibility;
-import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -128,13 +127,13 @@ class VenueIntegrationTest extends AbstractVenueIntegrationTest {
     }
 
     @Test
-    void nearMe_fillsAStrangersPage_withoutThePrivateGameAtAVenue() {
-        String privateGame = created(at(beachHall), GameVisibility.PRIVATE);
+    void nearMe_fillsThePage_withoutThePrivateGameAtAVenue_forItsOwnerToo() {
+        created(at(beachHall), GameVisibility.PRIVATE);
         String publicGame = created(at(venue("Hill Hall", LATITUDE + 0.02, LONGITUDE)));
 
         assertThat(near(stranger.tester(), "first: 1")).containsExactly(publicGame);
         assertThat(near(graphQlTester, "first: 1")).containsExactly(publicGame);
-        assertThat(near(owner.tester(), "first: 1")).containsExactly(privateGame);
+        assertThat(near(owner.tester(), "first: 1")).containsExactly(publicGame);
     }
 
     @Test
@@ -221,7 +220,7 @@ class VenueIntegrationTest extends AbstractVenueIntegrationTest {
                 .containsEntry("place", placeAt(beachHall, "Beach Hall"));
         assertThat(http("GET", groupFeedPath(owner.tester(), groupId)).body())
                 .contains("LOCATION:Beach Hall\\, Court 1\\, 12 Example Street");
-        assertThat(read(owner.tester(), gameOn(seriesId, tomorrow())))
+        assertThat(read(owner.tester(), groups().firstGame(seriesId)))
                 .containsEntry("court", "Court 1")
                 .containsEntry("place", placeAt(beachHall, "Beach Hall"))
                 .containsEntry("timeZone", LOS_ANGELES)
@@ -233,8 +232,9 @@ class VenueIntegrationTest extends AbstractVenueIntegrationTest {
         String groupId = group();
         String recCenter = venue("Rec Center", 40.71, -74.0);
         String seriesId = series(groupId, at(recCenter));
-        String untouched = gameOn(seriesId, tomorrow());
-        String movedByHand = gameOn(seriesId, tomorrow().plusDays(1));
+        List<String> games = groups().comingGames(seriesId);
+        String untouched = games.getFirst();
+        String movedByHand = games.get(1);
         String otherHall = venue("Other Hall", 40.71, -74.0);
         change(owner, "updateGame(input: { id: %s, %s })".formatted(movedByHand, at(otherHall)));
 
@@ -250,15 +250,6 @@ class VenueIntegrationTest extends AbstractVenueIntegrationTest {
         assertThat(map(map(read(owner.tester(), movedByHand).get("place")).get("venue")))
                 .containsEntry("id", otherHall);
         assertThat(read(owner.tester(), movedByHand)).containsEntry("timeZone", NEW_YORK);
-    }
-
-    private String gameOn(String seriesId, LocalDate date) {
-        Map<String, Object> answer = mutation(
-                owner,
-                "createGameFromSeriesOccurrence(input: { seriesId: %s, occurrenceDate: \"%s\" })"
-                        .formatted(seriesId, date),
-                "... on CreateGameFromSeriesOccurrenceResponse { game { id } }");
-        return (String) map(answer.get("game")).get("id");
     }
 
     private Map<String, Object> seriesOf(String groupId, String seriesId) {
@@ -304,7 +295,11 @@ class VenueIntegrationTest extends AbstractVenueIntegrationTest {
     }
 
     private void weeklyGameWithOneGameAtANewVenue(String groupId) {
-        gameOn(series(groupId, at(venue("A hall", LATITUDE, LONGITUDE))), tomorrow());
+        groups().createSeries(GroupTestFixtures.weeklyFrom(
+                groupId,
+                tomorrow().atTime(19, 0),
+                "lastDay: \"%s\", gameDefaults: %s, %s"
+                        .formatted(tomorrow(), TENNIS_SINGLES, at(venue("A hall", LATITUDE, LONGITUDE)))));
     }
 
     private long venueReadsOf(String calendar) {

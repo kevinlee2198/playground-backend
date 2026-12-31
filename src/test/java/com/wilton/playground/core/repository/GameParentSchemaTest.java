@@ -41,10 +41,7 @@ class GameParentSchemaTest extends AbstractDataJpaTest {
                         """, Long.class);
         CommunityRows communities = new CommunityRows(jdbc);
         Long groupId = communities.group(creatorId, "Tuesday");
-        Long seriesId = jdbc.queryForObject("""
-                        insert into game_series (group_id, rrule, dtstart, duration_minutes, sport_type, game_defaults)
-                        values (?, 'FREQ=WEEKLY', '2026-04-20T18:00', 90, 'BASKETBALL', '{}'::jsonb) returning id
-                        """, Long.class, groupId);
+        Long seriesId = communities.gameSeries(groupId, "BASKETBALL");
         inTheSeason = Map.of(
                 "season_id",
                 communities.season(communities.league(null, creatorId, "Hoops"), "Spring"),

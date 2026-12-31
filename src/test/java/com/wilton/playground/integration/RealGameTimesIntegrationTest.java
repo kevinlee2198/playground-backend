@@ -21,7 +21,8 @@ class RealGameTimesIntegrationTest extends AbstractGameRecordingIntegrationTest 
     void planAGameOfNinetyMinutes() {
         owner = account("real-times-owner");
         GroupTestFixtures groups = new GroupTestFixtures(owner.tester());
-        gameId = gameFromSeries(owner, groups.createSinglesSeries(groups.createGroup("Real Times Group")));
+        gameId =
+                groups.firstGameOwnedBy(owner.id(), groups.createSinglesSeries(groups.createGroup("Real Times Group")));
         planned = change("updateGame", "localStart: \"2026-04-01T18:00\"", "UpdateGameResponse");
         plannedStart = Instant.parse((String) planned.get("startDate"));
         assertThat(planned)

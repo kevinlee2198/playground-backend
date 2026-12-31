@@ -9,6 +9,7 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.util.TimeZones;
 import com.wilton.playground.core.service.GameCommands;
+import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.domain.Season;
@@ -85,6 +86,7 @@ class LeagueServiceImpl implements LeagueService {
     private final ApplicationEventPublisher eventPublisher;
     private final SeasonGameRepository seasonGameRepository;
     private final GameCommands gameCommands;
+    private final GameEventPublisher gameEventPublisher;
     private final SeasonRepository seasonRepository;
     private final Communities communities;
     private final OwnerArchiveGate ownerArchiveGate;
@@ -102,6 +104,7 @@ class LeagueServiceImpl implements LeagueService {
             ApplicationEventPublisher eventPublisher,
             SeasonGameRepository seasonGameRepository,
             GameCommands gameCommands,
+            GameEventPublisher gameEventPublisher,
             SeasonRepository seasonRepository,
             Communities communities,
             OwnerArchiveGate ownerArchiveGate,
@@ -116,6 +119,7 @@ class LeagueServiceImpl implements LeagueService {
         this.eventPublisher = eventPublisher;
         this.seasonGameRepository = seasonGameRepository;
         this.gameCommands = gameCommands;
+        this.gameEventPublisher = gameEventPublisher;
         this.seasonRepository = seasonRepository;
         this.communities = communities;
         this.ownerArchiveGate = ownerArchiveGate;
@@ -207,8 +211,9 @@ class LeagueServiceImpl implements LeagueService {
         if (request.description() != null) {
             league.setDescription(request.description());
         }
-        if (request.visibility() != null) {
+        if (request.visibility() != null && request.visibility() != league.getVisibility()) {
             league.setVisibility(request.visibility());
+            gameEventPublisher.pushAudienceChanged(seasonGameRepository.findGameIdsOfLeague(league.getId()));
         }
 
         return leagueRepository.save(league);

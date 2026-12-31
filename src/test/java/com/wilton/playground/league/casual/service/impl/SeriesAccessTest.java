@@ -65,20 +65,17 @@ class SeriesAccessTest {
     }
 
     @Nested
-    class LockAsMemberOfActiveGroup {
+    class LockAsAdminOfActiveGroup {
 
         @Test
-        void allowed_asksForTheSeriesGroup_andReturnsTheRowWithoutLoadingItFirst() {
-            when(permissionContext.isAllowed(any(), any(), eq(PlaygroundResourceAction.MATERIALIZE)))
+        void allowed_asksForTheSeriesGroup() {
+            when(permissionContext.isAllowed(any(), any(), eq(PlaygroundResourceAction.UPDATE)))
                     .thenReturn(true);
 
-            GameSeries locked = seriesAccess.lockAsMemberOfActiveGroup(
-                    SERIES_ID, PlaygroundResourceAction.MATERIALIZE, principal());
+            seriesAccess.lockAsAdminOfActiveGroup(SERIES_ID, PlaygroundResourceAction.UPDATE, principal());
 
-            assertThat(locked).isSameAs(series);
-            verify(gameSeriesRepository, never()).findById(any());
             ArgumentCaptor<PermissionResource> resource = ArgumentCaptor.forClass(PermissionResource.class);
-            verify(permissionContext).isAllowed(any(), resource.capture(), eq(PlaygroundResourceAction.MATERIALIZE));
+            verify(permissionContext).isAllowed(any(), resource.capture(), eq(PlaygroundResourceAction.UPDATE));
             assertThat(resource.getValue()
                             .getAttributes()
                             .get("communityId")
@@ -92,62 +89,33 @@ class SeriesAccessTest {
         void missingSeries_throwsNotFound_beforeAnyCerbosCall() {
             when(gameSeriesRepository.findGroupIdById(SERIES_ID)).thenReturn(Optional.empty());
 
-            assertThatThrownBy(() -> seriesAccess.lockAsMemberOfActiveGroup(
-                            SERIES_ID, PlaygroundResourceAction.MATERIALIZE, principal()))
+            assertThatThrownBy(() -> seriesAccess.lockAsAdminOfActiveGroup(
+                            SERIES_ID, PlaygroundResourceAction.UPDATE, principal()))
                     .isInstanceOf(GameSeriesNotFoundException.class);
             verify(permissionContext, never()).isAllowed(any(), any(), any());
         }
 
         @Test
-        void lockAsMemberOfActiveGroup_authorizesThenLocksTheGroupThenTheSeries() {
-            when(permissionContext.isAllowed(any(), any(), eq(PlaygroundResourceAction.MATERIALIZE)))
-                    .thenReturn(true);
-
-            GameSeries locked = seriesAccess.lockAsMemberOfActiveGroup(
-                    SERIES_ID, PlaygroundResourceAction.MATERIALIZE, principal());
-
-            assertThat(locked).isSameAs(series);
-            InOrder order = inOrder(permissionContext, ownerArchiveGate, gameSeriesRepository);
-            order.verify(permissionContext).isAllowed(any(), any(), eq(PlaygroundResourceAction.MATERIALIZE));
-            order.verify(ownerArchiveGate).requireNotArchived(OwnerType.GROUP, GROUP_ID);
-            order.verify(gameSeriesRepository).findByIdForUpdate(SERIES_ID);
-        }
-
-        @Test
-        void lockAsMemberOfActiveGroup_nonMember_notFound_noGroupLock() {
-            when(permissionContext.isAllowed(any(), any(), any())).thenReturn(false);
-
-            assertThatThrownBy(() -> seriesAccess.lockAsMemberOfActiveGroup(
-                            SERIES_ID, PlaygroundResourceAction.MATERIALIZE, principal()))
-                    .isInstanceOf(GameSeriesNotFoundException.class);
-            verifyNoInteractions(ownerArchiveGate);
-            verify(gameSeriesRepository, never()).findByIdForUpdate(any());
-        }
-
-        @Test
-        void lockAsMemberOfActiveGroup_archivedGroup_throwsGroupArchived_seriesNeverLocked() {
+        void archivedGroup_throwsGroupArchived_seriesNeverLocked() {
             when(permissionContext.isAllowed(any(), any(), any())).thenReturn(true);
             doThrow(new GroupArchivedException(GROUP_ID))
                     .when(ownerArchiveGate)
                     .requireNotArchived(OwnerType.GROUP, GROUP_ID);
 
-            assertThatThrownBy(() -> seriesAccess.lockAsMemberOfActiveGroup(
-                            SERIES_ID, PlaygroundResourceAction.MATERIALIZE, principal()))
+            assertThatThrownBy(() -> seriesAccess.lockAsAdminOfActiveGroup(
+                            SERIES_ID, PlaygroundResourceAction.UPDATE, principal()))
                     .isInstanceOf(GroupArchivedException.class);
             verify(gameSeriesRepository, never()).findByIdForUpdate(any());
         }
-    }
-
-    @Nested
-    class LockAsAdminOfActiveGroup {
 
         @Test
-        void nonMember_throwsNotFound() {
+        void nonMember_throwsNotFound_noGroupLock() {
             when(permissionContext.isAllowed(any(), any(), any())).thenReturn(false);
 
             assertThatThrownBy(() -> seriesAccess.lockAsAdminOfActiveGroup(
                             SERIES_ID, PlaygroundResourceAction.UPDATE, principal()))
                     .isInstanceOf(GameSeriesNotFoundException.class);
+            verifyNoInteractions(ownerArchiveGate);
             verify(gameSeriesRepository, never()).findByIdForUpdate(any());
         }
 
@@ -170,7 +138,8 @@ class SeriesAccessTest {
 
             assertThat(seriesAccess.lockAsAdminOfActiveGroup(SERIES_ID, PlaygroundResourceAction.UPDATE, principal()))
                     .isSameAs(series);
-            InOrder order = inOrder(ownerArchiveGate, gameSeriesRepository);
+            InOrder order = inOrder(permissionContext, ownerArchiveGate, gameSeriesRepository);
+            order.verify(permissionContext).isAllowed(any(), any(), eq(PlaygroundResourceAction.UPDATE));
             order.verify(ownerArchiveGate).requireNotArchived(OwnerType.GROUP, GROUP_ID);
             order.verify(gameSeriesRepository).findByIdForUpdate(SERIES_ID);
             verify(gameSeriesRepository, never()).findById(any());

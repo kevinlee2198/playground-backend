@@ -1,5 +1,6 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.CalendarFeedUrls.groupFeedPath;
 import static com.wilton.playground.integration.StatsTestClient.assertAssistsSaved;
 import static com.wilton.playground.integration.StatsTestClient.saveAssists;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -7,338 +8,276 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.graphql.test.tester.GraphQlTester;
-import org.springframework.graphql.test.tester.HttpGraphQlTester;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.PlatformTransactionManager;
 
-class GameSeriesIntegrationTest extends AbstractIntegrationTest {
+class GameSeriesIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
-    private static final ZoneId NEW_YORK = ZoneId.of("America/New_York");
+    private static final String NEW_YORK = "America/New_York";
+    private static final String LOS_ANGELES = "America/Los_Angeles";
+    private static final String RHYTHM = "everyWeeks days firstDay lastDay startTime durationMinutes places";
 
-    private HttpGraphQlTester admin;
-    private HttpGraphQlTester member;
-    private HttpGraphQlTester otherMember;
-    private HttpGraphQlTester stranger;
-    private Long memberId;
-    private Long otherMemberId;
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    private Account admin;
+    private Account member;
+    private Account otherMember;
+    private Account stranger;
+    private GroupTestFixtures groups;
     private String groupId;
     private LocalDate today;
 
     @BeforeEach
     void setUpGroup() {
-        admin = authenticatedTester("series-admin");
-        provisionUser(admin);
-        member = authenticatedTester("series-member");
-        provisionUser(member);
-        memberId = getCurrentUserId(member);
-        otherMember = authenticatedTester("series-other-member");
-        provisionUser(otherMember);
-        otherMemberId = getCurrentUserId(otherMember);
-        stranger = authenticatedTester("series-stranger");
-        provisionUser(stranger);
-
-        GroupTestFixtures groups = new GroupTestFixtures(admin);
+        admin = account("series-admin");
+        member = account("series-member");
+        otherMember = account("series-other-member");
+        stranger = account("series-stranger");
+        groups = new GroupTestFixtures(admin.tester());
         groupId = groups.createGroup("Weekly Hoops");
-        groups.addMember(groupId, member, memberId);
-        groups.addMember(groupId, otherMember, otherMemberId);
-        today = LocalDate.now(NEW_YORK);
-    }
-
-    private String createBasketballSeries(HttpGraphQlTester tester, String expectedTypename) {
-        String dtstart = dtstartAt(today.minusWeeks(2));
-        var response = tester.document("""
-                        mutation {
-                          createGameSeries(input: {
-                            groupId: %s, name: "Weekly Run", recurrence: {}, dtstart: "%s",
-                            durationMinutes: 90, place: { own: { name: "Rec Center" } },
-                            gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
-                          }) {
-                            __typename
-                            ... on CreateGameSeriesResponse { series { id } }
-                          }
-                        }
-                        """.formatted(groupId, dtstart)).execute();
-        response.path("createGameSeries.__typename").entity(String.class).isEqualTo(expectedTypename);
-        return "CreateGameSeriesResponse".equals(expectedTypename)
-                ? response.path("createGameSeries.series.id")
-                        .entity(String.class)
-                        .get()
-                : null;
-    }
-
-    private String materialize(HttpGraphQlTester tester, String seriesId, LocalDate date, boolean expectCreated) {
-        return tester.document("""
-                        mutation {
-                          createGameFromSeriesOccurrence(input: { seriesId: %s, occurrenceDate: "%s" }) {
-                            __typename
-                            ... on CreateGameFromSeriesOccurrenceResponse { created game { id } }
-                          }
-                        }
-                        """.formatted(seriesId, date))
-                .execute()
-                .path("createGameFromSeriesOccurrence.created")
-                .entity(Boolean.class)
-                .isEqualTo(expectCreated)
-                .path("createGameFromSeriesOccurrence.game.id")
-                .entity(String.class)
-                .get();
+        groups.addMember(groupId, member.tester(), member.id());
+        groups.addMember(groupId, otherMember.tester(), otherMember.id());
+        today = LocalDate.now(ZoneId.of(NEW_YORK));
     }
 
     @Test
-    void seriesLifecycle_occurrences_skipDates_andAdminOnlyWrites() {
-        String seriesId = createBasketballSeries(admin, "CreateGameSeriesResponse");
+    void onlyAnAdminChangesASeries_andAStrangerDoesNotLearnThatItExists() {
+        String seriesId = groups.createGameSeries(groupId);
+        List<String> writes = List.of(
+                "updateGameSeries(input: { seriesId: %s, name: \"Renamed\" })".formatted(seriesId),
+                "endGameSeries(seriesId: %s, lastDay: \"%s\")".formatted(seriesId, today),
+                "addGameSeriesSkipDate(input: { seriesId: %s, date: \"%s\" })".formatted(seriesId, today.plusDays(22)),
+                "removeGameSeriesSkipDate(input: { seriesId: %s, date: \"%s\" })"
+                        .formatted(seriesId, today.plusDays(22)));
 
-        createBasketballSeries(member, "InsufficientGroupRoleError");
-        createBasketballSeries(stranger, "GroupNotFoundError");
-
-        admin.document("""
-                        mutation {
-                          addGameSeriesSkipDate(input: { seriesId: %s, date: "%s" }) { __typename }
-                        }
-                        """.formatted(seriesId, today.plusWeeks(1)))
-                .execute()
-                .path("addGameSeriesSkipDate.__typename")
-                .entity(String.class)
-                .isEqualTo("AddGameSeriesSkipDateResponse");
-
-        String occurrencesQuery = """
-                query {
-                  group(id: "%s") {
-                    gameSeries(first: 10) {
-                      edges { node { id upcomingOccurrences(from: "%s", to: "%s") {
-                        localOccurrenceDate isSkipped startInstant
-                      } } }
-                    }
-                  }
-                }
-                """.formatted(groupId, today.minusWeeks(2), today.plusWeeks(1));
-        List<String> dates = member.document(occurrencesQuery)
-                .execute()
-                .path("group.gameSeries.edges[0].node.upcomingOccurrences[*].localOccurrenceDate")
-                .entityList(String.class)
-                .get();
-        assertThat(dates)
-                .containsExactly(
-                        today.minusWeeks(2).toString(),
-                        today.minusWeeks(1).toString(),
-                        today.toString(),
-                        today.plusWeeks(1).toString());
-        member.document(occurrencesQuery)
-                .execute()
-                .path("group.gameSeries.edges[0].node.upcomingOccurrences[3].isSkipped")
-                .entity(Boolean.class)
-                .isEqualTo(true)
-                .path("group.gameSeries.edges[0].node.upcomingOccurrences[2].startInstant")
-                .entity(String.class)
-                .isEqualTo(ZonedDateTime.of(today, LocalTime.of(18, 0), NEW_YORK)
-                        .toInstant()
-                        .toString());
-
-        member.document("""
-                        mutation { endGameSeries(seriesId: %s) { __typename } }
-                        """.formatted(seriesId))
-                .execute()
-                .path("endGameSeries.__typename")
-                .entity(String.class)
-                .isEqualTo("InsufficientGroupRoleError");
+        assertThat(mutationTypename(member, weekly("name: \"Theirs\""))).isEqualTo("InsufficientGroupRoleError");
+        assertThat(mutationTypename(stranger, weekly("name: \"Theirs\""))).isEqualTo("GroupNotFoundError");
+        for (String write : writes) {
+            assertThat(mutationTypename(member, write)).as(write).isEqualTo("InsufficientGroupRoleError");
+            assertThat(mutationTypename(stranger, write)).as(write).isEqualTo("GameSeriesNotFoundError");
+        }
+        assertThat(groups.comingGames(seriesId)).hasSize(2);
     }
 
     @Test
-    void memberMaterializes_idempotently_andGroupMembersButNotStrangersCanReadTheGame() {
-        String seriesId = createBasketballSeries(admin, "CreateGameSeriesResponse");
+    void aNewSeries_readsBackAsTyped_withItsDaysInTheOrderOfTheWeek() {
+        LocalDate firstDay = today.plusDays(3);
+        LocalDate lastDay = firstDay.plusDays(60);
 
-        String gameId = materialize(member, seriesId, today, true);
-        assertThat(materialize(member, seriesId, today, false)).isEqualTo(gameId);
+        Map<String, Object> created = series(create("""
+                everyWeeks: 2, days: [WEDNESDAY, MONDAY, WEDNESDAY], firstDay: "%s", lastDay: "%s",
+                startTime: "21:00", places: 12""".formatted(firstDay, lastDay), UUID.randomUUID()));
 
-        otherMember
-                .document("""
-                        query {
-                          game(id: %s) {
-                            id visibility
-                            group { id }
-                            sourceSeries { id place { name } }
-                            sourceOccurrence { localOccurrenceDate materializedGame { id } }
-                          }
-                        }
-                        """.formatted(gameId))
-                .execute()
-                .path("game.visibility")
-                .entity(String.class)
-                .isEqualTo("PRIVATE")
-                .path("game.group.id")
-                .entity(String.class)
-                .isEqualTo(groupId)
-                .path("game.sourceSeries.place.name")
-                .entity(String.class)
-                .isEqualTo("Rec Center")
-                .path("game.sourceOccurrence.localOccurrenceDate")
-                .entity(String.class)
-                .isEqualTo(today.toString())
-                .path("game.sourceOccurrence.materializedGame.id")
-                .entity(String.class)
-                .isEqualTo(gameId);
-
-        otherMember
-                .document("""
-                        query { group(id: "%s") { games(first: 10) { edges { node { id } } } } }
-                        """.formatted(groupId))
-                .execute()
-                .path("group.games.edges[0].node.id")
-                .entity(String.class)
-                .isEqualTo(gameId);
-
-        String search = """
-                query { games(input: { sportType: BASKETBALL }, first: 10) { edges { node { id } } } }
-                """;
-        assertThat(otherMember
-                        .document(search)
-                        .execute()
-                        .path("games.edges[*].node.id")
-                        .entityList(String.class)
-                        .get())
-                .contains(gameId);
-        assertThat(stranger.document(search)
-                        .execute()
-                        .path("games.edges[*].node.id")
-                        .entityList(String.class)
-                        .get())
-                .doesNotContain(gameId);
-
-        stranger.document("""
-                        query { game(id: %s) { id } }
-                        """.formatted(gameId))
-                .execute()
-                .errors()
-                .expect(error -> true)
-                .verify();
-        stranger.document("""
-                        mutation {
-                          createGameFromSeriesOccurrence(input: { seriesId: %s, occurrenceDate: "%s" }) {
-                            __typename
-                          }
-                        }
-                        """.formatted(seriesId, today))
-                .execute()
-                .path("createGameFromSeriesOccurrence.__typename")
-                .entity(String.class)
-                .isEqualTo("GameSeriesNotFoundError");
+        assertThat(created)
+                .containsEntry("everyWeeks", 2)
+                .containsEntry("days", List.of("MONDAY", "WEDNESDAY"))
+                .containsEntry("firstDay", firstDay.toString())
+                .containsEntry("lastDay", lastDay.toString())
+                .containsEntry("startTime", "21:00")
+                .containsEntry("durationMinutes", 90)
+                .containsEntry("places", 12);
     }
 
     @Test
-    void groupAdminWhoDidNotMaterialize_buildsTeamsWithAMemberAndAGuest() {
-        String seriesId = createBasketballSeries(admin, "CreateGameSeriesResponse");
-        String gameId = materialize(member, seriesId, today, true);
+    void theSameRequestTwice_makesOneSeries_alsoOnceItsGroupIsArchived() {
+        UUID requestId = UUID.randomUUID();
+        String call = create(everyWeekFrom(today.plusDays(1)), requestId);
+        Object first = series(call).get("id");
 
-        String sideId = RosterMutations.sideFrom(admin, RosterMutations.addSide(gameId, "Shirts"));
-        RosterMutations.sideFrom(admin, RosterMutations.addToTeam(gameId, sideId, otherMemberId));
-        RosterMutations.sideFrom(admin, RosterMutations.addGuestToTeam(gameId, sideId, "Dave"));
+        assertThat(series(call).get("id")).isEqualTo(first);
+        assertThat(groups.comingGames((String) first)).hasSize(2);
+
+        archiveTheGroup();
+        assertThat(series(call).get("id")).isEqualTo(first);
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM game_series", Integer.class))
+                .isOne();
+    }
+
+    @Test
+    void theSameRequestTwiceAtOnce_makesOneSeries_andBothAreAnsweredWithIt() throws Exception {
+        String call = create(everyWeekFrom(today.plusDays(1)), UUID.randomUUID());
+        Callable<String> press = () -> (String) series(call).get("id");
+
+        List<String> answers;
+        try (GameRowLockGate gate = GameRowLockGate.holding(
+                transactionManager,
+                jdbcTemplate,
+                "series inserts",
+                () -> jdbcTemplate.execute("lock table game_series in share row exclusive mode"))) {
+            answers = gate.runInQueueOrder(press, press);
+        }
+
+        assertThat(answers.getFirst()).isEqualTo(answers.getLast());
+        assertThat(groups.comingGames(answers.getFirst())).hasSize(2);
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM game_series", Integer.class))
+                .isOne();
+    }
+
+    @Test
+    void theGroupsTimeZoneChangedWhileASeriesIsMade_countsForItsGames() throws Exception {
+        String call = create(everyWeekFrom(today.plusDays(1)), UUID.randomUUID());
+
+        String seriesId;
+        try (GameRowLockGate gate = GameRowLockGate.holding(
+                        transactionManager, jdbcTemplate, "group", this::moveTheGroupToLosAngeles);
+                ExecutorService pool = Executors.newSingleThreadExecutor()) {
+            gate.hold();
+            Future<String> created = pool.submit(() -> (String) series(call).get("id"));
+            gate.awaitWaiters(1);
+            gate.release();
+            seriesId = created.get(ArchiveRaceSupport.WAITER_SECONDS, TimeUnit.SECONDS);
+        }
+
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT DISTINCT time_zone FROM game WHERE source_series_id = ?",
+                        String.class,
+                        Long.valueOf(seriesId)))
+                .containsExactly(LOS_ANGELES);
+    }
+
+    private void moveTheGroupToLosAngeles() {
+        jdbcTemplate.queryForObject(
+                "SELECT id FROM community WHERE id = ? FOR UPDATE", Long.class, Long.valueOf(groupId));
+        jdbcTemplate.update("UPDATE casual_group SET timezone = ? WHERE id = ?", LOS_ANGELES, Long.valueOf(groupId));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"everyWeeks: 3, days: [MONDAY]", "everyWeeks: 0, days: [MONDAY]", "days: []"})
+    void aRhythmTheFormCannotSend_isABadRequest_andNothingIsStored(String rhythm) {
+        Map<String, Object> answer = body(
+                admin,
+                "mutation { %s { __typename } }"
+                        .formatted(create(
+                                rhythm + ", firstDay: \"%s\", startTime: \"19:00\"".formatted(today),
+                                UUID.randomUUID())));
+
+        assertThat(listOf(answer.get("errors")))
+                .singleElement()
+                .satisfies(error ->
+                        assertThat(map(error.get("extensions"))).containsEntry("classification", "BAD_REQUEST"));
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM game_series", Integer.class))
+                .isZero();
+    }
+
+    @Test
+    void aLastDayBeforeTheFirst_isInput() {
+        String rhythm = everyWeekFrom(today.plusDays(1)) + ", lastDay: \"%s\"".formatted(today);
+
+        assertThat(mutationTypename(admin, create(rhythm, UUID.randomUUID()))).isEqualTo("InputError");
+    }
+
+    @Test
+    void theLastDay_canBeMoved_butNotToYesterday_andNotOnceItHasPassed() {
+        String seriesId = groups.createGameSeries(groupId);
+        String ended = "endGameSeries(seriesId: %s, lastDay: \"%s\")";
+
+        assertThat(mutationTypename(admin, ended.formatted(seriesId, today.minusDays(1))))
+                .isEqualTo("InputError");
+        assertThat(mutationTypename(admin, ended.formatted(seriesId, today))).isEqualTo("EndGameSeriesResponse");
+        assertThat(mutationTypename(admin, ended.formatted(seriesId, today))).isEqualTo("EndGameSeriesResponse");
+        assertThat(mutationTypename(admin, ended.formatted(seriesId, today.plusDays(9))))
+                .isEqualTo("EndGameSeriesResponse");
+        assertThat(groups.comingGames(seriesId)).hasSize(2);
+
+        jdbcTemplate.update(
+                "UPDATE game_series SET first_day = ?, last_day = ? WHERE id = ?",
+                today.minusDays(8),
+                today.minusDays(1),
+                Long.valueOf(seriesId));
+
+        assertThat(mutationTypename(admin, ended.formatted(seriesId, today.plusDays(9))))
+                .isEqualTo("GameSeriesEndedError");
+        assertThat(mutationTypename(
+                        admin, "updateGameSeries(input: { seriesId: %s, name: \"Renamed\" })".formatted(seriesId)))
+                .isEqualTo("GameSeriesEndedError");
+    }
+
+    @Test
+    void membersReadAGameOfTheSeries_withItsGroupAndItsSeries_andStrangersDoNot() {
+        String seriesId = groups.createSeries(weekly("name: \"Weekly Run\", place: { own: { name: \"Rec Center\" } }"));
+        String document = "query { game(id: %s) { visibility group { id } sourceSeries { id place { name } } } }"
+                .formatted(groups.firstGame(seriesId));
+
+        assertThat(field(body(otherMember, document), "game"))
+                .containsEntry("visibility", "PRIVATE")
+                .containsEntry("group", Map.of("id", groupId))
+                .containsEntry("sourceSeries", Map.of("id", seriesId, "place", Map.of("name", "Rec Center")));
+        assertThat(body(stranger, document).get("errors")).isNotNull();
+    }
+
+    @Test
+    void aGroupAdminWhoIsNotTheOwner_buildsAndDeletesTeamsWithAMemberAndAGuest() {
+        String gameId = groups.firstGameOwnedBy(member.id(), groups.createGameSeries(groupId));
+
+        String sideId = RosterMutations.sideFrom(admin.tester(), RosterMutations.addSide(gameId, "Shirts"));
+        RosterMutations.sideFrom(admin.tester(), RosterMutations.addToTeam(gameId, sideId, otherMember.id()));
+        RosterMutations.sideFrom(admin.tester(), RosterMutations.addGuestToTeam(gameId, sideId, "Dave"));
 
         otherMember
+                .tester()
                 .document(RosterQueries.ofGame(gameId, RosterQueries.ATHLETES))
                 .execute()
                 .path("game.sides[0].athletes[0].person.user.id")
                 .entity(String.class)
-                .isEqualTo(otherMemberId.toString())
+                .isEqualTo(otherMember.id().toString())
                 .path("game.sides[0].athletes[1].person.name")
                 .entity(String.class)
                 .isEqualTo("Dave");
+        assertRefused(otherMember, RosterMutations.addSide(gameId, "Skins"));
 
-        assertRefusedError(otherMember
-                .document("mutation { %s { __typename } }".formatted(RosterMutations.addSide(gameId, "Skins")))
-                .execute());
-    }
-
-    private String createTennisSeries() {
-        return admin.document("""
-                        mutation {
-                          createGameSeries(input: {
-                            groupId: %s, recurrence: {}, dtstart: "%s", durationMinutes: 60,
-                            gameDefaults: { tennis: { format: SINGLES, bestOf: 3 } }
-                          }) { ... on CreateGameSeriesResponse { series { id } } }
-                        }
-                        """.formatted(groupId, dtstartAt(today.minusWeeks(2))))
-                .execute()
-                .path("createGameSeries.series.id")
-                .entity(String.class)
-                .get();
-    }
-
-    private static String addAthlete(HttpGraphQlTester tester, String gameId, Long userId) {
-        return RosterMutations.sideFrom(tester, RosterMutations.addToSingles(gameId, userId));
-    }
-
-    private List<String> athleteUserIds(String gameId) {
-        return admin.document(RosterQueries.ofGame(gameId, RosterQueries.ATHLETES))
-                .execute()
-                .path("game.sides[*].athletes[*].person.user.id")
-                .entityList(String.class)
-                .get();
-    }
-
-    @Test
-    void singlesGameMadeFromADate_startsWithoutAthletes_andItsMakerAddsOne() {
-        String gameId = materialize(member, createTennisSeries(), today, true);
-        assertThat(athleteUserIds(gameId)).isEmpty();
-
-        addAthlete(member, gameId, otherMemberId);
-
-        assertThat(athleteUserIds(gameId)).containsExactly(otherMemberId.toString());
-    }
-
-    @Test
-    void groupAdminWhoDidNotMaterialize_addsAndRemovesAthletesOnASinglesGame() {
-        String seriesId = createTennisSeries();
-        String gameId = materialize(member, seriesId, today, true);
-
-        String sideId = addAthlete(admin, gameId, otherMemberId);
-
-        admin.document("mutation { %s { __typename } }".formatted(rosters.takeOff(sideId, otherMemberId)))
-                .execute()
-                .path("removeAthletes.__typename")
-                .entity(String.class)
-                .isEqualTo(RosterMutations.ATHLETES_REMOVED);
-    }
-
-    @Test
-    void groupAdminWhoDidNotMaterialize_deletesTeams() {
-        String seriesId = createBasketballSeries(admin, "CreateGameSeriesResponse");
-        String gameId = materialize(member, seriesId, today, true);
-        String sideId = RosterMutations.sideFrom(admin, RosterMutations.addSide(gameId, "Shirts"));
-
-        admin.document("mutation { %s { __typename } }".formatted(RosterMutations.removeSide(sideId)))
-                .execute()
-                .path("removeSide.__typename")
-                .entity(String.class)
+        String emptySideId = RosterMutations.sideFrom(admin.tester(), RosterMutations.addSide(gameId, "Skins"));
+        assertThat(mutationTypename(admin, RosterMutations.removeSide(emptySideId)))
                 .isEqualTo(RosterMutations.SIDE_REMOVED);
     }
 
     @Test
+    void aSinglesGame_startsWithoutAthletes_andAGroupAdminWhoIsNotTheOwner_addsAndRemovesOne() {
+        String gameId = groups.firstGameOwnedBy(member.id(), groups.createSinglesSeries(groupId));
+        assertThat(athleteUserIds(gameId)).isEmpty();
+
+        String sideId =
+                RosterMutations.sideFrom(admin.tester(), RosterMutations.addToSingles(gameId, otherMember.id()));
+        assertThat(athleteUserIds(gameId)).containsExactly(otherMember.id().toString());
+
+        assertThat(mutationTypename(admin, rosters.takeOff(sideId, otherMember.id())))
+                .isEqualTo(RosterMutations.ATHLETES_REMOVED);
+    }
+
+    @Test
     void groupMemberWhoIsNotAParticipant_seesStatsOfTheGroupGame() {
-        String seriesId = createBasketballSeries(admin, "CreateGameSeriesResponse");
-        String gameId = materialize(member, seriesId, today, true);
-        RosterMutations.sideFrom(admin, RosterMutations.addSide(gameId, "Shirts", otherMemberId));
-        member.document("""
-                        mutation { startGame(input: { id: %s }) { __typename } }
-                        """.formatted(gameId))
-                .execute()
-                .path("startGame.__typename")
-                .entity(String.class)
+        String gameId = groups.firstGameOwnedBy(member.id(), groups.createGameSeries(groupId));
+        RosterMutations.sideFrom(admin.tester(), RosterMutations.addSide(gameId, "Shirts", otherMember.id()));
+        assertThat(mutationTypename(member, "startGame(input: { id: %s })".formatted(gameId)))
                 .isEqualTo("StartGameResponse");
-        assertAssistsSaved(saveAssists(member, rosters.placeOf(gameId, otherMemberId), gameId, 7), 7);
+        assertAssistsSaved(saveAssists(member.tester(), rosters.placeOf(gameId, otherMember.id()), gameId, 7), 7);
 
         String statsQuery = """
                 query { basketballStats(input: { gameIds: [%s] }, first: 10) { edges { node { assists } } } }
                 """.formatted(gameId);
-        admin.document(statsQuery)
+        admin.tester()
+                .document(statsQuery)
                 .execute()
                 .path("basketballStats.edges[0].node.assists")
                 .entity(Integer.class)
                 .isEqualTo(7);
-        stranger.document(statsQuery)
+        stranger.tester()
+                .document(statsQuery)
                 .execute()
                 .path("basketballStats.edges")
                 .entityList(Object.class)
@@ -346,424 +285,139 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void archivingTheGroup_endsItsSeries_andFreezesSeriesWrites() {
-        String seriesId = createBasketballSeries(admin, "CreateGameSeriesResponse");
+    void archivingTheGroup_freezesSeriesWrites_andTakesItsDatesOutOfTheCalendar() {
+        String seriesId = groups.createGameSeries(groupId);
+        String calendar = groupFeedPath(admin.tester(), groupId);
+        String notMadeYet = "UID:series-%s-%s@".formatted(seriesId, today.plusDays(15));
+        assertThat(http("GET", calendar).body()).contains(notMadeYet);
 
-        admin.document("""
-                        mutation { archiveGroup(groupId: %s) { __typename } }
-                        """.formatted(groupId))
-                .execute()
-                .path("archiveGroup.__typename")
-                .entity(String.class)
-                .isEqualTo("ArchiveGroupResponse");
+        archiveTheGroup();
 
-        admin.document("""
-                        query { group(id: "%s") { gameSeries(first: 10) { edges { node { status } } } } }
-                        """.formatted(groupId))
-                .execute()
-                .path("group.gameSeries.edges[0].node.status")
-                .entity(String.class)
-                .isEqualTo("ENDED");
-
-        materializeExpecting(member, seriesId, "GroupArchivedError");
-        createBasketballSeries(admin, "GroupArchivedError");
-        admin.document("""
-                        mutation {
-                          updateGameSeries(input: { seriesId: %s, name: "Renamed" }) { __typename }
-                        }
-                        """.formatted(seriesId))
-                .execute()
-                .path("updateGameSeries.__typename")
-                .entity(String.class)
-                .isEqualTo("GroupArchivedError");
-    }
-
-    private static final String SERIES_FIELDS = "id rrule dtstart recurrence { intervalWeeks byDay untilDate count }";
-
-    private static String dtstartAt(LocalDate date) {
-        return dtstartAt(date, LocalTime.of(18, 0));
-    }
-
-    private static String dtstartAt(LocalDate date, LocalTime time) {
-        return date.atTime(time).toString();
-    }
-
-    private GraphQlTester.Response createWithRecurrence(String recurrence, LocalDate dtstartDate) {
-        return createWithRecurrence(recurrence, dtstartAt(dtstartDate));
-    }
-
-    private GraphQlTester.Response createWithRecurrence(String recurrence, String dtstart) {
-        return admin.document("""
-                        mutation {
-                          createGameSeries(input: {
-                            groupId: %s, recurrence: %s, dtstart: "%s", durationMinutes: 60,
-                            gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
-                          }) {
-                            __typename
-                            ... on CreateGameSeriesResponse { series { %s } }
-                            ... on RecurrenceInvalidError { message field code }
-                          }
-                        }
-                        """.formatted(groupId, recurrence, dtstart, SERIES_FIELDS))
-                .execute();
-    }
-
-    private String createSeriesId(String recurrence, LocalDate dtstartDate) {
-        return createWithRecurrence(recurrence, dtstartDate)
-                .path("createGameSeries.series.id")
-                .entity(String.class)
-                .get();
-    }
-
-    private GraphQlTester.Response updateSeries(String seriesId, String fields) {
-        return admin.document("""
-                        mutation {
-                          updateGameSeries(input: { seriesId: %s, %s }) {
-                            __typename
-                            ... on UpdateGameSeriesResponse { series { %s } }
-                            ... on RefusedError { reference }
-                            ... on RecurrenceInvalidError { message field code }
-                          }
-                        }
-                        """.formatted(seriesId, fields, SERIES_FIELDS)).execute();
-    }
-
-    private String storedRrule(String seriesId) {
-        return admin.document("""
-                        query { group(id: "%s") { series(id: %s) { rrule } } }
-                        """.formatted(groupId, seriesId))
-                .execute()
-                .path("group.series.rrule")
-                .entity(String.class)
-                .get();
+        assertThat(http("GET", calendar).body()).doesNotContain(notMadeYet);
+        assertThat(mutationTypename(admin, weekly("name: \"Another\""))).isEqualTo("GroupArchivedError");
+        for (String write : List.of(
+                "updateGameSeries(input: { seriesId: %s, name: \"Renamed\" })".formatted(seriesId),
+                "endGameSeries(seriesId: %s, lastDay: \"%s\")".formatted(seriesId, today),
+                "addGameSeriesSkipDate(input: { seriesId: %s, date: \"%s\" })".formatted(seriesId, today.plusDays(15)),
+                "removeGameSeriesSkipDate(input: { seriesId: %s, date: \"%s\" })"
+                        .formatted(seriesId, today.plusDays(15)))) {
+            assertThat(mutationTypename(admin, write)).as(write).isEqualTo("GroupArchivedError");
+        }
     }
 
     @Test
-    void create_structuredRecurrence_roundTrips() {
-        LocalDate dtstartDate = today.minusWeeks(2);
-        LocalDate untilDate = dtstartDate.plusDays(60);
+    void update_changesOnlyWhatIsSent_andNoLimitIsSaidWithNull() {
+        String seriesId = groups.createSeries(weekly("places: 12"));
 
-        createWithRecurrence(
-                        "{ intervalWeeks: 2, byDay: [WEDNESDAY, MONDAY], end: { untilDate: \"%s\" } }"
-                                .formatted(untilDate),
-                        dtstartDate)
-                .path("createGameSeries.series.recurrence.intervalWeeks")
-                .entity(Integer.class)
-                .isEqualTo(2)
-                .path("createGameSeries.series.recurrence.byDay")
-                .entityList(String.class)
-                .containsExactly("MONDAY", "WEDNESDAY")
-                .path("createGameSeries.series.recurrence.untilDate")
-                .entity(String.class)
-                .isEqualTo(untilDate.toString())
-                .path("createGameSeries.series.recurrence.count")
-                .valueIsNull()
-                .path("createGameSeries.series.rrule")
-                .entity(String.class)
-                .satisfies(rrule -> assertThat(rrule).startsWith("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;UNTIL="));
-    }
+        update(seriesId, "name: \"Renamed\"");
+        assertThat(rhythmOf(seriesId)).containsEntry("places", 12).containsEntry("startTime", "19:00");
 
-    @Test
-    void create_emptyRecurrence_defaultsToWeeklyOnDtstartDay() {
-        LocalDate dtstartDate = today.minusWeeks(2);
-
-        createWithRecurrence("{}", dtstartDate)
-                .path("createGameSeries.series.recurrence.intervalWeeks")
-                .entity(Integer.class)
-                .isEqualTo(1)
-                .path("createGameSeries.series.recurrence.byDay")
-                .entityList(String.class)
-                .containsExactly(dtstartDate.getDayOfWeek().name())
-                .path("createGameSeries.series.recurrence.untilDate")
-                .valueIsNull()
-                .path("createGameSeries.series.recurrence.count")
-                .valueIsNull()
-                .path("createGameSeries.series.rrule")
-                .entity(String.class)
-                .isEqualTo("FREQ=WEEKLY;INTERVAL=1");
-    }
-
-    @Test
-    void create_lateInTheEvening_readsBackAsTyped_andEndsOnTheLastDayWithoutAZone() {
-        LocalDate untilDate = today.plusDays(30);
-
-        createWithRecurrence(
-                        "{ end: { untilDate: \"%s\" } }".formatted(untilDate), dtstartAt(today, LocalTime.of(21, 0)))
-                .path("createGameSeries.series.dtstart")
-                .entity(String.class)
-                .isEqualTo(today + "T21:00")
-                .path("createGameSeries.series.recurrence.byDay")
-                .entityList(String.class)
-                .containsExactly(today.getDayOfWeek().name())
-                .path("createGameSeries.series.recurrence.untilDate")
-                .entity(String.class)
-                .isEqualTo(untilDate.toString())
-                .path("createGameSeries.series.rrule")
-                .entity(String.class)
-                .isEqualTo("FREQ=WEEKLY;INTERVAL=1;UNTIL=%sT235959"
-                        .formatted(untilDate.format(DateTimeFormatter.BASIC_ISO_DATE)));
-    }
-
-    @Test
-    void create_countOutOfRange_returnsRecurrenceInvalidError() {
-        createWithRecurrence("{ end: { count: 261 } }", today)
-                .path("createGameSeries.__typename")
-                .entity(String.class)
-                .isEqualTo("RecurrenceInvalidError")
-                .path("createGameSeries.field")
-                .entity(String.class)
-                .isEqualTo("COUNT")
-                .path("createGameSeries.code")
-                .entity(String.class)
-                .isEqualTo("OUT_OF_RANGE")
-                .path("createGameSeries.message")
-                .entity(String.class)
-                .isEqualTo("Occurrence count must be between 1 and 260.");
-    }
-
-    @Test
-    void create_intervalThree_returnsRecurrenceInvalidError() {
-        createWithRecurrence("{ intervalWeeks: 3 }", today)
-                .path("createGameSeries.__typename")
-                .entity(String.class)
-                .isEqualTo("RecurrenceInvalidError")
-                .path("createGameSeries.field")
-                .entity(String.class)
-                .isEqualTo("INTERVAL_WEEKS")
-                .path("createGameSeries.code")
-                .entity(String.class)
-                .isEqualTo("OUT_OF_RANGE");
-    }
-
-    @Test
-    void create_oneOfBothEnds_isValidationError() {
-        createWithRecurrence("{ end: { untilDate: \"%s\", count: 3 } }".formatted(today.plusDays(30)), today)
-                .errors()
-                .satisfy(errors -> assertThat(errors).isNotEmpty())
-                .path("createGameSeries")
-                .pathDoesNotExist();
-        assertThat(admin.document("""
-                                query { group(id: "%s") { gameSeries(first: 10) { edges { node { id } } } } }
-                                """.formatted(groupId))
-                        .execute()
-                        .path("group.gameSeries.edges")
-                        .entityList(Object.class)
-                        .get())
-                .isEmpty();
-    }
-
-    @Test
-    void update_nullRecurrence_returnsRequired() {
-        String seriesId = createSeriesId("{}", today);
-
-        updateSeries(seriesId, "recurrence: null")
-                .path("updateGameSeries.__typename")
-                .entity(String.class)
-                .isEqualTo("RecurrenceInvalidError")
-                .path("updateGameSeries.field")
-                .entity(String.class)
-                .isEqualTo("INTERVAL_WEEKS")
-                .path("updateGameSeries.code")
-                .entity(String.class)
-                .isEqualTo("REQUIRED")
-                .path("updateGameSeries.message")
-                .entity(String.class)
-                .isEqualTo("A recurrence is required.");
-        assertThat(storedRrule(seriesId)).isEqualTo("FREQ=WEEKLY;INTERVAL=1");
+        update(seriesId, "places: null, startTime: \"20:30\", durationMinutes: 60");
+        assertThat(rhythmOf(seriesId))
+                .containsEntry("places", null)
+                .containsEntry("startTime", "20:30")
+                .containsEntry("durationMinutes", 60)
+                .containsEntry("firstDay", today.plusDays(1).toString());
     }
 
     @Test
     void update_defaultsOfTheSeriesSport_replaceTheOldOnes_andThoseOfAnotherSportAreRefused() {
-        String seriesId = createSeriesId("{}", today);
+        String seriesId = groups.createGameSeries(groupId);
 
-        updateSeries(seriesId, "gameDefaults: { basketball: { format: THREE_ON_THREE } }")
-                .path("updateGameSeries.__typename")
-                .entity(String.class)
-                .isEqualTo("UpdateGameSeriesResponse");
-        updateSeries(seriesId, "gameDefaults: { tennis: { format: SINGLES } }")
-                .path("updateGameSeries.__typename")
-                .entity(String.class)
-                .isEqualTo("RefusedError")
-                .path("updateGameSeries.reference")
-                .entity(String.class)
-                .satisfies(reference -> assertThat(reference).isNotBlank());
+        update(seriesId, "gameDefaults: { basketball: { format: THREE_ON_THREE } }");
+        assertRefused(
+                admin,
+                "updateGameSeries(input: { seriesId: %s, gameDefaults: { tennis: { format: SINGLES } } })"
+                        .formatted(seriesId));
 
-        admin.document("""
-                        query { group(id: "%s") { series(id: %s) {
-                          sportType gameDefaults { ... on BasketballGameMetadata { format periods } }
-                        } } }
-                        """.formatted(groupId, seriesId))
-                .execute()
-                .path("group.series.sportType")
-                .entity(String.class)
-                .isEqualTo("BASKETBALL")
-                .path("group.series.gameDefaults.format")
-                .entity(String.class)
-                .isEqualTo("THREE_ON_THREE")
-                .path("group.series.gameDefaults.periods")
-                .valueIsNull();
-    }
-
-    @Test
-    void update_omittedRecurrence_leavesRuleUnchanged() {
-        String seriesId = createSeriesId("{ end: { count: 5 } }", today);
-
-        updateSeries(seriesId, "name: \"Renamed\"")
-                .path("updateGameSeries.series.recurrence.count")
-                .entity(Integer.class)
-                .isEqualTo(5)
-                .path("updateGameSeries.series.rrule")
-                .entity(String.class)
-                .isEqualTo("FREQ=WEEKLY;INTERVAL=1;COUNT=5");
-    }
-
-    @Test
-    void update_suppliedRecurrence_replacesWholeRule() {
-        String seriesId = createSeriesId("{ byDay: [MONDAY], end: { count: 5 } }", today);
-
-        updateSeries(seriesId, "recurrence: { intervalWeeks: 1 }")
-                .path("updateGameSeries.series.recurrence.count")
-                .valueIsNull()
-                .path("updateGameSeries.series.recurrence.byDay")
-                .entityList(String.class)
-                .containsExactly(today.getDayOfWeek().name())
-                .path("updateGameSeries.series.rrule")
-                .entity(String.class)
-                .isEqualTo("FREQ=WEEKLY;INTERVAL=1");
-    }
-
-    @Test
-    void update_dtstartOnly_pastFiveYears_returnsDtstartTooFar() {
-        LocalDate untilDate = today.plusYears(5).minusMonths(1);
-        String seriesId = createSeriesId("{ end: { untilDate: \"%s\" } }".formatted(untilDate), today);
-        String rruleBefore = storedRrule(seriesId);
-
-        updateSeries(seriesId, "dtstart: \"%s\"".formatted(dtstartAt(today.minusMonths(2))))
-                .path("updateGameSeries.__typename")
-                .entity(String.class)
-                .isEqualTo("RecurrenceInvalidError")
-                .path("updateGameSeries.field")
-                .entity(String.class)
-                .isEqualTo("DTSTART")
-                .path("updateGameSeries.code")
-                .entity(String.class)
-                .isEqualTo("TOO_FAR")
-                .path("updateGameSeries.message")
-                .entity(String.class)
-                .isEqualTo("This start date puts the end date more than 5 years out.");
-        assertThat(storedRrule(seriesId)).isEqualTo(rruleBefore);
-    }
-
-    @Test
-    void update_dtstartOnly_onFiveYearBoundary_succeeds_andPastTheEnd_returnsDtstartBeforeDtstart() {
-        LocalDate untilDate = today.plusYears(5);
-        String seriesId = createSeriesId("{ end: { untilDate: \"%s\" } }".formatted(untilDate), today);
-
-        updateSeries(seriesId, "dtstart: \"%s\"".formatted(dtstartAt(today, LocalTime.of(20, 0))))
-                .path("updateGameSeries.__typename")
-                .entity(String.class)
-                .isEqualTo("UpdateGameSeriesResponse")
-                .path("updateGameSeries.series.recurrence.untilDate")
-                .entity(String.class)
-                .isEqualTo(untilDate.toString());
-
-        updateSeries(seriesId, "dtstart: \"%s\"".formatted(dtstartAt(untilDate.plusDays(1))))
-                .path("updateGameSeries.field")
-                .entity(String.class)
-                .isEqualTo("DTSTART")
-                .path("updateGameSeries.code")
-                .entity(String.class)
-                .isEqualTo("BEFORE_DTSTART")
-                .path("updateGameSeries.message")
-                .entity(String.class)
-                .isEqualTo("This start date is after the series end date.");
+        assertThat(seriesOf(seriesId, "sportType gameDefaults { ... on BasketballGameMetadata { format periods } }"))
+                .containsEntry("sportType", "BASKETBALL")
+                .extractingByKey("gameDefaults")
+                .satisfies(defaults -> assertThat(map(defaults))
+                        .containsEntry("format", "THREE_ON_THREE")
+                        .containsEntry("periods", null));
     }
 
     @Test
     void groupMovesToAnotherTimeZone_seriesKeepsItsClockTimeAndLastDay_gamesMadeBeforeKeepTheirs() {
-        LocalDate yesterday = today.minusDays(1);
-        LocalDate next = today.plusDays(6);
-        LocalDate last = today.plusDays(20);
-        String seriesId = createWithRecurrence(
-                        "{ end: { untilDate: \"%s\" } }".formatted(last),
-                        dtstartAt(yesterday.minusWeeks(1), LocalTime.of(19, 0)))
-                .path("createGameSeries.series.id")
-                .entity(String.class)
-                .get();
-        String madeBefore = materialize(member, seriesId, yesterday, true);
+        LocalDate next = today.plusDays(1);
+        LocalDate last = today.plusDays(22);
+        String seriesId = groups.createSeries(weekly("lastDay: \"%s\"".formatted(last)));
+        String madeBefore = groups.firstGame(seriesId);
 
-        admin.document("""
-                        mutation {
-                          updateGroup(input: { groupId: %s, timezone: "America/Los_Angeles" }) { __typename }
-                        }
-                        """.formatted(groupId))
-                .execute()
-                .path("updateGroup.__typename")
-                .entity(String.class)
+        assertThat(mutationTypename(
+                        admin, "updateGroup(input: { groupId: %s, timezone: \"%s\" })".formatted(groupId, LOS_ANGELES)))
                 .isEqualTo("UpdateGroupResponse");
 
-        member.document("""
-                        query {
-                          group(id: "%s") {
-                            series(id: %s) {
-                              dtstart
-                              recurrence { untilDate }
-                              upcomingOccurrences(from: "%s", to: "%s") { localOccurrenceDate startInstant }
-                            }
-                          }
-                        }
-                        """.formatted(groupId, seriesId, next, last.plusWeeks(2)))
-                .execute()
-                .path("group.series.dtstart")
-                .entity(String.class)
-                .isEqualTo(yesterday.minusWeeks(1) + "T19:00")
-                .path("group.series.recurrence.untilDate")
-                .entity(String.class)
-                .isEqualTo(last.toString())
-                .path("group.series.upcomingOccurrences[*].localOccurrenceDate")
-                .entityList(String.class)
-                .containsExactly(next.toString(), next.plusWeeks(1).toString(), last.toString())
-                .path("group.series.upcomingOccurrences[0].startInstant")
-                .entity(String.class)
-                .isEqualTo(sevenInTheEvening(next, "America/Los_Angeles"));
-
-        assertGame(madeBefore, yesterday, "America/New_York");
-        assertGame(materialize(member, seriesId, next, true), next, "America/Los_Angeles");
-    }
-
-    private void assertGame(String gameId, LocalDate date, String timeZone) {
-        member.document("""
-                        query { game(id: %s) { localStart timeZone startDate } }
-                        """.formatted(gameId))
-                .execute()
-                .path("game.localStart")
-                .entity(String.class)
-                .isEqualTo(date + "T19:00")
-                .path("game.timeZone")
-                .entity(String.class)
-                .isEqualTo(timeZone)
-                .path("game.startDate")
-                .entity(String.class)
-                .isEqualTo(sevenInTheEvening(date, timeZone));
+        assertThat(rhythmOf(seriesId)).containsEntry("startTime", "19:00").containsEntry("lastDay", last.toString());
+        assertThat(field(body(member, "query { game(id: %s) { localStart timeZone } }".formatted(madeBefore)), "game"))
+                .containsEntry("localStart", next + "T19:00")
+                .containsEntry("timeZone", NEW_YORK);
+        String calendar = http("GET", groupFeedPath(member.tester(), groupId)).body();
+        assertThat(calendar)
+                .contains(sevenInTheEvening(next, NEW_YORK))
+                .contains(sevenInTheEvening(last.minusWeeks(1), LOS_ANGELES))
+                .contains(sevenInTheEvening(last, LOS_ANGELES))
+                .doesNotContain(sevenInTheEvening(last.plusWeeks(1), LOS_ANGELES));
     }
 
     private static String sevenInTheEvening(LocalDate date, String timeZone) {
-        return ZonedDateTime.of(date, LocalTime.of(19, 0), ZoneId.of(timeZone))
-                .toInstant()
-                .toString();
+        return "\r\nDTSTART:"
+                + DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'")
+                        .withZone(ZoneOffset.UTC)
+                        .format(ZonedDateTime.of(date, LocalTime.of(19, 0), ZoneId.of(timeZone)))
+                + "\r\n";
     }
 
-    private void materializeExpecting(HttpGraphQlTester tester, String seriesId, String expectedTypename) {
-        tester.document("""
-                        mutation {
-                          createGameFromSeriesOccurrence(input: { seriesId: %s, occurrenceDate: "%s" }) {
-                            __typename
-                          }
-                        }
-                        """.formatted(seriesId, today))
+    private String weekly(String otherFields) {
+        return GroupTestFixtures.weeklyFrom(
+                groupId, today.plusDays(1).atTime(19, 0), "gameDefaults: %s, %s".formatted(BASKETBALL, otherFields));
+    }
+
+    private static String everyWeekFrom(LocalDate firstDay) {
+        return "days: [%s], firstDay: \"%s\", startTime: \"19:00\"".formatted(firstDay.getDayOfWeek(), firstDay);
+    }
+
+    private String create(String rhythm, UUID requestId) {
+        return "createGameSeries(input: { requestId: \"%s\", groupId: %s, %s, durationMinutes: 90, gameDefaults: %s })"
+                .formatted(requestId, groupId, rhythm, BASKETBALL);
+    }
+
+    private Map<String, Object> series(String createCall) {
+        Map<String, Object> created =
+                mutation(admin, createCall, "... on CreateGameSeriesResponse { series { id %s } }".formatted(RHYTHM));
+        return map(created.get("series"));
+    }
+
+    private void update(String seriesId, String fields) {
+        assertThat(mutationTypename(admin, "updateGameSeries(input: { seriesId: %s, %s })".formatted(seriesId, fields)))
+                .isEqualTo("UpdateGameSeriesResponse");
+    }
+
+    private Map<String, Object> rhythmOf(String seriesId) {
+        return seriesOf(seriesId, RHYTHM);
+    }
+
+    private Map<String, Object> seriesOf(String seriesId, String fields) {
+        return admin.tester()
+                .document("query { group(id: %s) { series(id: %s) { %s } } }".formatted(groupId, seriesId, fields))
                 .execute()
-                .path("createGameFromSeriesOccurrence.__typename")
-                .entity(String.class)
-                .isEqualTo(expectedTypename);
+                .path("group.series")
+                .entity(MAP)
+                .get();
+    }
+
+    private void archiveTheGroup() {
+        assertThat(mutationTypename(admin, "archiveGroup(groupId: %s)".formatted(groupId)))
+                .isEqualTo("ArchiveGroupResponse");
+    }
+
+    private List<String> athleteUserIds(String gameId) {
+        return admin.tester()
+                .document(RosterQueries.ofGame(gameId, RosterQueries.ATHLETES))
+                .execute()
+                .path("game.sides[*].athletes[*].person.user.id")
+                .entityList(String.class)
+                .get();
     }
 }

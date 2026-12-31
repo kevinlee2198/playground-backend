@@ -18,9 +18,9 @@ import org.springframework.stereotype.Component;
  * principal it attaches {@value #GROUP_MEMBER_IDS} and {@value #GROUP_ADMIN_IDS}, which the
  * {@code game_group_member} / {@code game_group_admin} derived roles match against the game's
  * {@code game_group_id} — giving members of a casual group read access to the group's PRIVATE
- * games and admins manager rights. It also attaches {@value #LEAGUE_ADMIN_IDS}
- * (leagues the user administers). Principal-side attributes keep query-plan filtering a plain
- * {@code group_id IN (...)} predicate.
+ * games and admins manager rights. {@value #LEAGUE_MEMBER_IDS} and {@value #LEAGUE_ADMIN_IDS} are the
+ * same for a league, matched against {@code game_league_id}. Principal-side attributes keep
+ * query-plan filtering a plain {@code group_id IN (...)} predicate.
  *
  * <p>Checks built with the plain {@link SecurityUtil} principal simply never match the group
  * roles (the policies guard on {@code has(...)}), so call sites opt in where group access matters.
@@ -31,6 +31,7 @@ public class GamePermissionPrincipals {
     public static final String GROUP_MEMBER_IDS = "groupMemberIds";
     public static final String GROUP_ADMIN_IDS = "groupAdminIds";
 
+    public static final String LEAGUE_MEMBER_IDS = "leagueMemberIds";
     public static final String LEAGUE_ADMIN_IDS = "leagueAdminIds";
     public static final String LEAGUE_SCOREKEEPER_IDS = "leagueScorekeeperIds";
 
@@ -67,6 +68,7 @@ public class GamePermissionPrincipals {
         Map<String, PermissionAttribute> attributes = new HashMap<>(base.getAttributes());
         attributes.put(GROUP_MEMBER_IDS, toIdList(access.memberGroupIds()));
         attributes.put(GROUP_ADMIN_IDS, toIdList(access.adminGroupIds()));
+        attributes.put(LEAGUE_MEMBER_IDS, toIdList(access.memberLeagueIds()));
         attributes.put(LEAGUE_ADMIN_IDS, toIdList(access.adminLeagueIds()));
         attributes.put(LEAGUE_SCOREKEEPER_IDS, toIdList(access.scorekeeperLeagueIds()));
         return with(attributes, base);

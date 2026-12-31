@@ -16,24 +16,21 @@ import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.StatEntryMode;
-import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameService;
-import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
 import com.wilton.playground.league.casual.controller.converter.GameSeriesToGameSeriesGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.GameSeriesGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.GroupGraphQLDto;
 import com.wilton.playground.league.casual.domain.GameSeries;
-import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.service.GameSeriesService;
 import com.wilton.playground.league.casual.service.GroupService;
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,14 +47,12 @@ class GameContextGroupContributorGraphQlTest extends AbstractGraphQlTest {
     private static final Long GAME_ID = 900L;
     private static final Long GROUP_ID = 99L;
     private static final Long SERIES_ID = 300L;
-    private static final LocalDate OCCURRENCE = LocalDate.of(2026, 5, 5);
 
     private static final String QUERY = """
             query {
               game(id: 900) {
                 group { id }
-                sourceSeries { id rrule }
-                sourceOccurrence { localOccurrenceDate startInstant isSkipped materializedGame { id } series { id } }
+                sourceSeries { id }
               }
             }
             """;
@@ -108,19 +103,15 @@ class GameContextGroupContributorGraphQlTest extends AbstractGraphQlTest {
         gameDto.setStatEntryMode(StatEntryMode.OPEN);
         gameDto.setGroupId(GROUP_ID);
         gameDto.setSourceSeriesId(SERIES_ID);
-        gameDto.setSourceOccurrenceDate(OCCURRENCE);
         when(gameService.getGameStrict(eq(GAME_ID), any(), isNull())).thenReturn(game);
         when(gameGraphQLDtoFactory.create(game)).thenReturn(gameDto);
 
         series = new GameSeries();
         series.setId(SERIES_ID);
         series.setGroupId(GROUP_ID);
-        series.setRrule("FREQ=WEEKLY;BYDAY=TU");
-        series.setDtstart(LocalDateTime.parse("2026-04-21T19:00"));
-        series.setDurationMinutes(90);
+        series.setDays(new DayOfWeek[] {DayOfWeek.TUESDAY});
+        series.setLastDay(LocalDate.of(2026, 4, 28));
         series.setSportType(SportType.BASKETBALL);
-        series.setGameDefaults(new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4));
-        series.setStatus(GameSeriesStatus.ENDED);
         when(conversionService.convert(any(GameSeries.class), eq(GameSeriesGraphQLDto.class)))
                 .thenAnswer(inv -> new GameSeriesToGameSeriesGraphQLDto().convert(inv.getArgument(0)));
         GroupGraphQLDto groupDto = new GroupGraphQLDto();
@@ -130,7 +121,7 @@ class GameContextGroupContributorGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void member_resolvesGroupSeriesAndOccurrence_evenForAnEndedSeries() {
+    void member_resolvesGroupAndSeries_evenForAnEndedSeries() {
         Group group = new Group();
         group.setId(GROUP_ID);
         when(groupService.findReadableByIds(eq(Set.of(GROUP_ID)), any())).thenReturn(Map.of(GROUP_ID, group));
@@ -143,23 +134,11 @@ class GameContextGroupContributorGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("99")
                 .path("game.sourceSeries.id")
                 .entity(String.class)
-                .isEqualTo("300")
-                .path("game.sourceOccurrence.localOccurrenceDate")
-                .entity(String.class)
-                .isEqualTo("2026-05-05")
-                .path("game.sourceOccurrence.startInstant")
-                .entity(String.class)
-                .isEqualTo("2026-05-05T22:00:00Z")
-                .path("game.sourceOccurrence.materializedGame.id")
-                .entity(String.class)
-                .isEqualTo("900")
-                .path("game.sourceOccurrence.series.id")
-                .entity(String.class)
                 .isEqualTo("300");
     }
 
     @Test
-    void nonMember_getsNullForAllThreeFields() {
+    void nonMember_getsNullForBothFields() {
         when(groupService.findReadableByIds(any(), any())).thenReturn(Map.of());
         when(gameSeriesService.findReadableByIds(any(), any())).thenReturn(Map.of());
 
@@ -169,8 +148,6 @@ class GameContextGroupContributorGraphQlTest extends AbstractGraphQlTest {
                 .path("game.group")
                 .valueIsNull()
                 .path("game.sourceSeries")
-                .valueIsNull()
-                .path("game.sourceOccurrence")
                 .valueIsNull();
     }
 }

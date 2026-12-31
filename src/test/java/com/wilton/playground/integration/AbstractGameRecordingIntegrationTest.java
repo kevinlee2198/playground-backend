@@ -420,18 +420,6 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
         return rosters.takeOff(sideId, account.id());
     }
 
-    String gameFromSeries(Account creator, String seriesId) {
-        LocalDate occurrenceDate = jdbcTemplate.queryForObject(
-                "select dtstart::date from game_series where id = ?", LocalDate.class, Long.parseLong(seriesId));
-        Map<String, Object> created = mutation(
-                creator,
-                "createGameFromSeriesOccurrence(input: { seriesId: %s, occurrenceDate: \"%s\" })"
-                        .formatted(seriesId, occurrenceDate),
-                "... on CreateGameFromSeriesOccurrenceResponse { game { id } }");
-        assertThat(created.get("__typename")).isEqualTo("CreateGameFromSeriesOccurrenceResponse");
-        return (String) map(created.get("game")).get("id");
-    }
-
     static Pattern idPattern(Account account) {
         return Pattern.compile("(?<![0-9])" + account.id() + "(?![0-9])");
     }

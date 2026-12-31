@@ -1,55 +1,42 @@
 """
-Lifecycle of a GameSeries. `ENDED` is terminal: no further updates or
-materializations. Archiving a Group ends all of its series.
+A group's weekly game. Each of its dates is a Game of its own, made by the server two weeks ahead: PRIVATE, without
+players and without an owner, so the group's admins run it. A change of the series counts for the games made from then on;
+only its place also moves the coming games that are there.
 """
-enum GameSeriesStatus {
-  ACTIVE
-  ENDED
-}
-
-"""A recurring casual game."""
 type GameSeries implements Node {
   id: ID!
   name: String
+  """1 for every week, 2 for every second week. Weeks start on Monday and count from the week of firstDay."""
+  everyWeeks: PositiveInt!
+  """Never empty; Monday first."""
+  days: [DayOfWeek!]!
+  """No game is before this day. It says which weeks count when the series is every second week, see everyWeeks."""
+  firstDay: Date!
+  """No game is after this day, a date in the series' time zone. Null while no end is set."""
+  lastDay: Date
   """
-  Output-only RRULE text derived from `recurrence` (`FREQ=WEEKLY;INTERVAL=n`
-  with optional `BYDAY` and at most one of `UNTIL` / `COUNT`), for iCalendar
-  consumers. `UNTIL` is the end of the last day in the series' time zone,
-  written without "Z" (`UNTIL=20261231T235959`). Writes go through `recurrence`.
+  Clock time in the series' time zone: the one at its place, or the group's when the place has no coordinates. It stays
+  the same when the clocks change and when the series' time zone does.
   """
-  rrule: String!
-  """byDay lists the effective days (dtstart's weekday when the rule names none)."""
-  recurrence: WeeklyRecurrence!
-  """
-  Day and clock time the series starts, in the series' time zone: the one at
-  its place, or the group's when the place has no coordinates. Every
-  occurrence keeps the clock time, also across DST transitions and when the
-  series' time zone changes.
-  """
-  dtstart: LocalDateTime!
-  durationMinutes: Int!
+  startTime: LocalTime!
+  durationMinutes: PositiveInt!
+  """How many people can be in each game. Null for no limit."""
+  places: PositiveInt
   place: Place
   """Where at the place, such as "Court 3". Null together with the place."""
   court: String
   sportType: SportType!
-  """Sport-format defaults snapshotted onto every materialized Game."""
+  """The settings each game gets when it is made."""
   gameDefaults: GameMetadata!
-  """Occurrence dates (in the series' time zone) that will not be played."""
+  """Dates in the series' time zone that get no game."""
   skipDates: [Date!]!
-  """The number of players the organizer wants at most. Stored only: nothing limits a game to it yet."""
-  maxParticipants: Int
-  status: GameSeriesStatus!
+  """The series' games that have not started yet, earliest first, cancelled ones included."""
+  comingGames: [Game!]!
   """
   Non-null because series are only ever resolved for members of their group
   (`Game.sourceSeries` / `Game.group` return null for non-members).
   """
   group: Group!
-  """
-  Occurrences within `[from, to]` (dates in the series' time zone, inclusive),
-  truncated to the first 100 occurrences in ascending date order. `from` must not be
-  after `to`.
-  """
-  upcomingOccurrences(from: Date!, to: Date!): [GameSeriesOccurrence!]!
 }
 
 enum DayOfWeek {
@@ -60,32 +47,6 @@ enum DayOfWeek {
   FRIDAY
   SATURDAY
   SUNDAY
-}
-
-"""A series' weekly rule. At most one of `untilDate` / `count` is set; neither means open-ended."""
-type WeeklyRecurrence {
-  """1 or 2. Week parity for 2 anchors on dtstart."""
-  intervalWeeks: Int!
-  """Never empty; Monday first."""
-  byDay: [DayOfWeek!]!
-  """Last day of the series, a date in its time zone. Null when open-ended or count-bounded."""
-  untilDate: Date
-  """Total number of occurrences. Null when open-ended or until-bounded."""
-  count: Int
-}
-
-"""
-One computed occurrence of a series. Virtual — no ID; identified by
-`series` + `localOccurrenceDate`.
-"""
-type GameSeriesOccurrence {
-  series: GameSeries!
-  """The occurrence's date in the series' time zone."""
-  localOccurrenceDate: Date!
-  startInstant: DateTime!
-  isSkipped: Boolean!
-  """The Game materialized for this occurrence, or null if not yet materialized."""
-  materializedGame: Game
 }
 
 type GameSeriesEdge implements Edge {
@@ -99,9 +60,8 @@ type GameSeriesConnection implements Connection {
 }
 
 extend type Group {
-  """Game series in this group, newest first. Optional `status` filter."""
+  """Game series in this group, newest first, ended ones included."""
   gameSeries(
-    status: GameSeriesStatus
     first: Int
     after: String
     last: Int
@@ -120,58 +80,43 @@ extend type Group {
   ): GameConnection!
 }
 
-"""How a series ends. Omit the whole input for an open-ended series."""
-input RecurrenceEndInput @oneOf {
-  untilDate: Date
-  count: Int
-}
-
-input WeeklyRecurrenceInput {
-  """1 or 2. Week parity for 2 anchors on dtstart."""
-  intervalWeeks: Int! = 1
-  """Empty or omitted = dtstart's weekday."""
-  byDay: [DayOfWeek!]
-  """Omitted = open-ended. untilDate is a date in the series' time zone, ≤ 5 years out; count ≤ 260."""
-  end: RecurrenceEndInput
-}
-
 input CreateGameSeriesInput {
+  """Made by the app when the form opens. Sending it again returns the series that was created the first time."""
+  requestId: ID!
   groupId: ID!
   name: String
-  recurrence: WeeklyRecurrenceInput!
-  """
-  Day and clock time the series starts, as typed. Read in the time zone at the
-  place, or in the group's when the place has no coordinates.
-  """
-  dtstart: LocalDateTime!
-  durationMinutes: Int!
+  """1 for every week, 2 for every second week. Weeks start on Monday and count from the week of firstDay."""
+  everyWeeks: PositiveInt! = 1
+  """At least one."""
+  days: [DayOfWeek!]!
+  """No game is before this day."""
+  firstDay: Date!
+  """No game is after this day. Omit for no end. Must not be before firstDay."""
+  lastDay: Date
+  """Clock time as typed. Read in the time zone at the place, or in the group's when the place has no coordinates."""
+  startTime: LocalTime!
+  durationMinutes: PositiveInt!
+  """How many people can be in each game. Omit for no limit."""
+  places: PositiveInt
   place: PlaceInput
   """Where at the place, such as "Court 3". At most 50 characters, and only together with a place."""
   court: String
-  """The series' sport, and the defaults of its games. The sport cannot be changed later."""
+  """The series' sport, and the settings of its games. The sport cannot be changed later."""
   gameDefaults: GameSportInput!
-  maxParticipants: Int
 }
 
-"""Partial update — omitted fields are unchanged."""
+"""
+Omitted fields are unchanged. Other days are a new series: end this one on a last day and create the next. Except for the
+place and court, a change counts for the games made from then on.
+"""
 input UpdateGameSeriesInput {
   seriesId: ID!
-  expectedVersion: Long
   name: String
-  """
-  Omitted = unchanged. Supplied = replaces the whole rule: an omitted `byDay`
-  means dtstart's weekday and an omitted `end` means open-ended, not
-  "unchanged". `null` is rejected with
-  `RecurrenceInvalidError(field: INTERVAL_WEEKS, code: "REQUIRED")`.
-  """
-  recurrence: WeeklyRecurrenceInput
-  """
-  Day and clock time the series starts, as typed, in the series' time zone.
-  When `recurrence` is omitted, the stored end date is re-checked against the
-  new dtstart; violations report `field: DTSTART` (TOO_FAR or BEFORE_DTSTART).
-  """
-  dtstart: LocalDateTime
-  durationMinutes: Int
+  """Clock time as typed, in the series' time zone."""
+  startTime: LocalTime
+  durationMinutes: PositiveInt
+  """Omit to leave it unchanged. Null means no limit."""
+  places: PositiveInt
   """
   Omit to leave it unchanged. Null clears it, and the court with it. A place
   that is sent also clears the court, unless court is sent with it. When the
@@ -190,19 +135,12 @@ input UpdateGameSeriesInput {
   one nobody chose. Refused for another sport than the series has.
   """
   gameDefaults: GameSportInput
-  maxParticipants: Int
 }
 
 input GameSeriesSkipDateInput {
   seriesId: ID!
-  """Occurrence date in the series' time zone."""
+  """A date in the series' time zone."""
   date: Date!
-}
-
-input CreateGameFromSeriesOccurrenceInput {
-  seriesId: ID!
-  """Occurrence date in the series' time zone."""
-  occurrenceDate: Date!
 }
 
 type CreateGameSeriesResponse {
@@ -225,42 +163,13 @@ type RemoveGameSeriesSkipDateResponse {
   series: GameSeries!
 }
 
-type CreateGameFromSeriesOccurrenceResponse {
-  game: Game!
-  """False when the occurrence was already materialized and `game` is the existing one."""
-  created: Boolean!
-}
-
 """The series does not exist, or the caller is not a member of its group."""
 type GameSeriesNotFoundError implements Error {
   message: String!
   seriesId: ID!
 }
 
-"""
-The input a `RecurrenceInvalidError` points at: a `WeeklyRecurrenceInput`
-field, or `DTSTART` when only the series' dtstart changed.
-"""
-enum RecurrenceField {
-  INTERVAL_WEEKS
-  "Reserved: byDay is enum-typed, so this field is never emitted today."
-  BY_DAY
-  UNTIL_DATE
-  COUNT
-  DTSTART
-}
-
-"""
-The recurrence breaks a series cap. `code` is one of `REQUIRED`,
-`OUT_OF_RANGE`, `TOO_FAR` (more than 5 years after dtstart's local date) or
-`BEFORE_DTSTART`.
-"""
-type RecurrenceInvalidError implements Error {
-  message: String!
-  field: RecurrenceField!
-  code: String!
-}
-
+"""The series' last day has passed."""
 type GameSeriesEndedError implements Error {
   message: String!
   seriesId: ID!
@@ -272,36 +181,11 @@ type GroupArchivedError implements Error {
   groupId: ID!
 }
 
-type OccurrenceSkippedError implements Error {
-  message: String!
-  seriesId: ID!
-  occurrenceDate: Date!
-}
-
-"""The occurrence already has a Game: cancel the Game instead of skipping the date."""
+"""The date already has a Game: cancel the Game instead of skipping the date."""
 type OccurrenceAlreadyMaterializedError implements Error {
   message: String!
   seriesId: ID!
   occurrenceDate: Date!
-}
-
-"""The date is not an occurrence of the series' rule (including past COUNT/UNTIL)."""
-type InvalidOccurrenceDateError implements Error {
-  message: String!
-  seriesId: ID!
-  occurrenceDate: Date!
-}
-
-"""
-Occurrences can be materialized from 7 days ago to 7 days ahead, computed in
-the series' time zone. `earliest`/`latest` give the current window.
-"""
-type OccurrenceOutsideMaterializationWindowError implements Error {
-  message: String!
-  seriesId: ID!
-  occurrenceDate: Date!
-  earliest: Date!
-  latest: Date!
 }
 
 union CreateGameSeriesResult =
@@ -309,7 +193,7 @@ union CreateGameSeriesResult =
   | GroupNotFoundError
   | InsufficientGroupRoleError
   | GroupArchivedError
-  | RecurrenceInvalidError
+  | InputError
   | RefusedError
 
 union UpdateGameSeriesResult =
@@ -318,14 +202,15 @@ union UpdateGameSeriesResult =
   | InsufficientGroupRoleError
   | GroupArchivedError
   | GameSeriesEndedError
-  | RecurrenceInvalidError
   | RefusedError
-  | StaleWriteError
 
 union EndGameSeriesResult =
     EndGameSeriesResponse
   | GameSeriesNotFoundError
   | InsufficientGroupRoleError
+  | GroupArchivedError
+  | GameSeriesEndedError
+  | InputError
 
 union AddGameSeriesSkipDateResult =
     AddGameSeriesSkipDateResponse
@@ -340,39 +225,28 @@ union RemoveGameSeriesSkipDateResult =
   | InsufficientGroupRoleError
   | GroupArchivedError
 
-union CreateGameFromSeriesOccurrenceResult =
-    CreateGameFromSeriesOccurrenceResponse
-  | GameSeriesNotFoundError
-  | GroupArchivedError
-  | GameSeriesEndedError
-  | OccurrenceOutsideMaterializationWindowError
-  | OccurrenceSkippedError
-  | InvalidOccurrenceDateError
-
 extend type Mutation {
   """
-  Create a weekly series in a group (group admin only).
-  Returns GroupArchivedError once the Group is archived.
+  Create a weekly series in a group (group admin only). Its games of the next two weeks are there afterwards.
+  Returns GroupArchivedError once the Group is archived, and InputError for a last day before the first.
   """
   createGameSeries(input: CreateGameSeriesInput!): CreateGameSeriesResult!
-  """Update a series (group admin only). Optimistic concurrency via `expectedVersion`."""
+  """Update a series (group admin only). When two people save at once, the last save wins."""
   updateGameSeries(input: UpdateGameSeriesInput!): UpdateGameSeriesResult!
-  """End a series (group admin only). Idempotent."""
-  endGameSeries(seriesId: ID!): EndGameSeriesResult!
   """
-  Mark an occurrence date as not played (group admin only). Idempotent. A
-  materialized occurrence cannot be skipped — cancel its Game instead.
+  Set the last day of a series (group admin only), a date in its time zone. Today is allowed, an earlier day returns
+  InputError. A day before firstDay means the series never gets a game. Games that are there already stay. The same day
+  again changes nothing. Until the last day has passed, another one can be set.
+  """
+  endGameSeries(seriesId: ID!, lastDay: Date!): EndGameSeriesResult!
+  """
+  Say that a date gets no game (group admin only). Idempotent. A date that already
+  has its Game cannot be skipped — cancel the Game instead.
   """
   addGameSeriesSkipDate(input: GameSeriesSkipDateInput!): AddGameSeriesSkipDateResult!
-  """Restore a skipped occurrence date (group admin only). Idempotent."""
+  """
+  Let a skipped date have its game again (group admin only). Within the next two weeks the Game is there afterwards.
+  Idempotent.
+  """
   removeGameSeriesSkipDate(input: GameSeriesSkipDateInput!): RemoveGameSeriesSkipDateResult!
-  """
-  Turn one occurrence into a PRIVATE group Game (any group member). Idempotent:
-  a repeat call returns the existing game with `created: false`. The game starts
-  without players, whatever its format.
-  Returns GroupArchivedError once the Group is archived.
-  """
-  createGameFromSeriesOccurrence(
-    input: CreateGameFromSeriesOccurrenceInput!
-  ): CreateGameFromSeriesOccurrenceResult!
 }

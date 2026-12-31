@@ -32,6 +32,7 @@ class HiddenLooksMissingIntegrationTest extends AbstractGameRecordingIntegration
         String privateGame = privateGame();
         String gameByLink = gameByLink();
         String deletedGame = deletedGame();
+        String gameOfAClosedLeague = publicGameOfAClosedLeague();
 
         for (HttpGraphQlTester reader : List.of(stranger.tester(), graphQlTester)) {
             Map<String, Object> missing = answer(reader, gameQuery(NEVER_EXISTED));
@@ -48,8 +49,9 @@ class HiddenLooksMissingIntegrationTest extends AbstractGameRecordingIntegration
             assertThat(answer(reader, gameQuery(gameByLink, ShareTokens.newToken())))
                     .isEqualTo(missing);
             assertThat(answer(reader, gameQuery(deletedGame))).isEqualTo(missing);
+            assertThat(answer(reader, gameQuery(gameOfAClosedLeague))).isEqualTo(missing);
         }
-        for (String id : List.of(privateGame, gameByLink)) {
+        for (String id : List.of(privateGame, gameByLink, gameOfAClosedLeague)) {
             assertThat(answer(owner.tester(), gameQuery(id)))
                     .isEqualTo(Map.of("data", Map.of("game", Map.of("id", id))));
         }
@@ -57,7 +59,7 @@ class HiddenLooksMissingIntegrationTest extends AbstractGameRecordingIntegration
 
     @Test
     void theLiveEventsOfAGameThePersonMayNotSee_areRefusedLikeThoseOfOneThatNeverExisted() {
-        List<String> hidden = List.of(privateGame(), gameByLink(), deletedGame());
+        List<String> hidden = List.of(privateGame(), gameByLink(), deletedGame(), publicGameOfAClosedLeague());
 
         for (WebSocketGraphQlTester listener : List.of(authenticatedWsTester(STRANGER), unauthenticatedWsTester())) {
             Map<String, Object> missing = refusalOfLiveEvents(listener, NEVER_EXISTED);
@@ -171,6 +173,13 @@ class HiddenLooksMissingIntegrationTest extends AbstractGameRecordingIntegration
 
     private String gameByLink() {
         return logTennisSingles(owner, me(), guest("Dave"), false, GameVisibility.PUBLIC);
+    }
+
+    private String publicGameOfAClosedLeague() {
+        LeagueTestFixtures leagues = new LeagueTestFixtures(owner.tester());
+        String season = leagues.createSeason(leagues.createLeague(null, "Closed League", "UNLISTED"));
+        return leagues.scheduleGame(
+                season, leagues.createTeam(season, "Reds"), leagues.createTeam(season, "Blues"), "PUBLIC");
     }
 
     private String deletedGame() {

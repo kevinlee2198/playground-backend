@@ -125,7 +125,8 @@ class GameActionsRefusalIntegrationTest extends AbstractGameRecordingIntegration
     @Test
     void anUpdateWithTheStartAfterThePlannedEnd_isInput_andNothingIsSaved() {
         GroupTestFixtures groups = new GroupTestFixtures(owner.tester());
-        String gameId = gameFromSeries(owner, groups.createSinglesSeries(groups.createGroup("Refusal Group")));
+        String gameId =
+                groups.firstGameOwnedBy(owner.id(), groups.createSinglesSeries(groups.createGroup("Refusal Group")));
         change("startGame(input: { id: %s })", gameId, "StartGameResponse");
         Map<String, Object> before = savedGame(gameId);
 

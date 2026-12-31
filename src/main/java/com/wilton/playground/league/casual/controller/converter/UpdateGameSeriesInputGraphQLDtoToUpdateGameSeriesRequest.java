@@ -14,14 +14,12 @@ public class UpdateGameSeriesInputGraphQLDtoToUpdateGameSeriesRequest
     public UpdateGameSeriesRequest convert(UpdateGameSeriesInputGraphQLDto source) {
         return new UpdateGameSeriesRequest(
                 source.seriesId(),
-                source.expectedVersion(),
                 source.name(),
-                convertIfPresent(source.recurrence(), WeeklyRecurrenceInputs::toWeeklyRecurrence),
-                source.dtstart(),
+                source.startTime(),
                 source.durationMinutes(),
+                source.places(),
                 convertIfPresent(source.place(), PlaceInputs::toPlace),
                 convertIfPresent(source.court(), PlaceInputs::toCourt),
-                source.gameDefaults() == null ? null : source.gameDefaults().metadata(),
-                source.maxParticipants());
+                source.gameDefaults() == null ? null : source.gameDefaults().metadata());
     }
 }

@@ -3,13 +3,11 @@ package com.wilton.playground.league.casual.controller;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.GameSeriesGraphQLDto;
-import com.wilton.playground.league.casual.controller.dto.GameSeriesOccurrenceGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.GroupGraphQLDto;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.service.GameSeriesService;
 import com.wilton.playground.league.casual.service.GroupService;
-import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -57,44 +55,18 @@ class GameContextGroupContributor {
     @BatchMapping(typeName = "Game", field = "sourceSeries")
     public Map<GameGraphQLDto, GameSeriesGraphQLDto> gameSourceSeries(
             List<GameGraphQLDto> games, @ContextValue(required = false) PlaygroundPrincipal principal) {
-        Map<Long, GameSeries> readable = readableSeries(games, principal);
+        Set<Long> seriesIds = games.stream()
+                .map(GameGraphQLDto::getSourceSeriesId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, GameSeries> readable =
+                seriesIds.isEmpty() ? Map.of() : gameSeriesService.findReadableByIds(seriesIds, principal);
+
         Map<GameGraphQLDto, GameSeriesGraphQLDto> result = new HashMap<>();
         for (GameGraphQLDto game : games) {
             GameSeries series = game.getSourceSeriesId() == null ? null : readable.get(game.getSourceSeriesId());
             result.put(game, series == null ? null : conversionService.convert(series, GameSeriesGraphQLDto.class));
         }
         return result;
-    }
-
-    @BatchMapping(typeName = "Game", field = "sourceOccurrence")
-    public Map<GameGraphQLDto, GameSeriesOccurrenceGraphQLDto> gameSourceOccurrence(
-            List<GameGraphQLDto> games, @ContextValue(required = false) PlaygroundPrincipal principal) {
-        Map<Long, GameSeries> readable = readableSeries(games, principal);
-        Map<GameGraphQLDto, GameSeriesOccurrenceGraphQLDto> result = new HashMap<>();
-        for (GameGraphQLDto game : games) {
-            GameSeries series = game.getSourceSeriesId() == null ? null : readable.get(game.getSourceSeriesId());
-            if (series == null) {
-                result.put(game, null);
-                continue;
-            }
-            LocalDate date = game.getSourceOccurrenceDate();
-            result.put(
-                    game,
-                    new GameSeriesOccurrenceGraphQLDto(
-                            conversionService.convert(series, GameSeriesGraphQLDto.class),
-                            date,
-                            game.getStartDate(),
-                            series.isSkipped(date),
-                            game));
-        }
-        return result;
-    }
-
-    private Map<Long, GameSeries> readableSeries(List<GameGraphQLDto> games, PlaygroundPrincipal principal) {
-        Set<Long> seriesIds = games.stream()
-                .map(GameGraphQLDto::getSourceSeriesId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-        return seriesIds.isEmpty() ? Map.of() : gameSeriesService.findReadableByIds(seriesIds, principal);
     }
 }

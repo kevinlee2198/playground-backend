@@ -11,13 +11,17 @@ public class CreateGameSeriesInputGraphQLDtoToCreateGameSeriesRequest
     @Override
     public CreateGameSeriesRequest convert(CreateGameSeriesInputGraphQLDto source) {
         return new CreateGameSeriesRequest(
+                source.requestId(),
                 source.groupId(),
                 source.name(),
-                WeeklyRecurrenceInputs.toWeeklyRecurrence(source.recurrence()),
-                source.dtstart(),
+                source.everyWeeks(),
+                source.days(),
+                source.firstDay(),
+                source.lastDay(),
+                source.startTime(),
                 source.durationMinutes(),
+                source.places(),
                 PlaceInputs.toPlace(source),
-                source.gameDefaults().metadata(),
-                source.maxParticipants());
+                source.gameDefaults().metadata());
     }
 }

@@ -2,6 +2,7 @@ package com.wilton.playground.core.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
 import com.wilton.playground.common.repository.CommunityRows;
@@ -110,17 +111,18 @@ class GameLeagueColumnsRoundTripTest extends AbstractDataJpaTest {
         }
 
         @Test
-        void findBySourceSeriesIdAndSourceOccurrenceDateIn_returnsOnlyRequestedDates() {
+        void theDatesThatHaveAGame_areThoseFromTheGivenDayOn() {
             Long seriesId = seedGameSeries();
-            for (LocalDate date : List.of(LocalDate.of(2026, 5, 4), LocalDate.of(2026, 5, 11))) {
-                gameRepository.save(gameOfSeries(seriesId, date));
+            for (int day : List.of(4, 11, 18)) {
+                gameRepository.save(gameOfSeries(seriesId, LocalDate.of(2026, 5, day)));
             }
             entityManager.flush();
 
-            List<Game> found = gameRepository.findBySourceSeriesIdAndSourceOccurrenceDateIn(
-                    seriesId, List.of(LocalDate.of(2026, 5, 11), LocalDate.of(2026, 5, 18)));
-
-            assertThat(found).extracting(Game::getSourceOccurrenceDate).containsExactly(LocalDate.of(2026, 5, 11));
+            assertThat(gameRepository.findBySourceSeriesIdInAndSourceOccurrenceDateGreaterThanEqual(
+                            List.of(seriesId), LocalDate.of(2026, 5, 11)))
+                    .extracting(GameSourceDateRow::getSourceSeriesId, GameSourceDateRow::getSourceOccurrenceDate)
+                    .containsExactlyInAnyOrder(
+                            tuple(seriesId, LocalDate.of(2026, 5, 11)), tuple(seriesId, LocalDate.of(2026, 5, 18)));
         }
     }
 
@@ -223,15 +225,8 @@ class GameLeagueColumnsRoundTripTest extends AbstractDataJpaTest {
     private Long seedGameSeries() {
         Long creatorId = 60L;
         insertUser(creatorId, "core-creator");
-        Long groupId = new CommunityRows(jdbc).group(creatorId, "Core Test");
-        return ((Number) entityManager
-                        .createNativeQuery(
-                                "INSERT INTO game_series (group_id, rrule, dtstart, duration_minutes, sport_type, game_defaults) "
-                                        + "VALUES (:groupId, 'FREQ=WEEKLY', '2026-04-20T18:00', 90, 'BASKETBALL', "
-                                        + "'{\"sport\":\"BASKETBALL\",\"format\":\"FIVE_ON_FIVE\",\"periods\":4}'::jsonb) RETURNING id")
-                        .setParameter("groupId", groupId)
-                        .getSingleResult())
-                .longValue();
+        CommunityRows communities = new CommunityRows(jdbc);
+        return communities.gameSeries(communities.group(creatorId, "Core Test"), "BASKETBALL");
     }
 
     private Long seedLeague() {

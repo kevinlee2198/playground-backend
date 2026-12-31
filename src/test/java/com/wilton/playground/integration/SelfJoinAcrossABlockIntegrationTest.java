@@ -398,7 +398,7 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
     }
 
     private String publicGameFromSeries(String seriesId) {
-        String gameId = gameFromSeries(owner, seriesId);
+        String gameId = new GroupTestFixtures(owner.tester()).firstGameOwnedBy(owner.id(), seriesId);
         assertThat(mutationTypename(owner, "updateGame(input: { id: %s, visibility: PUBLIC })".formatted(gameId)))
                 .isEqualTo("UpdateGameResponse");
         rosters.letTheStartPass(gameId);

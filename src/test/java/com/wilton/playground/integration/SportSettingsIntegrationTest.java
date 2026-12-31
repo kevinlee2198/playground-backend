@@ -136,12 +136,10 @@ class SportSettingsIntegrationTest extends AbstractGameRecordingIntegrationTest 
                                 .formatted(UUID.randomUUID(), organizationId),
                         settings),
                 new Entry(
-                        "createGameSeries(input: { groupId: %s, recurrence: {}, dtstart: \"%s\", durationMinutes: 90, gameDefaults: { %%s } })"
-                                .formatted(
-                                        groupId,
-                                        LocalDateTime.now(ZoneOffset.UTC)
-                                                .plusDays(2)
-                                                .truncatedTo(ChronoUnit.SECONDS)),
+                        GroupTestFixtures.weeklyFrom(
+                                groupId,
+                                LocalDateTime.now(ZoneOffset.UTC).plusDays(2).truncatedTo(ChronoUnit.SECONDS),
+                                "gameDefaults: { %s }"),
                         settings),
                 new Entry(
                         "updateGameSeries(input: { seriesId: %s, gameDefaults: { %%s } })".formatted(seriesId),

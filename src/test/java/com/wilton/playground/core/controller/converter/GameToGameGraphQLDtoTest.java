@@ -9,7 +9,9 @@ import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameRecordingGraphQLDto;
+import com.wilton.playground.core.domain.AudienceOfGame;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameBelongsTo;
 import com.wilton.playground.core.domain.GameOrigin;
 import com.wilton.playground.core.domain.StatEntryMode;
 import java.time.Instant;
@@ -31,14 +33,24 @@ class GameToGameGraphQLDtoTest {
     }
 
     @Test
-    void convert_mapsVisibility() {
+    void convert_showsWhoSeesTheGame_asItsVisibility() {
         Game game = createGame();
-        game.setVisibility(GameVisibility.PROTECTED);
+        AudienceOfGame.setAudience(game, GameVisibility.PRIVATE);
 
-        GameGraphQLDto result = converter.convert(game);
+        assertEquals(GameVisibility.PRIVATE, converter.convert(game).getVisibility());
+    }
 
-        assertNotNull(result);
-        assertEquals(GameVisibility.PROTECTED, result.getVisibility());
+    @Test
+    void convert_saysWhatTheGameBelongsTo() {
+        Game ofNothing = createGame();
+        Game ofAGroup = createGame();
+        ofAGroup.setGroupId(5L);
+        Game ofASeason = createGame();
+        ofASeason.setSeasonId(6L);
+
+        assertEquals(GameBelongsTo.NOTHING, converter.convert(ofNothing).getBelongsTo());
+        assertEquals(GameBelongsTo.GROUP, converter.convert(ofAGroup).getBelongsTo());
+        assertEquals(GameBelongsTo.SEASON, converter.convert(ofASeason).getBelongsTo());
     }
 
     @Test
@@ -67,13 +79,11 @@ class GameToGameGraphQLDtoTest {
     void convert_mapsSourceSeriesFields() {
         Game game = createGame();
         game.setSourceSeriesId(77L);
-        game.setSourceOccurrenceDate(LocalDate.of(2026, 5, 5));
 
         GameGraphQLDto result = converter.convert(game);
 
         assertNotNull(result);
         assertEquals(77L, result.getSourceSeriesId());
-        assertEquals(LocalDate.of(2026, 5, 5), result.getSourceOccurrenceDate());
     }
 
     @Test
@@ -139,7 +149,7 @@ class GameToGameGraphQLDtoTest {
         game.setId(1L);
         game.setSportType(SportType.BASKETBALL);
         game.setGameStatus(GameStatus.SCHEDULED);
-        game.setVisibility(GameVisibility.PUBLIC);
+        AudienceOfGame.setAudience(game, GameVisibility.PUBLIC);
         game.setStatEntryMode(StatEntryMode.OPEN);
         game.setStartDate(Instant.parse("2025-06-01T12:00:00Z"));
         game.setTimeZone("America/Chicago");

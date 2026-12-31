@@ -11,11 +11,8 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.dto.GamesOfFilter;
-import com.wilton.playground.league.casual.domain.GameSeries;
-import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.event.GroupArchivedEvent;
-import com.wilton.playground.league.casual.repository.GameSeriesRepository;
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.casual.service.dto.CreateGroupRequest;
@@ -60,7 +57,6 @@ class GroupServiceImpl implements GroupService {
 
     private final GroupRepository groupRepository;
     private final MembershipService membershipService;
-    private final GameSeriesRepository gameSeriesRepository;
     private final InvitationRepository invitationRepository;
     private final InviteLinkRepository inviteLinkRepository;
     private final LeaguePermissionContext permissionContext;
@@ -75,7 +71,6 @@ class GroupServiceImpl implements GroupService {
     GroupServiceImpl(
             GroupRepository groupRepository,
             MembershipService membershipService,
-            GameSeriesRepository gameSeriesRepository,
             InvitationRepository invitationRepository,
             InviteLinkRepository inviteLinkRepository,
             LeaguePermissionContext permissionContext,
@@ -87,7 +82,6 @@ class GroupServiceImpl implements GroupService {
             Communities communities) {
         this.groupRepository = groupRepository;
         this.membershipService = membershipService;
-        this.gameSeriesRepository = gameSeriesRepository;
         this.invitationRepository = invitationRepository;
         this.inviteLinkRepository = inviteLinkRepository;
         this.permissionContext = permissionContext;
@@ -180,13 +174,6 @@ class GroupServiceImpl implements GroupService {
         Instant now = Instant.now();
         group.setArchivedAt(now);
         Group saved = groupRepository.saveAndFlush(group);
-
-        List<GameSeries> activeSeries =
-                gameSeriesRepository.findByGroupIdAndStatusOrderByIdAsc(groupId, GameSeriesStatus.ACTIVE);
-        for (GameSeries series : activeSeries) {
-            series.setStatus(GameSeriesStatus.ENDED);
-        }
-        gameSeriesRepository.saveAll(activeSeries);
 
         invitationRepository.revokeOpen(groupId, now, principal.id());
         inviteLinkRepository.revokeAll(groupId, now, principal.id());

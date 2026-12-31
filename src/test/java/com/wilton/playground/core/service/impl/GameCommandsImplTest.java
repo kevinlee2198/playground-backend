@@ -63,6 +63,9 @@ class GameCommandsImplTest {
     private static final Instant NOW = Instant.parse("2026-03-01T12:00:00Z");
 
     @Mock
+    private GameCreation gameCreation;
+
+    @Mock
     private GameRepository gameRepository;
 
     @Mock
@@ -107,6 +110,7 @@ class GameCommandsImplTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         gameCommands = new GameCommandsImpl(
+                gameCreation,
                 gameRepository,
                 gameSideRepository,
                 gameInvitationRepository,

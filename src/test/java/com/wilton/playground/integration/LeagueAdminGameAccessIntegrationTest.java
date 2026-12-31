@@ -118,10 +118,10 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void leagueAdmin_seesPrivateLeagueGame_inGamesSearch_andSingleRead() {
-        String gameId = scheduleGame("PRIVATE");
+    void leagueAdmin_seesPrivateLeagueGame_amongAPersonsGames_andSingleRead() {
+        String gameId = privateGameWithTheMember();
 
-        assertThat(searchedGameIds(orgAdmin)).contains(gameId);
+        assertThat(gamesOfTheMember(orgAdmin)).containsExactly(gameId);
         orgAdmin.document("""
                         query { game(id: "%s") { sides { score { __typename } } } }
                         """.formatted(gameId))
@@ -132,11 +132,11 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void nonAdmin_planUnchanged_privateLeagueGameHidden() {
-        String gameId = scheduleGame("PRIVATE");
+    void somebodyOutsideTheLeague_doesNotSeeItsPrivateGame() {
+        String gameId = privateGameWithTheMember();
 
-        assertThat(searchedGameIds(stranger)).doesNotContain(gameId);
-        assertThat(searchedGameIds(member)).doesNotContain(gameId);
+        assertThat(gamesOfTheMember(stranger)).isEmpty();
+        assertThat(gamesOfTheMember(member)).containsExactly(gameId);
         stranger.document("""
                         query { game(id: "%s") { id } }
                         """.formatted(gameId))
@@ -148,11 +148,11 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void adminOfAnotherLeague_cannotSeeOrManagePrivateGameOfThisLeague() {
-        String gameId = scheduleGame("PRIVATE");
+        String gameId = privateGameWithTheMember();
         LeagueTestFixtures otherFixtures = new LeagueTestFixtures(otherOrgAdmin);
         otherFixtures.createLeague(otherFixtures.createOrganization("Elsewhere Two"), "Their League", "PUBLIC");
 
-        assertThat(searchedGameIds(otherOrgAdmin)).doesNotContain(gameId);
+        assertThat(gamesOfTheMember(otherOrgAdmin)).isEmpty();
         otherOrgAdmin
                 .document("""
                         query { game(id: "%s") { sides { score { __typename } } } }
@@ -248,7 +248,7 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
     void userWithNoLeagues_gamesSearchStillWorks() {
         String gameId = scheduleGame("PUBLIC");
 
-        assertThat(searchedGameIds(stranger)).contains(gameId);
+        assertThat(gameIds(stranger, "sportType: BASKETBALL")).contains(gameId);
     }
 
     @Test
@@ -259,14 +259,14 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
             lastLeagueId = fixtures.createLeague(orgId, "League " + i, "PUBLIC");
         }
         String bigSeasonId = fixtures.createSeason(lastLeagueId);
-        String gameId = fixtures.scheduleGame(
-                bigSeasonId,
-                fixtures.createTeam(bigSeasonId, "Reds"),
-                fixtures.createTeam(bigSeasonId, "Blues"),
-                "PRIVATE");
+        String bigRedsId = fixtures.createTeam(bigSeasonId, "Reds");
+        fixtures.addMember(lastLeagueId, member, getCurrentUserId(member));
+        fixtures.addPlayerToTeam(bigRedsId, fixtures.memberId(lastLeagueId, getCurrentUserId(member)));
+        String gameId =
+                fixtures.scheduleGame(bigSeasonId, bigRedsId, fixtures.createTeam(bigSeasonId, "Blues"), "PRIVATE");
         fixtures.addOrgAdmin(orgId, orgAdmin, getCurrentUserId(orgAdmin));
 
-        assertThat(searchedGameIds(orgAdmin)).contains(gameId);
+        assertThat(gamesOfTheMember(orgAdmin)).containsExactly(gameId);
     }
 
     @Test
@@ -285,10 +285,19 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
         return savePoints(tester, gameId, fixtures.sideId(gameId, "Reds"), 42, fixtures.sideId(gameId, "Blues"), 40);
     }
 
-    private List<String> searchedGameIds(HttpGraphQlTester tester) {
+    private String privateGameWithTheMember() {
+        fixtures.addPlayerToTeam(redsId, fixtures.memberId(leagueId, getCurrentUserId(member)));
+        return scheduleGame("PRIVATE");
+    }
+
+    private List<String> gamesOfTheMember(HttpGraphQlTester tester) {
+        return gameIds(tester, "userId: " + getCurrentUserId(member));
+    }
+
+    private static List<String> gameIds(HttpGraphQlTester tester, String filter) {
         return tester.document("""
-                        query { games(input: { sportType: BASKETBALL }, first: 100) { edges { node { id } } } }
-                        """)
+                        query { games(input: { %s }, first: 100) { edges { node { id } } } }
+                        """.formatted(filter))
                 .execute()
                 .path("games.edges[*].node.id")
                 .entityList(String.class)

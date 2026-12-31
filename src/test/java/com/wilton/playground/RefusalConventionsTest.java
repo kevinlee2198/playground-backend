@@ -78,9 +78,6 @@ class RefusalConventionsTest {
                     "GameVisibilityAttributeMaps.requireEqTrue creates IllegalArgumentException",
                     "the policy compares link_access in a way this map does not know"),
             entry(
-                    "GameMemberServiceImpl.transferOwnership creates IllegalStateException",
-                    "every game has an owner row"),
-            entry(
                     "UrlResolutionServiceImpl.<init> creates RuntimeException",
                     "the server cannot open a secure connection at all"),
             entry(

@@ -18,7 +18,7 @@ public class GameToGameGraphQLDto implements Converter<Game, GameGraphQLDto> {
         destination.setStartedAt(source.getStartedAt());
         destination.setEndedAt(source.getEndedAt());
         destination.setTimeZone(source.getTimeZone());
-        destination.setVisibility(source.getVisibility());
+        destination.setVisibility(source.getAudience());
         destination.setStatEntryMode(source.getStatEntryMode());
         destination.setPlaces(source.getPlaces());
 
@@ -27,7 +27,6 @@ public class GameToGameGraphQLDto implements Converter<Game, GameGraphQLDto> {
         destination.setKind(source.getKind());
         destination.setGroupId(source.getGroupId());
         destination.setSourceSeriesId(source.getSourceSeriesId());
-        destination.setSourceOccurrenceDate(source.getSourceOccurrenceDate());
         destination.setOrigin(source.getOrigin());
         destination.setStartDay(source.getStartDay());
         destination.setRevision(source.getRevision());

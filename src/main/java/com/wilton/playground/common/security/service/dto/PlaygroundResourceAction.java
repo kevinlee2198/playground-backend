@@ -39,7 +39,6 @@ public enum PlaygroundResourceAction {
     DISPUTE,
     DECIDE,
     VOID,
-    MATERIALIZE,
     ADD_SKIP_DATE,
     REMOVE_SKIP_DATE;
 

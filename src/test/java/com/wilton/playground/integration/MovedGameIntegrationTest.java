@@ -43,7 +43,7 @@ class MovedGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
         GroupTestFixtures groups = new GroupTestFixtures(mover.tester());
         String groupId = groups.createGroup("Moved Group");
         groups.addMember(groupId, player.tester(), player.id());
-        String gameId = gameFromSeries(mover, groups.createSinglesSeries(groupId));
+        String gameId = groups.firstGameOwnedBy(mover.id(), groups.createSinglesSeries(groupId));
         assertThat(mutationTypename(mover, RosterMutations.addToSingles(gameId, player.id())))
                 .isEqualTo(RosterMutations.ATHLETE_ADDED);
         Game before = update(gameId, "description: \"Bring water\"");

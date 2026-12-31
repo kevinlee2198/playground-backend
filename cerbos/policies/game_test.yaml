@@ -9,6 +9,18 @@ principals:
   participant:
     id: "5"
     roles: [user]
+  groupMember:
+    id: "7"
+    roles: [user]
+    attr:
+      groupMemberIds: ["10"]
+      groupAdminIds: []
+  groupAdmin:
+    id: "8"
+    roles: [user]
+    attr:
+      groupMemberIds: ["10"]
+      groupAdminIds: ["10"]
   stranger:
     id: "9"
     roles: [user]
@@ -126,8 +138,110 @@ resources:
       game_editor_ids: []
       game_participant_ids: ["5"]
       game_league_id: "40"
+  groupsWithAnOwner:
+    kind: game
+    id: groupsWithAnOwner
+    attr:
+      game_owner_id: "1"
+      game_editor_ids: []
+      game_visibility: PRIVATE
+      game_origin: PLANNED
+      game_group_id: "10"
+  groupsWithoutAnOwner:
+    kind: game
+    id: groupsWithoutAnOwner
+    attr:
+      game_editor_ids: []
+      game_visibility: PRIVATE
+      game_origin: PLANNED
+      game_group_id: "10"
 
 tests:
+  - name: a group's admin names the editors only while nobody owns the game
+    input:
+      principals: [owner, groupMember, groupAdmin, stranger, anonymous]
+      resources: [groupsWithAnOwner, groupsWithoutAnOwner]
+      actions: [manage_editors, delete]
+    expected:
+      - principal: owner
+        resource: groupsWithAnOwner
+        actions:
+          manage_editors: EFFECT_ALLOW
+          delete: EFFECT_ALLOW
+      - principal: owner
+        resource: groupsWithoutAnOwner
+        actions:
+          manage_editors: EFFECT_DENY
+          delete: EFFECT_DENY
+      - principal: groupMember
+        resource: groupsWithAnOwner
+        actions:
+          manage_editors: EFFECT_DENY
+          delete: EFFECT_DENY
+      - principal: groupMember
+        resource: groupsWithoutAnOwner
+        actions:
+          manage_editors: EFFECT_DENY
+          delete: EFFECT_DENY
+      - principal: groupAdmin
+        resource: groupsWithAnOwner
+        actions:
+          manage_editors: EFFECT_DENY
+          delete: EFFECT_DENY
+      - principal: groupAdmin
+        resource: groupsWithoutAnOwner
+        actions:
+          manage_editors: EFFECT_ALLOW
+          delete: EFFECT_DENY
+      - principal: stranger
+        resource: groupsWithAnOwner
+        actions:
+          manage_editors: EFFECT_DENY
+          delete: EFFECT_DENY
+      - principal: stranger
+        resource: groupsWithoutAnOwner
+        actions:
+          manage_editors: EFFECT_DENY
+          delete: EFFECT_DENY
+      - principal: anonymous
+        resource: groupsWithAnOwner
+        actions:
+          manage_editors: EFFECT_DENY
+          delete: EFFECT_DENY
+      - principal: anonymous
+        resource: groupsWithoutAnOwner
+        actions:
+          manage_editors: EFFECT_DENY
+          delete: EFFECT_DENY
+
+  - name: a game nobody owns is read, answered, started and cancelled as any game of the group
+    input:
+      principals: [groupMember, groupAdmin, stranger]
+      resources: [groupsWithoutAnOwner]
+      actions: [read, answer, start, cancel]
+    expected:
+      - principal: groupMember
+        resource: groupsWithoutAnOwner
+        actions:
+          read: EFFECT_ALLOW
+          answer: EFFECT_ALLOW
+          start: EFFECT_DENY
+          cancel: EFFECT_DENY
+      - principal: groupAdmin
+        resource: groupsWithoutAnOwner
+        actions:
+          read: EFFECT_ALLOW
+          answer: EFFECT_ALLOW
+          start: EFFECT_ALLOW
+          cancel: EFFECT_ALLOW
+      - principal: stranger
+        resource: groupsWithoutAnOwner
+        actions:
+          read: EFFECT_DENY
+          answer: EFFECT_DENY
+          start: EFFECT_DENY
+          cancel: EFFECT_DENY
+
   - name: who plays brings a guest, outside a league
     input:
       principals: [participant, stranger, anonymous]

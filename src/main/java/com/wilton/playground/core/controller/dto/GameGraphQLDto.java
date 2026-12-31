@@ -4,6 +4,7 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.util.TimeZones;
+import com.wilton.playground.core.domain.GameBelongsTo;
 import com.wilton.playground.core.domain.GameKind;
 import com.wilton.playground.core.domain.GameOrigin;
 import com.wilton.playground.core.domain.ParticipationType;
@@ -32,7 +33,6 @@ public class GameGraphQLDto {
     private GameKind kind;
     private Long groupId;
     private Long sourceSeriesId;
-    private LocalDate sourceOccurrenceDate;
     private GameOrigin origin;
     private LocalDate startDay;
     private GameRecordingGraphQLDto recording;
@@ -187,20 +187,22 @@ public class GameGraphQLDto {
         this.groupId = groupId;
     }
 
+    public GameBelongsTo getBelongsTo() {
+        if (seasonId != null) {
+            return GameBelongsTo.SEASON;
+        }
+        if (groupId != null) {
+            return GameBelongsTo.GROUP;
+        }
+        return GameBelongsTo.NOTHING;
+    }
+
     public Long getSourceSeriesId() {
         return sourceSeriesId;
     }
 
     public void setSourceSeriesId(Long sourceSeriesId) {
         this.sourceSeriesId = sourceSeriesId;
-    }
-
-    public LocalDate getSourceOccurrenceDate() {
-        return sourceOccurrenceDate;
-    }
-
-    public void setSourceOccurrenceDate(LocalDate sourceOccurrenceDate) {
-        this.sourceOccurrenceDate = sourceOccurrenceDate;
     }
 
     public GameOrigin getOrigin() {
