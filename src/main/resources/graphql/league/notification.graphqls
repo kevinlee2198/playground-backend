@@ -243,8 +243,8 @@ type GameIssueReportedNotification implements Notification & Node {
 }
 
 """
-#16 — The other team of a league game you captain for sent its score. To the League's admins when that team has no
-captain, after somebody said that a score was wrong, and in a game that was added after it was played.
+#16 — The other team of a league game you captain for sent its score. To the League's admins when no captain may
+confirm it, and after somebody said that a score was wrong.
 """
 type GameResultReportedNotification implements Notification & Node {
   id: ID!

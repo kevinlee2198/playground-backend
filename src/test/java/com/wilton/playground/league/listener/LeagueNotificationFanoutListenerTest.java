@@ -274,7 +274,7 @@ class LeagueNotificationFanoutListenerTest {
 
         @Test
         void aSentResult_goesToTheOtherCaptainOnly() {
-            when(recipients.otherSideCaptains(GAME_ID, SIDE_ID)).thenReturn(Set.of(8L));
+            when(recipients.captainsWhoMayConfirm(GAME_ID, SIDE_ID)).thenReturn(Set.of(8L));
             when(recipients.communityAdmins(LEAGUE_ID)).thenReturn(Set.of(1L));
 
             listener.on(new GameResultReportedEvent(GAME_ID, LEAGUE_ID, 7L, SIDE_ID, false));
@@ -284,8 +284,8 @@ class LeagueNotificationFanoutListenerTest {
         }
 
         @Test
-        void aSentResult_goesToTheAdmins_whenTheOtherTeamHasNoCaptain() {
-            when(recipients.otherSideCaptains(GAME_ID, SIDE_ID)).thenReturn(Set.of());
+        void aSentResult_goesToTheAdmins_whenNoCaptainMayConfirmIt() {
+            when(recipients.captainsWhoMayConfirm(GAME_ID, SIDE_ID)).thenReturn(Set.of());
             when(recipients.communityAdmins(LEAGUE_ID)).thenReturn(Set.of(1L));
 
             listener.on(new GameResultReportedEvent(GAME_ID, LEAGUE_ID, 7L, SIDE_ID, false));
@@ -296,7 +296,7 @@ class LeagueNotificationFanoutListenerTest {
 
         @Test
         void aResultSentAfterAnObjection_goesToTheOtherCaptainAndTheAdmins() {
-            when(recipients.otherSideCaptains(GAME_ID, SIDE_ID)).thenReturn(Set.of(8L));
+            when(recipients.captainsWhoMayConfirm(GAME_ID, SIDE_ID)).thenReturn(Set.of(8L));
             when(recipients.communityAdmins(LEAGUE_ID)).thenReturn(Set.of(1L));
 
             listener.on(new GameResultReportedEvent(GAME_ID, LEAGUE_ID, 7L, SIDE_ID, true));
@@ -374,7 +374,7 @@ class LeagueNotificationFanoutListenerTest {
         when(recipients.gameRosters(any())).thenReturn(someone);
         when(recipients.gameCaptains(any())).thenReturn(someone);
         when(recipients.sideCaptains(any(), any())).thenReturn(someone);
-        when(recipients.otherSideCaptains(any(), any())).thenReturn(someone);
+        when(recipients.captainsWhoMayConfirm(any(), any())).thenReturn(someone);
         when(recipients.gameManagers(any())).thenReturn(someone);
         when(recipients.communityMembers(any())).thenReturn(someone);
         when(recipients.communityAdmins(any())).thenReturn(someone);

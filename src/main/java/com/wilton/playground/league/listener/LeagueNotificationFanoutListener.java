@@ -218,7 +218,8 @@ class LeagueNotificationFanoutListener {
 
     @ApplicationModuleListener
     public void on(GameResultReportedEvent event) {
-        Set<Long> recipientIds = new HashSet<>(recipients.otherSideCaptains(event.gameId(), event.reportedSideId()));
+        Set<Long> recipientIds =
+                new HashSet<>(recipients.captainsWhoMayConfirm(event.gameId(), event.reportedSideId()));
         if (recipientIds.isEmpty() || event.afterAnObjection()) {
             recipientIds.addAll(recipients.communityAdmins(event.leagueId()));
         }

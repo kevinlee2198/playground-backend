@@ -421,6 +421,21 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void theOnlyOtherCaptainAlsoPlaysForTheReportingTeam_theAdminsAreToldInstead() {
+        DisputeScenario s = disputeScenario("n-both-teams");
+        LeagueTestFixtures leagues = new LeagueTestFixtures(s.admin());
+        leagues.addPlayerToTeam(
+                s.rickTeamId().toString(), leagues.memberId(s.leagueId().toString(), s.mortyId()));
+
+        reportWithScore(s.rick(), s.gameId());
+        awaitNoIncompletePublications();
+
+        Map<String, Object> reported = single(notifications(s.admin()), "GameResultReportedNotification");
+        assertThat(id(reported, "reporter")).isEqualTo(String.valueOf(s.rickId()));
+        assertThat(typenames(notifications(s.morty()))).doesNotContain("GameResultReportedNotification");
+    }
+
+    @Test
     void adminReports_bothCaptainsAreToldItIsConfirmed() {
         HttpGraphQlTester admin = provisionedTester("n-admin-report-admin");
         Long adminId = getCurrentUserId(admin);

@@ -7,6 +7,7 @@ import com.wilton.playground.core.service.GameAthleteUserIdResolver;
 import com.wilton.playground.league.competition.repository.LeagueTeamPlayerRepository;
 import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.repository.MembershipRepository;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
@@ -50,16 +51,24 @@ public class NotificationRecipients {
         return captainsOfSides(gameId, side -> side.equals(sideId));
     }
 
-    public Set<Long> otherSideCaptains(Long gameId, Long sideId) {
-        return captainsOfSides(gameId, side -> !side.equals(sideId));
+    public Set<Long> captainsWhoMayConfirm(Long gameId, Long reportedSideId) {
+        Set<Long> captains = new HashSet<>(captainsOfSides(gameId, side -> !side.equals(reportedSideId)));
+        leagueTeamIdsOf(gameId, side -> side.equals(reportedSideId))
+                .forEach(
+                        reportingTeamId -> captains.removeAll(teamPlayerRepository.findUserIdsOnTeam(reportingTeamId)));
+        return captains;
     }
 
     private Set<Long> captainsOfSides(Long gameId, Predicate<Long> whichSide) {
-        List<Long> leagueTeamIds = gameSideRepository.findIdRowsByGameIdIn(Set.of(gameId)).stream()
+        List<Long> leagueTeamIds = leagueTeamIdsOf(gameId, whichSide);
+        return leagueTeamIds.isEmpty() ? Set.of() : teamPlayerRepository.findUserIdsOfCaptains(leagueTeamIds);
+    }
+
+    private List<Long> leagueTeamIdsOf(Long gameId, Predicate<Long> whichSide) {
+        return gameSideRepository.findIdRowsByGameIdIn(Set.of(gameId)).stream()
                 .filter(side -> side.leagueTeamId() != null && whichSide.test(side.sideId()))
                 .map(SideIdRow::leagueTeamId)
                 .toList();
-        return leagueTeamIds.isEmpty() ? Set.of() : teamPlayerRepository.findUserIdsOfCaptains(leagueTeamIds);
     }
 
     public Set<Long> communityMembers(Long communityId) {
