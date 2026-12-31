@@ -35,8 +35,8 @@ class LeagueGameTimeZoneIntegrationTest extends AbstractIntegrationTest {
         Map<String, Object> game = scheduleInNewYorkLeague("2026-07-04T19:00", LOS_ANGELES_COURT);
         assertTimes(game, "2026-07-05T02:00:00Z", "2026-07-04T19:00", "America/Los_Angeles");
 
-        Map<String, Object> moved = move(game, "2026-12-04T19:00");
-        assertTimes(moved, "2026-12-05T03:00:00Z", "2026-12-04T19:00", "America/Los_Angeles");
+        Map<String, Object> moved = move(game, "2030-12-04T19:00");
+        assertTimes(moved, "2030-12-05T03:00:00Z", "2030-12-04T19:00", "America/Los_Angeles");
     }
 
     @Test
@@ -44,17 +44,17 @@ class LeagueGameTimeZoneIntegrationTest extends AbstractIntegrationTest {
         Map<String, Object> game = scheduleInNewYorkLeague("2026-07-04T19:00", "null");
         assertTimes(game, "2026-07-04T23:00:00Z", "2026-07-04T19:00", "America/New_York");
 
-        Map<String, Object> moved = move(game, "2026-12-04T19:00");
-        assertTimes(moved, "2026-12-05T00:00:00Z", "2026-12-04T19:00", "America/New_York");
+        Map<String, Object> moved = move(game, "2030-12-04T19:00");
+        assertTimes(moved, "2030-12-05T00:00:00Z", "2030-12-04T19:00", "America/New_York");
     }
 
     @Test
     void aGameMovedIntoTheHourThatIsSkipped_startsAnHourLater() {
         Map<String, Object> game = scheduleInNewYorkLeague("2026-07-04T19:00", "null");
 
-        Map<String, Object> moved = move(game, "2027-03-14T02:30");
+        Map<String, Object> moved = move(game, "2030-03-10T02:30");
 
-        assertTimes(moved, "2027-03-14T07:30:00Z", "2027-03-14T03:30", "America/New_York");
+        assertTimes(moved, "2030-03-10T07:30:00Z", "2030-03-10T03:30", "America/New_York");
     }
 
     @Test
