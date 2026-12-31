@@ -7,11 +7,8 @@ import com.wilton.playground.core.domain.ComingGames;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameAnswer;
 import com.wilton.playground.core.domain.GameAthlete;
-import com.wilton.playground.core.domain.GameInvitation;
-import com.wilton.playground.core.domain.GameInvitationStatus;
 import com.wilton.playground.core.repository.GameAthleteRepository;
 import com.wilton.playground.core.repository.GameAuthRow;
-import com.wilton.playground.core.repository.GameInvitationRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
@@ -45,12 +42,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class GameAnswerServiceImpl implements GameAnswerService {
 
-    private static final Set<GameInvitationStatus> STANDING =
-            Set.of(GameInvitationStatus.PENDING, GameInvitationStatus.ACCEPTED);
-
     private final GameRepository gameRepository;
     private final GameAthleteRepository gameAthleteRepository;
-    private final GameInvitationRepository gameInvitationRepository;
+    private final StandingInvitations standingInvitations;
     private final GameWriteGate gameWriteGate;
     private final GameActions gameActions;
     private final GameAnswers gameAnswers;
@@ -62,7 +56,7 @@ class GameAnswerServiceImpl implements GameAnswerService {
     GameAnswerServiceImpl(
             GameRepository gameRepository,
             GameAthleteRepository gameAthleteRepository,
-            GameInvitationRepository gameInvitationRepository,
+            StandingInvitations standingInvitations,
             GameWriteGate gameWriteGate,
             GameActions gameActions,
             GameAnswers gameAnswers,
@@ -71,7 +65,7 @@ class GameAnswerServiceImpl implements GameAnswerService {
             GameEventPublisher gameEventPublisher) {
         this.gameRepository = gameRepository;
         this.gameAthleteRepository = gameAthleteRepository;
-        this.gameInvitationRepository = gameInvitationRepository;
+        this.standingInvitations = standingInvitations;
         this.gameWriteGate = gameWriteGate;
         this.gameActions = gameActions;
         this.gameAnswers = gameAnswers;
@@ -99,7 +93,9 @@ class GameAnswerServiceImpl implements GameAnswerService {
         } else {
             placeChanged = gameAnswers.sayCannot(locked, principal.id());
         }
-        boolean invitationAnswered = answerInvitation(gameId, answer, principal);
+        boolean invitationAnswered = answer == GameAnswer.OUT
+                ? standingInvitations.delete(gameId, principal.id())
+                : standingInvitations.accept(gameId, principal.id());
         if (placeChanged || invitationAnswered) {
             gameEventPublisher.pushGameChanged(gameId);
         }
@@ -120,22 +116,6 @@ class GameAnswerServiceImpl implements GameAnswerService {
         }
         GameQuestion game = GameQuestion.ofGame(gameId, GameAction.ANSWER);
         return sideId == null ? Set.of(game) : Set.of(game, GameQuestion.ofSide(gameId, sideId, GameSideAction.ANSWER));
-    }
-
-    private boolean answerInvitation(Long gameId, GameAnswer answer, PlaygroundPrincipal principal) {
-        GameInvitation invitation = gameInvitationRepository
-                .findWithLockByGame_IdAndInvitee_IdAndStatusIn(gameId, principal.id(), STANDING)
-                .orElse(null);
-        if (invitation == null) {
-            return false;
-        }
-        if (answer == GameAnswer.OUT) {
-            gameInvitationRepository.delete(invitation);
-        } else if (invitation.getStatus() == GameInvitationStatus.PENDING) {
-            invitation.setStatus(GameInvitationStatus.ACCEPTED);
-            invitation.setAcceptedDate(Instant.now());
-        }
-        return true;
     }
 
     @Override

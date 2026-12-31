@@ -69,4 +69,24 @@ class GameContextGroupContributor {
         }
         return result;
     }
+
+    @BatchMapping(typeName = "Game", field = "changedByHand")
+    public Map<GameGraphQLDto, Boolean> gameChangedByHand(
+            List<GameGraphQLDto> games, @ContextValue(required = false) PlaygroundPrincipal principal) {
+        Map<Long, Long> seriesIdsByGameId = new HashMap<>();
+        for (GameGraphQLDto game : games) {
+            if (game.getSourceSeriesId() != null) {
+                seriesIdsByGameId.put(game.getId(), game.getSourceSeriesId());
+            }
+        }
+        Set<Long> changed = seriesIdsByGameId.isEmpty()
+                ? Set.of()
+                : gameSeriesService.findGamesChangedByHand(seriesIdsByGameId, principal);
+
+        Map<GameGraphQLDto, Boolean> result = new HashMap<>();
+        for (GameGraphQLDto game : games) {
+            result.put(game, changed.contains(game.getId()));
+        }
+        return result;
+    }
 }

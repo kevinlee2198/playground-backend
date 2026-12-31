@@ -1,6 +1,8 @@
 package com.wilton.playground.league.exception;
 
-public class GameSeriesNotFoundException extends RuntimeException {
+import com.wilton.playground.common.exception.RefusedException;
+
+public class GameSeriesNotFoundException extends RefusedException {
 
     private final Long seriesId;
 

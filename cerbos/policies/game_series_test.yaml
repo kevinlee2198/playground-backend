@@ -1,0 +1,76 @@
+---
+name: GameSeriesSuite
+description: >-
+  Everybody in a group sees its weekly games and says for themselves that they are always in. Only the group's admins
+  make, change and end one.
+
+principals:
+  admin:
+    id: "1"
+    roles: [user]
+    attr:
+      communityRoles: { "50": ADMIN }
+  member:
+    id: "2"
+    roles: [user]
+    attr:
+      communityRoles: { "50": MEMBER }
+  stranger:
+    id: "3"
+    roles: [user]
+    attr:
+      communityRoles: { "60": ADMIN }
+  visitor:
+    id: anonymous
+    roles: [anonymous]
+
+resources:
+  weekly:
+    kind: game_series
+    id: weekly
+    attr:
+      communityId: "50"
+
+tests:
+  - name: a group's weekly game
+    input:
+      principals: [admin, member, stranger, visitor]
+      resources: [weekly]
+      actions: [read, list, always_in, create, update, end, add_skip_date, remove_skip_date]
+    expected:
+      - principal: admin
+        resource: weekly
+        actions:
+          read: EFFECT_ALLOW
+          list: EFFECT_ALLOW
+          always_in: EFFECT_ALLOW
+          create: EFFECT_ALLOW
+          update: EFFECT_ALLOW
+          end: EFFECT_ALLOW
+          add_skip_date: EFFECT_ALLOW
+          remove_skip_date: EFFECT_ALLOW
+      - principal: member
+        resource: weekly
+        actions:
+          read: EFFECT_ALLOW
+          list: EFFECT_ALLOW
+          always_in: EFFECT_ALLOW
+          create: EFFECT_DENY
+          update: EFFECT_DENY
+          end: EFFECT_DENY
+          add_skip_date: EFFECT_DENY
+          remove_skip_date: EFFECT_DENY
+      - principal: stranger
+        resource: weekly
+        actions: &isNotIn
+          read: EFFECT_DENY
+          list: EFFECT_DENY
+          always_in: EFFECT_DENY
+          create: EFFECT_DENY
+          update: EFFECT_DENY
+          end: EFFECT_DENY
+          add_skip_date: EFFECT_DENY
+          remove_skip_date: EFFECT_DENY
+      - principal: visitor
+        resource: weekly
+        actions: *isNotIn

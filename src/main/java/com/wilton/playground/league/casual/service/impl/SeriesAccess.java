@@ -30,7 +30,7 @@ class SeriesAccess {
         this.ownerArchiveGate = ownerArchiveGate;
     }
 
-    GameSeries lockAsAdminOfActiveGroup(Long seriesId, PlaygroundResourceAction action, PlaygroundPrincipal principal) {
+    GameSeries lockInActiveGroup(Long seriesId, PlaygroundResourceAction action, PlaygroundPrincipal principal) {
         Long groupId = gameSeriesRepository
                 .findGroupIdById(seriesId)
                 .orElseThrow(() -> new GameSeriesNotFoundException(seriesId));

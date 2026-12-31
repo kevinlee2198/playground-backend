@@ -32,24 +32,24 @@ import com.wilton.playground.league.casual.controller.dto.GroupGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.RemoveGameSeriesSkipDateResponseGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.UpdateGameSeriesInputGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.UpdateGameSeriesResponseGraphQLDto;
+import com.wilton.playground.league.casual.controller.dto.error.DateHasItsGameError;
 import com.wilton.playground.league.casual.controller.dto.error.GameSeriesEndedError;
 import com.wilton.playground.league.casual.controller.dto.error.GameSeriesNotFoundError;
 import com.wilton.playground.league.casual.controller.dto.error.GroupArchivedError;
 import com.wilton.playground.league.casual.controller.dto.error.GroupNotFoundError;
 import com.wilton.playground.league.casual.controller.dto.error.InsufficientGroupRoleError;
-import com.wilton.playground.league.casual.controller.dto.error.OccurrenceAlreadyMaterializedError;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.service.GameSeriesService;
 import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
 import com.wilton.playground.league.casual.service.dto.UpdateGameSeriesRequest;
+import com.wilton.playground.league.exception.DateHasItsGameException;
 import com.wilton.playground.league.exception.GameSeriesEndedException;
 import com.wilton.playground.league.exception.GameSeriesNotFoundException;
 import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.InsufficientGroupRoleException;
-import com.wilton.playground.league.exception.OccurrenceAlreadyMaterializedException;
 import jakarta.validation.Valid;
 import java.time.LocalDate;
 import java.util.HashMap;
@@ -296,8 +296,7 @@ class GameSeriesController {
             case GameSeriesNotFoundException nf -> new GameSeriesNotFoundError(nf.getMessage(), nf.getSeriesId());
             case InsufficientGroupRoleException ir -> new InsufficientGroupRoleError(ir.getMessage(), ir.getGroupId());
             case GroupArchivedException ga -> new GroupArchivedError(ga.getMessage(), ga.getGroupId());
-            case OccurrenceAlreadyMaterializedException am ->
-                new OccurrenceAlreadyMaterializedError(am.getMessage(), am.getSeriesId(), am.getOccurrenceDate());
+            case DateHasItsGameException hg -> new DateHasItsGameError(hg.getMessage(), hg.getSeriesId(), hg.getDate());
             default -> throw e;
         };
     }

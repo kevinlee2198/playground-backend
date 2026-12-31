@@ -4,6 +4,7 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.league.casual.domain.GameSeries;
+import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
 import com.wilton.playground.league.casual.service.dto.SeriesDate;
 import com.wilton.playground.league.casual.service.dto.UpdateGameSeriesRequest;
@@ -13,6 +14,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.data.domain.Window;
 
 public interface GameSeriesService {
@@ -22,6 +24,8 @@ public interface GameSeriesService {
     Optional<GameSeries> findCreatedGameSeries(CreateGameSeriesRequest request, PlaygroundPrincipal principal);
 
     GameSeries updateGameSeries(UpdateGameSeriesRequest request, PlaygroundPrincipal principal);
+
+    void followTheGroupsTimeZone(Group group, Long actorId);
 
     GameSeries endGameSeries(Long seriesId, LocalDate lastDay, PlaygroundPrincipal principal);
 
@@ -38,4 +42,6 @@ public interface GameSeriesService {
     Window<GameSeries> findForGroup(Long groupId, Scrollable scrollable, PlaygroundPrincipal principal);
 
     Map<Long, GameSeries> findReadableByIds(Collection<Long> seriesIds, PlaygroundPrincipal principal);
+
+    Set<Long> findGamesChangedByHand(Map<Long, Long> seriesIdsByGameId, PlaygroundPrincipal principal);
 }

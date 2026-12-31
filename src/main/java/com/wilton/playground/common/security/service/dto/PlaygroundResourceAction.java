@@ -41,7 +41,8 @@ public enum PlaygroundResourceAction {
     DECIDE,
     VOID,
     ADD_SKIP_DATE,
-    REMOVE_SKIP_DATE;
+    REMOVE_SKIP_DATE,
+    ALWAYS_IN;
 
     public static PlaygroundResourceAction fromStringIgnoreCase(String enumName) {
         return EnumUtil.valueOfIgnoreCase(PlaygroundResourceAction.class, enumName);

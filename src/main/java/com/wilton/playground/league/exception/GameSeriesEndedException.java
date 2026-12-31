@@ -1,6 +1,8 @@
 package com.wilton.playground.league.exception;
 
-public class GameSeriesEndedException extends RuntimeException {
+import com.wilton.playground.common.exception.RefusedException;
+
+public class GameSeriesEndedException extends RefusedException {
 
     private final Long seriesId;
 

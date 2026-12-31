@@ -20,7 +20,7 @@ class GamePlaceReadersConventionsTest {
                     + "|\\.(place|court)\\b(?=.*\\b[Gg]ame\\b)|\\b[Gg]ame\\b(?=.*\\.(place|court)\\b)",
             Pattern.DOTALL);
 
-    private static final Set<String> WRITE_THE_PLACE = Set.of("GameCommandsImpl", "GameMover", "GameServiceImpl");
+    private static final Set<String> WRITE_THE_PLACE = Set.of("GameMover", "GameServiceImpl");
 
     private static final String KNOWS_WHO_MAY_SEE_IT = "GamePlacesImpl";
 
