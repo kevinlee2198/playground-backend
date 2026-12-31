@@ -10,12 +10,14 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.google.protobuf.Value;
+import com.wilton.playground.common.exception.GameNotFoundException;
 import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -29,6 +31,7 @@ import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.AudienceOfGame;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameResult;
 import com.wilton.playground.core.domain.LeagueOfGame;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.domain.sport.BasketballGameMetadata;
@@ -62,6 +65,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -159,12 +163,13 @@ class GameActionsImplTest {
         when(gameMetadataService.getGameMetadata(any(Game.class))).thenReturn(metadata);
         when(gameOwnershipResolver.resolve(anyLong())).thenReturn(new GameOwnership(OWNER_ID, List.of()));
         when(gameInviteeResolver.resolve(anyLong())).thenReturn(new GameInvitees(List.of(), List.of()));
-        when(gamePermissionPrincipals.build(any()))
-                .thenReturn(PermissionPrincipal.builder()
-                        .id(VIEWER_ID.toString())
-                        .roles(Set.of("user"))
-                        .attributes(Map.of())
-                        .build());
+        PermissionPrincipal signedIn = PermissionPrincipal.builder()
+                .id(VIEWER_ID.toString())
+                .roles(Set.of("user"))
+                .attributes(Map.of())
+                .build();
+        when(gamePermissionPrincipals.build(any())).thenReturn(signedIn);
+        when(gamePermissionPrincipals.buildWithLeagueTeams(any())).thenReturn(signedIn);
         when(permissionService.hasPermission(any(PermissionPrincipal.class), anyList()))
                 .thenAnswer(invocation -> {
                     List<PermissionActionsOnResource> requests = invocation.getArgument(1);
@@ -294,7 +299,7 @@ class GameActionsImplTest {
                 .doesNotContainValue(true);
         assertThat(gameActions.can(Set.of(joinTeam(TEAM_ID)), viewer))
                 .containsExactly(Map.entry(joinTeam(TEAM_ID), false));
-        verifyNoInteractions(permissionService, gameOwnershipResolver, gameInviteeResolver, gameResultRepository);
+        verifyNoInteractions(permissionService, gameOwnershipResolver, gameInviteeResolver);
     }
 
     @Test
@@ -382,7 +387,7 @@ class GameActionsImplTest {
     void aReportedResult_isToldToThePolicy() {
         game(GAME_ID, GameStatus.SCHEDULED);
         game(OTHER_GAME_ID, GameStatus.SCHEDULED);
-        when(gameResultRepository.findIdsByIdIn(anyCollection())).thenReturn(Set.of(OTHER_GAME_ID));
+        when(gameResultRepository.findAllByIdIn(Set.of(OTHER_GAME_ID))).thenReturn(List.of(resultOf(OTHER_GAME_ID)));
 
         answers(GameAction.ENTER_STATS);
         gameActions.can(Set.of(GameQuestion.ofGame(OTHER_GAME_ID, GameAction.ENTER_STATS)), viewer);
@@ -561,7 +566,7 @@ class GameActionsImplTest {
         @Test
         void aReportedResult_isToldToThePolicy() {
             game(GAME_ID, GameStatus.SCHEDULED);
-            when(gameResultRepository.findIdsByIdIn(Set.of(GAME_ID))).thenReturn(Set.of(GAME_ID));
+            when(gameResultRepository.findAllByIdIn(Set.of(GAME_ID))).thenReturn(List.of(resultOf(GAME_ID)));
 
             require(open(), GameQuestion.ofGame(GAME_ID, GameAction.ENTER_STATS));
 
@@ -594,6 +599,36 @@ class GameActionsImplTest {
 
         private LockedGame archived() {
             return lockedReadOnly(gamesById.get(GAME_ID));
+        }
+    }
+
+    @Nested
+    class RequireReporterBeforeTheLock {
+
+        @Test
+        void asksWithTheTeamsOfTheCaller_andLoadsNoGame() {
+            when(gameRepository.findLeagueIdById(GAME_ID)).thenReturn(Optional.of(20L));
+            when(gameSideRepository.findLeagueTeamIdsByGameId(GAME_ID)).thenReturn(List.of(60L, 61L));
+
+            gameActions.requireReporterBeforeTheLock(GAME_ID, viewer);
+
+            assertThat(told("game_result"))
+                    .containsEntry("game_league_id", "20")
+                    .containsEntry("side_league_team_ids", "60,61");
+            verify(gamePermissionPrincipals).buildWithLeagueTeams(viewer);
+            verify(gameRepository, never()).findAllById(any());
+
+            denied.add(PlaygroundResourceAction.REPORT);
+            assertThatThrownBy(() -> gameActions.requireReporterBeforeTheLock(GAME_ID, viewer))
+                    .isInstanceOf(AccessDeniedException.class);
+        }
+
+        @Test
+        void aGameOfNoLeague_isNotFound() {
+            when(gameRepository.findLeagueIdById(GAME_ID)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> gameActions.requireReporterBeforeTheLock(GAME_ID, viewer))
+                    .isInstanceOf(GameNotFoundException.class);
         }
     }
 
@@ -679,6 +714,12 @@ class GameActionsImplTest {
 
     private void archive(Long... gameIds) {
         when(gameWriteGate.readOnlyGameIds(anyCollection())).thenReturn(Set.of(gameIds));
+    }
+
+    private static GameResult resultOf(Long gameId) {
+        GameResult result = new GameResult();
+        result.setId(gameId);
+        return result;
     }
 
     private static GameQuestion joinTeam(Long teamId) {

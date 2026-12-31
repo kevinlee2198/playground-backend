@@ -39,7 +39,8 @@ public enum PlaygroundResourceAction {
     REPORT,
     DISPUTE,
     DECIDE,
-    VOID,
+    REOPEN,
+    FORFEIT,
     ADD_SKIP_DATE,
     REMOVE_SKIP_DATE,
     ALWAYS_IN;

@@ -18,4 +18,10 @@ public interface GameActions {
     void require(Set<GameQuestion> anyOf, Game game, GameParentLock parentLock, PlaygroundPrincipal principal);
 
     void require(GameQuestion question, Game game, PlaygroundPrincipal principal);
+
+    /**
+     * Refuses whoever has no right to report before they wait for the locks, and loads no game. It does not replace
+     * the check on the locked game.
+     */
+    void requireReporterBeforeTheLock(Long gameId, PlaygroundPrincipal principal);
 }

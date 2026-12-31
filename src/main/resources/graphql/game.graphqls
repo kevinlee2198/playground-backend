@@ -612,6 +612,23 @@ enum GameAction {
   FINALIZE_RESULTS
   UNFINALIZE_RESULTS
   """
+  Report the result of a league game that has none confirmed, with reportGameResult: again too, while one waits. For
+  whoever is on the roster of one of its teams, and for the League's admins. The five actions on a result are always
+  false in a game of no League.
+  """
+  REPORT_RESULT
+  """
+  Confirm the result that waits, with confirmGameResult. For the captain of the team that did not report it, and for the
+  League's admins who play for neither team.
+  """
+  CONFIRM_RESULT
+  """Take the waiting result away, with disputeGameResult. For both captains, and for the League's admins."""
+  DISPUTE_RESULT
+  """Take a confirmed result away, with voidGameResult. For the League's admins. False after a forfeit."""
+  REOPEN_RESULT
+  """End a league game without a result by naming the winner, with forfeitGame. For the League's admins."""
+  FORFEIT
+  """
   Name editors and pass the ownership on. For the owner, and for a Group's admins while the game has no owner. For nobody
   in a League's game.
   """

@@ -187,6 +187,11 @@ When each operation is possible is in the table of actions below.
 | `RESUME` | Whoever may `UPDATE`, by the same policy action; the game is `CANCELLED` and its start is ahead | `resumeGame` |
 | `FINALIZE_RESULTS` | Owner, editor or admin; the game is `COMPLETE` and was not logged after it was played | `finalizeGameResults` |
 | `UNFINALIZE_RESULTS` | Owner, editor or admin; the game is `FINALIZED` | `unfinalizeGameResults` |
+| `REPORT_RESULT` | In a league only: whoever is on the roster of either team, or an admin; the game is `SCHEDULED`, `IN_PROGRESS` or `COMPLETE` and its result is not confirmed. For this and the next four see [League Game Results](#league-game-results) | `reportGameResult` |
+| `CONFIRM_RESULT` | The captain of the team that did not report, or an admin who plays for neither team; as `REPORT_RESULT`, and a report waits | `confirmGameResult` |
+| `DISPUTE_RESULT` | The captain of either team, or an admin; as `CONFIRM_RESULT` | `disputeGameResult` |
+| `REOPEN_RESULT` | An admin of the league; the game is `FINALIZED` with a confirmed result | `voidGameResult` |
+| `FORFEIT` | An admin of the league; when `REPORT_RESULT` is possible | `forfeitGame` |
 | `MANAGE_EDITORS` | Owner, or an admin of the game's group while nobody owns the game; any status. `false` in a league | `addGameEditor`, `removeGameEditor`, `transferGameOwnership` |
 | `INVITE` | Owner, editor or admin; the game is `SCHEDULED` or `IN_PROGRESS` | `sendGameInvitations` |
 | `ADD_PARTICIPANTS` | Owner, editor or admin; the game is not cancelled or forfeited. Stays `true` when the game is full | `addAthlete`, `moveAthlete` and `removeAthletes`, for other people and guests; `removeSide` |
@@ -203,7 +208,7 @@ When each operation is possible is in the table of actions below.
 | `ADD_PARTICIPANTS` on `GameSide` | Owner, editor or admin, and in a league game the captain of this side's team; the game is still ahead. Stays `true` when the side is full | `addAthlete` for somebody of the side who has not answered; `removeAthletes` for the people of the side |
 | `LEAVE` | The viewer plays, and the game has begun or was cancelled; before the start the viewer answers `OUT`. The game is not finalized, unless the viewer is owner, editor or admin. In a league game, for everybody, only once it is cancelled | `removeAthletes`, for oneself |
 
-Every rule is also refused when the game's league or group is archived, except `MANAGE_EDITORS`, `ADD_MEDIA` and `MODERATE_MEDIA`, and except `DELETE` of a cancelled game. A team's room counts everybody on it, guests included. How many sides a game has room for is decided in `ParticipationRule`. The rules are in `GameRules`. The league result mutations have no action and keep their own checks.
+Every rule is also refused when the game's league or group is archived, except `MANAGE_EDITORS`, `ADD_MEDIA` and `MODERATE_MEDIA`, and except `DELETE` of a cancelled game. A team's room counts everybody on it, guests included. How many sides a game has room for is decided in `ParticipationRule`. The rules are in `GameRules`.
 
 **To add an action:**
 
@@ -389,7 +394,7 @@ Until a game starts, a person answers it with `answerGame`: `IN` or `OUT`. A pla
 
 `saveGameScore` saves the score of both sides. Whoever may update the game may save it: the owner, an editor or an admin of its league or group, while the game is not cancelled or forfeited and its league or group is not archived. `statEntryMode` is about statistics only.
 
-`reportGameResult` with `totals` saves the score of a league game too. Any member or admin of the league who can see the game may do that until the game is finalized, while it is not cancelled or forfeited and the league is not archived.
+`reportGameResult` with `totals` saves the score of a league game too. Whoever may report the result ([League Game Results](#league-game-results)) may do that until the game is finalized, while it is not cancelled or forfeited and the league is not archived.
 
 ### Sport-Specific Statistics
 
@@ -460,17 +465,20 @@ One side reports the result of a league game and the other side confirms it. "Ad
 
 | Operation | Who Can Do It                                                 | GraphQL             |
 | --------- | ------------------------------------------------------------- | ------------------- |
-| Report    | Any member of the league, or an admin                         | `reportGameResult`  |
-| Confirm   | The captain of the team that did not report it, or an admin   | `confirmGameResult` |
+| Report    | Whoever is on the roster of either team, or an admin          | `reportGameResult`  |
+| Confirm   | The captain of the team that did not report it, or an admin who plays for neither team | `confirmGameResult` |
 | Dispute   | The captain of either team, or an admin                       | `disputeGameResult` |
 | Void      | An admin                                                      | `voidGameResult`    |
+| Forfeit   | An admin                                                      | `forfeitGame`       |
+
+"Plays for" is the roster of the league team. A stand-in, who has a place in this one game only, neither reports nor confirms. When each of these is possible is in the table of actions under [Game](#game); `Game.can` answers from the same rules.
 
 **Which team reported** is settled when the result is reported: every team of the game whose captain the reporter is, or that they play for in the league or in this game. Changing teams or captains afterwards does not change it. Reporting again does: the rule follows the latest report.
 
-- The captain of a team that reported may not confirm, whoever on the team reported it, and neither may the reporter.
-- An admin may always confirm, also their own report and also when they captain the team that reported.
+- Nobody who plays for a team that reported may confirm, whoever on the team reported it, and neither may the reporter. A captain who also plays for the other team may therefore not confirm that team's report.
+- An admin who plays for neither team may always confirm, also their own report. An admin who plays for one of them has the rights of a player or captain here: they confirm only as the captain of the team that did not report.
 - A report by someone of neither team, such as an admin who does not play, may be confirmed by the captain of either team.
-- A report by someone of both teams, and a report by a team whose captain also captains the other team, can be confirmed only by an admin.
+- A report by someone of both teams, and a report by a team whose captain also captains the other team, can be confirmed only by an admin who plays for neither.
 
 Disputing takes the report away, so a captain may dispute their own team's report to correct a mistake.
 

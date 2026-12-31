@@ -5,6 +5,7 @@ import com.wilton.playground.common.shared.ChatRoomRole;
 import com.wilton.playground.common.shared.GameRole;
 import com.wilton.playground.common.shared.GameVisibility;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,8 +24,12 @@ public final class ResourceAttributeEnrichers {
     }
 
     public static PermissionAttribute toUserIdList(List<Long> userIds) {
-        return PermissionAttribute.listValue(userIds.stream()
-                .map(ResourceAttributeEnrichers::toUserIdAttribute)
+        return toIdList(userIds);
+    }
+
+    private static PermissionAttribute toIdList(Collection<Long> ids) {
+        return PermissionAttribute.listValue(ids.stream()
+                .map(id -> PermissionAttribute.stringValue(id.toString()))
                 .toList());
     }
 
@@ -37,6 +42,9 @@ public final class ResourceAttributeEnrichers {
     static final String GAME_ACCEPTED_INVITEE_IDS = "game_accepted_invitee_ids";
     static final String SIDE_MEMBER_IDS = "side_member_ids";
     static final String SIDE_LEAGUE_TEAM_ID = "side_league_team_id";
+    static final String SIDE_LEAGUE_TEAM_IDS = "side_league_team_ids";
+    static final String REPORTED_BY_ID = "reported_by_id";
+    static final String REPORTED_BY_LEAGUE_TEAM_IDS = "reported_by_league_team_ids";
     static final String GAME_STATUS = "game_status";
     static final String RESULT_REPORTED = "game_result_reported";
     static final String STAT_ENTRY_MODE = "stat_entry_mode";
@@ -55,6 +63,26 @@ public final class ResourceAttributeEnrichers {
         return () -> {
             Map<String, PermissionAttribute> attrs = new HashMap<>(base.enrich());
             attrs.put(SIDE_LEAGUE_TEAM_ID, PermissionAttribute.stringValue(leagueTeamId.toString()));
+            return attrs;
+        };
+    }
+
+    /**
+     * Enricher for the result of a league's game.
+     *
+     * @param sideLeagueTeamIds       the league teams the sides were made from
+     * @param reportedById            user ID of whoever sent the result that waits, or null when none was sent
+     * @param reportedByLeagueTeamIds the teams of the game that person belonged to when they sent it
+     */
+    public static ResourceAttributeEnricher gameResultContext(
+            Collection<Long> sideLeagueTeamIds, Long reportedById, Collection<Long> reportedByLeagueTeamIds) {
+        return () -> {
+            Map<String, PermissionAttribute> attrs = new HashMap<>();
+            attrs.put(SIDE_LEAGUE_TEAM_IDS, toIdList(sideLeagueTeamIds));
+            attrs.put(REPORTED_BY_LEAGUE_TEAM_IDS, toIdList(reportedByLeagueTeamIds));
+            if (reportedById != null) {
+                attrs.put(REPORTED_BY_ID, toUserIdAttribute(reportedById));
+            }
             return attrs;
         };
     }

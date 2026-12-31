@@ -55,10 +55,9 @@ class GameWritesConventionsTest {
             + " WRITES_UNTIL_THE_CORE_DOES_THEM: that list only shrinks";
 
     private static final Map<String, Set<String>> WRITES_UNTIL_THE_CORE_DOES_THEM = Map.of(
-            "reports, confirms, disputes, voids or forfeits a game's result in the league, under the league's own lock."
-                    + " Goes when the core does these acts",
+            "reports, confirms, disputes, voids or forfeits a game's result in the league, under the core's lock. Goes"
+                    + " when the core does these acts",
             Set.of(
-                    "LeagueScheduleServiceImpl.forfeitGame calls GameRepository.findWithLockById",
                     "LeagueScheduleServiceImpl.forfeitGame calls GameResultRepository.findWithLockById",
                     "LeagueScheduleServiceImpl.forfeitGame calls GameResult.setId",
                     "LeagueScheduleServiceImpl.forfeitGame calls GameResult.setReportedById",
@@ -67,8 +66,7 @@ class GameWritesConventionsTest {
                     "LeagueScheduleServiceImpl.forfeitGame calls GameResult.setConfirmedAt",
                     "LeagueScheduleServiceImpl.forfeitGame calls GameResult.setForfeitWinnerSideId",
                     "LeagueScheduleServiceImpl.forfeitGame calls GameResultRepository.save",
-                    "GameResultServiceImpl.report calls GameRepository.findWithLockById",
-                    "GameResultServiceImpl.requireReportable calls GameResultRepository.findWithLockById",
+                    "GameResultServiceImpl.lockedResult calls GameResultRepository.findWithLockById",
                     "GameResultServiceImpl.newResult calls GameResult.setId",
                     "GameResultServiceImpl.report calls GameResult.setReportedById",
                     "GameResultServiceImpl.report calls GameResult.setReportedByTeamIds",
@@ -77,17 +75,11 @@ class GameWritesConventionsTest {
                     "GameResultServiceImpl.report calls GameResult.setConfirmedAt",
                     "GameResultServiceImpl.report calls GameResultRepository.save",
                     "GameResultServiceImpl.report calls GameEventPublisher.pushGameChanged",
-                    "GameResultServiceImpl.confirm calls GameRepository.findWithLockById",
-                    "GameResultServiceImpl.confirm calls GameResultRepository.findWithLockById",
                     "GameResultServiceImpl.confirm calls GameResult.setConfirmedById",
                     "GameResultServiceImpl.confirm calls GameResult.setConfirmedAt",
                     "GameResultServiceImpl.confirm calls GameResultRepository.save",
-                    "GameResultServiceImpl.dispute calls GameRepository.findWithLockById",
-                    "GameResultServiceImpl.dispute calls GameResultRepository.findWithLockById",
                     "GameResultServiceImpl.dispute calls GameResultRepository.delete",
                     "GameResultServiceImpl.dispute calls GameEventPublisher.pushGameChanged",
-                    "GameResultServiceImpl.voidResult calls GameRepository.findWithLockById",
-                    "GameResultServiceImpl.voidResult calls GameResultRepository.findWithLockById",
                     "GameResultServiceImpl.voidResult calls GameResultRepository.delete",
                     "GameResultServiceImpl.voidResult calls GameResultRepository.flush"),
             "takes back the confirmation when the core opens a finished game again, under the core's lock. Goes when"
@@ -106,12 +98,10 @@ class GameWritesConventionsTest {
             "GameSeriesServiceImpl",
             "GroupServiceImpl",
             "IcalFeedServiceImpl",
-            "LeagueGameReadGate",
             "LeagueGameReminderServiceImpl",
             "LeagueScheduleServiceImpl",
             "LeagueTeamServiceImpl",
             "NotificationRecipients",
-            "OwnerArchiveGate",
             "SeriesGamesImpl");
 
     @Test

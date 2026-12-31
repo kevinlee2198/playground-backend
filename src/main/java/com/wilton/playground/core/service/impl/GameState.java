@@ -2,6 +2,7 @@ package com.wilton.playground.core.service.impl;
 
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.GameAnswer;
+import com.wilton.playground.core.domain.GameResult;
 import com.wilton.playground.core.repository.AthletePlaceRow;
 import java.util.List;
 import java.util.Map;
@@ -23,12 +24,31 @@ record GameState(
         Set<Long> sideIds,
         Map<Long, Long> leagueTeamIdBySideId,
         List<AthletePlaceRow> athletes,
+        GameResult result,
         Long viewerId) {
 
     private static final int GUESTS_OF_ONE_PERSON = 2;
+    private static final Set<GameStatus> NOT_SETTLED =
+            Set.of(GameStatus.SCHEDULED, GameStatus.IN_PROGRESS, GameStatus.COMPLETE);
 
     boolean hasASettledLeagueResult() {
         return inLeague && (status == GameStatus.FINALIZED || status == GameStatus.FORFEITED);
+    }
+
+    boolean takesAReport() {
+        return inLeague && NOT_SETTLED.contains(status) && !isConfirmed();
+    }
+
+    boolean hasAWaitingResult() {
+        return takesAReport() && result != null;
+    }
+
+    boolean hasAConfirmedResult() {
+        return inLeague && status == GameStatus.FINALIZED && isConfirmed() && result.getForfeitWinnerSideId() == null;
+    }
+
+    private boolean isConfirmed() {
+        return result != null && result.getConfirmedAt() != null;
     }
 
     boolean isSingles() {

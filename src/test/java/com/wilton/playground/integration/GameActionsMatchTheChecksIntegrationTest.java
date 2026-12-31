@@ -97,6 +97,14 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
     private static final String RESUME = "resumeGame(input: { gameId: %1$s })";
     private static final String FINALIZE = "finalizeGameResults(input: { id: %1$s })";
     private static final String UNFINALIZE = "unfinalizeGameResults(input: { id: %1$s })";
+    private static final String REPORT = "reportGameResult(input: { gameId: %1$s, totals: ["
+            + "{ sideId: %10$d, total: 21 }, { sideId: %11$d, total: 15 }] })";
+    private static final String FORFEIT = "forfeitGame(input: { gameId: %1$s, winnerSideId: %10$d })";
+    private static final Set<String> REFUSALS_OF_A_FORFEIT = Set.of(
+            "GameNotFoundError",
+            "InsufficientLeagueRoleError",
+            "InvalidGameStatusTransitionError",
+            "LeagueArchivedError");
     private static final String ADD_EDITOR = "addGameEditor(input: { gameId: %1$s, userId: %2$d })";
     private static final String REMOVE_EDITOR = "removeGameEditor(input: { gameId: %1$s, userId: %3$d })";
     private static final String TRANSFER = "transferGameOwnership(input: { gameId: %1$s, userId: %2$d })";
@@ -226,6 +234,13 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
             return mutation.substring(0, mutation.indexOf('('));
         }
 
+        Set<String> expectedAnswers() {
+            if (expected == ALLOWED) {
+                return Set.of(StringUtils.capitalize(field()) + "Response");
+            }
+            return mutation.equals(FORFEIT) ? REFUSALS_OF_A_FORFEIT : Set.of("RefusedError");
+        }
+
         @Override
         public String toString() {
             return "%s by %s, %s %s: %s".formatted(field(), person, place, status, expected);
@@ -240,6 +255,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
         "playingTheGame",
         "callingTheGameOff",
         "theResults",
+        "theResultOfALeaguesGame",
         "theEditors",
         "invitations",
         "joiningATeam",
@@ -288,12 +304,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
 
         SoftAssertions.assertSoftly(softly -> {
             softly.assertThat(offered ? ALLOWED : REFUSED).as("the button").isEqualTo(row.expected());
-            softly.assertThat(answer)
-                    .as("the mutation")
-                    .isEqualTo(
-                            row.expected() == ALLOWED
-                                    ? StringUtils.capitalize(row.field()) + "Response"
-                                    : "RefusedError");
+            softly.assertThat(answer).as("the mutation").isIn(row.expectedAnswers());
             softly.assertThat(stored(gameId).equals(before))
                     .as("what is stored is unchanged")
                     .isEqualTo(row.expected() == REFUSED);
@@ -403,6 +414,26 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 row(UNFINALIZE, GameAction.UNFINALIZE_RESULTS, PLAYER, PICKUP, FINALIZED, REFUSED),
                 row(UNFINALIZE, GameAction.UNFINALIZE_RESULTS, EDITOR, PICKUP, COMPLETE, REFUSED),
                 row(UNFINALIZE, GameAction.UNFINALIZE_RESULTS, OWNER, ARCHIVED_LEAGUE, FINALIZED, REFUSED));
+    }
+
+    private static Stream<Row> theResultOfALeaguesGame() {
+        return Stream.of(
+                row(REPORT, GameAction.REPORT_RESULT, OWNER, LEAGUE, SCHEDULED, ALLOWED),
+                row(REPORT, GameAction.REPORT_RESULT, LEAGUE_ADMIN, LEAGUE, COMPLETE, ALLOWED),
+                row(REPORT, GameAction.REPORT_RESULT, LEAGUE_MEMBER, LEAGUE, COMPLETE, REFUSED),
+                row(REPORT, GameAction.REPORT_RESULT, EDITOR, LEAGUE, COMPLETE, REFUSED),
+                row(REPORT, GameAction.REPORT_RESULT, LEAGUE_ADMIN, LEAGUE, CANCELLED, REFUSED),
+                row(REPORT, GameAction.REPORT_RESULT, LEAGUE_ADMIN, LEAGUE, FINALIZED, REFUSED),
+                row(REPORT, GameAction.REPORT_RESULT, LEAGUE_ADMIN, LEAGUE, FORFEITED, REFUSED),
+                row(REPORT, GameAction.REPORT_RESULT, LEAGUE_ADMIN, ARCHIVED_LEAGUE, COMPLETE, REFUSED),
+                row(REPORT, GameAction.REPORT_RESULT, OWNER, PICKUP, COMPLETE, REFUSED),
+                row(FORFEIT, GameAction.FORFEIT, LEAGUE_ADMIN, LEAGUE, SCHEDULED, ALLOWED),
+                row(FORFEIT, GameAction.FORFEIT, OWNER, LEAGUE, IN_PROGRESS, ALLOWED),
+                row(FORFEIT, GameAction.FORFEIT, LEAGUE_MEMBER, LEAGUE, SCHEDULED, REFUSED),
+                row(FORFEIT, GameAction.FORFEIT, EDITOR, LEAGUE, SCHEDULED, REFUSED),
+                row(FORFEIT, GameAction.FORFEIT, LEAGUE_ADMIN, LEAGUE, FORFEITED, REFUSED),
+                row(FORFEIT, GameAction.FORFEIT, LEAGUE_ADMIN, ARCHIVED_LEAGUE, SCHEDULED, REFUSED),
+                row(FORFEIT, GameAction.FORFEIT, OWNER, PICKUP, SCHEDULED, REFUSED));
     }
 
     private static Stream<Row> theEditors() {
@@ -704,6 +735,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
     private List<Map<String, Object>> stored(String gameId) {
         Stream<Map<String, Object>> ofTheGame = Stream.of(
                         "SELECT * FROM game WHERE id = ?",
+                        "SELECT to_jsonb(result)::text AS result FROM game_result result WHERE id = ?",
                         "SELECT * FROM game_member WHERE game_id = ? ORDER BY id",
                         "SELECT * FROM game_invitation WHERE game_id = ? ORDER BY id",
                         "SELECT * FROM stats_save_request WHERE game_id = ? ORDER BY id",

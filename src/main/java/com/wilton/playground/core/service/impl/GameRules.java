@@ -13,6 +13,7 @@ import static com.wilton.playground.core.service.GameWriteKind.END;
 import static com.wilton.playground.core.service.GameWriteKind.FINALIZE;
 import static com.wilton.playground.core.service.GameWriteKind.INVITE;
 import static com.wilton.playground.core.service.GameWriteKind.MEDIA;
+import static com.wilton.playground.core.service.GameWriteKind.RESULT;
 import static com.wilton.playground.core.service.GameWriteKind.ROSTER;
 import static com.wilton.playground.core.service.GameWriteKind.START;
 import static com.wilton.playground.core.service.GameWriteKind.STATS;
@@ -24,6 +25,7 @@ import com.wilton.playground.common.security.service.dto.PermissionActionsOnReso
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameStatus;
+import com.wilton.playground.core.domain.GameResult;
 import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameQuestion.Declining;
@@ -31,6 +33,7 @@ import com.wilton.playground.core.service.GameQuestion.OfGame;
 import com.wilton.playground.core.service.GameQuestion.OfSide;
 import com.wilton.playground.core.service.GameSideAction;
 import com.wilton.playground.core.service.GameWriteKind;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -42,6 +45,7 @@ final class GameRules {
     private static final String GAME = "game";
     private static final String GAME_MEDIA = "game_media";
     private static final String ATHLETE_STATS = "athlete_stats";
+    private static final String GAME_RESULT = "game_result";
 
     static final Map<GameAction, GameRule> GAME_RULES = Map.ofEntries(
             rule(GameAction.UPDATE, game(PlaygroundResourceAction.UPDATE), EDIT, notCalledOff()),
@@ -69,6 +73,27 @@ final class GameRules {
                     FINALIZE,
                     during(COMPLETE).and(notLogged())),
             rule(GameAction.UNFINALIZE_RESULTS, game(PlaygroundResourceAction.UPDATE), UNFINALIZE, during(FINALIZED)),
+            rule(
+                    GameAction.REPORT_RESULT,
+                    result(PlaygroundResourceAction.REPORT),
+                    RESULT,
+                    when(GameState::takesAReport)),
+            rule(
+                    GameAction.CONFIRM_RESULT,
+                    result(PlaygroundResourceAction.CONFIRM),
+                    RESULT,
+                    when(GameState::hasAWaitingResult)),
+            rule(
+                    GameAction.DISPUTE_RESULT,
+                    result(PlaygroundResourceAction.DISPUTE),
+                    RESULT,
+                    when(GameState::hasAWaitingResult)),
+            rule(
+                    GameAction.REOPEN_RESULT,
+                    result(PlaygroundResourceAction.REOPEN),
+                    RESULT,
+                    when(GameState::hasAConfirmedResult)),
+            rule(GameAction.FORFEIT, result(PlaygroundResourceAction.FORFEIT), RESULT, when(GameState::takesAReport)),
             rule(GameAction.MANAGE_EDITORS, game(PlaygroundResourceAction.MANAGE_EDITORS), EDITORS, always()),
             rule(
                     GameAction.INVITE,
@@ -269,11 +294,53 @@ final class GameRules {
                         facts.scope(), facts.ownership(), facts.invitees(), leagueTeamAskedAbout(question, state)));
     }
 
-    static Long leagueTeamAskedAbout(GameQuestion question, GameState state) {
+    static boolean asksAboutALeagueTeam(GameQuestion question, GameState state) {
+        return ruleFor(question).write() == RESULT || leagueTeamAskedAbout(question, state) != null;
+    }
+
+    private static Long leagueTeamAskedAbout(GameQuestion question, GameState state) {
         return question instanceof OfSide(Long _, Long sideId, GameSideAction action)
                         && action == GameSideAction.ADD_PARTICIPANTS
                 ? state.leagueTeamIdBySideId().get(sideId)
                 : null;
+    }
+
+    private static PolicyOf result(PlaygroundResourceAction action) {
+        return (question, facts, state) -> aboutTheResult(
+                question,
+                action,
+                facts.scope().leagueId(),
+                state.leagueTeamIdBySideId().values(),
+                state.result());
+    }
+
+    static PermissionActionsOnResource reportBeforeTheLock(
+            Long gameId, Long leagueId, Collection<Long> sideLeagueTeamIds) {
+        return aboutTheResult(
+                GameQuestion.ofGame(gameId, GameAction.REPORT_RESULT),
+                PlaygroundResourceAction.REPORT,
+                leagueId,
+                sideLeagueTeamIds,
+                null);
+    }
+
+    private static PermissionActionsOnResource aboutTheResult(
+            GameQuestion question,
+            PlaygroundResourceAction action,
+            Long leagueId,
+            Collection<Long> sideLeagueTeamIds,
+            GameResult resultOrNull) {
+        return ask(
+                question,
+                GAME_RESULT,
+                action,
+                ResourceAttributeEnrichers.withGameScope(
+                        ResourceAttributeEnrichers.gameResultContext(
+                                sideLeagueTeamIds,
+                                resultOrNull == null ? null : resultOrNull.getReportedById(),
+                                resultOrNull == null ? Set.of() : resultOrNull.getReportedByTeamIds()),
+                        null,
+                        leagueId));
     }
 
     private static PermissionActionsOnResource createSide(GameQuestion question, PolicyFacts facts, GameState state) {
@@ -324,7 +391,7 @@ final class GameRules {
                                 facts.ownership().editorIds(),
                                 state.athleteUserIds(),
                                 state.status().name(),
-                                facts.resultReported(),
+                                state.result() != null,
                                 facts.statEntryMode().name(),
                                 targetUserId)));
     }
