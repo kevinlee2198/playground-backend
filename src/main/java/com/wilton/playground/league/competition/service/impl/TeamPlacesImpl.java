@@ -2,6 +2,7 @@ package com.wilton.playground.league.competition.service.impl;
 
 import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameEventPublisher;
+import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.LeagueTeamPlayer;
 import com.wilton.playground.league.competition.event.TeamPlayerChanged;
 import com.wilton.playground.league.competition.repository.LeagueTeamPlayerRepository;
@@ -49,10 +50,10 @@ class TeamPlacesImpl implements TeamPlaces {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void leaveTeam(Long leagueId, LeagueTeamPlayer player, Long actorUserId) {
+    public void leaveTeam(Long leagueId, LeagueTeam team, LeagueTeamPlayer player, Long actorUserId) {
         boolean theirOwn = actorUserId.equals(player.getUserId());
         end(player, Instant.now(), theirOwn ? null : MembershipEndReason.REMOVED, actorUserId);
-        gameCommands.left(player.getTeamId(), player.getPerson(), teamsInTheSeasonOf(player));
+        gameCommands.left(team.getId(), player.getPerson(), teamIdsOf(player.getPerson(), team.getSeasonId()));
         if (player.getUserId() != null) {
             gameEventPublisher.pushRoleLost(player.getUserId());
         }
@@ -74,13 +75,7 @@ class TeamPlacesImpl implements TeamPlaces {
         gameCommands.leftLeague(leagueId, person);
     }
 
-    private Set<Long> teamsInTheSeasonOf(LeagueTeamPlayer player) {
-        Long seasonId = leagueSeasons
-                .findTeams(Set.of(player.getTeamId()))
-                .get(player.getTeamId())
-                .team()
-                .getSeasonId();
-        Person person = player.getPerson();
+    private Set<Long> teamIdsOf(Person person, Long seasonId) {
         return playerRepository.findActiveInSeason(seasonId, person.getId(), person.getUserId()).stream()
                 .map(LeagueTeamPlayer::getTeamId)
                 .collect(Collectors.toSet());

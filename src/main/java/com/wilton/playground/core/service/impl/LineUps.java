@@ -18,13 +18,12 @@ import com.wilton.playground.user.service.PersonService;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -61,26 +60,16 @@ class LineUps {
     }
 
     void put(LockedGame locked, GameSide side, Collection<Person> persons) {
-        change(List.of(locked.game()), lineUp -> {
-            boolean changed = false;
-            for (Person person : persons) {
-                changed |= lineUp.add(person, side);
-            }
-            return changed;
-        });
+        change(List.of(locked.game()), lineUp -> persons.forEach(person -> lineUp.add(person, side)));
     }
 
     void joined(Long leagueTeamId, Person person) {
-        Instant now = Instant.now();
-        change(
-                openToTheRoster(gameRepository.findComingOrCancelledIdsByLeagueTeamId(leagueTeamId, now), now),
-                lineUp -> lineUp.add(person, lineUp.sideOf(leagueTeamId)));
+        change(openGamesOf(leagueTeamId), lineUp -> lineUp.add(person, lineUp.sideOf(leagueTeamId)));
     }
 
     void left(Long leagueTeamId, Person person, Set<Long> stillOnLeagueTeamIds) {
-        Instant now = Instant.now();
         change(
-                openToTheRoster(gameRepository.findComingOrCancelledIdsByLeagueTeamId(leagueTeamId, now), now),
+                openGamesOf(leagueTeamId),
                 lineUp -> lineUp.leaveTeam(person, leagueTeamId, stillOnLeagueTeamIds::contains));
     }
 
@@ -99,69 +88,65 @@ class LineUps {
                 .toList();
         List<Game> coming =
                 games.stream().filter(game -> ComingGames.isComing(game, now)).toList();
-        Set<Long> played = new HashSet<>(playedGames.among(idsOf(coming)));
-        played.addAll(playedGames.withNumbersAmong(idsOf(cancelled)));
-        change(
-                Stream.concat(cancelled.stream(), coming.stream())
-                        .filter(game -> !played.contains(game.getId()))
-                        .toList(),
-                lineUp -> lineUp.pass(from, to));
+        List<Game> notPlayed = new ArrayList<>(without(playedGames.withNumbersAmong(idsOf(cancelled)), cancelled));
+        notPlayed.addAll(without(playedGames.among(idsOf(coming)), coming));
+        change(notPlayed, lineUp -> lineUp.pass(from, to));
     }
 
     void catchUp(LockedGame locked, Instant oldStart) {
         change(List.of(locked.game()), lineUp -> {
-            boolean changed = passTakenNames(lineUp);
+            passTakenNames(lineUp);
             List<GameSide> sides = lineUp.sidesOfLeagueTeams();
             List<TimeOnTeam> times = teamRosterChanges.since(
                     sides.stream().map(GameSide::getLeagueTeamId).toList(), oldStart);
             for (TimeOnTeam time : times) {
-                if (time.endedAt() != null && !isOnTeamNow(time.person(), time.leagueTeamId(), times)) {
-                    changed |= lineUp.leaveTeam(
+                if (!isOnTeamNow(time.person(), time.leagueTeamId(), times)) {
+                    lineUp.leaveTeam(
                             time.person(),
                             time.leagueTeamId(),
                             leagueTeamId -> isOnTeamNow(time.person(), leagueTeamId, times));
                 }
             }
             for (GameSide side : sides) {
-                for (TimeOnTeam time : times) {
-                    if (time.endedAt() == null
-                            && time.leagueTeamId().equals(side.getLeagueTeamId())
-                            && time.joinedAt().isAfter(oldStart)) {
-                        changed |= lineUp.add(time.person(), side);
-                    }
-                }
+                times.stream()
+                        .filter(time -> time.isNowOn(side.getLeagueTeamId()))
+                        .filter(time -> time.joinedAt().isAfter(oldStart))
+                        .forEach(time -> lineUp.add(time.person(), side));
             }
-            return changed;
         });
     }
 
-    private boolean passTakenNames(LineUp lineUp) {
+    private void passTakenNames(LineUp lineUp) {
         List<Person> taken = lineUp.places.stream()
                 .map(GameAthlete::getPerson)
                 .filter(person -> person.getSource() != null && person.getUserId() != null)
                 .toList();
         List<Person> ownRows = personService.getOwnPersons(
                 taken.stream().map(Person::getUserId).toList());
-        boolean changed = false;
         for (int i = 0; i < taken.size(); i++) {
-            changed |= lineUp.pass(taken.get(i), ownRows.get(i));
+            lineUp.pass(taken.get(i), ownRows.get(i));
         }
-        return changed;
     }
 
     private static boolean isOnTeamNow(Person person, Long leagueTeamId, List<TimeOnTeam> times) {
         return times.stream()
-                .anyMatch(time -> time.endedAt() == null
-                        && time.leagueTeamId().equals(leagueTeamId)
-                        && time.person().isSameAs(person));
+                .anyMatch(time -> time.isNowOn(leagueTeamId) && time.person().isSameAs(person));
+    }
+
+    private List<Game> openGamesOf(Long leagueTeamId) {
+        Instant now = Instant.now();
+        return openToTheRoster(gameRepository.findComingOrCancelledIdsByLeagueTeamId(leagueTeamId, now), now);
     }
 
     private List<Game> openToTheRoster(List<Long> gameIds, Instant now) {
         List<Game> ahead = locked(gameIds).stream()
                 .filter(game -> ComingGames.isComingOrCancelled(game, now))
                 .toList();
-        Set<Long> played = playedGames.among(idsOf(ahead));
-        return ahead.stream().filter(game -> !played.contains(game.getId())).toList();
+        return without(playedGames.among(idsOf(ahead)), ahead);
+    }
+
+    private static List<Game> without(Set<Long> gameIds, List<Game> games) {
+        return games.stream().filter(game -> !gameIds.contains(game.getId())).toList();
     }
 
     private List<Game> locked(List<Long> gameIds) {
@@ -170,7 +155,7 @@ class LineUps {
                 .toList();
     }
 
-    private void change(List<Game> lockedGames, Predicate<LineUp> change) {
+    private void change(List<Game> lockedGames, Consumer<LineUp> change) {
         if (lockedGames.isEmpty()) {
             return;
         }
@@ -181,7 +166,8 @@ class LineUps {
                 .collect(Collectors.groupingBy(place -> place.getGame().getId()));
         for (Long gameId : gameIds) {
             LineUp lineUp = new LineUp(sides.getOrDefault(gameId, List.of()), places.getOrDefault(gameId, List.of()));
-            if (change.test(lineUp)) {
+            change.accept(lineUp);
+            if (lineUp.changed) {
                 gameEventPublisher.pushGameChanged(gameId);
             }
         }
@@ -194,6 +180,7 @@ class LineUps {
     private class LineUp {
         private final List<GameSide> sides;
         private final List<GameAthlete> places;
+        private boolean changed;
 
         private LineUp(List<GameSide> sides, List<GameAthlete> places) {
             this.sides = sides;
@@ -217,56 +204,56 @@ class LineUps {
                     .toList();
         }
 
-        private boolean add(Person person, GameSide side) {
+        private void add(Person person, GameSide side) {
             List<GameAthlete> theirs = placesOf(person);
             if (theirs.isEmpty()) {
                 places.add(gameAthleteRepository.save(new GameAthlete(side, person)));
-                return true;
+                changed = true;
+            } else if (theirs.getFirst().getSide() == null) {
+                move(theirs.getFirst(), side);
             }
-            GameAthlete place = theirs.getFirst();
-            if (place.getSide() != null) {
-                return false;
-            }
-            place.moveTo(side);
-            return true;
         }
 
-        private boolean leaveTeam(Person person, Long leagueTeamId, Predicate<Long> isOnTeam) {
+        private void leaveTeam(Person person, Long leagueTeamId, Predicate<Long> isOnTeam) {
             GameSide left = sideOf(leagueTeamId);
             List<GameAthlete> onSide = placesOf(person).stream()
                     .filter(place -> place.isOn(left.getId()))
                     .toList();
-            GameSide other = sides.stream()
-                    .filter(side -> side != left && side.getLeagueTeamId() != null)
-                    .filter(side -> isOnTeam.test(side.getLeagueTeamId()))
+            GameSide other = sidesOfLeagueTeams().stream()
+                    .filter(side -> side != left && isOnTeam.test(side.getLeagueTeamId()))
                     .findFirst()
                     .orElse(null);
             if (other == null) {
-                return remove(onSide);
+                remove(onSide);
+            } else {
+                onSide.forEach(place -> move(place, other));
             }
-            onSide.forEach(place -> place.moveTo(other));
-            return !onSide.isEmpty();
         }
 
-        private boolean pass(Person from, Person to) {
+        private void pass(Person from, Person to) {
             GameAthlete place = places.stream()
                     .filter(each -> each.getPerson().getId().equals(from.getId()))
                     .findFirst()
                     .orElse(null);
             if (place == null) {
-                return false;
+                return;
             }
             if (placesOf(to).stream().anyMatch(each -> each != place)) {
-                return remove(List.of(place));
+                remove(List.of(place));
+            } else {
+                place.passTo(to);
+                changed = true;
             }
-            place.passTo(to);
-            return true;
         }
 
-        private boolean remove(List<GameAthlete> gone) {
+        private void move(GameAthlete place, GameSide side) {
+            place.moveTo(side);
+            changed = true;
+        }
+
+        private void remove(List<GameAthlete> gone) {
             gameAthleteRepository.deleteAll(gone);
-            places.removeAll(gone);
-            return !gone.isEmpty();
+            changed |= places.removeAll(gone);
         }
     }
 }

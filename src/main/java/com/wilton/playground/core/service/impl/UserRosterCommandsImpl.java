@@ -29,6 +29,7 @@ import com.wilton.playground.user.service.FollowService;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -115,19 +116,19 @@ class UserRosterCommandsImpl implements UserRosterCommands {
             GameAthlete place = gameAthleteRepository
                     .findByGame_IdAndPerson_UserId(gameId, userId)
                     .orElse(null);
-            if (isOnAnotherSide(place, request.sideId())
-                    && (place.isPlays() || locked.game().getLeagueId() != null)) {
+            boolean isOnAnotherSide = isOnAnotherSide(place, request.sideId());
+            if (isOnAnotherSide && (place.isPlays() || locked.game().getLeagueId() != null)) {
                 sidePermissions.requireOrganizer(
                         PlaygroundResourceAction.CREATE, sidePermissions.behindTheLock(locked), principal);
             }
             if (place != null && place.isPlays() && !getsASideNow(place, locked.game(), principal)) {
+                if (isOnAnotherSide) {
+                    throw new DuplicateException();
+                }
                 if (request.sideId() == null || place.isOn(request.sideId())) {
                     return place.getAnswer() == null && gameAnswers.isComing(locked.game())
                             ? gameSideService.putIn(locked, place, principal)
                             : place.getSide();
-                }
-                if (place.getSide() != null) {
-                    throw new DuplicateException();
                 }
             }
             refuseSelfRemoved(locked.game(), Set.of(userId), principal);
@@ -152,15 +153,13 @@ class UserRosterCommandsImpl implements UserRosterCommands {
             return null;
         }
         Long communityId = game.getLeagueId() == null ? game.getGroupId() : game.getLeagueId();
-        Person member = communityId == null
-                ? null
-                : gameParentMembers
-                        .findMembers(communityId, Set.of(memberId), principal)
-                        .get(memberId);
-        if (member == null) {
+        Map<Long, Person> members = communityId == null
+                ? Map.of()
+                : gameParentMembers.findMembers(communityId, Set.of(memberId), principal);
+        if (!members.containsKey(memberId)) {
             throw new ResourceNotFoundException("member", "id", memberId);
         }
-        return member;
+        return members.get(memberId);
     }
 
     private Optional<GameAthlete> placeWithoutAccount(

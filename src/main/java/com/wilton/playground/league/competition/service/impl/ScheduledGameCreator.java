@@ -18,9 +18,9 @@ import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.LeagueTeamPlayer;
 import com.wilton.playground.league.competition.event.GameScheduledEvent;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
-import com.wilton.playground.league.competition.repository.LeagueTeamPlayerRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
+import com.wilton.playground.league.competition.service.LeagueTeamPlayerService;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGameRequest;
 import com.wilton.playground.league.exception.ArchivedLeagueTeamException;
 import com.wilton.playground.league.exception.InvalidScheduleInputException;
@@ -33,7 +33,6 @@ import com.wilton.playground.user.domain.Person;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
@@ -46,7 +45,7 @@ class ScheduledGameCreator {
     private final LeagueRepository leagueRepository;
     private final SeasonRepository seasonRepository;
     private final LeagueTeamRepository teamRepository;
-    private final LeagueTeamPlayerRepository playerRepository;
+    private final LeagueTeamPlayerService leagueTeamPlayerService;
     private final GameService gameService;
     private final GameWriteGate gameWriteGate;
     private final GameSideService gameSideService;
@@ -60,7 +59,7 @@ class ScheduledGameCreator {
             LeagueRepository leagueRepository,
             SeasonRepository seasonRepository,
             LeagueTeamRepository teamRepository,
-            LeagueTeamPlayerRepository playerRepository,
+            LeagueTeamPlayerService leagueTeamPlayerService,
             GameService gameService,
             GameWriteGate gameWriteGate,
             GameSideService gameSideService,
@@ -71,7 +70,7 @@ class ScheduledGameCreator {
         this.leagueRepository = leagueRepository;
         this.seasonRepository = seasonRepository;
         this.teamRepository = teamRepository;
-        this.playerRepository = playerRepository;
+        this.leagueTeamPlayerService = leagueTeamPlayerService;
         this.gameService = gameService;
         this.gameWriteGate = gameWriteGate;
         this.gameSideService = gameSideService;
@@ -121,11 +120,15 @@ class ScheduledGameCreator {
         Game game = gameService.createGame(gameRequest, principal);
 
         LockedGame locked = gameWriteGate.lockForWrite(game.getId()).orElseThrow();
-        Map<Long, List<Person>> players = playersOf(homeTeam, awayTeam);
+        Map<Long, List<LeagueTeamPlayer>> players =
+                leagueTeamPlayerService.findPlayers(Set.of(homeTeam.getId(), awayTeam.getId()));
         for (LeagueTeam team : List.of(homeTeam, awayTeam)) {
             GameSide side = gameSideService.addSide(
                     locked, new AddSideRequest(null, game.getId(), null, null, null, team.getId()), principal);
-            gameCommands.put(locked, side, players.getOrDefault(team.getId(), List.of()));
+            List<Person> persons = players.getOrDefault(team.getId(), List.of()).stream()
+                    .map(LeagueTeamPlayer::getPerson)
+                    .toList();
+            gameCommands.put(locked, side, persons);
         }
 
         eventPublisher.publishEvent(new GameScheduledEvent(game.getId(), league.getId(), seasonId, principal.id()));
@@ -141,14 +144,5 @@ class ScheduledGameCreator {
             throw new InvalidScheduleInputException("Team " + teamId + " does not belong to season " + seasonId);
         }
         return team;
-    }
-
-    private Map<Long, List<Person>> playersOf(LeagueTeam homeTeam, LeagueTeam awayTeam) {
-        return playerRepository
-                .findByTeamIdInAndEndedAtIsNullOrderByJoinedAtAscIdAsc(Set.of(homeTeam.getId(), awayTeam.getId()))
-                .stream()
-                .collect(Collectors.groupingBy(
-                        LeagueTeamPlayer::getTeamId,
-                        Collectors.mapping(LeagueTeamPlayer::getPerson, Collectors.toList())));
     }
 }

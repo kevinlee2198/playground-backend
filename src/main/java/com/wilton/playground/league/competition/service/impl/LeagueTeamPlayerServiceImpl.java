@@ -157,7 +157,7 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
     }
 
     private void leave(PlayerOnTeam place, PlaygroundPrincipal principal) {
-        teamPlaces.leaveTeam(place.team().leagueId(), place.player(), principal.id());
+        teamPlaces.leaveTeam(place.team().leagueId(), place.team().team(), place.player(), principal.id());
         principal.attributes().clear();
     }
 

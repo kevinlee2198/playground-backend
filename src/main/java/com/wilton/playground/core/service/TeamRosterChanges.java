@@ -11,5 +11,10 @@ public interface TeamRosterChanges {
     List<TimeOnTeam> since(Collection<Long> leagueTeamIds, Instant since);
 
     /** {@code endedAt} is null for somebody who is on the team now. */
-    record TimeOnTeam(Long leagueTeamId, Person person, Instant joinedAt, Instant endedAt) {}
+    record TimeOnTeam(Long leagueTeamId, Person person, Instant joinedAt, Instant endedAt) {
+
+        public boolean isNowOn(Long otherLeagueTeamId) {
+            return endedAt == null && leagueTeamId.equals(otherLeagueTeamId);
+        }
+    }
 }
