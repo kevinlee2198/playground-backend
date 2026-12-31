@@ -2,6 +2,7 @@ package com.wilton.playground.notification.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameInvitationGraphQLDto;
@@ -35,6 +36,7 @@ import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.FollowRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.FollowRequestRepository;
+import com.wilton.playground.user.service.PersonDisplay;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -214,9 +216,12 @@ class NotificationController {
     @BatchMapping(typeName = "YourAnswerChangedNotification", field = "changedBy")
     public Map<YourAnswerChangedNotificationGraphQLDto, UserGraphQLDto> yourAnswerChangedBy(
             List<YourAnswerChangedNotificationGraphQLDto> notifications,
-            @ContextValue(required = false) PlaygroundPrincipal principal) {
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         return resolveUsersForNotifications(
-                notifications, YourAnswerChangedNotificationGraphQLDto::getChangedById, principal);
+                notifications,
+                unlessHidden(YourAnswerChangedNotificationGraphQLDto::getChangedById, blockedUserContext),
+                principal);
     }
 
     @BatchMapping(typeName = "PlaceFreeNotification", field = "game")
@@ -237,9 +242,20 @@ class NotificationController {
     @BatchMapping(typeName = "AthleteCannotComeNotification", field = "user")
     public Map<AthleteCannotComeNotificationGraphQLDto, UserGraphQLDto> athleteCannotComeUser(
             List<AthleteCannotComeNotificationGraphQLDto> notifications,
-            @ContextValue(required = false) PlaygroundPrincipal principal) {
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         return resolveUsersForNotifications(
-                notifications, AthleteCannotComeNotificationGraphQLDto::getUserId, principal);
+                notifications,
+                unlessHidden(AthleteCannotComeNotificationGraphQLDto::getUserId, blockedUserContext),
+                principal);
+    }
+
+    private static <T> Function<T, Long> unlessHidden(
+            Function<T, Long> userIdExtractor, BlockedUserContext blockedUserContext) {
+        return notification -> {
+            Long userId = userIdExtractor.apply(notification);
+            return userId == null || PersonDisplay.hides(userId, blockedUserContext) ? null : userId;
+        };
     }
 
     private <T extends NotificationGraphQLDto> Map<T, List<GameGraphQLDto>> resolveGameListsForNotifications(

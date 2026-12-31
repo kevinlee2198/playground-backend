@@ -227,6 +227,14 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     "MemberJoinedNotification.person",
                     BlockTreatment.PERSON,
                     "InviteLinksIntegrationTest#whoSharedTheLink_isTold_andSeesNoNameInABlock"),
+            pinned(
+                    "AthleteCannotComeNotification.user",
+                    BlockTreatment.NULL_WHEN_HIDDEN,
+                    "WhatChangedForAPersonIntegrationTest#somebodyInABlock_isNotNamedInANotice"),
+            pinned(
+                    "YourAnswerChangedNotification.changedBy",
+                    BlockTreatment.NULL_WHEN_HIDDEN,
+                    "WhatChangedForAPersonIntegrationTest#somebodyInABlock_isNotNamedInANotice"),
             pinned("Person.user", BlockTreatment.NULL_WHEN_HIDDEN, ON_SIDES),
             pinned(
                     "GameRecording.recordedBy",
@@ -276,7 +284,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             interfaceField("HasUser.user"),
             interfaceField("GameMedia.addedBy"),
             shown("AddedToGameNotification.addedBy"),
-            shown("AthleteCannotComeNotification.user"),
             shown("ChatRoomMember.user"),
             shown("FollowRequestApprovedNotification.approver"),
             shown("FollowRequestReceivedNotification.requester"),
@@ -303,8 +310,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             shown("NewFollowerNotification.follower"),
             shown("Organization.createdBy"),
             shown("TextChatMessage.user"),
-            shown("UserChatMessage.user"),
-            shown("YourAnswerChangedNotification.changedBy"));
+            shown("UserChatMessage.user"));
 
     private static final Set<BlockTreatment> HIDING_TREATMENTS =
             Set.of(BlockTreatment.NULL_WHEN_HIDDEN, BlockTreatment.LEFT_OUT_WHEN_HIDDEN);

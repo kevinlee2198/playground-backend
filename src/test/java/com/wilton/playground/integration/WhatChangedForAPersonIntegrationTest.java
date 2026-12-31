@@ -260,6 +260,24 @@ class WhatChangedForAPersonIntegrationTest extends AbstractSeriesIntegrationTest
         }
     }
 
+    @Test
+    void somebodyInABlock_isNotNamedInANotice() {
+        String gameId = comingGame(owner, TENNIS_SINGLES, "PUBLIC", AFTER_THE_LINE, null);
+        does(owner, addToSingles(gameId, ann.id()));
+        says(ben, sayIn(gameId));
+        says(ben, sayCannot(gameId));
+        String whoCannotCome = "... on AthleteCannotComeNotification { user { id } }";
+        assertThat(newestAnswerNotice(ann)).isEqualTo(answerNotice("IN", owner, gameId));
+        assertThat(newestNotice(owner, whoCannotCome))
+                .isEqualTo(Map.of("user", Map.of("id", ben.id().toString())));
+
+        block(owner, ann);
+        block(ben, owner);
+
+        assertThat(newestAnswerNotice(ann)).isEqualTo(answerNotice("IN", null, gameId));
+        assertThat(newestNotice(owner, whoCannotCome)).containsEntry("user", null);
+    }
+
     private String fullWithTwoWaiting(Duration untilTheStart) {
         String gameId = comingGame(owner, TENNIS_SINGLES, "PUBLIC", untilTheStart, 1);
         for (Account person : List.of(ann, ben, cat)) {

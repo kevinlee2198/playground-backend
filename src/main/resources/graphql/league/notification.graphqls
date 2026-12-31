@@ -166,7 +166,7 @@ type YourAnswerChangedNotification implements Notification & Node {
   games: [Game!]!
   """Your answer after the change, IN or OUT. The answer of today is in the game."""
   answer: GameAnswer!
-  """Who put you in or took you off. Null if you moved up, or if you cannot see this person."""
+  """Who put you in or took you off. Null if you moved up, or if this person is not shown to you."""
   changedBy: User
 }
 
@@ -192,7 +192,7 @@ type AthleteCannotComeNotification implements Notification & Node {
   createdDate: DateTime!
   """The game. Null if deleted or no longer visible to you."""
   game: Game
-  """Who cannot come. Null if you cannot see this person."""
+  """Who cannot come. Null if this person is not shown to you."""
   user: User
 }
 
