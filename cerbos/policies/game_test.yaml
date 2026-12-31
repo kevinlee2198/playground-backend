@@ -276,6 +276,25 @@ tests:
           delete: EFFECT_ALLOW
           manage_editors: EFFECT_DENY
 
+  - name: the owner puts a game into a group, only the group's admins take it out, and never one that nobody owns
+    input:
+      principals: [owner, ownerInTheGroup, editor, editorInTheGroup, groupMember, groupAdmin, leagueAdmin, stranger, anonymous]
+      resources: [pickup, groupsWithAnOwner, groupsWithoutAnOwner, leagues, withoutSayingWhatItBelongsTo]
+      actions: [change_group]
+    expected:
+      - principal: owner
+        resource: pickup
+        actions:
+          change_group: EFFECT_ALLOW
+      - principal: ownerInTheGroup
+        resource: pickup
+        actions:
+          change_group: EFFECT_ALLOW
+      - principal: groupAdmin
+        resource: groupsWithAnOwner
+        actions:
+          change_group: EFFECT_ALLOW
+
   - name: a check that does not say what the game belongs to lets its owner and editors do nothing
     input:
       principals: [owner, ownerInTheGroup, editor, editorInTheGroup]

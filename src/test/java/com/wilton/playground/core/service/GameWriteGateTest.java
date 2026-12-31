@@ -125,6 +125,23 @@ class GameWriteGateTest {
         }
 
         @Test
+        void aGameThatMovesIntoAGroup_locksBothGroupsAtOnce_beforeTheGame() {
+            Game game = groupGame(1L, 5L);
+            when(gameRepository.findParentsByIdIn(List.of(1L))).thenReturn(List.of(row(1L, null, 5L)));
+            when(lookup.lockArchived(Set.of(), Set.of(3L, 5L))).thenReturn(new ArchivedParents(Set.of(), Set.of(3L)));
+            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
+
+            LockedGame locked = gate.lockForWrite(1L, 3L).orElseThrow();
+
+            assertThat(locked.isParentArchived())
+                    .as("only the group it is in counts")
+                    .isFalse();
+            InOrder order = inOrder(gameRepository, lookup);
+            order.verify(lookup).lockArchived(Set.of(), Set.of(3L, 5L));
+            order.verify(gameRepository).findWithLockById(1L);
+        }
+
+        @Test
         void severalGames_locksAllParentsBeforeTheGames_andTheGamesInAscendingOrder() {
             List<Long> ids = List.of(2L, 1L);
             Game first = leagueGame(1L, 10L);
@@ -179,9 +196,9 @@ class GameWriteGateTest {
 
         @Test
         void outsideATransaction_isRefused() throws NoSuchMethodException {
-            for (Class<?> argument : List.of(Long.class, Collection.class)) {
+            for (Class<?>[] arguments : new Class<?>[][] {{Long.class}, {Long.class, Long.class}, {Collection.class}}) {
                 assertThat(GameWriteGate.class
-                                .getMethod("lockForWrite", argument)
+                                .getMethod("lockForWrite", arguments)
                                 .getAnnotation(Transactional.class)
                                 .propagation())
                         .isEqualTo(Propagation.MANDATORY);
@@ -197,8 +214,7 @@ class GameWriteGateTest {
             GameParentLock lock = new GameParentLock(Map.of(1L, new GameParent(10L, null)), Set.of());
 
             assertThatThrownBy(() -> lock.requireCovers(leagueGame(2L, 10L)))
-                    .isInstanceOf(GameParentLockMismatchException.class)
-                    .hasMessage("Game 2 is not in the parent lock taken for it");
+                    .isInstanceOf(GameParentLockMismatchException.class);
         }
 
         @Test

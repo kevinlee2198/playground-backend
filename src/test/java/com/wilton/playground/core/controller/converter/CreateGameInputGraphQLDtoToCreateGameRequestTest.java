@@ -45,7 +45,8 @@ class CreateGameInputGraphQLDtoToCreateGameRequestTest {
                 "Court 3",
                 GameVisibility.PROTECTED,
                 StatEntryMode.SELF_REPORT,
-                12));
+                12,
+                40L));
 
         assertThat(result.getRequestId()).isEqualTo(REQUEST_ID);
         assertThat(result.getMetadata().sportType()).isEqualTo(SportType.VOLLEYBALL);
@@ -57,12 +58,24 @@ class CreateGameInputGraphQLDtoToCreateGameRequestTest {
         assertThat(result.getVisibility()).isEqualTo(GameVisibility.PROTECTED);
         assertThat(result.getStatEntryMode()).isEqualTo(StatEntryMode.SELF_REPORT);
         assertThat(result.getPlaces()).isEqualTo(12);
+        assertThat(result.getGroupId()).isEqualTo(40L);
+    }
+
+    @Test
+    void convert_onlyAGroupGiven_isForTheGroupAlone() {
+        CreateGameRequest result = converter.convert(onlyIn(40L));
+
+        assertThat(result.getVisibility()).isEqualTo(GameVisibility.PRIVATE);
+    }
+
+    private static CreateGameInputGraphQLDto onlyIn(Long groupId) {
+        return new CreateGameInputGraphQLDto(
+                REQUEST_ID, SPORT, START, TIME_ZONE, null, null, null, null, null, null, groupId);
     }
 
     @Test
     void convert_nothingOptionalGiven_isPublicAndOpen() {
-        CreateGameRequest result = converter.convert(
-                new CreateGameInputGraphQLDto(REQUEST_ID, SPORT, START, TIME_ZONE, null, null, null, null, null, null));
+        CreateGameRequest result = converter.convert(onlyIn(null));
 
         assertThat(result.getDescription()).isNull();
         assertThat(result.getPlace()).isNull();

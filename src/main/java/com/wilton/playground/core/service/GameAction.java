@@ -3,6 +3,7 @@ package com.wilton.playground.core.service;
 public enum GameAction {
     UPDATE,
     SET_VISIBILITY,
+    CHANGE_GROUP,
     DELETE,
     START,
     END,

@@ -1,0 +1,62 @@
+---
+name: GroupSuite
+description: Everybody in a group reads it and adds games to it. Only its admins edit and archive it.
+
+principals:
+  admin:
+    id: "1"
+    roles: [user]
+    attr:
+      communityRoles: { "50": ADMIN }
+  member:
+    id: "2"
+    roles: [user]
+    attr:
+      communityRoles: { "50": MEMBER }
+  stranger:
+    id: "3"
+    roles: [user]
+    attr:
+      communityRoles: { "60": ADMIN }
+  visitor:
+    id: anonymous
+    roles: [anonymous]
+
+resources:
+  pickup:
+    kind: group
+    id: pickup
+    attr:
+      communityId: "50"
+
+tests:
+  - name: a group
+    input:
+      principals: [admin, member, stranger, visitor]
+      resources: [pickup]
+      actions: [read, add_game, update, archive]
+    expected:
+      - principal: admin
+        resource: pickup
+        actions:
+          read: EFFECT_ALLOW
+          add_game: EFFECT_ALLOW
+          update: EFFECT_ALLOW
+          archive: EFFECT_ALLOW
+      - principal: member
+        resource: pickup
+        actions:
+          read: EFFECT_ALLOW
+          add_game: EFFECT_ALLOW
+          update: EFFECT_DENY
+          archive: EFFECT_DENY
+      - principal: stranger
+        resource: pickup
+        actions: &isNotIn
+          read: EFFECT_DENY
+          add_game: EFFECT_DENY
+          update: EFFECT_DENY
+          archive: EFFECT_DENY
+      - principal: visitor
+        resource: pickup
+        actions: *isNotIn

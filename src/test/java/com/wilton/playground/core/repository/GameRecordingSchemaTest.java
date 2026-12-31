@@ -206,11 +206,11 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
     }
 
     @Test
-    void loggedWithGroup_violates_game_logged_shape() {
+    void loggedInAGroup_isStored() {
         Map<String, Object> row = loggedRow();
         row.put("group_id", seedCasualGroup());
 
-        assertViolates(row, "game_logged_shape");
+        assertThat(insertGame(row)).isOne();
     }
 
     @Test
@@ -223,11 +223,11 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
     }
 
     @Test
-    void recordedPlannedGroupGame_violates_game_recorded_standalone() {
+    void recordedPlannedGroupGame_isStored() {
         Map<String, Object> row = recordedPlannedRow();
         row.put("group_id", seedCasualGroup());
 
-        assertViolates(row, "game_recorded_standalone");
+        assertThat(insertGame(row)).isOne();
     }
 
     @Test

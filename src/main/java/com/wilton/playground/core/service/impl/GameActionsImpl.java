@@ -245,6 +245,7 @@ class GameActionsImpl implements GameActions {
         return new GameState(
                 game.getGameStatus(),
                 game.isRecorded(),
+                game.getSourceSeriesId() != null,
                 game.getLeagueId() != null,
                 game.isClosedByItsLeague(),
                 ComingGames.hasBegun(game, now),
