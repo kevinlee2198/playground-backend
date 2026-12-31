@@ -1,7 +1,7 @@
 package com.wilton.playground.league.shared.service.impl;
 
 import com.wilton.playground.league.competition.domain.LeagueTeam;
-import com.wilton.playground.league.competition.domain.LeagueTeamRoster;
+import com.wilton.playground.league.competition.domain.LeagueTeamPlayer;
 import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.shared.domain.Membership;
 import com.wilton.playground.user.domain.PlaygroundUser;
@@ -55,13 +55,13 @@ final class MemberSpecifications {
     static Specification<Membership> withoutTeamIn(Long seasonId, Long leagueId) {
         return (root, query, cb) -> {
             Subquery<Long> places = query.subquery(Long.class);
-            Root<LeagueTeamRoster> place = places.from(LeagueTeamRoster.class);
+            Root<LeagueTeamPlayer> place = places.from(LeagueTeamPlayer.class);
             Root<LeagueTeam> team = places.from(LeagueTeam.class);
             Root<Season> season = places.from(Season.class);
             places.select(place.get("person").get("id"))
                     .where(
                             cb.equal(place.get("teamId"), team.get("id")),
-                            cb.isNull(place.get("removedAt")),
+                            cb.isNull(place.get("endedAt")),
                             cb.isNull(team.get("archivedAt")),
                             cb.equal(team.get("seasonId"), season.get("id")),
                             cb.equal(season.get("id"), seasonId),

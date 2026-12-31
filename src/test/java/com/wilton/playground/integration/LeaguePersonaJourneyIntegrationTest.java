@@ -43,18 +43,12 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
 
         String season2 = createSeason(rick, leagueId, "Fall");
         List<Map<String, Object>> copied = maps(rick.document("""
-                        mutation { copyTeamsFromPreviousSeason(input: {
-                          sourceSeasonId: "%s", targetSeasonId: "%s"
-                        }) {
-                          __typename
-                          ... on AppliedCopyResponse { createdTeams { id name } }
+                        mutation { copyTeams(fromSeasonId: "%s", toSeasonId: "%s") {
+                          ... on CopyTeamsResponse { teams { id name } }
                         } }
                         """.formatted(season1, season2))
                 .execute()
-                .path("copyTeamsFromPreviousSeason.__typename")
-                .entity(String.class)
-                .isEqualTo("AppliedCopyResponse")
-                .path("copyTeamsFromPreviousSeason.createdTeams")
+                .path("copyTeams.teams")
                 .entityList(Map.class)
                 .get());
         assertThat(copied).extracting(team -> team.get("name")).containsExactlyInAnyOrder("Reds", "Blues");
@@ -218,15 +212,7 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String createTeam(HttpGraphQlTester tester, String seasonId, String name) {
-        return tester.document("""
-                        mutation { createLeagueTeam(input: { seasonId: "%s", name: "%s" }) {
-                          ... on CreateLeagueTeamResponse { team { id } }
-                        } }
-                        """.formatted(seasonId, name))
-                .execute()
-                .path("createLeagueTeam.team.id")
-                .entity(String.class)
-                .get();
+        return new LeagueTestFixtures(tester).createTeam(seasonId, name);
     }
 
     private String scheduleGame(

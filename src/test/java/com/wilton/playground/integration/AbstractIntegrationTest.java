@@ -153,7 +153,7 @@ public abstract class AbstractIntegrationTest {
                                 + " game_member,"
                                 + " invitation, invite_link,"
                                 + " league,"
-                                + " league_team, league_team_roster,"
+                                + " league_team, league_team_player,"
                                 + " notification, organization,"
                                 + " pickleball_game_metadata, pickleball_stats, playground_user,"
                                 + " resource_metadata, soccer_game_metadata, soccer_stats,"

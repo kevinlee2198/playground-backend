@@ -1,0 +1,74 @@
+---
+name: LeagueTeamSuite
+description: >-
+  The admins of a league run its teams. A team's captain puts people on it, and changes nothing about the team itself.
+
+principals:
+  admin:
+    id: "1"
+    roles: [user]
+    attr:
+      communityRoles: { "40": ADMIN }
+      captainOfLeagueTeamIds: []
+  captain:
+    id: "2"
+    roles: [user]
+    attr:
+      communityRoles: { "40": MEMBER }
+      captainOfLeagueTeamIds: ["70"]
+  otherCaptain:
+    id: "3"
+    roles: [user]
+    attr:
+      communityRoles: { "40": MEMBER }
+      captainOfLeagueTeamIds: ["71"]
+  scorekeeper:
+    id: "4"
+    roles: [user]
+    attr:
+      communityRoles: { "40": SCOREKEEPER }
+      captainOfLeagueTeamIds: []
+  stranger:
+    id: "5"
+    roles: [user]
+    attr:
+      communityRoles: { "60": ADMIN }
+      captainOfLeagueTeamIds: []
+  visitor:
+    id: anonymous
+    roles: [anonymous]
+
+resources:
+  team:
+    kind: league_team
+    id: team
+    attr:
+      communityId: "40"
+      leagueVisibility: "PRIVATE"
+      teamIds: ["70"]
+
+tests:
+  - name: a team
+    input:
+      principals: [admin, captain, otherCaptain, scorekeeper, stranger, visitor]
+      resources: [team]
+      actions: [create, update, delete, add]
+    expected:
+      - principal: admin
+        resource: team
+        actions: { create: EFFECT_ALLOW, update: EFFECT_ALLOW, delete: EFFECT_ALLOW, add: EFFECT_ALLOW }
+      - principal: captain
+        resource: team
+        actions: { create: EFFECT_DENY, update: EFFECT_DENY, delete: EFFECT_DENY, add: EFFECT_ALLOW }
+      - principal: otherCaptain
+        resource: team
+        actions: &nothing { create: EFFECT_DENY, update: EFFECT_DENY, delete: EFFECT_DENY, add: EFFECT_DENY }
+      - principal: scorekeeper
+        resource: team
+        actions: *nothing
+      - principal: stranger
+        resource: team
+        actions: *nothing
+      - principal: visitor
+        resource: team
+        actions: *nothing

@@ -24,13 +24,9 @@ import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.service.SeriesRegulars;
 import com.wilton.playground.league.competition.domain.League;
-import com.wilton.playground.league.competition.domain.LeagueTeam;
-import com.wilton.playground.league.competition.domain.LeagueTeamRoster;
+import com.wilton.playground.league.competition.domain.LeagueTeamPlayer;
 import com.wilton.playground.league.competition.domain.Organization;
-import com.wilton.playground.league.competition.domain.Season;
-import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
-import com.wilton.playground.league.competition.repository.LeagueTeamRosterRepository;
-import com.wilton.playground.league.competition.repository.SeasonRepository;
+import com.wilton.playground.league.competition.repository.LeagueTeamPlayerRepository;
 import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.LastAdminException;
@@ -85,7 +81,6 @@ class MembershipServiceImplTest {
     private static final Long TARGET_USER_ID = 500L;
     private static final Long COMMUNITY_ID = 100L;
     private static final Long MEMBERSHIP_ID = 321L;
-    private static final Long SEASON_ID = 200L;
     private static final String MEMO_KEY = "memo";
 
     @Mock
@@ -98,13 +93,7 @@ class MembershipServiceImplTest {
     private CommunityRepository communityRepository;
 
     @Mock
-    private SeasonRepository seasonRepository;
-
-    @Mock
-    private LeagueTeamRepository leagueTeamRepository;
-
-    @Mock
-    private LeagueTeamRosterRepository rosterRepository;
+    private LeagueTeamPlayerRepository teamPlayerRepository;
 
     @Mock
     private PersonService personService;
@@ -129,9 +118,7 @@ class MembershipServiceImplTest {
         service = new MembershipServiceImpl(
                 membershipRepository,
                 invitationRepository,
-                seasonRepository,
-                leagueTeamRepository,
-                rosterRepository,
+                teamPlayerRepository,
                 personService,
                 communities,
                 permissionContext,
@@ -517,67 +504,6 @@ class MembershipServiceImplTest {
     }
 
     @Nested
-    class Captaincy {
-
-        @Test
-        void whoIsRemoved_isNoLongerCaptain() {
-            stubCommunity(CommunityKind.LEAGUE);
-            stubActive(TARGET_USER_ID, MembershipRole.MEMBER);
-            List<LeagueTeam> teams = stubCaptainOf(TARGET_USER_ID);
-
-            service.remove(MEMBERSHIP_ID, principal);
-
-            assertThat(teams).extracting(LeagueTeam::getCaptainUserId).containsOnlyNulls();
-            verify(leagueTeamRepository).saveAll(teams);
-        }
-
-        @Test
-        void whoLeaves_isNoLongerCaptain() {
-            stubCommunity(CommunityKind.LEAGUE);
-            stubActive(CALLER_ID, MembershipRole.MEMBER);
-            List<LeagueTeam> teams = stubCaptainOf(CALLER_ID);
-
-            service.leave(CommunityKind.LEAGUE, COMMUNITY_ID, principal);
-
-            assertThat(teams).extracting(LeagueTeam::getCaptainUserId).containsOnlyNulls();
-            verify(leagueTeamRepository).saveAll(teams);
-        }
-
-        @Test
-        void whoIsNotACaptain_leavesTheTeamsUntouched() {
-            stubCommunity(CommunityKind.LEAGUE);
-            stubActive(TARGET_USER_ID, MembershipRole.MEMBER);
-            when(seasonRepository.findByLeagueId(COMMUNITY_ID)).thenReturn(List.of(season()));
-
-            service.remove(MEMBERSHIP_ID, principal);
-
-            verify(leagueTeamRepository, never()).saveAll(any());
-        }
-
-        private List<LeagueTeam> stubCaptainOf(Long userId) {
-            when(seasonRepository.findByLeagueId(COMMUNITY_ID)).thenReturn(List.of(season()));
-            List<LeagueTeam> teams = List.of(team(11L, userId), team(12L, userId));
-            when(leagueTeamRepository.findByCaptainUserIdAndSeasonIdIn(userId, List.of(SEASON_ID)))
-                    .thenReturn(teams);
-            return teams;
-        }
-
-        private static Season season() {
-            Season season = new Season();
-            season.setId(SEASON_ID);
-            return season;
-        }
-
-        private static LeagueTeam team(Long id, Long captainUserId) {
-            LeagueTeam team = new LeagueTeam();
-            team.setId(id);
-            team.setSeasonId(SEASON_ID);
-            team.setCaptainUserId(captainUserId);
-            return team;
-        }
-    }
-
-    @Nested
     class SomebodyWithoutAnAccount {
 
         private static final UUID REQUEST_ID = new UUID(0, 1);
@@ -669,14 +595,16 @@ class MembershipServiceImplTest {
         void removing_endsTheirPlaces_andTellsNobody() {
             stubCommunity(CommunityKind.LEAGUE);
             Membership typed = stubTyped();
-            LeagueTeamRoster place = new LeagueTeamRoster();
-            when(rosterRepository.findActiveInLeague(PERSON_ID, COMMUNITY_ID)).thenReturn(List.of(place));
+            LeagueTeamPlayer place = new LeagueTeamPlayer(11L, typed.getPerson(), Instant.EPOCH);
+            when(teamPlayerRepository.findActiveInLeague(PERSON_ID, COMMUNITY_ID))
+                    .thenReturn(List.of(place));
 
             service.remove(MEMBERSHIP_ID, principal);
 
             assertThat(typed.getEndedAt()).isNotNull();
-            assertThat(place.getRemovedAt()).isEqualTo(typed.getEndedAt());
-            verifyNoInteractions(eventPublisher, seasonRepository, leagueTeamRepository);
+            assertThat(place.getEndedAt()).isEqualTo(typed.getEndedAt());
+            assertThat(place.getEndReason()).isNull();
+            verifyNoInteractions(eventPublisher);
         }
 
         @ParameterizedTest

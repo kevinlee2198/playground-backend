@@ -8,9 +8,7 @@ public class LeagueTeamGraphQLDto {
     private Long divisionId;
     private String name;
     private String color;
-    private Long captainUserId;
     private Instant archivedAt;
-    private Long version;
 
     public Long getId() {
         return id;
@@ -52,27 +50,11 @@ public class LeagueTeamGraphQLDto {
         this.color = color;
     }
 
-    public Long getCaptainUserId() {
-        return captainUserId;
-    }
-
-    public void setCaptainUserId(Long captainUserId) {
-        this.captainUserId = captainUserId;
-    }
-
     public Instant getArchivedAt() {
         return archivedAt;
     }
 
     public void setArchivedAt(Instant archivedAt) {
         this.archivedAt = archivedAt;
-    }
-
-    public Long getVersion() {
-        return version;
-    }
-
-    public void setVersion(Long version) {
-        this.version = version;
     }
 }

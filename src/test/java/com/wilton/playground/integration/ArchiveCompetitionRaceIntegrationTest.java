@@ -228,7 +228,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void archiveInFlight_createLeagueTeam_waitsThenGetsLeagueArchived_noTeamRow() throws Exception {
+    void archiveInFlight_createLeagueTeam_waitsThenIsRefused_noTeamRow() throws Exception {
         Competition competition = competition();
         int teamsBefore = teamRows(competition.seasonId());
 
@@ -237,19 +237,19 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 jdbcTemplate,
                 "archiveLeague " + competition.leagueId(),
                 () -> leagueService.archiveLeague(competition.leagueId(), principal(admin)),
-                LEAGUE_SHARE_LOCK,
+                LEAGUE_UPDATE,
                 () -> typename(
                         admin,
-                        "createLeagueTeam(input: { seasonId: \"%d\", name: \"Third\" })"
-                                .formatted(competition.seasonId())));
+                        LeagueTestFixtures.createTeamCall(
+                                competition.seasonId().toString(), "Third", UUID.randomUUID())));
 
-        assertThat(answer).isEqualTo("LeagueArchivedError");
+        assertThat(answer).isEqualTo("RefusedError");
         assertThat(teamRows(competition.seasonId())).isEqualTo(teamsBefore);
         assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
     }
 
     @Test
-    void archiveInFlight_addLeaguePlayerToTeam_waitsThenGetsLeagueArchived_rosterUnchanged() throws Exception {
+    void archiveInFlight_addTeamPlayer_waitsThenIsRefused_rosterUnchanged() throws Exception {
         Competition competition = competition();
         String memberId = leagues.addTypedName(competition.leagueId().toString(), "Ghost");
         int rosterBefore = activeRosterRows(competition.awayTeamId());
@@ -262,10 +262,10 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 LEAGUE_UPDATE,
                 () -> typename(
                         admin,
-                        "addLeaguePlayerToTeam(input: { teamId: \"%d\", memberId: \"%s\" })"
-                                .formatted(competition.awayTeamId(), memberId)));
+                        LeagueTestFixtures.addTeamPlayerCall(
+                                competition.awayTeamId().toString(), "memberId: " + memberId, UUID.randomUUID())));
 
-        assertThat(answer).isEqualTo("LeagueArchivedError");
+        assertThat(answer).isEqualTo("RefusedError");
         assertThat(activeRosterRows(competition.awayTeamId())).isEqualTo(rosterBefore);
         assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
     }
@@ -1168,7 +1168,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
 
     private int activeRosterRows(Long teamId) {
         return jdbcTemplate.queryForObject(
-                "select count(*) from league_team_roster where team_id = ? and removed_at is null",
+                "select count(*) from league_team_player where team_id = ? and ended_at is null",
                 Integer.class,
                 teamId);
     }

@@ -109,6 +109,7 @@ class LeagueReadAccessIntegrationTest extends AbstractIntegrationTest {
         String seasonId = leagues.createSeason(hiddenLeagueId);
         String teamId = leagues.createTeam(seasonId, "Reds");
         String memberId = leagues.addTypedName(hiddenLeagueId, "Alice");
+        String teamPlayerId = leagues.addPlayerToTeam(teamId, memberId);
         Map<String, String> targetByWrite = Map.ofEntries(
                 entry(
                         "addMember(in: { leagueId: %s }, name: \"Bob\", requestId: \"5f0c0e0a-0000-4000-8000-000000000001\")",
@@ -118,16 +119,18 @@ class LeagueReadAccessIntegrationTest extends AbstractIntegrationTest {
                         seasonId),
                 entry("renameMember(memberId: %s, name: \"Bob\")", memberId),
                 entry("removeMember(memberId: %s)", memberId),
-                entry("addLeaguePlayerToTeam(input: { teamId: %s, memberId: 1 })", teamId),
-                entry("removeLeaguePlayerFromTeam(input: { teamId: %s, memberId: 1 })", teamId),
-                entry("swapLeagueTeamPlayer(input: { teamId: %s, fromMemberId: 1, toMemberId: 2 })", teamId),
-                entry("createLeagueTeam(input: { seasonId: %s, name: \"Blues\" })", seasonId),
-                entry("updateLeagueTeam(input: { teamId: %s, name: \"Blues\" })", teamId),
-                entry("setLeagueTeamCaptain(input: { teamId: %s })", teamId),
-                entry("deleteLeagueTeam(teamId: %s)", teamId),
                 entry(
-                        "copyTeamsFromPreviousSeason(input: { targetSeasonId: %s, sourceSeasonId: 999999999 })",
-                        seasonId));
+                        "addTeamPlayer(teamId: %s, player: { name: \"Bob\" }, requestId: \"5f0c0e0a-0000-4000-8000-000000000002\")",
+                        teamId),
+                entry("removeTeamPlayer(teamPlayerId: %s)", teamPlayerId),
+                entry("moveTeamPlayer(teamPlayerId: %s, teamId: 1)", teamPlayerId),
+                entry("setLeagueTeamCaptain(teamPlayerId: %s)", teamPlayerId),
+                entry(
+                        "createLeagueTeam(input: { requestId: \"5f0c0e0a-0000-4000-8000-000000000003\", seasonId: %s, name: \"Blues\" })",
+                        seasonId),
+                entry("updateLeagueTeam(input: { teamId: %s, name: \"Blues\" })", teamId),
+                entry("deleteLeagueTeam(teamId: %s)", teamId),
+                entry("copyTeams(toSeasonId: %s, fromSeasonId: 999999999)", seasonId));
 
         assertSoftly(softly ->
                 targetByWrite.forEach((write, target) -> softly.assertThat(answer(stranger, write.formatted(target)))
@@ -154,16 +157,7 @@ class LeagueReadAccessIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String createTeam(String seasonId, String name) {
-        return leagueAdmin
-                .document("""
-                        mutation { createLeagueTeam(input: { seasonId: "%s", name: "%s" }) {
-                          ... on CreateLeagueTeamResponse { team { id } }
-                        } }
-                        """.formatted(seasonId, name))
-                .execute()
-                .path("createLeagueTeam.team.id")
-                .entity(String.class)
-                .get();
+        return new LeagueTestFixtures(leagueAdmin).createTeam(seasonId, name);
     }
 
     private static void assertVisible(GraphQlTester tester, String leagueId) {

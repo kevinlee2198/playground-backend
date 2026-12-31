@@ -15,8 +15,8 @@ import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.event.GameScheduledEvent;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
+import com.wilton.playground.league.competition.repository.LeagueTeamPlayerRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
-import com.wilton.playground.league.competition.repository.LeagueTeamRosterRepository;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGameRequest;
 import com.wilton.playground.league.exception.ArchivedLeagueTeamException;
@@ -40,7 +40,7 @@ class ScheduledGameCreator {
     private final LeagueRepository leagueRepository;
     private final SeasonRepository seasonRepository;
     private final LeagueTeamRepository teamRepository;
-    private final LeagueTeamRosterRepository rosterRepository;
+    private final LeagueTeamPlayerRepository playerRepository;
     private final GameService gameService;
     private final GameWriteGate gameWriteGate;
     private final GameSideService gameSideService;
@@ -53,7 +53,7 @@ class ScheduledGameCreator {
             LeagueRepository leagueRepository,
             SeasonRepository seasonRepository,
             LeagueTeamRepository teamRepository,
-            LeagueTeamRosterRepository rosterRepository,
+            LeagueTeamPlayerRepository playerRepository,
             GameService gameService,
             GameWriteGate gameWriteGate,
             GameSideService gameSideService,
@@ -63,7 +63,7 @@ class ScheduledGameCreator {
         this.leagueRepository = leagueRepository;
         this.seasonRepository = seasonRepository;
         this.teamRepository = teamRepository;
-        this.rosterRepository = rosterRepository;
+        this.playerRepository = playerRepository;
         this.gameService = gameService;
         this.gameWriteGate = gameWriteGate;
         this.gameSideService = gameSideService;
@@ -112,8 +112,8 @@ class ScheduledGameCreator {
         Game game = gameService.createGame(gameRequest, principal);
 
         LockedGame locked = gameWriteGate.lockForWrite(game.getId()).orElseThrow();
-        Set<Long> homePlayers = rosterRepository.findUserIdsOnTeam(homeTeam.getId());
-        Set<Long> awayPlayers = new HashSet<>(rosterRepository.findUserIdsOnTeam(awayTeam.getId()));
+        Set<Long> homePlayers = playerRepository.findUserIdsOnTeam(homeTeam.getId());
+        Set<Long> awayPlayers = new HashSet<>(playerRepository.findUserIdsOnTeam(awayTeam.getId()));
         awayPlayers.removeAll(homePlayers);
         addSideFor(locked, homeTeam, homePlayers, principal);
         addSideFor(locked, awayTeam, awayPlayers, principal);

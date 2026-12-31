@@ -6,25 +6,17 @@ final class UnconvertedMutations {
 
     static final Set<String> NAMES = Set.of(
             "addGameSeriesSkipDate",
-            "addLeaguePlayerToTeam",
             "confirmGameResult",
-            "copyTeamsFromPreviousSeason",
             "createGameSeries",
-            "createLeagueTeam",
             "createScheduledGame",
             "createScheduledGames",
-            "deleteLeagueTeam",
             "disputeGameResult",
             "endGameSeries",
             "forfeitGame",
             "refreshSideFromTeam",
             "removeGameSeriesSkipDate",
-            "removeLeaguePlayerFromTeam",
             "reportGameIssue",
-            "setLeagueTeamCaptain",
-            "swapLeagueTeamPlayer",
             "updateGameSeries",
-            "updateLeagueTeam",
             "voidGameResult");
 
     private UnconvertedMutations() {}

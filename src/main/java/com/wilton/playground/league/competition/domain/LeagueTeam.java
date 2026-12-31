@@ -8,9 +8,9 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
-import jakarta.persistence.Version;
 import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
+import java.util.UUID;
 
 @Entity
 @Table(name = "league_team")
@@ -36,15 +36,11 @@ public class LeagueTeam extends AbstractAuditingEntity<Long> {
     @Column(name = "color")
     private String color;
 
-    @Column(name = "captain_user_id")
-    private Long captainUserId;
-
     @Column(name = "archived_at")
     private Instant archivedAt;
 
-    @Version
-    @Column(name = "version")
-    private Long version;
+    @Column(name = "request_id", updatable = false)
+    private UUID requestId;
 
     public Long getId() {
         return id;
@@ -86,14 +82,6 @@ public class LeagueTeam extends AbstractAuditingEntity<Long> {
         this.color = color;
     }
 
-    public Long getCaptainUserId() {
-        return captainUserId;
-    }
-
-    public void setCaptainUserId(Long captainUserId) {
-        this.captainUserId = captainUserId;
-    }
-
     public Instant getArchivedAt() {
         return archivedAt;
     }
@@ -102,11 +90,7 @@ public class LeagueTeam extends AbstractAuditingEntity<Long> {
         this.archivedAt = archivedAt;
     }
 
-    public Long getVersion() {
-        return version;
-    }
-
-    public void setVersion(Long version) {
-        this.version = version;
+    public void setRequestId(UUID requestId) {
+        this.requestId = requestId;
     }
 }
