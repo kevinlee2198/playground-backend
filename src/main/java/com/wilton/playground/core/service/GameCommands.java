@@ -49,17 +49,8 @@ public interface GameCommands {
      */
     GameSide refreshSide(LockedGame locked, Long sideId, String name, String color, Set<Long> userIds);
 
-    /**
-     * Puts a CANCELLED game on again at the time it had, with the answers its people gave. Who waits gets a place that
-     * came free meanwhile. Refused with a {@code WrongStateException} once its start has passed.
-     */
     Game resume(LockedGame locked, Long actorId);
 
-    /**
-     * Puts a CANCELLED game that was never played on again at another time, also when its old start has passed. On
-     * another day everybody is asked again. Its people hear of it once. Refused with a {@code WrongStateException} when
-     * a result was reported for it, and with an {@code InputNotAcceptedException} when the new start is not ahead.
-     */
     Game resumeAndMove(LockedGame locked, Long actorId, LocalDateTime localStart);
 
     /** Deletes the games with everything that belongs to them. Their files go after commit. Tells nobody. */
