@@ -42,8 +42,8 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * {@code deleteGame}, which locks before its cascade deletes the child rows, and changes of the owner or the
      * editors, which write no {@code game} row but decide on the members the lock protects. Inviting to a game and
      * taking an invitation back take it too, so that two senders never invite one person twice, and nobody loses a
-     * place that they are just accepting. Roster writers (adds through {@code UserRosterCommands}, moves and removals of athletes, deletes of a side, the refresh of a side from its
-     * league team), answers to a game, so that two people never get its last place, and score writers take this lock
+     * place that they are just accepting. Roster writers (adds through {@code UserRosterCommands}, moves and removals of
+     * athletes, deletes of a side, the refresh of a side from its league team), answers to a game, so that two people never get its last place, and score writers take this lock
      * before loading any side. The mutations of a game's sides, a
      * league's result report and that refresh authorize on scalar rows before taking it, so that a caller without
      * rights does not wait for a game, and again after it, with the caller's roles read again

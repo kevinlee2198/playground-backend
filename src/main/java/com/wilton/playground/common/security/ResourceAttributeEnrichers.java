@@ -180,7 +180,7 @@ public final class ResourceAttributeEnrichers {
      * @param audience               who sees the game, which its league can narrow
      * @param memberUserIds          user IDs of everybody on the side, or null
      * @param placeUserIds           user IDs of everybody with a place in the game, whatever they answered
-     * @param gameStatus           the game's status name (e.g. "SCHEDULED", "IN_PROGRESS", "FINALIZED")
+     * @param gameStatus             the game's status name (e.g. "SCHEDULED", "IN_PROGRESS", "FINALIZED")
      * @param targetUserId           the account being added or removed, or null
      * @param gameRecorded           whether the game's result was entered after it was played
      * @param linkAccess             true only when the caller holds the game's link
