@@ -1,8 +1,8 @@
 ---
 name: GameResultSuite
 description: >-
-  Both teams and the league's admins report a result. The captain of the team that did not report it confirms it, or an
-  admin who plays for neither team.
+  Both teams, the league's admins and its scorekeepers report a result. The captain of the team that did not report it
+  confirms it, or an admin or a scorekeeper who plays for neither team.
 
 principals:
   reporter:
@@ -126,6 +126,38 @@ principals:
     roles: [user]
     attr:
       leagueAdminIds: ["40"]
+  scorekeeper:
+    id: "18"
+    roles: [user]
+    attr:
+      leagueMemberIds: ["40"]
+      leagueScorekeeperIds: ["40"]
+      playsForLeagueTeamIds: []
+      captainOfLeagueTeamIds: []
+  scorekeeperWhoPlaysForTheReds:
+    id: "19"
+    roles: [user]
+    attr:
+      leagueMemberIds: ["40"]
+      leagueScorekeeperIds: ["40"]
+      playsForLeagueTeamIds: ["10"]
+      captainOfLeagueTeamIds: []
+  scorekeeperWhoCaptainsTheBlues:
+    id: "20"
+    roles: [user]
+    attr:
+      leagueMemberIds: ["40"]
+      leagueScorekeeperIds: ["40"]
+      playsForLeagueTeamIds: ["20"]
+      captainOfLeagueTeamIds: ["20"]
+  scorekeeperOfAnotherLeague:
+    id: "21"
+    roles: [user]
+    attr:
+      leagueMemberIds: ["41"]
+      leagueScorekeeperIds: ["41"]
+      playsForLeagueTeamIds: []
+      captainOfLeagueTeamIds: []
   visitor:
     id: anonymous
     roles: [anonymous]
@@ -316,6 +348,49 @@ tests:
       - principal: visitor
         resource: reportedByTheReds
         actions: { confirm: EFFECT_DENY }
+
+  - name: a league's scorekeeper reports and, playing for neither team, confirms
+    input:
+      principals:
+        - scorekeeper
+        - scorekeeperWhoPlaysForTheReds
+        - scorekeeperWhoCaptainsTheBlues
+        - scorekeeperOfAnotherLeague
+      resources: [reportedByTheReds]
+      actions: [report, confirm, dispute, reopen, forfeit]
+    expected:
+      - principal: scorekeeper
+        resource: reportedByTheReds
+        actions:
+          report: EFFECT_ALLOW
+          confirm: EFFECT_ALLOW
+          dispute: EFFECT_DENY
+          reopen: EFFECT_DENY
+          forfeit: EFFECT_DENY
+      - principal: scorekeeperWhoPlaysForTheReds
+        resource: reportedByTheReds
+        actions:
+          report: EFFECT_ALLOW
+          confirm: EFFECT_DENY
+          dispute: EFFECT_DENY
+          reopen: EFFECT_DENY
+          forfeit: EFFECT_DENY
+      - principal: scorekeeperWhoCaptainsTheBlues
+        resource: reportedByTheReds
+        actions:
+          report: EFFECT_ALLOW
+          confirm: EFFECT_ALLOW
+          dispute: EFFECT_ALLOW
+          reopen: EFFECT_DENY
+          forfeit: EFFECT_DENY
+      - principal: scorekeeperOfAnotherLeague
+        resource: reportedByTheReds
+        actions:
+          report: EFFECT_DENY
+          confirm: EFFECT_DENY
+          dispute: EFFECT_DENY
+          reopen: EFFECT_DENY
+          forfeit: EFFECT_DENY
 
   - name: the reporter never confirms, whatever team they lead now
     input:

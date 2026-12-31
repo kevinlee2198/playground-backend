@@ -31,6 +31,7 @@ resourcePolicy:
       effect: EFFECT_ALLOW
       derivedRoles:
         - game_league_admin
+        - game_league_scorekeeper
 
     - actions:
         - report
@@ -46,6 +47,7 @@ resourcePolicy:
       effect: EFFECT_ALLOW
       derivedRoles:
         - game_league_admin
+        - game_league_scorekeeper
       condition:
         match:
           expr: "!V.plays_for_a_side"

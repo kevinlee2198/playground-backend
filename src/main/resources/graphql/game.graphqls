@@ -67,12 +67,12 @@ enum GameVisibility {
 }
 
 """
-Which participants can enter a Game's statistics, next to the people who run it (see GameAction), who can enter anyone's
-in every mode.
+Which participants can enter a Game's statistics, next to the people who run it (see GameAction) and its League's
+scorekeepers, who can enter anyone's in every mode.
 
 Entry is open while the Game is IN_PROGRESS or COMPLETE, and while it is SCHEDULED once a result was reported, confirmed
-or not. While it is FINALIZED, only the people who run it can enter statistics. Nobody can while it is SCHEDULED without
-a result, CANCELLED or FORFEITED.
+or not. While it is FINALIZED, only the people who run it and the scorekeepers can enter statistics. Nobody can while it
+is SCHEDULED without a result, CANCELLED or FORFEITED.
 
 A save is checked in this order. It is refused at the first check that fails, with the same answer for each of them:
 1. The rules on the input alone.
@@ -92,7 +92,7 @@ enum StatEntryMode {
   OPEN
   """A participant can enter only their own statistics."""
   SELF_REPORT
-  """No participant can enter statistics, unless they are one of the people who run the Game."""
+  """No participant can enter statistics, unless they run the Game or are a scorekeeper of its League."""
   MANAGER_ONLY
 }
 
@@ -603,7 +603,9 @@ enum GameAction {
   the result is final or the game was forfeited.
   """
   DELETE
+  """Before it began, with startGame. In a League also for its scorekeepers."""
   START
+  """While it is played, with endGame. For whoever may START it."""
   END
   """Call off a game that is planned, with cancelGame. For whoever may move it."""
   CANCEL
@@ -613,13 +615,13 @@ enum GameAction {
   UNFINALIZE_RESULTS
   """
   Report the result of a league game that has none confirmed, with reportGameResult: again too, while one waits. For
-  whoever is on the roster of one of its teams, and for the League's admins. The five actions on a result are always
-  false in a game of no League.
+  whoever is on the roster of one of its teams, and for the League's admins and scorekeepers. The five actions on a result
+  are always false in a game of no League.
   """
   REPORT_RESULT
   """
   Confirm the result that waits, with confirmGameResult. For the captain of the team that did not report it, and for the
-  League's admins who play for neither team.
+  League's admins and scorekeepers who play for neither team.
   """
   CONFIRM_RESULT
   """Take the waiting result away, with disputeGameResult. For both captains, and for the League's admins."""

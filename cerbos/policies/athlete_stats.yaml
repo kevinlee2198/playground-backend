@@ -28,6 +28,7 @@ resourcePolicy:
         - game_organizer
         - game_group_admin
         - game_league_admin
+        - game_league_scorekeeper
       condition:
         match:
           expr: V.staff_may_enter
