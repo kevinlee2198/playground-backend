@@ -11,6 +11,7 @@ public class LeagueTeamToLeagueTeamGraphQLDto implements Converter<LeagueTeam, L
         LeagueTeamGraphQLDto dto = new LeagueTeamGraphQLDto();
         dto.setId(source.getId());
         dto.setSeasonId(source.getSeasonId());
+        dto.setDivisionId(source.getDivisionId());
         dto.setName(source.getName());
         dto.setColor(source.getColor());
         dto.setCaptainUserId(source.getCaptainUserId());

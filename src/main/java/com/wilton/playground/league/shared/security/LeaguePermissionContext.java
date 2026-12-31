@@ -204,6 +204,14 @@ public class LeaguePermissionContext {
                 .build();
     }
 
+    public static PermissionResource seasonResource(Long seasonId, League league) {
+        return PermissionResource.builder()
+                .kind(ResourceKinds.SEASON)
+                .id(seasonId == null ? null : seasonId.toString())
+                .attributes(leagueAttributes(league))
+                .build();
+    }
+
     public PermissionResource gameResultResource(Long gameId, League league, List<Long> leagueTeamIds) {
         return gameResultResource(gameId, league.getId(), league.getVisibility(), leagueTeamIds);
     }

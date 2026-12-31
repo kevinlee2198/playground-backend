@@ -1,0 +1,84 @@
+"""
+A part of a Season with teams of its own: by level, by day, co-ed. The name says it. A Season has none until an
+admin of its League makes one, and at most 20.
+"""
+type Division implements Node {
+  id: ID!
+  name: String!
+  """Whether the viewer may do this right now."""
+  can(action: DivisionAction!): Boolean!
+}
+
+"""What a person may do about a Division."""
+enum DivisionAction {
+  """
+  Delete this Division, for the admins of its League and of that League's Organization. False while a team that is not
+  archived stands in it, and once the League is archived.
+  """
+  DELETE
+}
+
+extend type Season {
+  """In the order they were made. Empty when the Season is not split."""
+  divisions: [Division!]!
+}
+
+extend type LeagueTeam {
+  """The Division this team stands in. Null when it stands in none."""
+  division: Division
+}
+
+input CreateDivisionInput {
+  """
+  Made by the app when the form opens. Sending it again for the same Season returns the Division that was created the
+  first time.
+  """
+  requestId: ID!
+  seasonId: ID!
+  """1 to 60 characters. Spaces around it are left out."""
+  name: String!
+}
+
+input RenameDivisionInput {
+  divisionId: ID!
+  """1 to 60 characters. Spaces around it are left out."""
+  name: String!
+}
+
+type CreateDivisionResponse {
+  division: Division!
+}
+
+type RenameDivisionResponse {
+  division: Division!
+}
+
+type DeleteDivisionResponse implements DeleteResponse {
+  id: ID!
+}
+
+union CreateDivisionResult = CreateDivisionResponse | InputError | RefusedError
+
+union RenameDivisionResult = RenameDivisionResponse | InputError | RefusedError
+
+union DeleteDivisionResult = DeleteDivisionResponse | RefusedError
+
+extend type Mutation {
+  """
+  Adds a Division to a Season. League admins only.
+  Refused once the League is archived. An empty or too long name, a name that another Division of the Season has, in
+  whatever case, and a 21st Division must be fixed.
+  """
+  createDivision(input: CreateDivisionInput!): CreateDivisionResult!
+  """
+  Changes a Division's name. League admins only.
+  Refused once the League is archived. An empty or too long name, and a name that another Division of the Season has, in
+  whatever case, must be fixed.
+  """
+  renameDivision(input: RenameDivisionInput!): RenameDivisionResult!
+  """
+  Deletes a Division for good. League admins only. Archived teams that stood in it stand in none afterwards.
+  Refused while a team that is not archived stands in it, and once the League is archived.
+  """
+  deleteDivision(divisionId: ID!): DeleteDivisionResult!
+}

@@ -306,6 +306,9 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
     @Override
     @Transactional(readOnly = true)
     public Map<Long, Long> findLeagueIdByTeamId(Collection<Long> teamIds) {
+        if (teamIds.isEmpty()) {
+            return Map.of();
+        }
         return teamRepository.findLeagueIdsByIds(teamIds).stream()
                 .collect(Collectors.toMap(LeagueOfTeamRow::getTeamId, LeagueOfTeamRow::getLeagueId));
     }
