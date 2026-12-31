@@ -37,12 +37,12 @@ import com.wilton.playground.league.casual.service.GameSeriesService;
 import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
 import com.wilton.playground.league.casual.service.dto.UpdateGameSeriesRequest;
+import com.wilton.playground.league.exception.DateHasItsGameException;
 import com.wilton.playground.league.exception.GameSeriesEndedException;
 import com.wilton.playground.league.exception.GameSeriesNotFoundException;
 import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.InsufficientGroupRoleException;
-import com.wilton.playground.league.exception.OccurrenceAlreadyMaterializedException;
 import com.wilton.playground.league.shared.service.MembershipService;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.user.service.PlaygroundUserService;
@@ -331,9 +331,9 @@ class GameSeriesControllerGraphQlTest extends AbstractGraphQlTest {
         @Test
         void addSkipDate_onADateThatHasItsGame_isAnError() {
             when(gameSeriesService.addGameSeriesSkipDate(eq(SERIES_ID), eq(MAY_5), any()))
-                    .thenThrow(new OccurrenceAlreadyMaterializedException(SERIES_ID, MAY_5));
+                    .thenThrow(new DateHasItsGameException(SERIES_ID, MAY_5));
 
-            assertAnswer(SKIP, "OccurrenceAlreadyMaterializedError");
+            assertAnswer(SKIP, "DateHasItsGameError");
         }
 
         @Test

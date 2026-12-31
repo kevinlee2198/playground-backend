@@ -1,6 +1,8 @@
 package com.wilton.playground.league.exception;
 
-public class InsufficientGroupRoleException extends RuntimeException {
+import com.wilton.playground.common.exception.RefusedException;
+
+public class InsufficientGroupRoleException extends RefusedException {
 
     private final Long groupId;
 

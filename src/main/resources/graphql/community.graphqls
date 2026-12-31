@@ -156,13 +156,15 @@ extend type Mutation {
   """
   Take a member out. Administrators only. With an account they are told, and come back only by a new invitation: links
   do not work for them. In a League they are then on no team of any season, and no longer the captain of one; games they
-  are in keep them. The only administrator is refused, except in a League of an Organization.
+  are in keep them. In a Group they are always in no longer, and out of its coming games together with their guests; who
+  waited longest is in instead. The only administrator is refused, except in a League of an Organization.
   """
   removeMember(memberId: ID!): RemoveMemberResult!
   """
   Leave. In a League the viewer is then on no team of any season, and no longer the captain of one; games they are in
-  keep them. The only administrator is refused, except in a League of an Organization. Also
-  possible once it is archived.
+  keep them. In a Group the viewer is always in no longer, and out of its coming games together with their guests; who
+  waited longest is in instead. Coming back is being new. The only administrator is refused, except in a League of an
+  Organization. Also possible once it is archived.
   """
   leaveCommunity(in: CommunityRefInput!): LeaveCommunityResult!
 }

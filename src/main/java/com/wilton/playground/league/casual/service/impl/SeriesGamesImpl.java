@@ -8,10 +8,13 @@ import com.wilton.playground.core.repository.GameSourceDateRow;
 import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.league.casual.domain.GameSeries;
+import com.wilton.playground.league.casual.domain.SeriesRegular;
 import com.wilton.playground.league.casual.repository.GameSeriesRepository;
+import com.wilton.playground.league.casual.repository.SeriesRegularRepository;
 import com.wilton.playground.league.casual.service.SeriesGames;
 import com.wilton.playground.league.casual.service.dto.SeriesDate;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
+import com.wilton.playground.user.domain.Person;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -34,6 +37,7 @@ class SeriesGamesImpl implements SeriesGames {
     private static final int DAYS_AHEAD = 14;
 
     private final GameSeriesRepository gameSeriesRepository;
+    private final SeriesRegularRepository seriesRegularRepository;
     private final SeriesTimeZones seriesTimeZones;
     private final OwnerArchiveGate ownerArchiveGate;
     private final GameRepository gameRepository;
@@ -43,21 +47,31 @@ class SeriesGamesImpl implements SeriesGames {
     @Autowired
     SeriesGamesImpl(
             GameSeriesRepository gameSeriesRepository,
+            SeriesRegularRepository seriesRegularRepository,
             SeriesTimeZones seriesTimeZones,
             OwnerArchiveGate ownerArchiveGate,
             GameRepository gameRepository,
             GameCommands gameCommands) {
-        this(gameSeriesRepository, seriesTimeZones, ownerArchiveGate, gameRepository, gameCommands, Clock.systemUTC());
+        this(
+                gameSeriesRepository,
+                seriesRegularRepository,
+                seriesTimeZones,
+                ownerArchiveGate,
+                gameRepository,
+                gameCommands,
+                Clock.systemUTC());
     }
 
     SeriesGamesImpl(
             GameSeriesRepository gameSeriesRepository,
+            SeriesRegularRepository seriesRegularRepository,
             SeriesTimeZones seriesTimeZones,
             OwnerArchiveGate ownerArchiveGate,
             GameRepository gameRepository,
             GameCommands gameCommands,
             Clock clock) {
         this.gameSeriesRepository = gameSeriesRepository;
+        this.seriesRegularRepository = seriesRegularRepository;
         this.seriesTimeZones = seriesTimeZones;
         this.ownerArchiveGate = ownerArchiveGate;
         this.gameRepository = gameRepository;
@@ -91,12 +105,21 @@ class SeriesGamesImpl implements SeriesGames {
                         .stream()
                         .map(GameSourceDateRow::getSourceOccurrenceDate)
                         .collect(Collectors.toSet());
-        for (SeriesDate missing :
-                SeriesDates.comingWithoutAGame(series, timeZone, now, today.plusDays(DAYS_AHEAD), datesWithAGame)) {
-            if (!missing.skipped()) {
-                Game game = gameCommands.createWithoutAnOwner(gameOn(series, missing.date(), timeZone));
-                log.debug("Game {} made for series {} on {}", game.getId(), series.getId(), missing.date());
-            }
+        List<LocalDate> missing =
+                SeriesDates.comingWithoutAGame(series, timeZone, now, today.plusDays(DAYS_AHEAD), datesWithAGame)
+                        .stream()
+                        .filter(date -> !date.skipped())
+                        .map(SeriesDate::date)
+                        .toList();
+        if (missing.isEmpty()) {
+            return;
+        }
+        List<Person> regulars = seriesRegularRepository.findInOrder(List.of(series.getId())).stream()
+                .map(SeriesRegular::getPerson)
+                .toList();
+        for (LocalDate date : missing) {
+            Game game = gameCommands.createWithoutAnOwner(gameOn(series, date, timeZone), regulars);
+            log.debug("Game {} made for series {} on {}", game.getId(), series.getId(), date);
         }
     }
 

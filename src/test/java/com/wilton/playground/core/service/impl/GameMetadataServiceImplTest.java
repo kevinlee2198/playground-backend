@@ -9,6 +9,7 @@ import static com.wilton.playground.common.shared.SportType.TENNIS;
 import static com.wilton.playground.common.shared.SportType.VOLLEYBALL;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.graphql.data.ArgumentValue.ofNullable;
 import static org.springframework.graphql.data.ArgumentValue.omitted;
@@ -37,7 +38,15 @@ import com.wilton.playground.core.repository.sport.pickleball.PickleballGameMeta
 import com.wilton.playground.core.repository.sport.soccer.SoccerGameMetadataRepository;
 import com.wilton.playground.core.repository.sport.tennis.TennisGameMetadataRepository;
 import com.wilton.playground.core.repository.sport.volleyball.VolleyballGameMetadataRepository;
+import com.wilton.playground.core.service.dto.sport.BaseballGameMetadataRequest;
+import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
+import com.wilton.playground.core.service.dto.sport.FootballGameMetadataRequest;
+import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.GameMetadataUpdate;
+import com.wilton.playground.core.service.dto.sport.PickleballGameMetadataRequest;
+import com.wilton.playground.core.service.dto.sport.SoccerGameMetadataRequest;
+import com.wilton.playground.core.service.dto.sport.TennisGameMetadataRequest;
+import com.wilton.playground.core.service.dto.sport.VolleyballGameMetadataRequest;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -86,6 +95,98 @@ class GameMetadataServiceImplTest {
                 pickleballGameMetadataRepository,
                 volleyballGameMetadataRepository,
                 soccerGameMetadataRepository);
+    }
+
+    @Nested
+    class ChangeWithSeries {
+
+        private static Arguments[] everySport() {
+            return new Arguments[] {
+                arguments(new BaseballGameMetadataRequest(9), new BaseballGameMetadataRequest(7)),
+                arguments(
+                        new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4),
+                        new BasketballGameMetadataRequest(BasketballFormat.THREE_ON_THREE, 2)),
+                arguments(
+                        new FootballGameMetadataRequest(FootballFormat.FLAG_FOOTBALL, 4),
+                        new FootballGameMetadataRequest(FootballFormat.AMERICAN_FOOTBALL, 2)),
+                arguments(
+                        new TennisGameMetadataRequest(TennisFormat.SINGLES, 3, true),
+                        new TennisGameMetadataRequest(TennisFormat.DOUBLES, 5, false)),
+                arguments(
+                        new PickleballGameMetadataRequest(
+                                PickleballFormat.DOUBLES, 3, 11, true, PickleballScoringType.RALLY),
+                        new PickleballGameMetadataRequest(
+                                PickleballFormat.SINGLES, 1, 15, false, PickleballScoringType.SIDE_OUT)),
+                arguments(
+                        new VolleyballGameMetadataRequest(VolleyballFormat.BEACH, 3, 21, 15, true),
+                        new VolleyballGameMetadataRequest(VolleyballFormat.INDOOR, 5, 25, 11, false)),
+                arguments(
+                        new SoccerGameMetadataRequest(SoccerFormat.SEVEN_ON_SEVEN, 2, 25),
+                        new SoccerGameMetadataRequest(SoccerFormat.FIVE_ON_FIVE, 4, 10))
+            };
+        }
+
+        @ParameterizedTest
+        @MethodSource("everySport")
+        void eachSettingFollows_andTheFormatOnlyWhenItMay(GameMetadataRequest before, GameMetadataRequest after) {
+            store(before);
+
+            boolean changed = service.changeWithSeries(game, before, after, false);
+            GameMetadataRequest withTheOldFormat = settings();
+
+            assertThat(changed).isTrue();
+            assertThat(withTheOldFormat.format()).isEqualTo(before.format());
+            if (after.format() != null) {
+                assertThat(withTheOldFormat).isNotEqualTo(after);
+                assertThat(service.changeWithSeries(game, before, after, true)).isTrue();
+            }
+            assertThat(settings()).isEqualTo(after);
+            assertThat(service.changeWithSeries(game, before, after, true)).isFalse();
+        }
+
+        @Test
+        void aSettingChangedInTheGame_stays_andTheOthersFollow() {
+            store(new TennisGameMetadataRequest(TennisFormat.SINGLES, 1, true));
+
+            service.changeWithSeries(
+                    game,
+                    new TennisGameMetadataRequest(TennisFormat.SINGLES, 3, true),
+                    new TennisGameMetadataRequest(TennisFormat.DOUBLES, 5, false),
+                    true);
+
+            assertThat(settings()).isEqualTo(new TennisGameMetadataRequest(TennisFormat.DOUBLES, 1, false));
+        }
+
+        private GameMetadataRequest settings() {
+            return GameMetadataRequest.of(service.getGameMetadata(game));
+        }
+
+        private void store(GameMetadataRequest request) {
+            game.setSportType(request.sportType());
+            when(baseballGameMetadataRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+            when(basketballGameMetadataRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+            when(footballGameMetadataRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+            when(tennisGameMetadataRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+            when(pickleballGameMetadataRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+            when(volleyballGameMetadataRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+            when(soccerGameMetadataRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+            switch (service.createGameMetadata(game, request)) {
+                case BaseballGameMetadata stored ->
+                    when(baseballGameMetadataRepository.findById(1L)).thenReturn(Optional.of(stored));
+                case BasketballGameMetadata stored ->
+                    when(basketballGameMetadataRepository.findById(1L)).thenReturn(Optional.of(stored));
+                case FootballGameMetadata stored ->
+                    when(footballGameMetadataRepository.findById(1L)).thenReturn(Optional.of(stored));
+                case TennisGameMetadata stored ->
+                    when(tennisGameMetadataRepository.findById(1L)).thenReturn(Optional.of(stored));
+                case PickleballGameMetadata stored ->
+                    when(pickleballGameMetadataRepository.findById(1L)).thenReturn(Optional.of(stored));
+                case VolleyballGameMetadata stored ->
+                    when(volleyballGameMetadataRepository.findById(1L)).thenReturn(Optional.of(stored));
+                case SoccerGameMetadata stored ->
+                    when(soccerGameMetadataRepository.findById(1L)).thenReturn(Optional.of(stored));
+            }
+        }
     }
 
     @Nested

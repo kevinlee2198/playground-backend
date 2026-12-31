@@ -6,6 +6,7 @@ import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.league.casual.service.SeriesRegulars;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.LeagueTeamRoster;
 import com.wilton.playground.league.competition.domain.Season;
@@ -67,6 +68,7 @@ class MembershipServiceImpl implements MembershipService {
     private final PersonService personService;
     private final Communities communities;
     private final LeaguePermissionContext permissionContext;
+    private final SeriesRegulars seriesRegulars;
     private final ApplicationEventPublisher eventPublisher;
     private final TransactionTemplate transaction;
 
@@ -80,6 +82,7 @@ class MembershipServiceImpl implements MembershipService {
             PersonService personService,
             Communities communities,
             LeaguePermissionContext permissionContext,
+            SeriesRegulars seriesRegulars,
             ApplicationEventPublisher eventPublisher,
             PlatformTransactionManager transactionManager) {
         this.membershipRepository = membershipRepository;
@@ -90,6 +93,7 @@ class MembershipServiceImpl implements MembershipService {
         this.personService = personService;
         this.communities = communities;
         this.permissionContext = permissionContext;
+        this.seriesRegulars = seriesRegulars;
         this.eventPublisher = eventPublisher;
         this.transaction = new TransactionTemplate(transactionManager);
     }
@@ -302,10 +306,13 @@ class MembershipServiceImpl implements MembershipService {
     }
 
     private Membership end(Community community, Membership membership, MembershipEndReason reason, Long actorUserId) {
+        Long userId = membership.getUserId();
+        if (community.getKind() == CommunityKind.GROUP && userId != null) {
+            seriesRegulars.leaveGroup(community.getId(), userId);
+        }
         Instant now = Instant.now();
         membership.end(now, reason);
         Membership saved = membershipRepository.save(membership);
-        Long userId = membership.getUserId();
         if (community.getKind() == CommunityKind.LEAGUE) {
             endTeamPlaces(community.getId(), membership.getPerson().getId(), now);
             if (userId != null) {

@@ -13,8 +13,10 @@ import com.wilton.playground.common.util.TimeZones;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameSourceDateRow;
-import com.wilton.playground.core.service.GameCommands;
+import com.wilton.playground.core.service.SeriesGameCommands;
+import com.wilton.playground.core.service.dto.SeriesGameValues;
 import com.wilton.playground.league.casual.domain.GameSeries;
+import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.repository.GameSeriesRepository;
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.casual.service.GameSeriesService;
@@ -22,16 +24,17 @@ import com.wilton.playground.league.casual.service.SeriesGames;
 import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
 import com.wilton.playground.league.casual.service.dto.SeriesDate;
 import com.wilton.playground.league.casual.service.dto.UpdateGameSeriesRequest;
+import com.wilton.playground.league.exception.DateHasItsGameException;
 import com.wilton.playground.league.exception.GameSeriesEndedException;
 import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.InsufficientGroupRoleException;
-import com.wilton.playground.league.exception.OccurrenceAlreadyMaterializedException;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.security.ResourceKinds;
 import java.time.Clock;
 import java.time.DayOfWeek;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -51,6 +54,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -65,7 +69,7 @@ class GameSeriesServiceImpl implements GameSeriesService {
     private final SeriesTimeZones seriesTimeZones;
     private final SeriesGames seriesGames;
     private final GameRepository gameRepository;
-    private final GameCommands gameCommands;
+    private final SeriesGameCommands seriesGameCommands;
     private final OwnerArchiveGate ownerArchiveGate;
     private final Clock clock;
 
@@ -78,7 +82,7 @@ class GameSeriesServiceImpl implements GameSeriesService {
             SeriesTimeZones seriesTimeZones,
             SeriesGames seriesGames,
             GameRepository gameRepository,
-            GameCommands gameCommands,
+            SeriesGameCommands seriesGameCommands,
             OwnerArchiveGate ownerArchiveGate) {
         this(
                 gameSeriesRepository,
@@ -88,7 +92,7 @@ class GameSeriesServiceImpl implements GameSeriesService {
                 seriesTimeZones,
                 seriesGames,
                 gameRepository,
-                gameCommands,
+                seriesGameCommands,
                 ownerArchiveGate,
                 Clock.systemUTC());
     }
@@ -101,7 +105,7 @@ class GameSeriesServiceImpl implements GameSeriesService {
             SeriesTimeZones seriesTimeZones,
             SeriesGames seriesGames,
             GameRepository gameRepository,
-            GameCommands gameCommands,
+            SeriesGameCommands seriesGameCommands,
             OwnerArchiveGate ownerArchiveGate,
             Clock clock) {
         this.gameSeriesRepository = gameSeriesRepository;
@@ -111,7 +115,7 @@ class GameSeriesServiceImpl implements GameSeriesService {
         this.seriesTimeZones = seriesTimeZones;
         this.seriesGames = seriesGames;
         this.gameRepository = gameRepository;
-        this.gameCommands = gameCommands;
+        this.seriesGameCommands = seriesGameCommands;
         this.ownerArchiveGate = ownerArchiveGate;
         this.clock = clock;
     }
@@ -191,6 +195,26 @@ class GameSeriesServiceImpl implements GameSeriesService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Set<Long> findGamesChangedByHand(Map<Long, Long> seriesIdsByGameId, PlaygroundPrincipal principal) {
+        Map<Long, SeriesGameValues> valuesBySeriesId =
+                findReadableByIds(Set.copyOf(seriesIdsByGameId.values()), principal).values().stream()
+                        .collect(Collectors.toMap(GameSeries::getId, GameSeriesServiceImpl::valuesOf));
+        return valuesBySeriesId.isEmpty()
+                ? Set.of()
+                : seriesGameCommands.findChangedByHand(seriesIdsByGameId.keySet(), valuesBySeriesId, principal);
+    }
+
+    private static SeriesGameValues valuesOf(GameSeries series) {
+        return new SeriesGameValues(
+                series.getStartTime(),
+                Duration.ofMinutes(series.getDurationMinutes()),
+                series.getPlaces(),
+                series.getPlace(),
+                series.getGameDefaults());
+    }
+
+    @Override
     @Transactional
     public GameSeries createGameSeries(CreateGameSeriesRequest request, PlaygroundPrincipal principal) {
         Long groupId = request.groupId();
@@ -238,10 +262,12 @@ class GameSeriesServiceImpl implements GameSeriesService {
     @Transactional
     public GameSeries updateGameSeries(UpdateGameSeriesRequest request, PlaygroundPrincipal principal) {
         GameSeries series =
-                seriesAccess.lockAsAdminOfActiveGroup(request.seriesId(), PlaygroundResourceAction.UPDATE, principal);
-        if (hasEnded(series)) {
+                seriesAccess.lockInActiveGroup(request.seriesId(), PlaygroundResourceAction.UPDATE, principal);
+        if (seriesTimeZones.hasEnded(series, clock.instant())) {
             throw new GameSeriesEndedException(series.getId());
         }
+        SeriesGameValues before = valuesOf(series);
+        String previousTimeZone = series.getTimeZone();
         if (request.gameDefaults() != null) {
             if (request.gameDefaults().sportType() != series.getSportType()) {
                 throw new InvalidRequestException();
@@ -258,17 +284,15 @@ class GameSeriesServiceImpl implements GameSeriesService {
             series.setName(request.name());
         }
         callIfNotOmitted(request.places(), series::setPlaces);
-        Place previousPlace = series.getPlace();
-        String previousTimeZone = series.getTimeZone();
         callIfNotOmitted(request.place(), place -> seriesTimeZones.setPlace(series, place));
         callIfNotOmitted(request.court(), court -> series.setPlace(Place.atCourt(series.getPlace(), court)));
 
         GameSeries saved = gameSeriesRepository.save(series);
         boolean timeZoneChanged = !Objects.equals(saved.getTimeZone(), previousTimeZone);
-        gameCommands.moveWithSeries(
+        seriesGameCommands.change(
                 saved.getId(),
-                previousPlace,
-                saved.getPlace(),
+                before,
+                valuesOf(saved),
                 timeZoneChanged ? seriesTimeZones.zoneOf(saved) : null,
                 principal.id());
         seriesGames.makeAhead(saved.getId());
@@ -276,20 +300,32 @@ class GameSeriesServiceImpl implements GameSeriesService {
     }
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void followTheGroupsTimeZone(Group group, Long actorId) {
+        for (GameSeries series :
+                gameSeriesRepository.findWithLockByGroupIdAndTimeZoneIsNullOrderByIdAsc(group.getId())) {
+            SeriesGameValues values = valuesOf(series);
+            seriesGameCommands.change(series.getId(), values, values, group.getTimezone(), actorId);
+            seriesGames.makeAhead(series.getId());
+        }
+    }
+
+    @Override
     @Transactional
     public GameSeries endGameSeries(Long seriesId, LocalDate lastDay, PlaygroundPrincipal principal) {
-        GameSeries series = seriesAccess.lockAsAdminOfActiveGroup(seriesId, PlaygroundResourceAction.END, principal);
+        GameSeries series = seriesAccess.lockInActiveGroup(seriesId, PlaygroundResourceAction.END, principal);
         if (lastDay.equals(series.getLastDay())) {
             return series;
         }
-        if (hasEnded(series)) {
+        if (seriesTimeZones.hasEnded(series, clock.instant())) {
             throw new GameSeriesEndedException(seriesId);
         }
-        if (lastDay.isBefore(todayAt(series))) {
+        if (lastDay.isBefore(seriesTimeZones.todayAt(series, clock.instant()))) {
             throw new InputNotAcceptedException();
         }
         series.setLastDay(lastDay);
         GameSeries saved = gameSeriesRepository.save(series);
+        seriesGameCommands.end(seriesId, lastDay, principal.id());
         seriesGames.makeAhead(seriesId);
         return saved;
     }
@@ -297,15 +333,14 @@ class GameSeriesServiceImpl implements GameSeriesService {
     @Override
     @Transactional
     public GameSeries addGameSeriesSkipDate(Long seriesId, LocalDate date, PlaygroundPrincipal principal) {
-        GameSeries series =
-                seriesAccess.lockAsAdminOfActiveGroup(seriesId, PlaygroundResourceAction.ADD_SKIP_DATE, principal);
+        GameSeries series = seriesAccess.lockInActiveGroup(seriesId, PlaygroundResourceAction.ADD_SKIP_DATE, principal);
         if (series.isSkipped(date)) {
             return series;
         }
         if (gameRepository
                 .findBySourceSeriesIdAndSourceOccurrenceDate(seriesId, date)
                 .isPresent()) {
-            throw new OccurrenceAlreadyMaterializedException(seriesId, date);
+            throw new DateHasItsGameException(seriesId, date);
         }
         series.setSkipDates(Stream.concat(Arrays.stream(series.getSkipDates()), Stream.of(date))
                 .sorted()
@@ -317,7 +352,7 @@ class GameSeriesServiceImpl implements GameSeriesService {
     @Transactional
     public GameSeries removeGameSeriesSkipDate(Long seriesId, LocalDate date, PlaygroundPrincipal principal) {
         GameSeries series =
-                seriesAccess.lockAsAdminOfActiveGroup(seriesId, PlaygroundResourceAction.REMOVE_SKIP_DATE, principal);
+                seriesAccess.lockInActiveGroup(seriesId, PlaygroundResourceAction.REMOVE_SKIP_DATE, principal);
         if (!series.isSkipped(date)) {
             return series;
         }
@@ -327,15 +362,6 @@ class GameSeriesServiceImpl implements GameSeriesService {
         GameSeries saved = gameSeriesRepository.save(series);
         seriesGames.makeAhead(seriesId);
         return saved;
-    }
-
-    private boolean hasEnded(GameSeries series) {
-        return series.getLastDay() != null && series.getLastDay().isBefore(todayAt(series));
-    }
-
-    private LocalDate todayAt(GameSeries series) {
-        return TimeZones.clockTimeOf(clock.instant(), seriesTimeZones.zoneOf(series))
-                .toLocalDate();
     }
 
     private void requireMayCreateIn(Long groupId, PlaygroundPrincipal principal) {

@@ -28,6 +28,7 @@ import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.domain.GroupStatus;
 import com.wilton.playground.league.casual.event.GroupArchivedEvent;
 import com.wilton.playground.league.casual.repository.GroupRepository;
+import com.wilton.playground.league.casual.service.GameSeriesService;
 import com.wilton.playground.league.casual.service.dto.CreateGroupRequest;
 import com.wilton.playground.league.casual.service.dto.UpdateGroupRequest;
 import com.wilton.playground.league.exception.GroupArchivedException;
@@ -96,6 +97,9 @@ class GroupServiceImplTest {
     private GameCommands gameCommands;
 
     @Mock
+    private GameSeriesService gameSeriesService;
+
+    @Mock
     private Communities communities;
 
     private GroupServiceImpl service;
@@ -114,6 +118,7 @@ class GroupServiceImplTest {
                 gameRepository,
                 gameService,
                 gameCommands,
+                gameSeriesService,
                 communities);
         when(groupRepository.save(any(Group.class))).thenAnswer(inv -> inv.getArgument(0));
         when(groupRepository.saveAndFlush(any(Group.class))).thenAnswer(inv -> {
@@ -220,6 +225,18 @@ class GroupServiceImplTest {
 
             assertThat(result.getName()).isEqualTo("New Name");
             assertThat(result.getTimezone()).isEqualTo("America/New_York");
+        }
+
+        @Test
+        void theGamesFollowANewTimeZone_andTheSameOneAgainTouchesNone() {
+            Group group = group(GROUP_ID, GroupStatus.ACTIVE);
+            when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
+
+            service.updateGroup(new UpdateGroupRequest(GROUP_ID, null, null, "America/New_York"), principal());
+            verifyNoInteractions(gameSeriesService);
+
+            service.updateGroup(new UpdateGroupRequest(GROUP_ID, null, null, "Europe/Paris"), principal());
+            verify(gameSeriesService).followTheGroupsTimeZone(group, CREATOR_ID);
         }
 
         @Test
