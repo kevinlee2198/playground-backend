@@ -44,9 +44,9 @@ public final class ResourceAttributeEnrichers {
     static final String SIDE_LEAGUE_TEAM_ID = "side_league_team_id";
     static final String SIDE_LEAGUE_TEAM_IDS = "side_league_team_ids";
     static final String REPORTED_BY_ID = "reported_by_id";
-    static final String REPORTED_BY_LEAGUE_TEAM_IDS = "reported_by_league_team_ids";
+    static final String REPORTING_LEAGUE_TEAM_ID = "reporting_league_team_id";
+    static final String RESULT_CONFIRMED = "result_confirmed";
     static final String GAME_STATUS = "game_status";
-    static final String RESULT_REPORTED = "game_result_reported";
     static final String STAT_ENTRY_MODE = "stat_entry_mode";
     static final String TARGET_USER_ID = "target_user_id";
     static final String GAME_RECORDED = "game_recorded";
@@ -70,18 +70,28 @@ public final class ResourceAttributeEnrichers {
     /**
      * Enricher for the result of a league's game.
      *
-     * @param sideLeagueTeamIds       the league teams the sides were made from
-     * @param reportedById            user ID of whoever sent the result that waits, or null when none was sent
-     * @param reportedByLeagueTeamIds the teams of the game that person belonged to when they sent it
+     * @param sideLeagueTeamIds     the league teams the sides were made from
+     * @param athleteUserIds        user IDs of whoever plays in the game
+     * @param reportedById          user ID of whoever sent the result that waits, or null when none was sent
+     * @param reportingLeagueTeamId the team it was sent for, or null
+     * @param confirmed             whether the result is confirmed
      */
     public static ResourceAttributeEnricher gameResultContext(
-            Collection<Long> sideLeagueTeamIds, Long reportedById, Collection<Long> reportedByLeagueTeamIds) {
+            Collection<Long> sideLeagueTeamIds,
+            List<Long> athleteUserIds,
+            Long reportedById,
+            Long reportingLeagueTeamId,
+            boolean confirmed) {
         return () -> {
             Map<String, PermissionAttribute> attrs = new HashMap<>();
             attrs.put(SIDE_LEAGUE_TEAM_IDS, toIdList(sideLeagueTeamIds));
-            attrs.put(REPORTED_BY_LEAGUE_TEAM_IDS, toIdList(reportedByLeagueTeamIds));
+            attrs.put(GAME_PARTICIPANT_IDS, toUserIdList(athleteUserIds));
+            attrs.put(RESULT_CONFIRMED, PermissionAttribute.boolValue(confirmed));
             if (reportedById != null) {
                 attrs.put(REPORTED_BY_ID, toUserIdAttribute(reportedById));
+            }
+            if (reportingLeagueTeamId != null) {
+                attrs.put(REPORTING_LEAGUE_TEAM_ID, PermissionAttribute.stringValue(reportingLeagueTeamId.toString()));
             }
             return attrs;
         };
@@ -338,13 +348,12 @@ public final class ResourceAttributeEnrichers {
     /**
      * Enricher for statistic resources (box scores, etc.) that sets all attributes needed
      * by Cerbos to evaluate create/update/delete policies: game ownership, participant list,
-     * game status, whether a result is reported, stat-entry-mode, and target user identity.
+     * game status, stat-entry-mode, and target user identity.
      *
      * @param ownerUserId        user ID of the game owner
      * @param editorUserIds      user IDs of game editors
      * @param participantUserIds user IDs of all participants in the game
      * @param gameStatus         the game's status name (e.g. "SCHEDULED", "IN_PROGRESS", "FINALIZED")
-     * @param resultReported     whether the game has a reported result, confirmed or not
      * @param statEntryMode      the game's stat entry mode name (e.g. "OPEN", "SELF_REPORT", "MANAGER_ONLY")
      * @param targetUserId       the user ID of the user whose stats are being acted on, or null if unknown
      */
@@ -353,7 +362,6 @@ public final class ResourceAttributeEnrichers {
             List<Long> editorUserIds,
             List<Long> participantUserIds,
             String gameStatus,
-            boolean resultReported,
             String statEntryMode,
             Long targetUserId) {
         PermissionAttribute editors = toUserIdList(editorUserIds);
@@ -362,7 +370,6 @@ public final class ResourceAttributeEnrichers {
             Map<String, PermissionAttribute> attrs =
                     withOwner(ownerUserId, Map.of(GAME_EDITOR_IDS, editors, GAME_PARTICIPANT_IDS, participants));
             attrs.put(GAME_STATUS, PermissionAttribute.stringValue(gameStatus));
-            attrs.put(RESULT_REPORTED, PermissionAttribute.boolValue(resultReported));
             attrs.put(STAT_ENTRY_MODE, PermissionAttribute.stringValue(statEntryMode));
             if (targetUserId != null) {
                 attrs.put(TARGET_USER_ID, toUserIdAttribute(targetUserId));

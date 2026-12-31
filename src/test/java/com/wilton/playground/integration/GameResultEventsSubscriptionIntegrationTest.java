@@ -52,10 +52,10 @@ class GameResultEventsSubscriptionIntegrationTest extends AbstractIntegrationTes
     }
 
     @Test
-    void opposingCaptainSubscriber_receivesGameChangedEvent_onReport_withOutcomeAwaitingConfirm()
+    void opposingCaptainSubscriber_receivesGameChangedEvent_onReport_withAResultNotConfirmed()
             throws InterruptedException {
         BlockingQueue<GraphQlTester.Response> pushes = new LinkedBlockingQueue<>();
-        Disposable subscription = subscribe(AWAY_CAPTAIN_SUB, "game { outcome }", pushes);
+        Disposable subscription = subscribe(AWAY_CAPTAIN_SUB, "game { result { state } winnerSide { id } }", pushes);
         try {
             Thread.sleep(SUBSCRIPTION_SETUP_MILLIS);
 
@@ -65,32 +65,26 @@ class GameResultEventsSubscriptionIntegrationTest extends AbstractIntegrationTes
                     .path("gameEvents.__typename")
                     .entity(String.class)
                     .isEqualTo("GameChangedEvent")
-                    .path("gameEvents.game.outcome")
+                    .path("gameEvents.game.result.state")
                     .entity(String.class)
-                    .isEqualTo("REPORTED_AWAITING_CONFIRM");
+                    .isEqualTo("NOT_CONFIRMED")
+                    .path("gameEvents.game.winnerSide.id")
+                    .entity(String.class)
+                    .isEqualTo(homeSideId);
         } finally {
             subscription.dispose();
         }
     }
 
     @Test
-    void subscriber_receivesGameChangedEvent_onDispute_withResultNull() throws InterruptedException {
+    void subscriber_receivesGameChangedEvent_onDisputeAndOnReopen_withResultNull() throws InterruptedException {
         fixtures.reportWithScore(homeCaptain, gameId, homeSideId, 3, awaySideId, 1);
         BlockingQueue<GraphQlTester.Response> pushes = new LinkedBlockingQueue<>();
-        Disposable subscription = subscribe(HOME_CAPTAIN_SUB, "game { result { id } }", pushes);
+        Disposable subscription = subscribe(HOME_CAPTAIN_SUB, "game { result { state } }", pushes);
         try {
             Thread.sleep(SUBSCRIPTION_SETUP_MILLIS);
 
-            awayCaptain
-                    .document("""
-                            mutation { disputeGameResult(input: { gameId: "%s", note: "wrong score" }) {
-                              __typename
-                            } }
-                            """.formatted(gameId))
-                    .execute()
-                    .path("disputeGameResult.__typename")
-                    .entity(String.class)
-                    .isEqualTo("DisputeGameResultResponse");
+            MemberTestFixtures.does(awayCaptain, LeagueTestFixtures.dispute(gameId));
 
             nextPush(pushes)
                     .path("gameEvents.__typename")
@@ -98,6 +92,15 @@ class GameResultEventsSubscriptionIntegrationTest extends AbstractIntegrationTes
                     .isEqualTo("GameChangedEvent")
                     .path("gameEvents.game.result")
                     .valueIsNull();
+
+            fixtures.reportWithScore(owner, gameId, homeSideId, 3, awaySideId, 1);
+            nextPush(pushes)
+                    .path("gameEvents.game.result.state")
+                    .entity(String.class)
+                    .isEqualTo("FINAL");
+
+            MemberTestFixtures.does(owner, LeagueTestFixtures.reopen(gameId));
+            nextPush(pushes).path("gameEvents.game.result").valueIsNull();
         } finally {
             subscription.dispose();
         }
@@ -106,7 +109,7 @@ class GameResultEventsSubscriptionIntegrationTest extends AbstractIntegrationTes
     @Test
     void subscriber_receivesGameChangedEvent_onForfeit_withStatusForfeited() throws InterruptedException {
         BlockingQueue<GraphQlTester.Response> pushes = new LinkedBlockingQueue<>();
-        Disposable subscription = subscribe(AWAY_CAPTAIN_SUB, "game { gameStatus outcome }", pushes);
+        Disposable subscription = subscribe(AWAY_CAPTAIN_SUB, "game { gameStatus result { state } }", pushes);
         try {
             Thread.sleep(SUBSCRIPTION_SETUP_MILLIS);
 
@@ -127,9 +130,9 @@ class GameResultEventsSubscriptionIntegrationTest extends AbstractIntegrationTes
                     .path("gameEvents.game.gameStatus")
                     .entity(String.class)
                     .isEqualTo("FORFEITED")
-                    .path("gameEvents.game.outcome")
+                    .path("gameEvents.game.result.state")
                     .entity(String.class)
-                    .isEqualTo("FORFEITED");
+                    .isEqualTo("FORFEIT");
         } finally {
             subscription.dispose();
         }

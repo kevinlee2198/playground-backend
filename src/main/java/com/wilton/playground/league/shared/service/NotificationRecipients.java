@@ -2,12 +2,14 @@ package com.wilton.playground.league.shared.service;
 
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
+import com.wilton.playground.core.repository.SideIdRow;
 import com.wilton.playground.core.service.GameAthleteUserIdResolver;
 import com.wilton.playground.league.competition.repository.LeagueTeamPlayerRepository;
 import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.repository.MembershipRepository;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -41,6 +43,22 @@ public class NotificationRecipients {
 
     public Set<Long> gameCaptains(Long gameId) {
         List<Long> leagueTeamIds = gameSideRepository.findLeagueTeamIdsByGameId(gameId);
+        return leagueTeamIds.isEmpty() ? Set.of() : teamPlayerRepository.findUserIdsOfCaptains(leagueTeamIds);
+    }
+
+    public Set<Long> sideCaptains(Long gameId, Long sideId) {
+        return captainsOfSides(gameId, side -> side.equals(sideId));
+    }
+
+    public Set<Long> otherSideCaptains(Long gameId, Long sideId) {
+        return captainsOfSides(gameId, side -> !side.equals(sideId));
+    }
+
+    private Set<Long> captainsOfSides(Long gameId, Predicate<Long> whichSide) {
+        List<Long> leagueTeamIds = gameSideRepository.findIdRowsByGameIdIn(Set.of(gameId)).stream()
+                .filter(side -> side.leagueTeamId() != null && whichSide.test(side.sideId()))
+                .map(SideIdRow::leagueTeamId)
+                .toList();
         return leagueTeamIds.isEmpty() ? Set.of() : teamPlayerRepository.findUserIdsOfCaptains(leagueTeamIds);
     }
 

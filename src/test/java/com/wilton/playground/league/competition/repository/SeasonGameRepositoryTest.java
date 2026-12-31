@@ -58,15 +58,15 @@ class SeasonGameRepositoryTest extends AbstractDataJpaTest {
             Long forfeitedGameId = insertGameWithSeason(seasonId, "FORFEITED");
             Long winnerSideId = insertSide(forfeitedGameId);
             insertSide(forfeitedGameId);
-            insertGameResult(forfeitedGameId, false, winnerSideId);
+            insertGameResult(forfeitedGameId, true, winnerSideId);
             entityManager.flush();
             entityManager.clear();
 
             List<StandingsRawRow> rows = seasonGameRepository.findStandingsRawRows(seasonId);
 
             assertThat(rows).hasSize(2);
-            assertThat(rows).allMatch(r -> "FORFEITED".equals(r.getGameStatus()));
-            assertThat(rows).extracting(StandingsRawRow::getForfeitWinnerSideId).containsOnly(winnerSideId);
+            assertThat(rows).allMatch(StandingsRawRow::getForfeit);
+            assertThat(rows).extracting(StandingsRawRow::getStatedWinnerSideId).containsOnly(winnerSideId);
         }
 
         @Test
@@ -82,7 +82,7 @@ class SeasonGameRepositoryTest extends AbstractDataJpaTest {
             List<StandingsRawRow> rows = seasonGameRepository.findStandingsRawRows(seasonId);
 
             assertThat(rows).hasSize(2);
-            assertThat(rows).allMatch(r -> completeGameId.equals(r.getGameId()));
+            assertThat(rows).allMatch(r -> completeGameId.equals(r.getGameId()) && !r.getForfeit());
         }
 
         @Test
@@ -133,8 +133,7 @@ class SeasonGameRepositoryTest extends AbstractDataJpaTest {
 
             Long forfeitedGame = insertGameWithSeason(seasonId, "FORFEITED");
             insertSide(forfeitedGame);
-            insertSide(forfeitedGame);
-            insertGameResult(forfeitedGame, false, null);
+            insertGameResult(forfeitedGame, true, insertSide(forfeitedGame));
 
             Long confirmedGame = insertGameWithSeason(seasonId, "COMPLETE");
             insertSide(confirmedGame);
@@ -373,26 +372,18 @@ class SeasonGameRepositoryTest extends AbstractDataJpaTest {
     }
 
     private void insertGameResult(Long aGameId, boolean confirmed, Long forfeitWinnerSideId) {
-        if (forfeitWinnerSideId != null) {
-            entityManager
-                    .createNativeQuery("INSERT INTO game_result "
-                            + "(id, reported_by_id, reported_at, confirmed_at, forfeit_winner_side_id) "
-                            + "VALUES (:id, :reporterId, NOW(), "
-                            + (confirmed ? "NOW()" : "NULL")
-                            + ", :sideId)")
-                    .setParameter("id", aGameId)
-                    .setParameter("reporterId", REPORTER_ID)
-                    .setParameter("sideId", forfeitWinnerSideId)
-                    .executeUpdate();
+        if (confirmed) {
+            jdbc.update(
+                    "INSERT INTO game_result (id, confirmed_at, stated, stated_winner_side_id) VALUES (?, NOW(), ?, ?)",
+                    aGameId,
+                    forfeitWinnerSideId == null ? null : "FORFEIT",
+                    forfeitWinnerSideId);
         } else {
-            entityManager
-                    .createNativeQuery("INSERT INTO game_result (id, reported_by_id, reported_at, confirmed_at) "
-                            + "VALUES (:id, :reporterId, NOW(), "
-                            + (confirmed ? "NOW()" : "NULL")
-                            + ")")
-                    .setParameter("id", aGameId)
-                    .setParameter("reporterId", REPORTER_ID)
-                    .executeUpdate();
+            jdbc.update(
+                    "INSERT INTO game_result (id, reported_by_id, reported_side_id, reported_at) VALUES (?, ?, ?, NOW())",
+                    aGameId,
+                    REPORTER_ID,
+                    insertSide(aGameId));
         }
     }
 

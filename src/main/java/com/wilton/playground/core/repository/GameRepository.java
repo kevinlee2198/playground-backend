@@ -49,13 +49,13 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * through {@code UserRosterCommands}, moves and removals of athletes, deletes of a side, the refresh of a side from its
      * league team), answers to a game, so that two people never get its last place, and score writers take this lock
      * before loading any side. The mutations of a game's sides, a
-     * league's result report and that refresh authorize on scalar rows before taking it, so that a caller without
+     * report of a league game's result and that refresh authorize on scalar rows before taking it, so that a caller without
      * rights does not wait for a game, and again after it, with the caller's roles read again
-     * ({@code PlaygroundPrincipal.getAttribute} keeps none in a transaction that can write). The other league writes of
-     * a game (confirming, disputing and voiding a result, forfeiting) and the changes of the game itself,
-     * its score included, authorize only after it. Writers of one game in the core, and the league's refresh of a side,
-     * come here through {@code GameWriteGate.lockForWrite}, which locks the parent first, except the three steps of
-     * {@code GameLifecycleService} for a confirmed result, a voided one and a forfeit, whose caller holds the league.
+     * ({@code PlaygroundPrincipal.getAttribute} keeps none in a transaction that can write). The other acts on a result
+     * ({@code GameResults}) and the changes of the game itself, its score included, authorize only after it. Writers of
+     * one game in the core, and the league's refresh of a side, come here through {@code GameWriteGate.lockForWrite},
+     * which locks the parent first. {@code game_change} takes no lock: its lines are only inserted, after everything
+     * they tell of.
      * The methods of {@code GameSideService} that add a side or an athlete and {@code GameCommands.refreshSide}
      * take the {@code LockedGame} it returns. An add to a team locks the side after the game, before it counts the
      * athletes there. {@code deleteSeason} locks league (share) →

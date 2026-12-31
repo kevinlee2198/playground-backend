@@ -16,15 +16,15 @@ class LeagueRateLimiterTest {
 
     @Test
     void tryConsumeOrThrow_whenExhausted_logsTheActionButNoId(CapturedOutput output) {
-        String key = "disputeGameResult:game-4711:user-4712";
-        rateLimiter.tryConsumeOrThrow(key, 1);
+        String key = "reportGameIssue:game-4711:user-4712";
+        rateLimiter.tryConsumeOrThrow(key, 3);
 
         assertThatThrownBy(() -> rateLimiter.tryConsumeOrThrow(key, 1))
                 .isInstanceOf(RateLimitException.class)
-                .hasMessage("Rate limit exceeded for disputeGameResult");
+                .hasMessage("Rate limit exceeded for reportGameIssue");
 
         assertThat(output.getAll())
-                .contains("Rate limit exhausted for disputeGameResult (retry after ")
+                .contains("Rate limit exhausted for reportGameIssue (retry after ")
                 .doesNotContain("4711", "4712");
     }
 }

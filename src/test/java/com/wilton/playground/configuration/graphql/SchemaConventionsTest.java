@@ -168,7 +168,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             text("ReportPerson.firstName", TextTreatment.STAFF_ONLY),
             text("ReportPerson.lastName", TextTreatment.STAFF_ONLY),
             shownText("GameIssueReportedNotification.note"),
-            shownText("GameResultVoidedNotification.reason"),
+            shownText("GameResultReopenedNotification.reason"),
             shownText("TextChatMessage.content"),
             shownText("MediaChatMessage.caption"),
             shownText("ImageMedia.title"),
@@ -307,12 +307,10 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             shown("GameInvitationReceivedNotification.inviter"),
             shown("GameIssueReportedNotification.reporter"),
             shown("GameMember.user"),
-            shown("GameResult.confirmedBy"),
-            shown("GameResult.reportedBy"),
             shown("GameResultConfirmedNotification.confirmedBy"),
             shown("GameResultDisputedNotification.disputedBy"),
+            shown("GameResultReopenedNotification.reopenedBy"),
             shown("GameResultReportedNotification.reporter"),
-            shown("GameResultVoidedNotification.voidedBy"),
             shown("Group.createdBy"),
             shown("InvitationReceivedNotification.inviter"),
             shown("League.createdBy"),
@@ -1362,13 +1360,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
         @Test
         void competitionWriteUnions_carryLeagueArchivedError() {
             GraphQLSchema schema = graphQlSource.schema();
-            List<String> unions = List.of(
-                    "ConfirmGameResultResult",
-                    "DisputeGameResultResult",
-                    "VoidGameResultResult",
-                    "ForfeitGameResult",
-                    "RefreshSideResult",
-                    "CreateScheduledGameResult");
+            List<String> unions = List.of("RefreshSideResult", "CreateScheduledGameResult");
 
             unions.forEach(unionName -> {
                 GraphQLUnionType union = (GraphQLUnionType) schema.getType(unionName);

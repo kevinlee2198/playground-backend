@@ -3,16 +3,14 @@ package com.wilton.playground.core.domain;
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.PostLoad;
 import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
-import jakarta.validation.constraints.NotNull;
-import java.sql.Types;
 import java.time.Instant;
-import java.util.Set;
-import org.hibernate.annotations.JdbcTypeCode;
 import org.springframework.data.domain.Persistable;
 
 /**
@@ -32,18 +30,17 @@ public class GameResult extends AbstractAuditingEntity<Long> implements Persista
     @Transient
     private boolean isNew = true;
 
-    @NotNull
     @Column(name = "reported_by_id")
     private Long reportedById;
 
-    @NotNull
-    @JdbcTypeCode(Types.ARRAY)
-    @Column(name = "reported_by_team_ids", columnDefinition = "BIGINT[]")
-    private Long[] reportedByTeamIds = new Long[0];
+    @Column(name = "reported_side_id")
+    private Long reportedSideId;
 
-    @NotNull
     @Column(name = "reported_at")
     private Instant reportedAt;
+
+    @Column(name = "objected_at")
+    private Instant objectedAt;
 
     @Column(name = "confirmed_by_id")
     private Long confirmedById;
@@ -51,16 +48,22 @@ public class GameResult extends AbstractAuditingEntity<Long> implements Persista
     @Column(name = "confirmed_at")
     private Instant confirmedAt;
 
-    @Column(name = "forfeit_winner_side_id")
-    private Long forfeitWinnerSideId;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "stated")
+    private StatedResult stated;
+
+    @Column(name = "stated_winner_side_id")
+    private Long statedWinnerSideId;
+
+    protected GameResult() {}
+
+    public GameResult(Long gameId) {
+        this.id = gameId;
+    }
 
     @Override
     public Long getId() {
         return id;
-    }
-
-    public void setId(Long id) {
-        this.id = id;
     }
 
     @Override
@@ -74,51 +77,85 @@ public class GameResult extends AbstractAuditingEntity<Long> implements Persista
         this.isNew = false;
     }
 
+    public boolean isConfirmed() {
+        return confirmedAt != null;
+    }
+
+    public boolean isWaiting() {
+        return reportedAt != null && confirmedAt == null;
+    }
+
+    public boolean isForfeit() {
+        return stated == StatedResult.FORFEIT;
+    }
+
+    public boolean saysNothing() {
+        return reportedAt == null && objectedAt == null && confirmedAt == null && stated == null;
+    }
+
+    public void report(Long userId, Long sideId, Instant now) {
+        reportedById = userId;
+        reportedSideId = sideId;
+        reportedAt = now;
+    }
+
+    public void clearReport() {
+        report(null, null, null);
+    }
+
+    public void object(Instant now) {
+        if (objectedAt == null) {
+            objectedAt = now;
+        }
+    }
+
+    public void confirm(Long userId, Instant now) {
+        confirmedById = userId;
+        confirmedAt = now;
+    }
+
+    public void clearConfirmation() {
+        confirm(null, null);
+    }
+
+    public void state(StatedResult result, Long winnerSideId) {
+        stated = result;
+        statedWinnerSideId = winnerSideId;
+    }
+
+    public void clearStated() {
+        state(null, null);
+    }
+
     public Long getReportedById() {
         return reportedById;
     }
 
-    public void setReportedById(Long reportedById) {
-        this.reportedById = reportedById;
-    }
-
-    public Set<Long> getReportedByTeamIds() {
-        return Set.of(reportedByTeamIds);
-    }
-
-    public void setReportedByTeamIds(Set<Long> reportedByTeamIds) {
-        this.reportedByTeamIds = reportedByTeamIds.toArray(Long[]::new);
+    public Long getReportedSideId() {
+        return reportedSideId;
     }
 
     public Instant getReportedAt() {
         return reportedAt;
     }
 
-    public void setReportedAt(Instant reportedAt) {
-        this.reportedAt = reportedAt;
+    public Instant getObjectedAt() {
+        return objectedAt;
     }
 
     public Long getConfirmedById() {
         return confirmedById;
     }
 
-    public void setConfirmedById(Long confirmedById) {
-        this.confirmedById = confirmedById;
-    }
-
     public Instant getConfirmedAt() {
         return confirmedAt;
     }
 
-    public void setConfirmedAt(Instant confirmedAt) {
-        this.confirmedAt = confirmedAt;
+    public StatedResult getStated() {
+        return stated;
     }
 
-    public Long getForfeitWinnerSideId() {
-        return forfeitWinnerSideId;
-    }
-
-    public void setForfeitWinnerSideId(Long forfeitWinnerSideId) {
-        this.forfeitWinnerSideId = forfeitWinnerSideId;
+    public Long getStatedWinnerSideId() {
+        return statedWinnerSideId;
     }
 }

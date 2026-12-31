@@ -25,6 +25,7 @@ import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameLifecycleService;
+import com.wilton.playground.core.service.GameResults;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.UserRosterCommands;
 import com.wilton.playground.core.service.dto.AddAthleteRequest;
@@ -36,7 +37,6 @@ import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.casual.service.SeriesGames;
 import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
 import com.wilton.playground.league.casual.service.dto.UpdateGameSeriesRequest;
-import com.wilton.playground.league.competition.service.GameResultService;
 import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.competition.service.SeasonService;
 import java.sql.Timestamp;
@@ -70,7 +70,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
-    private GameResultService gameResultService;
+    private GameResults gameResults;
 
     @Autowired
     private GameService gameService;
@@ -145,10 +145,10 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 "archiveLeague " + competition.leagueId(),
                 () -> leagueService.archiveLeague(competition.leagueId(), principal(admin)),
                 LEAGUE_SHARE_LOCK,
-                () -> typename(admin, "confirmGameResult(input: { gameId: \"%d\" })".formatted(competition.gameId())),
+                () -> typename(admin, confirm(competition)),
                 () -> assertGameRowFree(transactionManager, gameRepository, jdbcTemplate, competition.gameId()));
 
-        assertThat(answer).isEqualTo("LeagueArchivedError");
+        assertThat(answer).isEqualTo("RefusedError");
         assertThat(jdbcTemplate.queryForObject(
                         "select confirmed_at is null from game_result where id = ?",
                         Boolean.class,
@@ -168,13 +168,10 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 "archiveLeague " + competition.leagueId(),
                 () -> leagueService.archiveLeague(competition.leagueId(), principal(admin)),
                 LEAGUE_SHARE_LOCK,
-                () -> typename(
-                        admin,
-                        "forfeitGame(input: { gameId: \"%d\", winnerSideId: \"%d\" })"
-                                .formatted(competition.gameId(), competition.homeSideId())),
+                () -> typename(admin, LeagueTestFixtures.forfeit(competition.gameId(), competition.homeSideId())),
                 () -> assertGameRowFree(transactionManager, gameRepository, jdbcTemplate, competition.gameId()));
 
-        assertThat(answer).isEqualTo("LeagueArchivedError");
+        assertThat(answer).isEqualTo("RefusedError");
         assertThat(gameStatus(competition.gameId())).isEqualTo("SCHEDULED");
         assertThat(resultRows(competition.gameId())).isZero();
         assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
@@ -289,7 +286,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void archiveInFlight_unfinalize_waitsOnTheLeagueWithoutHoldingTheGame_confirmationKept() throws Exception {
+    void archiveInFlight_reopen_waitsOnTheLeagueWithoutHoldingTheGame_confirmationKept() throws Exception {
         Competition competition = competition();
         confirmed(competition);
 
@@ -299,7 +296,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 "archiveLeague " + competition.leagueId(),
                 () -> leagueService.archiveLeague(competition.leagueId(), principal(admin)),
                 LEAGUE_SHARE_LOCK,
-                () -> typename(admin, "unfinalizeGameResults(input: { id: \"%d\" })".formatted(competition.gameId())),
+                () -> typename(admin, LeagueTestFixtures.reopen(competition.gameId())),
                 () -> assertGameRowFree(transactionManager, gameRepository, jdbcTemplate, competition.gameId()));
 
         assertThat(answer).isEqualTo("RefusedError");
@@ -311,6 +308,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     @Test
     void archiveInFlight_saveGameScore_waitsOnTheLeagueWithoutHoldingTheGame() throws Exception {
         Competition competition = competition();
+        jdbcTemplate.update("update game set game_status = 'IN_PROGRESS' where id = ?", competition.gameId());
 
         String answer = waiterBehindThenProbe(
                 transactionManager,
@@ -579,7 +577,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 transactionManager,
                 jdbcTemplate,
                 "report " + competition.gameId(),
-                () -> gameResultService.report(competition.gameId(), totals(competition), principal(homeCaptain)),
+                () -> gameResults.report(competition.gameId(), totals(competition), principal(homeCaptain)),
                 LEAGUE_UPDATE,
                 () -> typename(admin, "archiveLeague(leagueId: \"%d\")".formatted(competition.leagueId())));
 
@@ -623,8 +621,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                         transactionManager,
                         jdbcTemplate,
                         "report " + competition.gameId(),
-                        () -> gameResultService.report(
-                                competition.gameId(), totals(competition), principal(homeCaptain)))) {
+                        () -> gameResults.report(competition.gameId(), totals(competition), principal(homeCaptain)))) {
             gate.hold();
 
             String secondReport = withoutWaiting(
@@ -701,27 +698,6 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void reportInFlight_onAnUpcomingGame_archiveWaitsOnTheLeague_thenCancelsIt() throws Exception {
-        Competition upcoming = upcomingGame(competition());
-
-        String answer = waiterBehind(
-                transactionManager,
-                jdbcTemplate,
-                "report " + upcoming.gameId(),
-                () -> gameResultService.report(upcoming.gameId(), totals(upcoming), principal(homeCaptain)),
-                LEAGUE_UPDATE,
-                () -> archive(upcoming.leagueId()));
-
-        assertThat(answer).isEqualTo("ArchiveLeagueResponse, cancelled 1");
-        assertThat(gameStatus(upcoming.gameId())).isEqualTo("CANCELLED");
-        assertThat(jdbcTemplate.queryForObject(
-                        "select reported_at is not null and confirmed_at is null from game_result where id = ?",
-                        Boolean.class,
-                        upcoming.gameId()))
-                .isTrue();
-    }
-
-    @Test
     void archiveInFlight_moveOfAGameItCancels_waitsOnTheLeague_thenIsRefused() throws Exception {
         Competition upcoming = upcomingGame(competition());
         Timestamp startBefore = startDate(upcoming.gameId());
@@ -762,21 +738,21 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void unfinalizeInFlight_archiveWaitsOnTheLeague_thenArchives_confirmationCleared() throws Exception {
+    void reopenInFlight_archiveWaitsOnTheLeague_thenArchives_confirmationCleared() throws Exception {
         Competition competition = competition();
         confirmed(competition);
 
         String answer = waiterBehind(
                 transactionManager,
                 jdbcTemplate,
-                "unfinalizeGameResults " + competition.gameId(),
-                () -> gameLifecycleService.unfinalizeGameResults(competition.gameId(), principal(admin)),
+                "reopen " + competition.gameId(),
+                () -> gameResults.reopen(competition.gameId(), "Wrong score", principal(admin)),
                 LEAGUE_UPDATE,
                 () -> typename(admin, "archiveLeague(leagueId: \"%d\")".formatted(competition.leagueId())));
 
         assertThat(answer).isEqualTo("ArchiveLeagueResponse");
-        assertThat(gameStatus(competition.gameId())).isEqualTo("COMPLETE");
-        assertThat(confirmedAtSet(competition.gameId())).isFalse();
+        assertThat(gameStatus(competition.gameId())).isEqualTo("SCHEDULED");
+        assertThat(resultRows(competition.gameId())).isZero();
         assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
     }
 
@@ -1128,9 +1104,13 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
 
     private void confirmed(Competition competition) {
         assertThat(typename(homeCaptain, report(competition))).isEqualTo("ReportGameResultResponse");
-        assertThat(typename(admin, "confirmGameResult(input: { gameId: \"%d\" })".formatted(competition.gameId())))
-                .isEqualTo("ConfirmGameResultResponse");
+        assertThat(typename(admin, confirm(competition))).isEqualTo("ConfirmGameResultResponse");
         assertThat(gameStatus(competition.gameId())).isEqualTo("FINALIZED");
+    }
+
+    private static String confirm(Competition competition) {
+        return LeagueTestFixtures.confirm(
+                competition.gameId(), competition.homeSideId(), 90, competition.awaySideId(), 80);
     }
 
     private boolean confirmedAtSet(Long gameId) {

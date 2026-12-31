@@ -38,6 +38,7 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
 
     private HttpGraphQlTester owner;
     private HttpGraphQlTester coAdmin;
+    private HttpGraphQlTester homeCaptain;
     private HttpGraphQlTester awayCaptain;
     private LeagueTestFixtures fixtures;
 
@@ -54,8 +55,10 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
     void setUp() {
         owner = provisionedTester("glc-owner");
         coAdmin = provisionedTester("glc-co-admin");
+        homeCaptain = provisionedTester("glc-home-captain");
         awayCaptain = provisionedTester("glc-away-captain");
         Long coAdminId = getCurrentUserId(coAdmin);
+        Long homeId = getCurrentUserId(homeCaptain);
         Long awayId = getCurrentUserId(awayCaptain);
         fixtures = new LeagueTestFixtures(owner);
 
@@ -66,6 +69,8 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
         seasonId = fixtures.createSeason(leagueId);
         redsId = fixtures.createTeam(seasonId, "Reds");
         bluesId = fixtures.createTeam(seasonId, "Blues");
+        fixtures.addMember(leagueId, homeCaptain, homeId);
+        fixtures.rosterAndCaptain(redsId, fixtures.memberId(leagueId, homeId), homeId);
         fixtures.addMember(leagueId, awayCaptain, awayId);
         fixtures.rosterAndCaptain(bluesId, fixtures.memberId(leagueId, awayId), awayId);
         gameId = fixtures.scheduleGameThatHasBegun(seasonId, redsId, bluesId, "PUBLIC");
@@ -74,30 +79,8 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void confirmVsCancel_cancelFirst_noLostUpdate() throws Exception {
-        fixtures.reportWithScore(owner, gameId, homeSideId, 3, awaySideId, 1);
-
-        List<String> outcome = race(() -> cancel(), () -> confirm());
-
-        assertThat(outcome).containsExactly("CancelGameResponse", "GameNotReportableError");
-        assertThat(gameStatus()).isEqualTo("CANCELLED");
-        assertThat(confirmedAt()).isNull();
-    }
-
-    @Test
-    void confirmVsCancel_confirmFirst_exactlyOneTerminalState() throws Exception {
-        fixtures.reportWithScore(owner, gameId, homeSideId, 3, awaySideId, 1);
-
-        List<String> outcome = race(() -> confirm(), () -> cancel());
-
-        assertThat(outcome).containsExactly("ConfirmGameResultResponse", "RefusedError");
-        assertThat(gameStatus()).isEqualTo("FINALIZED");
-        assertThat(confirmedAt()).isNotNull();
-    }
-
-    @Test
-    void reportVsCancel_noResultRowOnCancelledGame() throws Exception {
-        List<String> outcome = race(() -> cancel(), () -> report());
+    void reportVsCancel_cancelFirst_noResultRowOnCancelledGame() throws Exception {
+        List<String> outcome = race(() -> cancel(), () -> report(homeCaptain));
 
         assertThat(outcome).containsExactly("CancelGameResponse", "RefusedError");
         assertThat(gameStatus()).isEqualTo("CANCELLED");
@@ -106,33 +89,81 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void voidThenUnfinalize_noDeadlock_rowGone_onlyVoidAudited() throws Exception {
-        reportAndConfirm();
+    void reportVsCancel_reportFirst_theGameIsOver() throws Exception {
+        List<String> outcome = race(() -> report(homeCaptain), () -> cancel());
 
-        List<String> outcome = race(() -> voidResult(), () -> unfinalize());
-
-        assertThat(outcome).containsExactly("VoidGameResultResponse", "RefusedError");
+        assertThat(outcome).containsExactly("ReportGameResultResponse", "RefusedError");
         assertThat(gameStatus()).isEqualTo("COMPLETE");
-        assertThat(resultRows()).isZero();
-        assertThat(auditActions()).containsExactly("VOID");
+        assertThat(resultRows()).isOne();
     }
 
     @Test
-    void unfinalizeThenVoid_noDeadlock_rowUnconfirmed_onlyUnfinalizeAudited() throws Exception {
-        reportAndConfirm();
+    void bothTeamsReportAtOnce_theSecondWaits_andTheFirstIsObjectedTo() throws Exception {
+        List<String> outcome = race(() -> report(homeCaptain, 5, 1), () -> report(awayCaptain, 1, 5));
 
-        List<String> outcome = race(() -> unfinalize(), () -> voidResult());
+        assertThat(outcome).containsExactly("ReportGameResultResponse", "ReportGameResultResponse");
+        assertThat(waitsFor(awaySideId)).isTrue();
+        assertThat(pointsOfTheHomeTeam()).containsExactly(1);
+    }
 
-        assertThat(outcome).containsExactly("UnfinalizeGameResultsResponse", "GameResultNotConfirmedError");
-        assertThat(gameStatus()).isEqualTo("COMPLETE");
-        assertThat(resultRows()).isOne();
+    @Test
+    void bothTeamsReportAtOnce_theOtherWayRound() throws Exception {
+        List<String> outcome = race(() -> report(awayCaptain, 1, 5), () -> report(homeCaptain, 5, 1));
+
+        assertThat(outcome).containsExactly("ReportGameResultResponse", "ReportGameResultResponse");
+        assertThat(waitsFor(homeSideId)).isTrue();
+        assertThat(pointsOfTheHomeTeam()).containsExactly(5);
+    }
+
+    @Test
+    void confirmVsObjection_confirmFirst_theResultStays() throws Exception {
+        reportThatWaits();
+
+        List<String> outcome = race(() -> confirm(), () -> object());
+
+        assertThat(outcome).containsExactly("ConfirmGameResultResponse", "RefusedError");
+        assertThat(gameStatus()).isEqualTo("FINALIZED");
+        assertThat(pointsOfTheHomeTeam()).containsExactly(3);
+        assertThat(changes()).containsExactly("RESULT_SENT", "RESULT_CONFIRMED");
+    }
+
+    @Test
+    void confirmVsObjection_objectionFirst_nothingIsConfirmed() throws Exception {
+        reportThatWaits();
+
+        List<String> outcome = race(() -> object(), () -> confirm());
+
+        assertThat(outcome).containsExactly("DisputeGameResultResponse", "RefusedError");
         assertThat(confirmedAt()).isNull();
-        assertThat(auditActions()).containsExactly("UNFINALIZE");
+        assertThat(scoreRows()).isZero();
+        assertThat(changes()).containsExactly("RESULT_SENT", "RESULT_OBJECTED");
+    }
+
+    @Test
+    void reopenVsConfirm_reopenFirst_nothingIsConfirmed() throws Exception {
+        reportThatWaits();
+
+        List<String> outcome = race(() -> reopen(), () -> confirm());
+
+        assertThat(outcome).containsExactly("ReopenGameResultResponse", "RefusedError");
+        assertThat(resultRows()).isZero();
+        assertThat(changes()).containsExactly("RESULT_SENT", "RESULT_REOPENED");
+    }
+
+    @Test
+    void reopenVsConfirm_confirmFirst_theConfirmedResultIsReopened() throws Exception {
+        reportThatWaits();
+
+        List<String> outcome = race(() -> confirm(), () -> reopen());
+
+        assertThat(outcome).containsExactly("ConfirmGameResultResponse", "ReopenGameResultResponse");
+        assertThat(resultRows()).isZero();
+        assertThat(changes()).containsExactly("RESULT_SENT", "RESULT_CONFIRMED", "RESULT_REOPENED");
     }
 
     @Test
     void updateGameVsConfirm_statusNotReverted() throws Exception {
-        fixtures.reportWithScore(owner, gameId, homeSideId, 3, awaySideId, 1);
+        reportThatWaits();
 
         List<String> outcome = race(
                 () -> confirm(),
@@ -166,17 +197,6 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void confirmThenScoreEdit_editSeesFinalized_audited() throws Exception {
-        fixtures.reportWithScore(owner, gameId, homeSideId, 3, awaySideId, 1);
-
-        List<String> outcome = race(() -> confirm(), () -> savePoints(owner, gameId, homeSideId, 0, awaySideId, 1));
-
-        assertThat(outcome).containsExactly("ConfirmGameResultResponse", "SaveGameScoreResponse");
-        assertThat(gameStatus()).isEqualTo("FINALIZED");
-        assertThat(auditActions()).containsExactly("SCORE_EDIT");
-    }
-
-    @Test
     void deleteGame_waitsOnGameLockBeforeDeletingChildren() throws Exception {
         Long id = Long.valueOf(gameId);
         try (ExecutorService pool = Executors.newSingleThreadExecutor();
@@ -197,14 +217,14 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void scoreEditToTieThenConfirm_confirmsTheTie() throws Exception {
-        fixtures.reportWithScore(owner, gameId, homeSideId, 3, awaySideId, 1);
+    void anotherScoreThenConfirm_doesNotConfirmAScoreNobodySaw() throws Exception {
+        reportThatWaits();
 
-        List<String> outcome = race(() -> savePoints(owner, gameId, homeSideId, 1, awaySideId, 1), () -> confirm());
+        List<String> outcome = race(() -> report(homeCaptain, 5, 1), () -> confirm());
 
-        assertThat(outcome).containsExactly("SaveGameScoreResponse", "ConfirmGameResultResponse");
-        assertThat(gameStatus()).isEqualTo("FINALIZED");
-        assertThat(confirmedAt()).isNotNull();
+        assertThat(outcome).containsExactly("ReportGameResultResponse", "RefusedError");
+        assertThat(gameStatus()).isEqualTo("COMPLETE");
+        assertThat(confirmedAt()).isNull();
     }
 
     @ParameterizedTest
@@ -239,6 +259,7 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
     })
     void aCallerWhoLosesTheRoleWhileWaiting_isRefused(LeagueWrite write, LeagueStanding standing, String refusal)
             throws Exception {
+        assertThat(typename(owner, "startGame", "id: %s".formatted(gameId))).isEqualTo("StartGameResponse");
         assertThat(savePoints(owner, gameId, homeSideId, 3, awaySideId, 0)).isEqualTo("SaveGameScoreResponse");
         jdbcTemplate.update("update league_team set name = 'Crimson' where id = ?", Long.valueOf(redsId));
         HttpGraphQlTester caller = provisionedTester("glc-caller");
@@ -283,14 +304,7 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
 
     private String send(HttpGraphQlTester caller, LeagueWrite write) {
         return switch (write) {
-            case REPORT ->
-                typename(
-                        caller,
-                        "reportGameResult",
-                        ("gameId: \"%s\", totals: ["
-                                        + " { sideId: \"%s\", total: 5 },"
-                                        + " { sideId: \"%s\", total: 1 } ]")
-                                .formatted(gameId, homeSideId, awaySideId));
+            case REPORT -> report(caller);
             case ROSTER_REFRESH -> typename(caller, "refreshSideFromTeam", "sideId: %s".formatted(homeSideId));
         };
     }
@@ -326,30 +340,47 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
         String call();
     }
 
-    private void reportAndConfirm() {
-        fixtures.reportWithScore(owner, gameId, homeSideId, 3, awaySideId, 1);
-        assertThat(confirm()).isEqualTo("ConfirmGameResultResponse");
+    private void reportThatWaits() {
+        assertThat(report(homeCaptain, 3, 1)).isEqualTo("ReportGameResultResponse");
     }
 
-    private String report() {
-        return send(owner, LeagueWrite.REPORT);
+    private String report(HttpGraphQlTester reporter) {
+        return report(reporter, 5, 1);
+    }
+
+    private String report(HttpGraphQlTester reporter, int home, int away) {
+        return MemberTestFixtures.answer(
+                reporter, LeagueTestFixtures.report(gameId, homeSideId, home, awaySideId, away));
     }
 
     private String confirm() {
-        return typename(awayCaptain, "confirmGameResult", "gameId: \"%s\"".formatted(gameId));
+        return MemberTestFixtures.answer(awayCaptain, LeagueTestFixtures.confirm(gameId, homeSideId, 3, awaySideId, 1));
     }
 
-    private String voidResult() {
-        return typename(coAdmin, "voidGameResult", "gameId: \"%s\", reason: \"scorer mistake\"".formatted(gameId));
+    private String object() {
+        return MemberTestFixtures.answer(awayCaptain, LeagueTestFixtures.dispute(gameId));
     }
 
-    private String unfinalize() {
-        return typename(owner, "unfinalizeGameResults", "id: %s".formatted(gameId));
+    private String reopen() {
+        return MemberTestFixtures.answer(coAdmin, LeagueTestFixtures.reopen(gameId));
     }
 
-    private List<String> auditActions() {
+    private boolean waitsFor(String sideId) {
+        return jdbcTemplate.queryForObject(
+                "select reported_side_id = ? and objected_at is not null and confirmed_at is null"
+                        + " from game_result where id = ?",
+                Boolean.class,
+                Long.valueOf(sideId),
+                Long.valueOf(gameId));
+    }
+
+    private List<Integer> pointsOfTheHomeTeam() {
+        return rosters.pointsOfTeams(Long.valueOf(homeSideId));
+    }
+
+    private List<String> changes() {
         return jdbcTemplate.queryForList(
-                "select action from game_result_audit where game_id = ?", String.class, Long.valueOf(gameId));
+                "select action from game_change where game_id = ? order by id", String.class, Long.valueOf(gameId));
     }
 
     private String move() {

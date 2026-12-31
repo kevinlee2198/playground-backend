@@ -59,8 +59,6 @@ class AthletesOfAGameConventionsTest {
             entry("GameMember.user", "an owner or editor, for whoever manages the game"),
             entry("GameInvitation.inviter", "who invites"),
             entry("GameInvitation.invitee", "invited, not an athlete"),
-            entry("GameResult.reportedBy", "who reported the result"),
-            entry("GameResult.confirmedBy", "who confirmed the result"),
             entry("ImageMedia.addedBy", "who added the picture"),
             entry("LinkMedia.addedBy", "who added the link"),
             entry("VideoMedia.addedBy", "who added the video"));

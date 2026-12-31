@@ -29,27 +29,61 @@ record GameState(
         Long viewerId) {
 
     private static final int GUESTS_OF_ONE_PERSON = 2;
-    private static final Set<GameStatus> NOT_SETTLED =
-            Set.of(GameStatus.SCHEDULED, GameStatus.IN_PROGRESS, GameStatus.COMPLETE);
+
+    enum ResultState {
+        NONE,
+        WAITING,
+        CONFIRMED,
+        FORFEIT
+    }
+
+    ResultState resultState() {
+        if (result == null) {
+            return ResultState.NONE;
+        }
+        if (result.isForfeit()) {
+            return ResultState.FORFEIT;
+        }
+        if (result.isConfirmed()) {
+            return ResultState.CONFIRMED;
+        }
+        return result.isWaiting() ? ResultState.WAITING : ResultState.NONE;
+    }
 
     boolean hasASettledLeagueResult() {
-        return inLeague && (status == GameStatus.FINALIZED || status == GameStatus.FORFEITED);
+        return inLeague && isSettled();
+    }
+
+    private boolean isSettled() {
+        return resultState() == ResultState.CONFIRMED || resultState() == ResultState.FORFEIT;
+    }
+
+    boolean takesAScore() {
+        return hasBeenPlayed() && (!inLeague || status == GameStatus.IN_PROGRESS);
+    }
+
+    boolean takesAWinnerWithoutAScore() {
+        return hasBeenPlayed() && !inLeague;
     }
 
     boolean takesAReport() {
-        return inLeague && NOT_SETTLED.contains(status) && !isConfirmed();
+        return hasBeenPlayed() && inLeague && resultState() != ResultState.FORFEIT;
     }
 
     boolean hasAWaitingResult() {
-        return takesAReport() && result != null;
+        return inLeague && resultState() == ResultState.WAITING;
     }
 
-    boolean hasAConfirmedResult() {
-        return inLeague && status == GameStatus.FINALIZED && isConfirmed() && result.getForfeitWinnerSideId() == null;
+    boolean hasAResultToReopen() {
+        return inLeague && resultState() != ResultState.NONE;
     }
 
-    private boolean isConfirmed() {
-        return result != null && result.getConfirmedAt() != null;
+    boolean canBeForfeited() {
+        return inLeague && status != GameStatus.CANCELLED && !isSettled();
+    }
+
+    private boolean hasBeenPlayed() {
+        return begun && status != GameStatus.CANCELLED;
     }
 
     boolean isSingles() {

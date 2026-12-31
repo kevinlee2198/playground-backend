@@ -1,23 +1,17 @@
 package com.wilton.playground.league.competition.service.impl;
 
-import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.GameResult;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.repository.GameRepository;
-import com.wilton.playground.core.repository.GameResultRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
-import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameCommands;
-import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
-import com.wilton.playground.league.competition.event.GameForfeitedEvent;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamPlayerRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
@@ -30,14 +24,12 @@ import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
@@ -53,14 +45,10 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
     private final LeagueTeamPlayerRepository playerRepository;
     private final GameRepository gameRepository;
     private final GameSideRepository gameSideRepository;
-    private final GameResultRepository gameResultRepository;
     private final LeaguePermissionContext permissionContext;
     private final LeagueGameReadGate leagueGameReadGate;
-    private final ApplicationEventPublisher eventPublisher;
     private final GameWriteGate gameWriteGate;
     private final GameCommands gameCommands;
-    private final LeagueGameActs leagueGameActs;
-    private final GameLifecycleService gameLifecycleService;
 
     @Autowired
     LeagueScheduleServiceImpl(
@@ -70,28 +58,20 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
             LeagueTeamPlayerRepository playerRepository,
             GameRepository gameRepository,
             GameSideRepository gameSideRepository,
-            GameResultRepository gameResultRepository,
             LeaguePermissionContext permissionContext,
             LeagueGameReadGate leagueGameReadGate,
-            ApplicationEventPublisher eventPublisher,
             GameWriteGate gameWriteGate,
-            GameCommands gameCommands,
-            LeagueGameActs leagueGameActs,
-            GameLifecycleService gameLifecycleService) {
+            GameCommands gameCommands) {
         this.scheduledGameCreator = scheduledGameCreator;
         this.leagueRepository = leagueRepository;
         this.teamRepository = teamRepository;
         this.playerRepository = playerRepository;
         this.gameRepository = gameRepository;
         this.gameSideRepository = gameSideRepository;
-        this.gameResultRepository = gameResultRepository;
         this.permissionContext = permissionContext;
         this.leagueGameReadGate = leagueGameReadGate;
-        this.eventPublisher = eventPublisher;
         this.gameWriteGate = gameWriteGate;
         this.gameCommands = gameCommands;
-        this.leagueGameActs = leagueGameActs;
-        this.gameLifecycleService = gameLifecycleService;
     }
 
     @Override
@@ -117,43 +97,6 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
             }
         }
         return new CreateScheduledGamesServiceResult(items);
-    }
-
-    @Override
-    @Transactional
-    public Game forfeitGame(Long gameId, Long winnerSideId, PlaygroundPrincipal principal) {
-        LockedGame locked = leagueGameActs.lockForWrite(gameId, principal);
-        Game game = locked.game();
-        leagueGameActs.require(
-                GameAction.FORFEIT,
-                locked,
-                principal,
-                () -> new InvalidGameStatusTransitionException(game.getGameStatus()));
-
-        gameSideRepository
-                .findGameIdById(winnerSideId)
-                .filter(gameId::equals)
-                .orElseThrow(() -> sideNotFound(winnerSideId));
-
-        Game saved = gameLifecycleService.forfeit(gameId);
-
-        Instant now = Instant.now();
-        GameResult result = gameResultRepository.findWithLockById(gameId).orElse(null);
-        if (result == null) {
-            result = new GameResult();
-            result.setId(saved.getId());
-        }
-        result.setReportedById(principal.id());
-        result.setReportedAt(now);
-        result.setConfirmedById(principal.id());
-        result.setConfirmedAt(now);
-        result.setForfeitWinnerSideId(winnerSideId);
-        gameResultRepository.save(result);
-
-        eventPublisher.publishEvent(
-                new GameForfeitedEvent(saved.getId(), game.getLeagueId(), winnerSideId, principal.id()));
-        log.debug("Forfeited game {} with winner side {}", saved.getId(), winnerSideId);
-        return saved;
     }
 
     @Override

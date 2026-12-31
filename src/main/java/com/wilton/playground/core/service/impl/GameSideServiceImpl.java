@@ -6,11 +6,11 @@ import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameAthlete;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.repository.GameAthleteRepository;
+import com.wilton.playground.core.repository.GameResultRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.repository.SideRosterRow;
 import com.wilton.playground.core.service.GameAction;
@@ -54,6 +54,7 @@ class GameSideServiceImpl implements GameSideService {
     private final GameWriteGate gameWriteGate;
     private final RecordedGameAthletes recordedGameAthletes;
     private final GameActions gameActions;
+    private final GameResultRepository gameResultRepository;
 
     @Autowired
     GameSideServiceImpl(
@@ -67,7 +68,8 @@ class GameSideServiceImpl implements GameSideService {
             PersonService personService,
             GameWriteGate gameWriteGate,
             RecordedGameAthletes recordedGameAthletes,
-            GameActions gameActions) {
+            GameActions gameActions,
+            GameResultRepository gameResultRepository) {
         this.gameSideRepository = gameSideRepository;
         this.gameAthleteRepository = gameAthleteRepository;
         this.gameAthleteAdder = gameAthleteAdder;
@@ -79,6 +81,7 @@ class GameSideServiceImpl implements GameSideService {
         this.gameWriteGate = gameWriteGate;
         this.recordedGameAthletes = recordedGameAthletes;
         this.gameActions = gameActions;
+        this.gameResultRepository = gameResultRepository;
     }
 
     @Override
@@ -323,6 +326,9 @@ class GameSideServiceImpl implements GameSideService {
                 athleteIds.add(place.getAthleteId());
             }
         }
+        if (!sideIds.isEmpty()) {
+            requireNoLeagueResult(game);
+        }
         gameSideRepository.deleteAllByIdInBatch(sideIds);
         gameAthleteRepository.deleteAllByIdInBatch(athleteIds);
     }
@@ -340,9 +346,7 @@ class GameSideServiceImpl implements GameSideService {
         sidePermissions.requireOrganizer(
                 PlaygroundResourceAction.DELETE, sidePermissions.behindTheLock(locked), principal);
         locked.requireWritable(GameWriteKind.ROSTER);
-        if (game.getGameStatus() == GameStatus.FORFEITED) {
-            throw new WrongStateException();
-        }
+        requireNoLeagueResult(game);
         if (gameAnswers.isComing(game) && game.getLeagueId() == null) {
             gameAnswers.takeSideAway(locked, side, principal.id());
         } else {
@@ -356,6 +360,14 @@ class GameSideServiceImpl implements GameSideService {
 
         gameEventPublisher.pushGameChanged(gameId);
         return gameId;
+    }
+
+    private void requireNoLeagueResult(Game game) {
+        if (game.getLeagueId() != null
+                && gameResultRepository.findAllByIdIn(List.of(game.getId())).stream()
+                        .anyMatch(result -> result.isWaiting() || result.isConfirmed())) {
+            throw new WrongStateException();
+        }
     }
 
     private static ResourceNotFoundException gameNotFound(Long id) {

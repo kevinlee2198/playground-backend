@@ -45,10 +45,9 @@ class DeleteSeasonIntegrationTest extends AbstractFollowIntegrationTest {
         STARTED,
         ENDED,
         FORFEITED,
-        PLANNED_WITH_A_SCORE,
-        PLANNED_WITH_A_RESULT,
-        PLANNED_WITH_A_DISPUTED_RESULT,
-        CANCELLED_WITH_A_RESULT
+        WITH_A_RESULT,
+        REOPENED,
+        REOPENED_AFTER_AN_OBJECTION
     }
 
     enum Person {
@@ -75,10 +74,9 @@ class DeleteSeasonIntegrationTest extends AbstractFollowIntegrationTest {
         "STARTED,                        false",
         "ENDED,                          false",
         "FORFEITED,                      false",
-        "PLANNED_WITH_A_SCORE,           false",
-        "PLANNED_WITH_A_RESULT,          false",
-        "PLANNED_WITH_A_DISPUTED_RESULT, false",
-        "CANCELLED_WITH_A_RESULT,        false"
+        "WITH_A_RESULT,                  false",
+        "REOPENED,                       true",
+        "REOPENED_AFTER_AN_OBJECTION,    false"
     })
     void aSeasonIsDeletedWithItsGames_onlyWhileNoneWasPlayed_andThePageIsToldTheSame(GameIs state, boolean deletable) {
         List<String> games = List.of(scheduledGame(), gameThatIs(state));
@@ -114,7 +112,11 @@ class DeleteSeasonIntegrationTest extends AbstractFollowIntegrationTest {
         awayTeamId = leagues.createTeam(seasonId, "Away");
         String game = scheduledGame();
         assertThat(canDelete(admin.tester())).isTrue();
+        rosters.letTheStartPass(game);
+        MemberTestFixtures.does(admin.tester(), "startGame(input: { id: %s })".formatted(game));
         assertThat(mutation(admin, score(game, home, away), "")).containsEntry("__typename", "SaveGameScoreResponse");
+        jdbcTemplate.update(
+                "update game set game_status = 'SCHEDULED', started_at = null where id = ?", Long.valueOf(game));
 
         assertThat(canDelete(admin.tester())).isFalse();
         assertThat(deleteSeason(admin)).isEqualTo(REFUSED);
@@ -255,15 +257,14 @@ class DeleteSeasonIntegrationTest extends AbstractFollowIntegrationTest {
             case ENDED ->
                 calls.addAll(List.of(
                         "startGame(input: { id: %s })".formatted(game), "endGame(input: { id: %s })".formatted(game)));
-            case FORFEITED ->
-                calls.add("forfeitGame(input: { gameId: %s, winnerSideId: %s })"
-                        .formatted(game, leagues.sideId(game, "Home")));
-            case PLANNED_WITH_A_SCORE -> calls.add(score(game, "{ points: 21 }", "{ points: 15 }"));
-            case PLANNED_WITH_A_RESULT -> calls.add(report(game));
-            case PLANNED_WITH_A_DISPUTED_RESULT ->
-                calls.addAll(List.of(report(game), "disputeGameResult(input: { gameId: %s })".formatted(game)));
-            case CANCELLED_WITH_A_RESULT ->
-                calls.addAll(List.of(report(game), "cancelGame(input: { gameId: %s })".formatted(game)));
+            case FORFEITED -> calls.add(LeagueTestFixtures.forfeit(game, leagues.sideId(game, "Home")));
+            case WITH_A_RESULT -> calls.add(report(game));
+            case REOPENED -> calls.addAll(List.of(report(game), LeagueTestFixtures.reopen(game)));
+            case REOPENED_AFTER_AN_OBJECTION -> {
+                MemberTestFixtures.does(playerOf(homeTeamId, "home").tester(), report(game));
+                MemberTestFixtures.does(playerOf(awayTeamId, "away").tester(), LeagueTestFixtures.dispute(game));
+                calls.addAll(List.of(report(game), LeagueTestFixtures.reopen(game)));
+            }
         }
         for (String call : calls) {
             assertThat((String) mutation(admin, call, "").get("__typename"))
@@ -271,6 +272,13 @@ class DeleteSeasonIntegrationTest extends AbstractFollowIntegrationTest {
                     .endsWith("Response");
         }
         return game;
+    }
+
+    private Account playerOf(String teamId, String name) {
+        Account player = account("delete-season-player-" + name);
+        leagues.addMember(leagueId, player.tester(), player.id());
+        leagues.addPlayerToTeam(teamId, leagues.memberId(leagueId, player.id()));
+        return player;
     }
 
     private String report(String game) {

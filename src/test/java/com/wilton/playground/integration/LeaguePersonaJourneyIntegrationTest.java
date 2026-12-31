@@ -96,13 +96,6 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo("ReportGameResultResponse");
         rick.document("""
-                        mutation { confirmGameResult(input: { gameId: "%s" }) { __typename } }
-                        """.formatted(gameId))
-                .execute()
-                .path("confirmGameResult.__typename")
-                .entity(String.class)
-                .isEqualTo("ConfirmGameResultResponse");
-        rick.document("""
                         query { league(idOrSlug: "%s") { currentSeason { id standings {
                           team { name } wins losses gamesPlayed
                         } } } }

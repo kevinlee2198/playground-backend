@@ -1,11 +1,9 @@
 package com.wilton.playground.league.competition.controller;
 
-import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
 import com.wilton.playground.common.controller.dto.error.RefusedError;
 import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.exception.GameNotFoundException;
 import com.wilton.playground.common.exception.InputNotAcceptedException;
-import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
 import com.wilton.playground.common.exception.RefusedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.WrongStateException;
@@ -13,7 +11,6 @@ import com.wilton.playground.common.logging.FailureLog;
 import com.wilton.playground.common.reference.RequestReference;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.GameSideGraphQLDto;
-import com.wilton.playground.core.controller.dto.error.InvalidGameStatusTransitionError;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameSide;
@@ -23,8 +20,6 @@ import com.wilton.playground.league.competition.controller.dto.CreateScheduledGa
 import com.wilton.playground.league.competition.controller.dto.CreateScheduledGameRowOutcomeGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.CreateScheduledGamesBatchInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.CreateScheduledGamesBatchResponseGraphQLDto;
-import com.wilton.playground.league.competition.controller.dto.ForfeitGameInputGraphQLDto;
-import com.wilton.playground.league.competition.controller.dto.ForfeitGameResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.RefreshSideInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.RefreshSideResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.error.ArchivedLeagueTeamError;
@@ -157,26 +152,6 @@ class LeagueScheduleController {
                         failure.rowIndex(), mapCreateScheduledGameError(failure.error(), rowInput.seasonId()));
             }
         };
-    }
-
-    @PreAuthorize("isAuthenticated()")
-    @MutationMapping
-    public Object forfeitGame(
-            @Argument ForfeitGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            Game game = scheduleService.forfeitGame(input.gameId(), input.winnerSideId(), principal);
-            return new ForfeitGameResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
-        } catch (GameNotFoundException e) {
-            return new GameNotFoundError(e.getMessage(), input.gameId());
-        } catch (LeagueArchivedException e) {
-            return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
-        } catch (ResourceNotFoundException e) {
-            return refused("a forfeit", e);
-        } catch (InvalidGameStatusTransitionException e) {
-            return new InvalidGameStatusTransitionError(e.getMessage(), e.getCurrentStatus());
-        } catch (InsufficientLeagueRoleException e) {
-            return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
-        }
     }
 
     @PreAuthorize("isAuthenticated()")

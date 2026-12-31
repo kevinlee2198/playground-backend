@@ -31,7 +31,10 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.controller.dto.GameSortFieldInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameSortInputGraphQLDto;
+import com.wilton.playground.core.domain.ComingGames;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameChange;
+import com.wilton.playground.core.domain.GameChangeAction;
 import com.wilton.playground.core.domain.GameKind;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.repository.GameRepository;
@@ -109,6 +112,7 @@ class GameServiceImpl implements GameService {
     private final GameAnswers gameAnswers;
     private final GameLeagueTeams gameLeagueTeams;
     private final GroupGames groupGames;
+    private final GameChanges gameChanges;
 
     @Autowired
     GameServiceImpl(
@@ -130,7 +134,8 @@ class GameServiceImpl implements GameService {
             GameMover gameMover,
             GameAnswers gameAnswers,
             GameLeagueTeams gameLeagueTeams,
-            GroupGames groupGames) {
+            GroupGames groupGames,
+            GameChanges gameChanges) {
         this.entityManager = entityManager;
         this.gameRepository = gameRepository;
         this.permissionService = permissionService;
@@ -150,6 +155,7 @@ class GameServiceImpl implements GameService {
         this.gameAnswers = gameAnswers;
         this.gameLeagueTeams = gameLeagueTeams;
         this.groupGames = groupGames;
+        this.gameChanges = gameChanges;
     }
 
     @Override
@@ -448,6 +454,8 @@ class GameServiceImpl implements GameService {
         }
 
         GameDetails before = GameDetails.of(game);
+        Instant now = Instant.now();
+        boolean hadBegun = ComingGames.hasBegun(game, now);
         Movement movement =
                 gameMover.move(locked, principal.id(), request.getPlace(), request.getCourt(), request.getLocalStart());
 
@@ -477,6 +485,9 @@ class GameServiceImpl implements GameService {
         callIfNotOmitted(request.getGroupId(), groupId -> groupGames.move(game, groupId));
 
         Game saved = gameRepository.save(game);
+        if (hadBegun && game.getKind() != before.kind()) {
+            gameChanges.record(new GameChange(game.getId(), GameChangeAction.KIND_CHANGED, principal.id(), now));
+        }
         if (metadataChanged.get() || !GameDetails.of(game).equals(before)) {
             if (game.getVisibility() != before.visibility()) {
                 gameRepository.flush();

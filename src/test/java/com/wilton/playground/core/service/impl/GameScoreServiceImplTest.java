@@ -1,6 +1,7 @@
 package com.wilton.playground.core.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.wilton.playground.common.exception.InputNotAcceptedException;
@@ -82,7 +83,8 @@ class GameScoreServiceImplTest {
                 gameWriteGate,
                 gameActions,
                 gameEventPublisher,
-                List.of());
+                mock(),
+                mock());
     }
 
     @AfterEach

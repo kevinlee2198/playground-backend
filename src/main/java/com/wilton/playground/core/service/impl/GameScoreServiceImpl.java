@@ -8,6 +8,9 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.ScoreKind;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameChange;
+import com.wilton.playground.core.domain.GameChangeAction;
+import com.wilton.playground.core.domain.GameResult;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.domain.score.GameScoreResult;
 import com.wilton.playground.core.domain.score.PointsScore;
@@ -25,7 +28,6 @@ import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameQuestion;
-import com.wilton.playground.core.service.GameScoreEditHook;
 import com.wilton.playground.core.service.GameScoreService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
@@ -34,8 +36,10 @@ import com.wilton.playground.core.service.dto.SideScoreEntry;
 import com.wilton.playground.core.service.dto.SideScoreRequest.Points;
 import com.wilton.playground.core.service.dto.SideScoreRequest.Sets;
 import com.wilton.playground.core.service.dto.SideScoreRequest.Tennis;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
@@ -70,7 +74,8 @@ class GameScoreServiceImpl implements GameScoreService {
     private final GameWriteGate gameWriteGate;
     private final GameActions gameActions;
     private final GameEventPublisher gameEventPublisher;
-    private final List<GameScoreEditHook> gameScoreEditHooks;
+    private final GameResultWriter gameResultWriter;
+    private final GameChanges gameChanges;
 
     @Autowired
     GameScoreServiceImpl(
@@ -82,7 +87,8 @@ class GameScoreServiceImpl implements GameScoreService {
             GameWriteGate gameWriteGate,
             GameActions gameActions,
             GameEventPublisher gameEventPublisher,
-            List<GameScoreEditHook> gameScoreEditHooks) {
+            GameResultWriter gameResultWriter,
+            GameChanges gameChanges) {
         this.gameRepository = gameRepository;
         this.gameSideRepository = gameSideRepository;
         this.pointsScoreRepository = pointsScoreRepository;
@@ -91,7 +97,8 @@ class GameScoreServiceImpl implements GameScoreService {
         this.gameWriteGate = gameWriteGate;
         this.gameActions = gameActions;
         this.gameEventPublisher = gameEventPublisher;
-        this.gameScoreEditHooks = gameScoreEditHooks;
+        this.gameResultWriter = gameResultWriter;
+        this.gameChanges = gameChanges;
     }
 
     @Override
@@ -101,14 +108,16 @@ class GameScoreServiceImpl implements GameScoreService {
         LockedGame locked = gameWriteGate
                 .lockForWrite(gameId)
                 .orElseThrow(() -> new ResourceNotFoundException("game", "id", gameId));
-        gameActions.require(Set.of(GameQuestion.ofGame(gameId, GameAction.UPDATE)), locked, principal);
+        gameActions.require(Set.of(GameQuestion.ofGame(gameId, GameAction.ENTER_RESULT)), locked, principal);
         Game game = locked.game();
+        GameResult result = gameResultWriter.lockedOrNew(gameId);
 
         Set<Long> sideIds = request.sides().stream().map(SideScoreEntry::sideId).collect(Collectors.toSet());
-        Set<Long> lockedSideIds = gameSideRepository.findWithLockByGame_IdOrderByIdAsc(gameId).stream()
+        List<GameSide> lockedSides = gameSideRepository.findWithLockByGame_IdOrderByIdAsc(gameId);
+        if (!lockedSides.stream()
                 .map(GameSide::getId)
-                .collect(Collectors.toSet());
-        if (!lockedSideIds.containsAll(sideIds)) {
+                .collect(Collectors.toSet())
+                .containsAll(sideIds)) {
             throw new ResourceNotFoundException("game-side", "game-id", gameId);
         }
 
@@ -118,15 +127,40 @@ class GameScoreServiceImpl implements GameScoreService {
         Map<Long, Integer> totalsBefore = totalsOf(stored);
         write(kind, scores, stored);
 
+        result.clearStated();
+        if (game.getGameStatus() == GameStatus.SCHEDULED) {
+            gameResultWriter.over(game, result);
+        } else {
+            gameResultWriter.save(result);
+        }
         Map<Long, Integer> totalsAfter = scores.stream().collect(Collectors.toMap(NewScore::sideId, NewScore::total));
-        boolean finalizedLeagueGame = game.getGameStatus() == GameStatus.FINALIZED && game.getLeagueId() != null;
-        if (finalizedLeagueGame && !totalsBefore.equals(totalsAfter)) {
-            for (GameScoreEditHook hook : gameScoreEditHooks) {
-                hook.afterTeamScoreEdit(gameId, principal.id(), totalsBefore, totalsAfter);
-            }
+        if (game.getGameStatus() != GameStatus.IN_PROGRESS && !totalsBefore.equals(totalsAfter)) {
+            List<Long> bySideNumber = lockedSides.stream()
+                    .sorted(Comparator.comparing(GameSide::getSideNumber))
+                    .map(GameSide::getId)
+                    .toList();
+            gameChanges.record(new GameChange(gameId, GameChangeAction.SCORE_SET, principal.id(), Instant.now())
+                    .fromScore(bySideNumber.stream().map(totalsBefore::get).toList())
+                    .toScore(bySideNumber.stream().map(totalsAfter::get).toList()));
         }
         gameEventPublisher.pushGameChanged(gameId);
         return game;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, Integer> totalsOf(Game game, Collection<Long> sideIds) {
+        return totalsOf(storedScores(game.getSportType().scoreKind(), sideIds));
+    }
+
+    @Override
+    @Transactional
+    public void deleteScores(Game lockedGame, Collection<Long> sideIds) {
+        switch (lockedGame.getSportType().scoreKind()) {
+            case POINTS -> pointsScoreRepository.deleteAll(pointsScoreRepository.findBySide_IdIn(sideIds));
+            case SETS -> setsScoreRepository.deleteAll(setsScoreRepository.findBySide_IdIn(sideIds));
+            case TENNIS -> tennisScoreRepository.deleteAll(tennisScoreRepository.findBySide_IdIn(sideIds));
+        }
     }
 
     @Override

@@ -14,6 +14,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -114,14 +116,44 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
         }
     }
 
-    @Test
+    @ParameterizedTest
     @Tag("conventions")
-    void aForfeitWinnerFromAnotherGame_isRefused() {
-        insertGameResult(gameId, false, insertSide(insertGame()));
-
-        assertThatThrownBy(() -> jdbc.execute("SET CONSTRAINTS ALL IMMEDIATE"))
+    @CsvSource(delimiter = '|', quoteCharacter = '"', textBlock = """
+            fk_game_result_stated_winner              | confirmed_at, stated, stated_winner_side_id     | NOW(), 'FORFEIT', :other
+            fk_game_result_reported_side              | reported_by_id, reported_side_id, reported_at   | :user, :other, NOW()
+            game_result_report_is_whole               | reported_by_id, reported_at                     | :user, NOW()
+            game_result_confirmer_has_a_moment        | objected_at, confirmed_by_id                    | NOW(), :user
+            game_result_winner_is_stated              | confirmed_at, stated_winner_side_id             | NOW(), :side
+            game_result_not_counted_has_a_winner      | stated                                          | 'WON_NOT_COUNTED'
+            game_result_forfeit_is_confirmed          | stated                                          | 'FORFEIT'
+            game_result_says_something                | created_by                                      | NULL
+            """)
+    void aRowThatDoesNotFitTogether_isRefused(String constraint, String columns, String values) {
+        assertThatThrownBy(() -> insertInto("game_result (id", columns, values))
                 .isInstanceOf(DataIntegrityViolationException.class)
-                .hasStackTraceContaining("fk_game_result_forfeit_winner");
+                .hasStackTraceContaining(constraint);
+    }
+
+    @ParameterizedTest
+    @Tag("conventions")
+    @CsvSource(delimiter = '|', quoteCharacter = '"', textBlock = """
+            fk_game_change_side                | action, side_id   | 'WINNER_STATED', :other
+            game_change_action_known           | action            | 'SOMETHING'
+            game_change_note_length            | action, note      | 'RESULT_OBJECTED', repeat('x', 1001)
+            game_change_note_has_a_place       | action, note      | 'SCORE_SET', 'why'
+            game_change_reopening_has_a_reason | action            | 'RESULT_REOPENED'
+            """)
+    void aLineOfTheHistoryThatDoesNotFitTogether_isRefused(String constraint, String columns, String values) {
+        assertThatThrownBy(() -> insertInto("game_change (game_id", "changed_at, " + columns, "NOW(), " + values))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasStackTraceContaining(constraint);
+    }
+
+    private void insertInto(String tableAndGameColumn, String columns, String values) {
+        String withIds = values.replace(":side", insertSide(gameId).toString())
+                .replace(":other", insertSide(insertGame()).toString())
+                .replace(":user", REPORTER_ID.toString());
+        jdbc.execute("INSERT INTO %s, %s) VALUES (%d, %s)".formatted(tableAndGameColumn, columns, gameId, withIds));
     }
 
     @Nested
@@ -146,10 +178,8 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
     }
 
     private GameResult newResult(Long id) {
-        GameResult result = new GameResult();
-        result.setId(id);
-        result.setReportedById(REPORTER_ID);
-        result.setReportedAt(Instant.parse("2026-04-19T18:00:00Z"));
+        GameResult result = new GameResult(id);
+        result.confirm(REPORTER_ID, Instant.parse("2026-04-19T18:00:00Z"));
         return result;
     }
 
@@ -172,14 +202,5 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
     private Long insertSide(Long aGameId) {
         return jdbc.queryForObject(
                 "INSERT INTO game_side (game_id, side_number) VALUES (?, 1) RETURNING id", Long.class, aGameId);
-    }
-
-    private void insertGameResult(Long aGameId, boolean confirmed, Long forfeitWinnerSideId) {
-        jdbc.update(
-                "INSERT INTO game_result (id, reported_by_id, reported_at, confirmed_at, forfeit_winner_side_id) "
-                        + "VALUES (?, ?, NOW(), " + (confirmed ? "NOW()" : "NULL") + ", ?)",
-                aGameId,
-                REPORTER_ID,
-                forfeitWinnerSideId);
     }
 }

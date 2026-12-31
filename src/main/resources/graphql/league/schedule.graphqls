@@ -61,16 +61,6 @@ extend type Mutation {
   createScheduledGames(input: CreateScheduledGamesBatchInput!): CreateScheduledGamesBatchResult!
 
   """
-  Admin-forced forfeit. Sets `gameStatus = FORFEITED` and atomically writes a
-  GameResult with the admin as both reporter and confirmer (bypassing the
-  participant report → confirm flow). Refused when `winnerSideId` is not a
-  side of the game; the losing side is the other one. Already-forfeited
-  or cancelled games cannot be forfeited again. League admins only.
-  Returns LeagueArchivedError once the League is archived.
-  """
-  forfeitGame(input: ForfeitGameInput!): ForfeitGameResult!
-
-  """
   Copies the LeagueTeam's name, color and players of now onto a Game's side
   again. An athlete who already plays for the other side of that Game
   stays there. Use when a team renames mid-season so freshly-rendered Games
@@ -110,20 +100,11 @@ input CreateScheduledGamesBatchInput {
   games: [CreateScheduledGameInput!]!
 }
 
-input ForfeitGameInput {
-  gameId: ID!
-  winnerSideId: ID!
-}
-
 input RefreshSideInput {
   sideId: ID!
 }
 
 type CreateScheduledGameResponse {
-  game: Game!
-}
-
-type ForfeitGameResponse {
   game: Game!
 }
 
@@ -186,14 +167,6 @@ union CreateScheduledGameResult =
 union CreateScheduledGamesBatchResult =
     CreateScheduledGamesBatchResponse
   | BatchCapExceededError
-
-union ForfeitGameResult =
-    ForfeitGameResponse
-  | GameNotFoundError
-  | LeagueArchivedError
-  | InvalidGameStatusTransitionError
-  | InsufficientLeagueRoleError
-  | RefusedError
 
 union RefreshSideResult =
     RefreshSideResponse

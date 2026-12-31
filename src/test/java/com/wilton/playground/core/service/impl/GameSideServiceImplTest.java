@@ -154,7 +154,8 @@ class GameSideServiceImplTest {
                 personService,
                 gameWriteGate,
                 recordedGameAthletes,
-                gameActions);
+                gameActions,
+                mock());
 
         game.setId(GAME_ID);
         game.setGameStatus(GameStatus.SCHEDULED);

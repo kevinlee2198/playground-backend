@@ -106,6 +106,7 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
     @Test
     void leagueCoAdmin_updatesTeamScore() {
         String gameId = scheduleGame("PRIVATE");
+        MemberTestFixtures.does(coAdmin, "startGame(input: { id: %s })".formatted(gameId));
 
         assertThat(saveScore(coAdmin, gameId)).isEqualTo("SaveGameScoreResponse");
     }

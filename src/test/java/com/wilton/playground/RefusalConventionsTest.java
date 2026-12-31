@@ -53,7 +53,6 @@ class RefusalConventionsTest {
     private static final Set<String> CONVERTED_CLASSES_ELSEWHERE = Set.of(
             GameStatus.class.getName(),
             "com.wilton.playground.league.casual.service.impl.GroupServiceImpl",
-            "com.wilton.playground.league.competition.service.impl.GameResultServiceImpl",
             "com.wilton.playground.league.competition.service.impl.LeagueServiceImpl",
             "com.wilton.playground.league.competition.service.impl.SeasonServiceImpl");
 
@@ -135,9 +134,12 @@ class RefusalConventionsTest {
                         StatSheet.class.getName())
                 .containsAll(CONVERTED_CLASSES_ELSEWHERE);
         assertThat(convertedClasses()
-                        .filter(type ->
-                                type.isAssignableTo(GameStatus.class) && !type.isEquivalentTo(GameStatus.class)))
-                .hasSameSizeAs(GameStatus.values());
+                        .filter(type -> type.isAssignableTo(GameStatus.class) && !type.isEquivalentTo(GameStatus.class))
+                        .map(JavaClass::getName))
+                .containsExactlyInAnyOrder(
+                        GameStatus.SCHEDULED.getClass().getName(),
+                        GameStatus.IN_PROGRESS.getClass().getName(),
+                        GameStatus.CANCELLED.getClass().getName());
     }
 
     @Test

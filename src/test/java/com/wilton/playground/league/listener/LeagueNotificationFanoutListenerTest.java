@@ -9,12 +9,12 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.test.SampleRecords;
+import com.wilton.playground.core.service.dto.event.GameForfeitedEvent;
+import com.wilton.playground.core.service.dto.event.GameResultConfirmedEvent;
+import com.wilton.playground.core.service.dto.event.GameResultDisputedEvent;
+import com.wilton.playground.core.service.dto.event.GameResultReopenedEvent;
+import com.wilton.playground.core.service.dto.event.GameResultReportedEvent;
 import com.wilton.playground.league.competition.domain.SeasonStatus;
-import com.wilton.playground.league.competition.event.GameForfeitedEvent;
-import com.wilton.playground.league.competition.event.GameResultConfirmedEvent;
-import com.wilton.playground.league.competition.event.GameResultDisputedEvent;
-import com.wilton.playground.league.competition.event.GameResultReportedEvent;
-import com.wilton.playground.league.competition.event.GameResultVoidedEvent;
 import com.wilton.playground.league.competition.event.GameScheduledEvent;
 import com.wilton.playground.league.competition.event.LeagueArchivedEvent;
 import com.wilton.playground.league.competition.event.SeasonStatusChangedEvent;
@@ -54,6 +54,7 @@ class LeagueNotificationFanoutListenerTest {
     private static final Long GAME_ID = 200L;
     private static final Long LEAGUE_ID = 10L;
     private static final Long GROUP_ID = 11L;
+    private static final Long SIDE_ID = 300L;
 
     @Mock
     private NotificationRecipients recipients;
@@ -215,7 +216,7 @@ class LeagueNotificationFanoutListenerTest {
             when(recipients.gameRosters(GAME_ID)).thenReturn(Set.of(2L, 3L));
             when(recipients.gameCaptains(GAME_ID)).thenReturn(Set.of(3L, 7L));
 
-            listener.on(new GameForfeitedEvent(GAME_ID, LEAGUE_ID, 300L, 1L));
+            listener.on(new GameForfeitedEvent(GAME_ID, LEAGUE_ID, 1L));
 
             Map<String, Object> tokens = Map.of("gameId", GAME_ID);
             assertPublished(NotificationTemplate.GAME_FORFEITED, Map.of(2L, tokens, 3L, tokens, 7L, tokens));
@@ -272,77 +273,92 @@ class LeagueNotificationFanoutListenerTest {
         }
 
         @Test
-        void resultReportedByCaptain_notifiesOnlyTheOpposingCaptain() {
-            when(recipients.gameCaptains(GAME_ID)).thenReturn(Set.of(7L, 8L));
+        void aSentResult_goesToTheOtherCaptainOnly() {
+            when(recipients.otherSideCaptains(GAME_ID, SIDE_ID)).thenReturn(Set.of(8L));
+            when(recipients.communityAdmins(LEAGUE_ID)).thenReturn(Set.of(1L));
 
-            listener.on(new GameResultReportedEvent(GAME_ID, GAME_ID, LEAGUE_ID, 7L));
+            listener.on(new GameResultReportedEvent(GAME_ID, LEAGUE_ID, 7L, SIDE_ID, false));
 
             assertPublished(
                     NotificationTemplate.GAME_RESULT_REPORTED, Map.of(8L, Map.of("gameId", GAME_ID, "reporterId", 7L)));
         }
 
         @Test
-        void resultReportedByNonCaptain_notifiesBothCaptains() {
-            when(recipients.gameCaptains(GAME_ID)).thenReturn(Set.of(7L, 8L));
+        void aSentResult_goesToTheAdmins_whenTheOtherTeamHasNoCaptain() {
+            when(recipients.otherSideCaptains(GAME_ID, SIDE_ID)).thenReturn(Set.of());
+            when(recipients.communityAdmins(LEAGUE_ID)).thenReturn(Set.of(1L));
 
-            listener.on(new GameResultReportedEvent(GAME_ID, GAME_ID, LEAGUE_ID, 1L));
+            listener.on(new GameResultReportedEvent(GAME_ID, LEAGUE_ID, 7L, SIDE_ID, false));
 
-            Map<String, Object> tokens = Map.of("gameId", GAME_ID, "reporterId", 1L);
-            assertPublished(NotificationTemplate.GAME_RESULT_REPORTED, Map.of(7L, tokens, 8L, tokens));
+            assertPublished(
+                    NotificationTemplate.GAME_RESULT_REPORTED, Map.of(1L, Map.of("gameId", GAME_ID, "reporterId", 7L)));
         }
 
         @Test
-        void resultConfirmed_notifiesRostersAndLeagueAdminsDedupedExceptConfirmer() {
-            when(recipients.gameRosters(GAME_ID)).thenReturn(Set.of(2L, 3L));
-            when(recipients.communityAdmins(LEAGUE_ID)).thenReturn(Set.of(1L, 3L));
+        void aResultThatOnlyAPersonEnds_goesToTheOtherCaptainAndTheAdmins() {
+            when(recipients.otherSideCaptains(GAME_ID, SIDE_ID)).thenReturn(Set.of(8L));
+            when(recipients.communityAdmins(LEAGUE_ID)).thenReturn(Set.of(1L));
 
-            listener.on(new GameResultConfirmedEvent(GAME_ID, GAME_ID, LEAGUE_ID, 1L));
+            listener.on(new GameResultReportedEvent(GAME_ID, LEAGUE_ID, 7L, SIDE_ID, true));
+
+            Map<String, Object> tokens = Map.of("gameId", GAME_ID, "reporterId", 7L);
+            assertPublished(NotificationTemplate.GAME_RESULT_REPORTED, Map.of(1L, tokens, 8L, tokens));
+        }
+
+        @Test
+        void aConfirmedResult_goesToRostersAndCaptains_exceptTheConfirmer() {
+            when(recipients.gameRosters(GAME_ID)).thenReturn(Set.of(2L, 3L));
+            when(recipients.gameCaptains(GAME_ID)).thenReturn(Set.of(1L, 3L, 7L));
+
+            listener.on(new GameResultConfirmedEvent(GAME_ID, LEAGUE_ID, 1L));
 
             Map<String, Object> tokens = Map.of("gameId", GAME_ID, "confirmerId", 1L);
-            assertPublished(NotificationTemplate.GAME_RESULT_CONFIRMED, Map.of(2L, tokens, 3L, tokens));
+            assertPublished(NotificationTemplate.GAME_RESULT_CONFIRMED, Map.of(2L, tokens, 3L, tokens, 7L, tokens));
         }
 
         @Test
-        void onDisputed_notifiesReporterAndLeagueAdmins_minusActor() {
-            when(recipients.communityAdmins(LEAGUE_ID)).thenReturn(Set.of(1L, 9L));
+        void aResultThatNobodyConfirmed_namesNoConfirmer() {
+            when(recipients.gameRosters(GAME_ID)).thenReturn(Set.of(2L));
 
-            listener.on(new GameResultDisputedEvent(GAME_ID, LEAGUE_ID, 8L, 7L, "wrong score"));
+            listener.on(new GameResultConfirmedEvent(GAME_ID, LEAGUE_ID, null));
 
-            Map<String, Object> tokens = Map.of("gameId", GAME_ID, "disputedById", 8L, "note", "wrong score");
-            assertPublished(NotificationTemplate.GAME_RESULT_DISPUTED, Map.of(7L, tokens, 1L, tokens, 9L, tokens));
+            assertPublished(NotificationTemplate.GAME_RESULT_CONFIRMED, Map.of(2L, Map.of("gameId", GAME_ID)));
         }
 
         @Test
-        void onDisputed_actorIsAdmin_isExcludedAndReporterIsDeduped() {
-            when(recipients.communityAdmins(LEAGUE_ID)).thenReturn(Set.of(7L, 9L));
+        void anObjection_goesToWhoSentIt_theirCaptainAndTheAdmins_andOnlyTheLastTwoReadTheNote() {
+            when(recipients.communityAdmins(LEAGUE_ID)).thenReturn(Set.of(1L));
+            when(recipients.sideCaptains(GAME_ID, SIDE_ID)).thenReturn(Set.of(6L));
 
-            listener.on(new GameResultDisputedEvent(GAME_ID, LEAGUE_ID, 9L, 7L, "wrong score"));
+            listener.on(new GameResultDisputedEvent(GAME_ID, LEAGUE_ID, 8L, 7L, SIDE_ID, "wrong score"));
+
+            Map<String, Object> withoutNote = Map.of("gameId", GAME_ID, "disputedById", 8L);
+            Map<String, Object> withNote = Map.of("gameId", GAME_ID, "disputedById", 8L, "note", "wrong score");
+            assertPublished(
+                    NotificationTemplate.GAME_RESULT_DISPUTED, Map.of(7L, withoutNote, 6L, withNote, 1L, withNote));
+        }
+
+        @Test
+        void aCaptainWhoSentTheScore_readsTheNote_andIsToldOnce() {
+            when(recipients.communityAdmins(LEAGUE_ID)).thenReturn(Set.of(8L));
+            when(recipients.sideCaptains(GAME_ID, SIDE_ID)).thenReturn(Set.of(7L));
+
+            listener.on(new GameResultDisputedEvent(GAME_ID, LEAGUE_ID, 8L, 7L, SIDE_ID, "wrong score"));
 
             assertPublished(
                     NotificationTemplate.GAME_RESULT_DISPUTED,
-                    Map.of(7L, Map.of("gameId", GAME_ID, "disputedById", 9L, "note", "wrong score")));
+                    Map.of(7L, Map.of("gameId", GAME_ID, "disputedById", 8L, "note", "wrong score")));
         }
 
         @Test
-        void onDisputed_withoutNote_omitsNoteToken() {
-            when(recipients.communityAdmins(LEAGUE_ID)).thenReturn(Set.of());
-
-            listener.on(new GameResultDisputedEvent(GAME_ID, LEAGUE_ID, 8L, 7L, null));
-
-            assertPublished(
-                    NotificationTemplate.GAME_RESULT_DISPUTED,
-                    Map.of(7L, Map.of("gameId", GAME_ID, "disputedById", 8L)));
-        }
-
-        @Test
-        void onVoided_notifiesBothCaptains_minusActor() {
+        void aReopenedResult_goesToBothCaptains_minusActor() {
             when(recipients.gameCaptains(GAME_ID)).thenReturn(Set.of(7L, 8L));
 
-            listener.on(new GameResultVoidedEvent(GAME_ID, LEAGUE_ID, 8L, "bad data", 100L, List.of(1L, 2L)));
+            listener.on(new GameResultReopenedEvent(GAME_ID, LEAGUE_ID, 8L, "bad data"));
 
             assertPublished(
-                    NotificationTemplate.GAME_RESULT_VOIDED,
-                    Map.of(7L, Map.of("gameId", GAME_ID, "voidedById", 8L, "reason", "bad data")));
+                    NotificationTemplate.GAME_RESULT_REOPENED,
+                    Map.of(7L, Map.of("gameId", GAME_ID, "reopenedById", 8L, "reason", "bad data")));
         }
     }
 
@@ -357,6 +373,8 @@ class LeagueNotificationFanoutListenerTest {
         Set<Long> someone = Set.of(-1L);
         when(recipients.gameRosters(any())).thenReturn(someone);
         when(recipients.gameCaptains(any())).thenReturn(someone);
+        when(recipients.sideCaptains(any(), any())).thenReturn(someone);
+        when(recipients.otherSideCaptains(any(), any())).thenReturn(someone);
         when(recipients.gameManagers(any())).thenReturn(someone);
         when(recipients.communityMembers(any())).thenReturn(someone);
         when(recipients.communityAdmins(any())).thenReturn(someone);

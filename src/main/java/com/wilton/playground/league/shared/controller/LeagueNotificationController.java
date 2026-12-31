@@ -31,8 +31,8 @@ import com.wilton.playground.notification.controller.dto.GameForfeitedNotificati
 import com.wilton.playground.notification.controller.dto.GameIssueReportedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultConfirmedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultDisputedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameResultReopenedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultReportedNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.GameResultVoidedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameScheduledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GamesChangedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.InvitationReceivedNotificationGraphQLDto;
@@ -289,18 +289,18 @@ class LeagueNotificationController {
         return result;
     }
 
-    @BatchMapping(typeName = "GameResultVoidedNotification", field = "game")
-    public Map<GameResultVoidedNotificationGraphQLDto, GameGraphQLDto> gameResultVoidedGame(
-            List<GameResultVoidedNotificationGraphQLDto> notifications,
+    @BatchMapping(typeName = "GameResultReopenedNotification", field = "game")
+    public Map<GameResultReopenedNotificationGraphQLDto, GameGraphQLDto> gameResultReopenedGame(
+            List<GameResultReopenedNotificationGraphQLDto> notifications,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return games(notifications, GameResultVoidedNotificationGraphQLDto::getGameId, principal);
+        return games(notifications, GameResultReopenedNotificationGraphQLDto::getGameId, principal);
     }
 
-    @BatchMapping(typeName = "GameResultVoidedNotification", field = "voidedBy")
-    public Map<GameResultVoidedNotificationGraphQLDto, UserGraphQLDto> gameResultVoidedBy(
-            List<GameResultVoidedNotificationGraphQLDto> notifications,
+    @BatchMapping(typeName = "GameResultReopenedNotification", field = "reopenedBy")
+    public Map<GameResultReopenedNotificationGraphQLDto, UserGraphQLDto> gameResultReopenedBy(
+            List<GameResultReopenedNotificationGraphQLDto> notifications,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return users(notifications, GameResultVoidedNotificationGraphQLDto::getVoidedById, principal);
+        return users(notifications, GameResultReopenedNotificationGraphQLDto::getReopenedById, principal);
     }
 
     private <T> Map<T, UserGraphQLDto> users(

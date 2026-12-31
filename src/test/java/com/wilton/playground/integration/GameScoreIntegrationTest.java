@@ -122,7 +122,8 @@ class GameScoreIntegrationTest extends AbstractGameRecordingIntegrationTest {
         String gameId = fixtures.scheduleGame(
                 seasonId, fixtures.createTeam(seasonId, "Home"), fixtures.createTeam(seasonId, "Away"), "PUBLIC");
         Sides sides = sidesOf(gameId);
-        save(owner, sides, "{ points: 21 }", "{ points: 15 }");
+        MemberTestFixtures.does(owner.tester(), "startGame(input: { id: %s })".formatted(gameId));
+        assertThat(save(owner, sides, "{ points: 21 }", "{ points: 15 }")).isEqualTo("SaveGameScoreResponse");
 
         Map<String, Object> refreshed = mutation(
                 owner,

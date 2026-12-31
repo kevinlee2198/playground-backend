@@ -160,7 +160,6 @@ class StartedGamesInListsIntegrationTest extends AbstractGameRecordingIntegratio
             String homeSide = leagues.sideId(gameId, "Home");
             if (how == ClosedByTheLeague.CONFIRMED) {
                 leagues.reportWithScore(owner.tester(), gameId, homeSide, 3, leagues.sideId(gameId, "Away"), 1);
-                change("confirmGameResult(input: { gameId: %s })".formatted(gameId));
             } else {
                 change("forfeitGame(input: { gameId: %s, winnerSideId: %s })".formatted(gameId, homeSide));
             }

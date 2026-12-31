@@ -6,14 +6,11 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.common.exception.GameNotFoundException;
-import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
 import com.wilton.playground.common.exception.RefusedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
@@ -503,136 +500,6 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("createScheduledGames.results[1].result.__typename")
                 .entity(String.class)
                 .isEqualTo("CreateScheduledGameResponse");
-    }
-
-    @Test
-    void forfeitGame_happyPath_returnsForfeitGameResponse() {
-        PlaygroundPrincipal p = TestConstants.principal1();
-        setAuthentication(p);
-        stubNoBlockedUsers(p.id());
-        stubGameConverter(GAME_ID);
-        when(scheduleService.forfeitGame(eq(GAME_ID), eq(SIDE_ID), any(PlaygroundPrincipal.class)))
-                .thenReturn(buildGame(GAME_ID));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          forfeitGame(input: { gameId: "200", winnerSideId: "300" }) {
-                            __typename
-                            ... on ForfeitGameResponse { game { id } }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("forfeitGame.__typename")
-                .entity(String.class)
-                .isEqualTo("ForfeitGameResponse")
-                .path("forfeitGame.game.id")
-                .entity(String.class)
-                .isEqualTo("200");
-    }
-
-    @Test
-    void forfeitGame_gameNotFound_returnsGameNotFoundError() {
-        PlaygroundPrincipal p = TestConstants.principal1();
-        setAuthentication(p);
-        stubNoBlockedUsers(p.id());
-        when(scheduleService.forfeitGame(eq(GAME_ID), eq(SIDE_ID), any(PlaygroundPrincipal.class)))
-                .thenThrow(new GameNotFoundException());
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          forfeitGame(input: { gameId: "200", winnerSideId: "300" }) {
-                            __typename
-                            ... on GameNotFoundError { message gameId }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("forfeitGame.__typename")
-                .entity(String.class)
-                .isEqualTo("GameNotFoundError")
-                .path("forfeitGame.gameId")
-                .entity(String.class)
-                .isEqualTo("200");
-    }
-
-    @Test
-    void forfeitGame_sideNotFound_isRefused() {
-        PlaygroundPrincipal p = TestConstants.principal1();
-        setAuthentication(p);
-        stubNoBlockedUsers(p.id());
-        when(scheduleService.forfeitGame(eq(GAME_ID), eq(SIDE_ID), any(PlaygroundPrincipal.class)))
-                .thenThrow(new ResourceNotFoundException("game-side", "id", SIDE_ID));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          forfeitGame(input: { gameId: "200", winnerSideId: "300" }) {
-                            __typename
-                          }
-                        }
-                        """)
-                .execute()
-                .path("forfeitGame.__typename")
-                .entity(String.class)
-                .isEqualTo("RefusedError");
-    }
-
-    @Test
-    void forfeitGame_invalidStatusTransition_returnsInvalidGameStatusTransitionError() {
-        PlaygroundPrincipal p = TestConstants.principal1();
-        setAuthentication(p);
-        stubNoBlockedUsers(p.id());
-        when(scheduleService.forfeitGame(eq(GAME_ID), eq(SIDE_ID), any(PlaygroundPrincipal.class)))
-                .thenThrow(new InvalidGameStatusTransitionException(GameStatus.FORFEITED));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          forfeitGame(input: { gameId: "200", winnerSideId: "300" }) {
-                            __typename
-                            ... on InvalidGameStatusTransitionError { message currentStatus }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("forfeitGame.__typename")
-                .entity(String.class)
-                .isEqualTo("InvalidGameStatusTransitionError")
-                .path("forfeitGame.currentStatus")
-                .entity(String.class)
-                .isEqualTo("FORFEITED");
-    }
-
-    @Test
-    void forfeitGame_leagueArchived_returnsLeagueArchivedError() {
-        PlaygroundPrincipal p = TestConstants.principal1();
-        setAuthentication(p);
-        stubNoBlockedUsers(p.id());
-        when(scheduleService.forfeitGame(eq(GAME_ID), eq(SIDE_ID), any(PlaygroundPrincipal.class)))
-                .thenThrow(new LeagueArchivedException(7L));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          forfeitGame(input: { gameId: "200", winnerSideId: "300" }) {
-                            __typename
-                            ... on LeagueArchivedError { message leagueId }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("forfeitGame.__typename")
-                .entity(String.class)
-                .isEqualTo("LeagueArchivedError")
-                .path("forfeitGame.leagueId")
-                .entity(String.class)
-                .isEqualTo("7")
-                .path("forfeitGame.message")
-                .entity(String.class)
-                .isEqualTo("League 7 is archived");
     }
 
     @Test

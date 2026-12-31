@@ -16,15 +16,20 @@ import org.junit.jupiter.api.Test;
 class WhoSettlesAResultIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static final String REPORT = "REPORT_RESULT";
+    private static final String SETTLE = "SETTLE_RESULT";
     private static final String CONFIRM = "CONFIRM_RESULT";
     private static final String DISPUTE = "DISPUTE_RESULT";
+    private static final String WITHDRAW = "WITHDRAW_RESULT";
     private static final String REOPEN = "REOPEN_RESULT";
     private static final String FORFEIT = "FORFEIT";
+    private static final List<String> ACTS = List.of(REPORT, SETTLE, CONFIRM, DISPUTE, WITHDRAW, REOPEN, FORFEIT);
 
     private enum Person {
         ORGANIZATION_ADMIN,
         LEAGUE_ADMIN,
         ADMIN_WHO_PLAYS_FOR_THE_REDS,
+        SCOREKEEPER,
+        SCOREKEEPER_WHO_PLAYS_FOR_THE_REDS,
         REDS_CAPTAIN,
         REDS_PLAYER,
         BLUES_CAPTAIN,
@@ -67,6 +72,10 @@ class WhoSettlesAResultIntegrationTest extends AbstractGameRecordingIntegrationT
         }
         makeAdmin(Person.LEAGUE_ADMIN);
         makeAdmin(Person.ADMIN_WHO_PLAYS_FOR_THE_REDS);
+        for (Person scorekeeper : List.of(Person.SCOREKEEPER, Person.SCOREKEEPER_WHO_PLAYS_FOR_THE_REDS)) {
+            leagues.changeRole(leagueId, of(scorekeeper).id(), "SCOREKEEPER");
+        }
+        playsFor(Person.SCOREKEEPER_WHO_PLAYS_FOR_THE_REDS, redsId);
         captains(Person.REDS_CAPTAIN, redsId);
         captains(Person.BLUES_CAPTAIN, bluesId);
         playsFor(Person.REDS_PLAYER, redsId);
@@ -88,10 +97,12 @@ class WhoSettlesAResultIntegrationTest extends AbstractGameRecordingIntegrationT
     }
 
     @Test
-    void bothTeamsAndTheAdminsReport() {
+    void bothTeams_theAdmins_andTheScorekeepersReport() {
         assertOnly(
                 with(
                         ADMINS,
+                        Person.SCOREKEEPER,
+                        Person.SCOREKEEPER_WHO_PLAYS_FOR_THE_REDS,
                         Person.REDS_CAPTAIN,
                         Person.REDS_PLAYER,
                         Person.BLUES_CAPTAIN,
@@ -103,45 +114,59 @@ class WhoSettlesAResultIntegrationTest extends AbstractGameRecordingIntegrationT
     }
 
     @Test
-    void theOtherCaptainAndEveryAdminConfirm() {
-        assertOnly(with(ADMINS, Person.BLUES_CAPTAIN), CONFIRM, confirm(), () -> reportedBy(Person.REDS_CAPTAIN));
+    void whatAnAdminOrAScorekeeperOfNeitherTeamReports_isSettled() {
+        for (Person person : List.of(
+                Person.ORGANIZATION_ADMIN,
+                Person.LEAGUE_ADMIN,
+                Person.ADMIN_WHO_PLAYS_FOR_THE_REDS,
+                Person.SCOREKEEPER,
+                Person.SCOREKEEPER_WHO_PLAYS_FOR_THE_REDS,
+                Person.REDS_CAPTAIN)) {
+            startOver();
+            boolean settles = ADMINS.contains(person) || person == Person.SCOREKEEPER;
+            assertThat(can(of(person), gameId, SETTLE)).as("%s", person).isEqualTo(settles);
+
+            reportedBy(person);
+
+            assertThat(statusOf(gameId)).as("%s", person).isEqualTo(settles ? "FINALIZED" : "COMPLETE");
+        }
     }
 
     @Test
-    void reportedByAPlayerOfBothTeams_onlyAnAdminConfirms() {
-        assertOnly(ADMINS, CONFIRM, confirm(), () -> reportedBy(Person.PLAYER_OF_BOTH));
-    }
-
-    @Test
-    void reportedByAnAdminWhoPlays_everyAdminConfirms_andTheOtherCaptain() {
+    void theOtherCaptain_theScorekeeper_andEveryAdminConfirm() {
         assertOnly(
-                with(ADMINS, Person.BLUES_CAPTAIN),
+                with(ADMINS, Person.SCOREKEEPER, Person.BLUES_CAPTAIN),
                 CONFIRM,
                 confirm(),
-                () -> reportedBy(Person.ADMIN_WHO_PLAYS_FOR_THE_REDS));
-    }
-
-    @Test
-    void reportedByAnAdminOfNeitherTeam_eitherCaptainConfirms() {
-        assertOnly(
-                with(ADMINS, Person.REDS_CAPTAIN, Person.BLUES_CAPTAIN),
-                CONFIRM,
-                confirm(),
-                () -> reportedBy(Person.LEAGUE_ADMIN));
-    }
-
-    @Test
-    void bothCaptainsAndEveryAdminDispute() {
-        assertOnly(
-                with(ADMINS, Person.REDS_CAPTAIN, Person.BLUES_CAPTAIN),
-                DISPUTE,
-                "disputeGameResult(input: { gameId: %s })".formatted(gameId),
                 () -> reportedBy(Person.REDS_CAPTAIN));
     }
 
     @Test
+    void theOtherTeamObjects_andNobodyElse() {
+        assertOnly(
+                EnumSet.of(Person.BLUES_CAPTAIN, Person.BLUES_PLAYER),
+                DISPUTE,
+                LeagueTestFixtures.dispute(gameId),
+                () -> reportedBy(Person.REDS_CAPTAIN));
+    }
+
+    @Test
+    void whoReported_andTheirCaptain_takeItBack() {
+        assertOnly(
+                EnumSet.of(Person.REDS_CAPTAIN, Person.REDS_PLAYER),
+                WITHDRAW,
+                LeagueTestFixtures.withdraw(gameId),
+                () -> reportedBy(Person.REDS_PLAYER));
+    }
+
+    @Test
+    void everyAdminReopensWhatWaits_andNobodyElse() {
+        assertOnly(ADMINS, REOPEN, LeagueTestFixtures.reopen(gameId), () -> reportedBy(Person.REDS_CAPTAIN));
+    }
+
+    @Test
     void everyAdminReopens_andNobodyElse() {
-        assertOnly(ADMINS, REOPEN, "voidGameResult(input: { gameId: %s, reason: \"Wrong\" })".formatted(gameId), () -> {
+        assertOnly(ADMINS, REOPEN, LeagueTestFixtures.reopen(gameId), () -> {
             reportedBy(Person.REDS_CAPTAIN);
             change(of(Person.LEAGUE_ADMIN), confirm());
         });
@@ -153,12 +178,13 @@ class WhoSettlesAResultIntegrationTest extends AbstractGameRecordingIntegrationT
     }
 
     @Test
-    void whoCaptainsBothTeams_reportsAndDisputes_butNeverConfirms() {
+    void whoCaptainsBothTeams_reportsAndTakesBack_butNeverConfirmsNorObjects() {
         captains(Person.REDS_CAPTAIN, bluesId);
 
         assertAnswer(Person.REDS_CAPTAIN, REPORT, report(), true);
         assertAnswer(Person.REDS_CAPTAIN, CONFIRM, confirm(), false);
-        assertAnswer(Person.REDS_CAPTAIN, DISPUTE, "disputeGameResult(input: { gameId: %s })".formatted(gameId), true);
+        assertAnswer(Person.REDS_CAPTAIN, DISPUTE, LeagueTestFixtures.dispute(gameId), false);
+        assertAnswer(Person.REDS_CAPTAIN, WITHDRAW, LeagueTestFixtures.withdraw(gameId), true);
         reportedBy(Person.BLUES_PLAYER);
         assertAnswer(Person.REDS_CAPTAIN, CONFIRM, confirm(), false);
     }
@@ -178,17 +204,21 @@ class WhoSettlesAResultIntegrationTest extends AbstractGameRecordingIntegrationT
     @Test
     void whenAnActIsPossible_theButtonSaysSo() {
         Person admin = Person.LEAGUE_ADMIN;
-        assertPossible(admin, REPORT, FORFEIT);
+        assertPossible(admin, REPORT, SETTLE, FORFEIT);
+        assertPossible(Person.REDS_CAPTAIN, REPORT);
 
         reportedBy(Person.REDS_CAPTAIN);
-        assertPossible(admin, REPORT, CONFIRM, DISPUTE, FORFEIT);
+        assertPossible(admin, REPORT, SETTLE, CONFIRM, REOPEN, FORFEIT);
+        assertPossible(Person.REDS_CAPTAIN, REPORT, WITHDRAW);
+        assertPossible(Person.BLUES_CAPTAIN, REPORT, CONFIRM, DISPUTE);
 
         change(of(admin), confirm());
-        assertPossible(admin, REOPEN);
+        assertPossible(admin, REPORT, SETTLE, REOPEN);
+        assertPossible(Person.BLUES_CAPTAIN);
 
         startOver();
         change(of(admin), forfeit());
-        assertPossible(admin);
+        assertPossible(admin, REOPEN);
 
         startOver();
         change(of(admin), "archiveLeague(leagueId: %s)".formatted(leagueId));
@@ -210,7 +240,7 @@ class WhoSettlesAResultIntegrationTest extends AbstractGameRecordingIntegrationT
         String report = LeagueTestFixtures.report(groupGame, sides.getFirst(), 3, sides.getLast(), 1);
 
         for (Account person : List.of(played, of(Person.ORGANIZATION_ADMIN))) {
-            for (String action : List.of(REPORT, CONFIRM, DISPUTE, REOPEN, FORFEIT)) {
+            for (String action : ACTS) {
                 assertThat(can(person, groupGame, action)).as(action).isFalse();
             }
             assertRefused(person, report);
@@ -222,7 +252,8 @@ class WhoSettlesAResultIntegrationTest extends AbstractGameRecordingIntegrationT
         String asked = "a: can(action: START) b: can(action: ENTER_STATS)";
         String withTheResult = asked
                 + " c: can(action: REPORT_RESULT) d: can(action: CONFIRM_RESULT) e: can(action: DISPUTE_RESULT)"
-                + " f: can(action: REOPEN_RESULT) g: can(action: FORFEIT)";
+                + " f: can(action: REOPEN_RESULT) g: can(action: FORFEIT) h: can(action: SETTLE_RESULT)"
+                + " i: can(action: WITHDRAW_RESULT)";
         assertCostsOneStatementMore(1, asked, withTheResult);
 
         for (int more = 0; more < 4; more++) {
@@ -272,8 +303,7 @@ class WhoSettlesAResultIntegrationTest extends AbstractGameRecordingIntegrationT
     }
 
     private void assertPossible(Person person, String... expected) {
-        assertThat(List.of(REPORT, CONFIRM, DISPUTE, REOPEN, FORFEIT).stream()
-                        .filter(action -> can(of(person), gameId, action)))
+        assertThat(ACTS.stream().filter(action -> can(of(person), gameId, action)))
                 .containsExactly(expected);
     }
 
@@ -282,7 +312,13 @@ class WhoSettlesAResultIntegrationTest extends AbstractGameRecordingIntegrationT
                 .get("can");
     }
 
+    private String statusOf(String gameId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT game_status FROM game WHERE id = ?", String.class, Long.valueOf(gameId));
+    }
+
     private void startOver() {
+        jdbcTemplate.update("DELETE FROM game_change WHERE game_id = ?", Long.valueOf(gameId));
         jdbcTemplate.update("DELETE FROM game_result WHERE id = ?", Long.valueOf(gameId));
         jdbcTemplate.update("UPDATE game SET game_status = 'SCHEDULED' WHERE id = ?", Long.valueOf(gameId));
     }
@@ -296,11 +332,11 @@ class WhoSettlesAResultIntegrationTest extends AbstractGameRecordingIntegrationT
     }
 
     private String confirm() {
-        return "confirmGameResult(input: { gameId: %s })".formatted(gameId);
+        return LeagueTestFixtures.confirm(gameId, redsSideId, 3, bluesSideId, 1);
     }
 
     private String forfeit() {
-        return "forfeitGame(input: { gameId: %s, winnerSideId: %s })".formatted(gameId, redsSideId);
+        return LeagueTestFixtures.forfeit(gameId, redsSideId);
     }
 
     private void makeAdmin(Person person) {

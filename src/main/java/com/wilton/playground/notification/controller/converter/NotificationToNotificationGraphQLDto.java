@@ -14,8 +14,8 @@ import com.wilton.playground.notification.controller.dto.GameReminderNotificatio
 import com.wilton.playground.notification.controller.dto.GameRescheduledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultConfirmedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultDisputedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameResultReopenedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultReportedNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.GameResultVoidedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResumedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameScheduledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameStartedNotificationGraphQLDto;
@@ -238,11 +238,11 @@ public class NotificationToNotificationGraphQLDto implements Converter<Notificat
                 dto.setNote(stringOrNull(source, "note"));
                 yield dto;
             }
-            case GAME_RESULT_VOIDED -> {
-                GameResultVoidedNotificationGraphQLDto dto = new GameResultVoidedNotificationGraphQLDto();
+            case GAME_RESULT_REOPENED -> {
+                GameResultReopenedNotificationGraphQLDto dto = new GameResultReopenedNotificationGraphQLDto();
                 setCommonFields(dto, source);
                 dto.setGameId(longOrNull(source, "gameId"));
-                dto.setVoidedById(longOrNull(source, "voidedById"));
+                dto.setReopenedById(longOrNull(source, "reopenedById"));
                 dto.setReason(stringOrNull(source, "reason"));
                 yield dto;
             }

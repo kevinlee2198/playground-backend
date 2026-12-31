@@ -200,11 +200,36 @@ final class LeagueTestFixtures {
     }
 
     static String report(Object gameId, Object homeSideId, int home, Object awaySideId, int away) {
+        return withTotals("reportGameResult", gameId, homeSideId, home, awaySideId, away);
+    }
+
+    static String confirm(Object gameId, Object homeSideId, int home, Object awaySideId, int away) {
+        return withTotals("confirmGameResult", gameId, homeSideId, home, awaySideId, away);
+    }
+
+    private static String withTotals(
+            String mutation, Object gameId, Object homeSideId, int home, Object awaySideId, int away) {
         return """
-                reportGameResult(input: {
+                %s(input: {
                   gameId: "%s",
                   totals: [{ sideId: "%s", total: %d }, { sideId: "%s", total: %d }]
-                })""".formatted(gameId, homeSideId, home, awaySideId, away);
+                })""".formatted(mutation, gameId, homeSideId, home, awaySideId, away);
+    }
+
+    static String dispute(Object gameId) {
+        return "disputeGameResult(input: { gameId: \"%s\" })".formatted(gameId);
+    }
+
+    static String withdraw(Object gameId) {
+        return "withdrawGameResult(input: { gameId: \"%s\" })".formatted(gameId);
+    }
+
+    static String reopen(Object gameId) {
+        return "reopenGameResult(input: { gameId: \"%s\", reason: \"Wrong score\" })".formatted(gameId);
+    }
+
+    static String forfeit(Object gameId, Object winnerSideId) {
+        return "forfeitGame(input: { gameId: \"%s\", winnerSideId: %s })".formatted(gameId, winnerSideId);
     }
 
     String shareInviteLink(String refField, String communityId) {

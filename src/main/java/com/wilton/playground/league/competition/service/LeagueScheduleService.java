@@ -16,7 +16,5 @@ public interface LeagueScheduleService {
 
     int MAX_SCHEDULED_GAMES_BATCH = 50;
 
-    Game forfeitGame(Long gameId, Long winnerSideId, PlaygroundPrincipal principal);
-
     GameSide refreshSideFromTeam(Long sideId, PlaygroundPrincipal principal);
 }

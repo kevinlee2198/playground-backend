@@ -66,51 +66,39 @@ class StatPolicyIntegrationTest extends AbstractIntegrationTest {
         boolean player = column.athleteMayEnter();
 
         SoftAssertions.assertSoftly(softly -> {
-            for (boolean resultReported : resultReportedValues(column)) {
-                TableCheck check = new TableCheck(softly, column, resultReported);
-                check.mayEnterAsStaff(Person.OWNER, GameBelongsTo.NOTHING, staff);
-                check.mayEnterAsStaff(Person.EDITOR, GameBelongsTo.NOTHING, staff);
-                check.mayEnterAsStaff(Person.OWNER_IN_THE_GROUP, GameBelongsTo.GROUP, staff);
-                check.mayEnterAsStaff(Person.EDITOR_IN_THE_GROUP, GameBelongsTo.GROUP, staff);
-                check.mayEnterAsStaff(Person.GROUP_ADMIN, GameBelongsTo.GROUP, staff);
-                check.mayEnterAsStaff(Person.LEAGUE_ADMIN, GameBelongsTo.SEASON, staff);
+            TableCheck check = new TableCheck(softly, column);
+            check.mayEnterAsStaff(Person.OWNER, GameBelongsTo.NOTHING, staff);
+            check.mayEnterAsStaff(Person.EDITOR, GameBelongsTo.NOTHING, staff);
+            check.mayEnterAsStaff(Person.OWNER_IN_THE_GROUP, GameBelongsTo.GROUP, staff);
+            check.mayEnterAsStaff(Person.EDITOR_IN_THE_GROUP, GameBelongsTo.GROUP, staff);
+            check.mayEnterAsStaff(Person.GROUP_ADMIN, GameBelongsTo.GROUP, staff);
+            check.mayEnterAsStaff(Person.LEAGUE_ADMIN, GameBelongsTo.SEASON, staff);
 
-                check.mayEnterAsStaff(Person.OWNER, GameBelongsTo.GROUP, false);
-                check.mayEnterAsStaff(Person.EDITOR, GameBelongsTo.GROUP, false);
-                check.mayEnterAsStaff(Person.OWNER, GameBelongsTo.SEASON, false);
-                check.mayEnterAsStaff(Person.EDITOR, GameBelongsTo.SEASON, false);
+            check.mayEnterAsStaff(Person.OWNER, GameBelongsTo.GROUP, false);
+            check.mayEnterAsStaff(Person.EDITOR, GameBelongsTo.GROUP, false);
+            check.mayEnterAsStaff(Person.OWNER, GameBelongsTo.SEASON, false);
+            check.mayEnterAsStaff(Person.EDITOR, GameBelongsTo.SEASON, false);
 
-                check.mayEnter(Person.PARTICIPANT, "OPEN", Person.PARTICIPANT, player);
-                check.mayEnter(Person.PARTICIPANT, "OPEN", Person.OTHER_PARTICIPANT, player);
-                check.mayEnter(Person.PARTICIPANT, "SELF_REPORT", Person.PARTICIPANT, player);
-                check.mayEnter(Person.PARTICIPANT, "SELF_REPORT", Person.OTHER_PARTICIPANT, false);
-                check.mayEnter(Person.PARTICIPANT, "MANAGER_ONLY", Person.PARTICIPANT, false);
+            check.mayEnter(Person.PARTICIPANT, "OPEN", Person.PARTICIPANT, player);
+            check.mayEnter(Person.PARTICIPANT, "OPEN", Person.OTHER_PARTICIPANT, player);
+            check.mayEnter(Person.PARTICIPANT, "SELF_REPORT", Person.PARTICIPANT, player);
+            check.mayEnter(Person.PARTICIPANT, "SELF_REPORT", Person.OTHER_PARTICIPANT, false);
+            check.mayEnter(Person.PARTICIPANT, "MANAGER_ONLY", Person.PARTICIPANT, false);
 
-                check.mayEnter(Person.STRANGER, "OPEN", Person.PARTICIPANT, false);
-                check.mayEnter(Person.STRANGER, "SELF_REPORT", Person.STRANGER, false);
-                check.mayEnter(Person.SIGNED_OUT, "OPEN", Person.PARTICIPANT, false);
-            }
+            check.mayEnter(Person.STRANGER, "OPEN", Person.PARTICIPANT, false);
+            check.mayEnter(Person.STRANGER, "SELF_REPORT", Person.STRANGER, false);
+            check.mayEnter(Person.SIGNED_OUT, "OPEN", Person.PARTICIPANT, false);
         });
-    }
-
-    private static List<Boolean> resultReportedValues(Column column) {
-        return switch (column) {
-            case SCHEDULED_NO_RESULT -> List.of(false);
-            case SCHEDULED_RESULT_REPORTED -> List.of(true);
-            case IN_PROGRESS, COMPLETE, FINALIZED, CANCELLED, FORFEITED -> List.of(true, false);
-        };
     }
 
     private final class TableCheck {
 
         private final SoftAssertions softly;
         private final Column column;
-        private final boolean resultReported;
 
-        private TableCheck(SoftAssertions softly, Column column, boolean resultReported) {
+        private TableCheck(SoftAssertions softly, Column column) {
             this.softly = softly;
             this.column = column;
-            this.resultReported = resultReported;
         }
 
         private void mayEnterAsStaff(Person caller, GameBelongsTo belongsTo, boolean expected) {
@@ -139,8 +127,8 @@ class StatPolicyIntegrationTest extends AbstractIntegrationTest {
             softly.assertThat(permissionService.hasPermission(
                             principal, new PermissionActionsOnResource(row, READ, CREATE, UPDATE, DELETE)))
                     .as(
-                            "%s on the row of %s, game of %s, %s, %s, result reported: %s",
-                            caller, target, belongsTo, statEntryMode, column.gameStatus(), resultReported)
+                            "%s on the row of %s, game of %s, %s, %s",
+                            caller, target, belongsTo, statEntryMode, column.gameStatus())
                     .isEqualTo(Map.of(READ, true, CREATE, expected, UPDATE, expected, DELETE, false));
         }
 
@@ -152,7 +140,6 @@ class StatPolicyIntegrationTest extends AbstractIntegrationTest {
                                     List.of(Person.EDITOR.id),
                                     List.of(Person.PARTICIPANT.id, Person.OTHER_PARTICIPANT.id),
                                     column.gameStatus().name(),
-                                    resultReported,
                                     statEntryMode,
                                     target.id),
                             belongsTo == GameBelongsTo.GROUP ? GROUP_ID : null,

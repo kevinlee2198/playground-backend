@@ -224,7 +224,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
         String gameId = logTennisSingles(logger, guest("Dave"), guest("Ann"), true);
 
         Map<String, Object> game = readSingles(logger, gameId);
-        assertThat(game).containsEntry("can", true).containsEntry("outcome", "SCORE_ENTERED");
+        assertThat(game).containsEntry("can", true).containsEntry("result", Map.of("state", "FINAL"));
         List<Map<String, Object>> sides = listOf(game.get("sides"));
         assertThat(sides)
                 .extracting(GameRecordingIntegrationTest::guestNamesOf)
@@ -523,7 +523,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
                 .document("""
                         query {
                           game(id: %s) {
-                            outcome
+                            result { state }
                             can(action: DELETE)
                             sides {
                               athletes { person { name user { id } } }

@@ -55,8 +55,3 @@ type GameNotFoundError implements Error {
   message: String!
   gameId: ID!
 }
-
-type InvalidGameStatusTransitionError implements Error {
-  message: String!
-  currentStatus: GameStatus!
-}

@@ -3,11 +3,14 @@ package com.wilton.playground.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import reactor.core.Disposable;
@@ -20,6 +23,7 @@ class GameResultReadGateIntegrationTest extends AbstractIntegrationTest {
     private static final String MEMBER_SUB = "result-gate-member";
 
     private HttpGraphQlTester admin;
+    private HttpGraphQlTester homeCaptain;
     private HttpGraphQlTester member;
     private HttpGraphQlTester standIn;
     private Long memberId;
@@ -30,7 +34,7 @@ class GameResultReadGateIntegrationTest extends AbstractIntegrationTest {
     @BeforeEach
     void seedReportedGameInUnlistedLeague() {
         admin = provisionedTester("result-gate-admin");
-        HttpGraphQlTester homeCaptain = provisionedTester("result-gate-home");
+        homeCaptain = provisionedTester("result-gate-home");
         HttpGraphQlTester awayCaptain = provisionedTester("result-gate-away");
         member = provisionedTester(MEMBER_SUB);
         standIn = provisionedTester("result-gate-stand-in");
@@ -52,33 +56,24 @@ class GameResultReadGateIntegrationTest extends AbstractIntegrationTest {
         fixtures.rosterAndCaptain(bluesId, fixtures.memberId(leagueId, memberId), null);
         gameId = fixtures.scheduleGameThatHasBegun(seasonId, redsId, bluesId, "PUBLIC");
 
-        fixtures.reportWithScore(
-                homeCaptain, gameId, fixtures.sideId(gameId, "Reds"), 90, fixtures.sideId(gameId, "Blues"), 80);
+        report(homeCaptain);
     }
 
     @Test
-    void standInWhoIsNotInTheUnlistedLeague_getsNullResultAndNonLeagueOutcome() {
+    void whoSeesTheGame_seesItsResult_alsoAStandInWhoIsNotInTheUnlistedLeague() {
         RosterMutations.sideFrom(
                 admin, RosterMutations.addToTeam(gameId, fixtures.sideId(gameId, "Blues"), getCurrentUserId(standIn)));
 
-        resultAndOutcome(standIn)
-                .path("game.result")
-                .valueIsNull()
-                .path("game.outcome")
-                .entity(String.class)
-                .isEqualTo("SCORE_ENTERED");
-    }
-
-    @Test
-    void member_seesResultAndReportedOutcome() {
-        resultAndOutcome(member)
-                .path("game.result.reportedAt")
-                .hasValue()
-                .path("game.result.reportedBy.id")
-                .hasValue()
-                .path("game.outcome")
-                .entity(String.class)
-                .isEqualTo("REPORTED_AWAITING_CONFIRM");
+        for (HttpGraphQlTester reader : List.of(member, standIn)) {
+            GraphQlTester.Response response =
+                    reader.document("""
+                            query { game(id: "%s") { result { state isStated } } }
+                            """.formatted(gameId)).execute();
+            response.errors().verify();
+            response.path("game.result")
+                    .entity(new ParameterizedTypeReference<Map<String, Object>>() {})
+                    .isEqualTo(Map.of("state", "NOT_CONFIRMED", "isStated", false));
+        }
     }
 
     @Test
@@ -89,7 +84,7 @@ class GameResultReadGateIntegrationTest extends AbstractIntegrationTest {
                         subscription {
                           gameEvents(gameId: %s) {
                             ... on GameChangedEvent {
-                              game { league { id } viewerLeagueRole result { reportedAt } outcome }
+                              game { league { id } viewerLeagueRole result { state } }
                             }
                           }
                         }
@@ -101,7 +96,7 @@ class GameResultReadGateIntegrationTest extends AbstractIntegrationTest {
         try {
             Thread.sleep(SUBSCRIPTION_SETUP_MILLIS);
 
-            executeGameTransition("startGame", "StartGameResponse");
+            MemberTestFixtures.does(homeCaptain, LeagueTestFixtures.withdraw(gameId));
             GraphQlTester.Response first = pushes.poll(PUSH_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
             assertThat(first).as("first push").isNotNull();
             first.path("gameEvents.game.league.id")
@@ -110,44 +105,26 @@ class GameResultReadGateIntegrationTest extends AbstractIntegrationTest {
                     .path("gameEvents.game.viewerLeagueRole")
                     .entity(String.class)
                     .isEqualTo("PARTICIPANT")
-                    .path("gameEvents.game.result.reportedAt")
-                    .hasValue();
+                    .path("gameEvents.game.result")
+                    .valueIsNull();
 
             fixtures.removeMember(leagueId, memberId);
 
-            executeGameTransition("endGame", "EndGameResponse");
+            MemberTestFixtures.does(admin, "startGame(input: { id: %s })".formatted(gameId));
             GraphQlTester.Response second = pushes.poll(PUSH_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
             assertThat(second).as("second push").isNotNull();
             second.path("gameEvents.game.league")
                     .valueIsNull()
                     .path("gameEvents.game.viewerLeagueRole")
-                    .valueIsNull()
-                    .path("gameEvents.game.result")
                     .valueIsNull();
-            String outcome =
-                    second.path("gameEvents.game.outcome").entity(String.class).get();
-            assertThat(outcome).isEqualTo("SCORE_ENTERED");
         } finally {
             subscription.dispose();
         }
     }
 
-    private void executeGameTransition(String mutation, String responseType) {
-        admin.document("""
-                        mutation { %s(input: { id: %s }) { __typename } }
-                        """.formatted(mutation, gameId))
-                .execute()
-                .path(mutation + ".__typename")
-                .entity(String.class)
-                .isEqualTo(responseType);
-    }
-
-    private GraphQlTester.Response resultAndOutcome(GraphQlTester tester) {
-        GraphQlTester.Response response = tester.document("""
-                        query { game(id: "%s") { outcome result { reportedAt reportedBy { id } } } }
-                        """.formatted(gameId)).execute();
-        response.errors().verify();
-        return response;
+    private void report(HttpGraphQlTester reporter) {
+        fixtures.reportWithScore(
+                reporter, gameId, fixtures.sideId(gameId, "Reds"), 90, fixtures.sideId(gameId, "Blues"), 80);
     }
 
     private HttpGraphQlTester provisionedTester(String keycloakSub) {

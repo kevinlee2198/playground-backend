@@ -321,14 +321,6 @@ class RosterTestFixtures {
                 """, sideId);
     }
 
-    Long auditedWinner(Long gameId, String action) {
-        return jdbc.queryForObject(
-                "SELECT winner_side_id FROM game_result_audit WHERE game_id = ? AND action = ?",
-                Long.class,
-                gameId,
-                action);
-    }
-
     List<Map<String, Object>> savedSidesAthletesAndScores() {
         return Stream.of(
                         "SELECT * FROM game_side ORDER BY id",

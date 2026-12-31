@@ -25,21 +25,21 @@ import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.WrongStateException;
-import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.AudienceOfGame;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameResult;
 import com.wilton.playground.core.domain.LeagueOfGame;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.repository.GameResultRepository;
 import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameEventPublisher;
-import com.wilton.playground.core.service.GameFinalizationHook;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameWriteGate;
@@ -48,7 +48,6 @@ import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -73,10 +72,7 @@ class GameLifecycleServiceImplTest {
     private GameEventPublisher gameEventPublisher;
 
     @Mock
-    private GameFinalizationHook hookA;
-
-    @Mock
-    private GameFinalizationHook hookB;
+    private GameResultRepository gameResultRepository;
 
     @Mock
     private GameWriteGate gameWriteGate;
@@ -94,205 +90,10 @@ class GameLifecycleServiceImplTest {
                 gameRepository,
                 applicationEventPublisher,
                 gameEventPublisher,
-                List.of(hookA, hookB),
+                new GameResultWriter(gameRepository, gameResultRepository),
                 gameWriteGate,
                 gameActions,
                 gameCommands);
-    }
-
-    @Nested
-    class InternalSteps {
-
-        @Test
-        void finalizeForConfirmedResult_unfinalizeForVoidedResult_neverCallTheGate() {
-            Game confirmed = createGame(1L, 1L, GameStatus.COMPLETE);
-            Game voided = createGame(2L, 1L, GameStatus.FINALIZED);
-            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(confirmed));
-            when(gameRepository.findWithLockById(2L)).thenReturn(Optional.of(voided));
-            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
-
-            lifecycleService.finalizeForConfirmedResult(1L);
-            lifecycleService.unfinalizeForVoidedResult(2L, 9L);
-
-            assertThat(List.of(confirmed, voided))
-                    .extracting(Game::getGameStatus)
-                    .containsExactly(GameStatus.FINALIZED, GameStatus.COMPLETE);
-            verifyNoInteractions(gameWriteGate);
-        }
-    }
-
-    @Nested
-    class FinalizeForConfirmedResult {
-
-        @Test
-        void finalizeForConfirmedResult_movesScheduledToFinalized_withoutCerbos() {
-            Game game = createGame(1L, 1L, GameStatus.SCHEDULED);
-            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
-            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
-
-            Game result = lifecycleService.finalizeForConfirmedResult(1L);
-
-            assertThat(result.getGameStatus()).isEqualTo(GameStatus.FINALIZED);
-            verifyNoInteractions(gameActions);
-            verify(gameEventPublisher).pushGameChanged(1L);
-            verifyNoMoreInteractions(gameEventPublisher);
-        }
-
-        @Test
-        void finalizeForConfirmedResult_locksGameFirst() {
-            Game game = createGame(1L, 1L, GameStatus.COMPLETE);
-            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
-            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
-
-            lifecycleService.finalizeForConfirmedResult(1L);
-
-            InOrder order = inOrder(gameRepository);
-            order.verify(gameRepository).findWithLockById(1L);
-            order.verify(gameRepository).save(game);
-            verify(gameRepository, never()).findById(any());
-        }
-
-        @Test
-        void finalizeForConfirmedResult_missingGame_throwsResourceNotFound() {
-            when(gameRepository.findWithLockById(999L)).thenReturn(Optional.empty());
-
-            assertThatThrownBy(() -> lifecycleService.finalizeForConfirmedResult(999L))
-                    .isInstanceOf(ResourceNotFoundException.class);
-            verifyNoInteractions(applicationEventPublisher, gameEventPublisher);
-        }
-
-        @Test
-        void finalizeForConfirmedResult_alreadyFinalized_throwsAndDoesNotPublish() {
-            Game game = createGame(1L, 1L, GameStatus.FINALIZED);
-            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
-
-            assertThatThrownBy(() -> lifecycleService.finalizeForConfirmedResult(1L))
-                    .isInstanceOf(InvalidGameStatusTransitionException.class);
-            verify(gameRepository, never()).save(any());
-            verifyNoInteractions(applicationEventPublisher, gameEventPublisher);
-        }
-    }
-
-    @Nested
-    class Forfeit {
-
-        @Test
-        void forfeit_movesTheGameToForfeited_andTellsItsPagesOnce_withoutTheGate() {
-            Game game = createGame(1L, 1L, GameStatus.SCHEDULED);
-            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
-            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
-
-            Game result = lifecycleService.forfeit(1L);
-
-            assertThat(result.getGameStatus()).isEqualTo(GameStatus.FORFEITED);
-            verify(gameEventPublisher).pushGameChanged(1L);
-            verifyNoMoreInteractions(gameEventPublisher);
-            verifyNoInteractions(gameWriteGate);
-        }
-
-        @Test
-        void forfeit_ofAGameThatHasEnded_keepsItsRealEnd() {
-            Instant ended = Instant.parse("2025-06-01T13:30:00Z");
-            Game game = createGame(1L, 1L, GameStatus.COMPLETE);
-            game.setStartedAt(game.getStartDate());
-            game.setEndedAt(ended);
-            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
-            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
-
-            assertThat(lifecycleService.forfeit(1L).getEndedAt()).isEqualTo(ended);
-        }
-
-        @Test
-        void forfeit_ofAGameWhoseStartIsAMomentAhead_doesNotEndItBeforeItStarted() {
-            Instant started = Instant.now().plus(Duration.ofMinutes(1));
-            Game game = createGame(1L, 1L, GameStatus.IN_PROGRESS);
-            game.setStartedAt(started);
-            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
-            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
-
-            assertThat(lifecycleService.forfeit(1L).getEndedAt()).isEqualTo(started);
-        }
-    }
-
-    @Nested
-    class UnfinalizeForVoidedResult {
-
-        @Test
-        void unfinalizeForVoidedResult_runsHooksThenUnfinalizes_withoutCerbos() {
-            Game game = createGame(1L, 1L, GameStatus.FINALIZED);
-            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
-            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
-
-            Game result = lifecycleService.unfinalizeForVoidedResult(1L, 9L);
-
-            InOrder o = inOrder(gameRepository, hookA, hookB);
-            o.verify(gameRepository).findWithLockById(1L);
-            o.verify(hookA).beforeUnfinalize(1L, 9L);
-            o.verify(hookB).beforeUnfinalize(1L, 9L);
-            o.verify(gameRepository).save(game);
-            assertThat(result.getGameStatus()).isEqualTo(GameStatus.COMPLETE);
-            verifyNoInteractions(gameActions);
-            verify(gameEventPublisher).pushGameChanged(1L);
-            verifyNoMoreInteractions(gameEventPublisher);
-        }
-
-        @Test
-        void unfinalizeForVoidedResult_missingGame_throwsResourceNotFound() {
-            when(gameRepository.findWithLockById(999L)).thenReturn(Optional.empty());
-
-            assertThatThrownBy(() -> lifecycleService.unfinalizeForVoidedResult(999L, 9L))
-                    .isInstanceOf(ResourceNotFoundException.class);
-            verifyNoInteractions(hookA, hookB, gameEventPublisher);
-        }
-    }
-
-    @Nested
-    class FinalizationHooks {
-
-        @Test
-        void unfinalizeGameResults_invokesHooksWithPrincipalId() {
-            Game game = createGame(1L, 1L, GameStatus.FINALIZED);
-            when(gameWriteGate.lockForWrite(1L)).thenReturn(Optional.of(locked(game)));
-            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
-            PlaygroundPrincipal owner = TestConstants.principal(1L);
-
-            lifecycleService.unfinalizeGameResults(1L, owner);
-
-            verify(hookA).beforeUnfinalize(1L, owner.id());
-            verify(hookB).beforeUnfinalize(1L, owner.id());
-        }
-
-        @Test
-        void unfinalizeGameResults_hookThrows_propagatesAndDoesNotSaveOrPublish() {
-            Game game = createGame(1L, 1L, GameStatus.FINALIZED);
-            when(gameWriteGate.lockForWrite(1L)).thenReturn(Optional.of(locked(game)));
-            doThrow(new IllegalStateException("boom")).when(hookA).beforeUnfinalize(any(), any());
-
-            assertThatThrownBy(() -> lifecycleService.unfinalizeGameResults(1L, TestConstants.principal(1L)))
-                    .isInstanceOf(IllegalStateException.class);
-
-            verify(gameRepository, never()).save(any());
-            verifyNoInteractions(applicationEventPublisher, gameEventPublisher);
-        }
-
-        @Test
-        void noHooks_unfinalizeStillWorks() {
-            GameLifecycleService withoutHooks = new GameLifecycleServiceImpl(
-                    gameRepository,
-                    applicationEventPublisher,
-                    gameEventPublisher,
-                    List.of(),
-                    gameWriteGate,
-                    gameActions,
-                    gameCommands);
-            Game game = createGame(1L, 1L, GameStatus.FINALIZED);
-            when(gameWriteGate.lockForWrite(1L)).thenReturn(Optional.of(locked(game)));
-            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
-
-            Game result = withoutHooks.unfinalizeGameResults(1L, TestConstants.principal(1L));
-
-            assertThat(result.getGameStatus()).isEqualTo(GameStatus.COMPLETE);
-        }
     }
 
     @Nested
@@ -592,25 +393,41 @@ class GameLifecycleServiceImplTest {
         }
 
         @Test
-        void unfinalize_locksTheParentThenTheGame_thenRequiresUnfinalizeResults_beforeTheHooks() {
+        void unfinalize_locksTheParentThenTheGame_thenRequiresUnfinalizeResults() {
             Game game = createGame(1L, 1L, GameStatus.FINALIZED);
             when(gameWriteGate.lockForWrite(1L)).thenReturn(Optional.of(locked(game)));
             when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
 
             lifecycleService.unfinalizeGameResults(1L, TestConstants.principal(1L));
 
-            verifyRequiredAfterTheLocks(GameAction.UNFINALIZE_RESULTS, game)
-                    .verify(hookA)
-                    .beforeUnfinalize(1L, 1L);
+            verifyRequiredAfterTheLocks(GameAction.UNFINALIZE_RESULTS, game);
         }
 
         @Test
-        void unfinalize_readOnly_hooksNeverRun() {
+        void unfinalize_takesTheConfirmationAway_andLeavesNoEmptyRow() {
+            Game game = createGame(1L, 1L, GameStatus.FINALIZED);
+            GameResult result = new GameResult(1L) {
+                @Override
+                public boolean isNew() {
+                    return false;
+                }
+            };
+            result.confirm(1L, Instant.parse("2025-06-01T15:00:00Z"));
+            when(gameWriteGate.lockForWrite(1L)).thenReturn(Optional.of(locked(game)));
+            when(gameResultRepository.findWithLockById(1L)).thenReturn(Optional.of(result));
+            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            lifecycleService.unfinalizeGameResults(1L, TestConstants.principal(1L));
+
+            verify(gameResultRepository).delete(result);
+        }
+
+        @Test
+        void unfinalize_readOnly_changesNothing() {
             Game game = readOnlyLeagueGame(1L, GameStatus.FINALIZED);
 
             assertReadOnly(() -> lifecycleService.unfinalizeGameResults(1L, TestConstants.principal(1L)));
-            verify(hookA, never()).beforeUnfinalize(any(), any());
-            verify(hookB, never()).beforeUnfinalize(any(), any());
+            verifyNoInteractions(gameResultRepository);
             assertThat(game.getGameStatus()).isEqualTo(GameStatus.FINALIZED);
             verify(gameRepository, never()).save(any());
             verifyNoInteractions(applicationEventPublisher, gameEventPublisher);
@@ -700,12 +517,11 @@ class GameLifecycleServiceImplTest {
         return game;
     }
 
-    private InOrder verifyRequiredAfterTheLocks(GameAction action, Game game) {
-        InOrder order = inOrder(gameWriteGate, gameActions, hookA);
+    private void verifyRequiredAfterTheLocks(GameAction action, Game game) {
+        InOrder order = inOrder(gameWriteGate, gameActions);
         order.verify(gameWriteGate).lockForWrite(1L);
         order.verify(gameActions)
                 .require(eq(Set.of(GameQuestion.ofGame(1L, action))), lockOf(game), eq(TestConstants.principal(1L)));
-        return order;
     }
 
     private static void assertReadOnly(ThrowingCallable call) {

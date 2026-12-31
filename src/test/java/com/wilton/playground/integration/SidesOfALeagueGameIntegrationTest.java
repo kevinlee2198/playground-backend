@@ -119,10 +119,10 @@ class SidesOfALeagueGameIntegrationTest extends AbstractGameRecordingIntegration
         }
 
         @Test
-        void aDisputeTakesTheResultAway_andTheNumbersAreStillNotDeleted() {
+        void reopeningTakesTheResultAway_andTheNumbersAreStillNotDeleted() {
             report(sides);
             assertThat(saveAssists("2")).isEqualTo(StatsTestClient.SAVED);
-            dispute(sides);
+            reopen(sides);
 
             assertRefusedAndNothingLost();
         }
@@ -206,9 +206,9 @@ class SidesOfALeagueGameIntegrationTest extends AbstractGameRecordingIntegration
         }
 
         @Test
-        void aDisputedResult_doesNotLetTheAthleteLeave_butAnAdministratorTakesThemOff() {
+        void aReopenedResult_doesNotLetTheAthleteLeave_butAnAdministratorTakesThemOff() {
             report(sides);
-            dispute(sides);
+            reopen(sides);
 
             assertThat(mayLeave(athlete)).isFalse();
             assertRefused(athlete, rosters.takeOff(sides.first(), athlete.id()));
@@ -332,14 +332,16 @@ class SidesOfALeagueGameIntegrationTest extends AbstractGameRecordingIntegration
     }
 
     private void report(Sides sides) {
+        Account reporter = memberOfTheLeague("league-sides-reporter");
+        leagues.addPlayerToTeam(awayTeamId, leagues.memberId(leagueId, reporter.id()));
         assertThat(mutationTypename(
-                        admin, LeagueTestFixtures.report(sides.gameId(), sides.first(), 3, sides.second(), 1)))
+                        reporter, LeagueTestFixtures.report(sides.gameId(), sides.first(), 3, sides.second(), 1)))
                 .isEqualTo("ReportGameResultResponse");
     }
 
-    private void dispute(Sides sides) {
-        assertThat(mutationTypename(admin, "disputeGameResult(input: { gameId: %s })".formatted(sides.gameId())))
-                .isEqualTo("DisputeGameResultResponse");
+    private void reopen(Sides sides) {
+        assertThat(mutationTypename(admin, LeagueTestFixtures.reopen(sides.gameId())))
+                .isEqualTo("ReopenGameResultResponse");
     }
 
     private String scheduledGame() {

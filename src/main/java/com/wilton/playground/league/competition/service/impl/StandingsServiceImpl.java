@@ -29,10 +29,6 @@ class StandingsServiceImpl implements StandingsService {
 
     private static final Logger log = LoggerFactory.getLogger(StandingsServiceImpl.class);
 
-    private static final String FORFEITED = "FORFEITED";
-    private static final String FORFEIT_WITHOUT_RESULT = "FORFEIT_WITHOUT_RESULT";
-    private static final String NO_SCORE = "NO_SCORE";
-
     private static final Comparator<StandingRow> RANK_ORDER = Comparator.comparing(
                     StandingRow::winPct, Comparator.nullsLast(Comparator.<Double>reverseOrder()))
             .thenComparing(StandingRow::wins, Comparator.reverseOrder())
@@ -67,7 +63,7 @@ class StandingsServiceImpl implements StandingsService {
             rowsByGameId
                     .computeIfAbsent(row.getGameId(), _ -> new ArrayList<>())
                     .add(row);
-            if (!FORFEITED.equals(row.getGameStatus())) {
+            if (!row.getForfeit()) {
                 nonForfeitGameIds.add(row.getGameId());
             }
         }
@@ -83,12 +79,12 @@ class StandingsServiceImpl implements StandingsService {
                 continue;
             }
 
-            boolean forfeited = FORFEITED.equals(gameRows.get(0).getGameStatus());
+            boolean forfeited = gameRows.getFirst().getForfeit();
             GameScoreResult result = forfeited
-                    ? forfeitResult(gameRows.get(0).getForfeitWinnerSideId())
+                    ? new Winner(gameRows.getFirst().getStatedWinnerSideId())
                     : resultsByGameId.getOrDefault(gameId, new NotEntered());
             if (result instanceof NotEntered) {
-                log.warn("standings_game_excluded reason={}", forfeited ? FORFEIT_WITHOUT_RESULT : NO_SCORE);
+                log.warn("standings_game_excluded reason=NO_SCORE");
                 continue;
             }
 
@@ -129,10 +125,6 @@ class StandingsServiceImpl implements StandingsService {
                     team.getId(), team.getName(), 0, stats.wins, stats.losses, stats.ties, played, winPct));
         }
         return rank(unranked);
-    }
-
-    private static GameScoreResult forfeitResult(Long winnerSideId) {
-        return winnerSideId == null ? new NotEntered() : new Winner(winnerSideId);
     }
 
     static List<StandingRow> rank(List<StandingRow> unranked) {

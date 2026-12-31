@@ -74,22 +74,17 @@ class LeagueCaptainDepartureIntegrationTest extends AbstractIntegrationTest {
                 .isZero();
         assertThat(rosters.pointsOfTeams(Long.valueOf(homeSideId), Long.valueOf(awaySideId)))
                 .isEmpty();
-        homeCaptain
-                .document("""
-                        mutation { confirmGameResult(input: { gameId: "%s" }) { __typename } }
-                        """.formatted(reportedGameId))
-                .execute()
-                .path("confirmGameResult.__typename")
-                .entity(String.class)
-                .isEqualTo("InsufficientLeagueRoleError");
-        homeCaptain
-                .document("""
-                        mutation { disputeGameResult(input: { gameId: "%s", note: "wrong" }) { __typename } }
-                        """.formatted(reportedGameId))
-                .execute()
-                .path("disputeGameResult.__typename")
-                .entity(String.class)
-                .isEqualTo("InsufficientLeagueRoleError");
+        assertThat(MemberTestFixtures.answer(
+                        homeCaptain,
+                        LeagueTestFixtures.confirm(
+                                reportedGameId,
+                                fixtures.sideId(reportedGameId, "Reds"),
+                                90,
+                                fixtures.sideId(reportedGameId, "Blues"),
+                                80)))
+                .isEqualTo("RefusedError");
+        assertThat(MemberTestFixtures.answer(homeCaptain, LeagueTestFixtures.dispute(reportedGameId)))
+                .isEqualTo("RefusedError");
     }
 
     @Test

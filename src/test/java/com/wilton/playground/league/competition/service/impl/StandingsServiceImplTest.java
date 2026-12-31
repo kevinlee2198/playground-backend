@@ -65,10 +65,10 @@ class StandingsServiceImplTest {
     private StandingsRawRow row(Long gameId, String gameStatus, Long sideId, Long leagueTeamId, Long forfeitWinnerId) {
         StandingsRawRow row = mock(StandingsRawRow.class);
         when(row.getGameId()).thenReturn(gameId);
-        when(row.getGameStatus()).thenReturn(gameStatus);
+        when(row.getForfeit()).thenReturn(gameStatus.equals("FORFEITED"));
         when(row.getSideId()).thenReturn(sideId);
         when(row.getLeagueTeamId()).thenReturn(leagueTeamId);
-        when(row.getForfeitWinnerSideId()).thenReturn(forfeitWinnerId);
+        when(row.getStatedWinnerSideId()).thenReturn(forfeitWinnerId);
         return row;
     }
 
@@ -237,7 +237,7 @@ class StandingsServiceImplTest {
         }
 
         @Test
-        void forfeitWithoutResultRow_excluded_notDraw() {
+        void aForfeitOfBothTeams_isALossForEach() {
             seedActiveTeams(team(TEAM_A, "Reds"), team(TEAM_B, "Blues"));
             StandingsRawRow rowA = row(GAME_1, "FORFEITED", SIDE_A, TEAM_A, null);
             StandingsRawRow rowB = row(GAME_1, "FORFEITED", SIDE_B, TEAM_B, null);
@@ -246,8 +246,8 @@ class StandingsServiceImplTest {
             List<StandingRow> result = service.standingsForSeason(SEASON_ID);
 
             verify(gameScoreService, never()).resultsOf(anyCollection());
-            assertThat(result).hasSize(2);
-            assertThat(result).allSatisfy(r -> assertThat(r.gamesPlayed()).isZero());
+            assertThat(result).extracting(StandingRow::losses).containsExactly(1, 1);
+            assertThat(result).extracting(StandingRow::gamesPlayed).containsExactly(1, 1);
         }
 
         @Test

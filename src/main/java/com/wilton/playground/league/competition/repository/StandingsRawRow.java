@@ -4,11 +4,11 @@ public interface StandingsRawRow {
 
     Long getGameId();
 
-    String getGameStatus();
-
     Long getSideId();
 
     Long getLeagueTeamId();
 
-    Long getForfeitWinnerSideId();
+    boolean getForfeit();
+
+    Long getStatedWinnerSideId();
 }
