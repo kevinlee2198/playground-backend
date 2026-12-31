@@ -315,16 +315,16 @@ class GameAnswers {
             } else if (!staysIn) {
                 athlete.askAgain();
             }
-            if (ofLeague || singles && staysIn) {
-                continue;
+            boolean keepsSide = ofLeague || singles && staysIn;
+            if (!keepsSide) {
+                if (staysIn) {
+                    athlete.sayIn();
+                }
+                if (singles && athlete.getSide() != null) {
+                    emptiedSides.add(athlete.getSide().getId());
+                }
+                athlete.leaveSide();
             }
-            if (staysIn) {
-                athlete.sayIn();
-            }
-            if (singles && athlete.getSide() != null) {
-                emptiedSides.add(athlete.getSide().getId());
-            }
-            athlete.leaveSide();
         }
         gameAthleteRepository.deleteAll(broughtAlong);
         deleteSides(emptiedSides);

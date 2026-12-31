@@ -69,16 +69,14 @@ class CoreEventNotificationListener {
     public void onGameMoved(GameMovedEvent event) {
         Map<String, Object> tokens = new HashMap<>();
         tokens.put("gameId", event.gameId());
-        Set<Long> withAnotherStart = Set.of();
-        if (event.previousStart() != null) {
+        boolean hasAnotherStart = event.previousStart() != null;
+        if (hasAnotherStart) {
             tokens.put("previousStartDate", event.previousStart().toString());
-            withAnotherStart = Set.of(event.gameId());
         }
         tell(
                 event.eventId(),
                 NotificationTemplate.GAME_RESCHEDULED,
-                gameIdsByRecipient(event.actorId(), Set.of(event.gameId()), withAnotherStart)
-                        .keySet(),
+                recipientsOf(event.gameId(), hasAnotherStart, event.actorId()),
                 tokens);
     }
 
@@ -87,8 +85,7 @@ class CoreEventNotificationListener {
         tell(
                 event.eventId(),
                 NotificationTemplate.GAME_CANCELLED,
-                gameIdsByRecipient(event.actorId(), Set.of(event.gameId()), Set.of())
-                        .keySet(),
+                recipientsOf(event.gameId(), false, event.actorId()),
                 Map.of("gameId", event.gameId()));
     }
 
@@ -97,15 +94,14 @@ class CoreEventNotificationListener {
         tell(
                 event.eventId(),
                 NotificationTemplate.GAME_RESUMED,
-                gameIdsByRecipient(event.actorId(), Set.of(event.gameId()), Set.of())
-                        .keySet(),
+                recipientsOf(event.gameId(), false, event.actorId()),
                 Map.of("gameId", event.gameId()));
     }
 
     @ApplicationModuleListener
     public void onGamesChanged(GamesChangedEvent event) {
         List<CreateNotificationRequest> requests =
-                gameIdsByRecipient(event.actorId(), event.gameIds(), event.gameIdsWithAnotherStart())
+                gameIdsByRecipient(event.gameIds(), event.gameIdsWithAnotherStart(), event.actorId())
                         .entrySet()
                         .stream()
                         .map(recipient -> new CreateNotificationRequest(
@@ -133,8 +129,14 @@ class CoreEventNotificationListener {
                 Map.of("gameId", event.gameId(), "actorId", event.actorId()));
     }
 
+    private Set<Long> recipientsOf(Long gameId, boolean hasAnotherStart, Long actorId) {
+        Set<Long> gameIds = Set.of(gameId);
+        return gameIdsByRecipient(gameIds, hasAnotherStart ? gameIds : Set.of(), actorId)
+                .keySet();
+    }
+
     private Map<Long, List<Long>> gameIdsByRecipient(
-            Long actorId, Set<Long> gameIds, Set<Long> gameIdsWithAnotherStart) {
+            Set<Long> gameIds, Set<Long> gameIdsWithAnotherStart, Long actorId) {
         Map<Long, List<Long>> gameIdsByRecipient =
                 new HashMap<>(peopleOfGames.gameIdsByAccount(gameIds, gameIdsWithAnotherStart));
         gameIdsByRecipient.remove(actorId);

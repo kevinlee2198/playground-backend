@@ -147,14 +147,13 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
             Movement movement = gameMover.moveWithSeries(game, before, after, timeZone, actorId, now);
             if (movement.isNews()) {
                 news.add(game);
-                if (movement.previousStart() != null) {
-                    withAnotherStart.add(game.getId());
-                }
             }
-            boolean moved = movement.isAChange();
+            if (movement.previousStart() != null) {
+                withAnotherStart.add(game.getId());
+            }
             boolean placesChanged = changePlaces(game, before, after);
             boolean settingsChanged = changeSettings(locked, before.settings(), after.settings());
-            if (moved || placesChanged || settingsChanged) {
+            if (movement.isAChange() || placesChanged || settingsChanged) {
                 gameRepository.save(game);
                 gameAnswers.settleAfterAChange(locked);
                 gameEventPublisher.pushGameChanged(game.getId());

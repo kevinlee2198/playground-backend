@@ -49,19 +49,21 @@ class PeopleOfGamesImpl implements PeopleOfGames {
                 ofGroups.stream().map(GameParentRow::getGroupId).collect(Collectors.toSet()));
         for (GameParentRow game : ofGroups) {
             members.getOrDefault(game.getGroupId(), Set.of())
-                    .forEach(member -> add(gameIdsByAccount, member, game.getId()));
+                    .forEach(member -> gameIdsOf(member, gameIdsByAccount).add(game.getId()));
         }
         standingInvitations
                 .inviteeIdsByGameId(gameIds)
-                .forEach((gameId, invitees) -> invitees.forEach(invitee -> add(gameIdsByAccount, invitee, gameId)));
+                .forEach((gameId, invitees) -> invitees.forEach(
+                        invitee -> gameIdsOf(invitee, gameIdsByAccount).add(gameId)));
         for (AthletePlaceRow place : gameAthleteRepository.findPlaceRowsByGameIdIn(gameIds)) {
             if (place.userId() == null) {
                 continue;
             }
+            Set<Long> ofAccount = gameIdsOf(place.userId(), gameIdsByAccount);
             if (place.answer() == GameAnswer.OUT && !gameIdsWithAnotherStart.contains(place.gameId())) {
-                gameIdsByAccount.getOrDefault(place.userId(), new TreeSet<>()).remove(place.gameId());
+                ofAccount.remove(place.gameId());
             } else {
-                add(gameIdsByAccount, place.userId(), place.gameId());
+                ofAccount.add(place.gameId());
             }
         }
         return gameIdsByAccount.entrySet().stream()
@@ -69,7 +71,7 @@ class PeopleOfGamesImpl implements PeopleOfGames {
                 .collect(Collectors.toMap(Map.Entry::getKey, account -> List.copyOf(account.getValue())));
     }
 
-    private static void add(Map<Long, Set<Long>> gameIdsByAccount, Long accountId, Long gameId) {
-        gameIdsByAccount.computeIfAbsent(accountId, _ -> new TreeSet<>()).add(gameId);
+    private static Set<Long> gameIdsOf(Long accountId, Map<Long, Set<Long>> gameIdsByAccount) {
+        return gameIdsByAccount.computeIfAbsent(accountId, _ -> new TreeSet<>());
     }
 }

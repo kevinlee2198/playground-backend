@@ -83,7 +83,7 @@ class GameMover {
         if (isAtTheSeriesTime) {
             start = after.startOn(game.getSourceOccurrenceDate(), timeZone);
         } else if (timeZoneFollows) {
-            start = TimeZones.momentOf(localStartOf(game), timeZone);
+            start = TimeZones.momentOf(TimeZones.clockTimeOf(oldStart, game.getTimeZone()), timeZone);
         }
         if (!start.isAfter(now)) {
             start = oldStart;
@@ -143,10 +143,6 @@ class GameMover {
         LocalDateTime localStart() {
             return TimeZones.clockTimeOf(start, timeZone);
         }
-    }
-
-    private static LocalDateTime localStartOf(Game game) {
-        return TimeZones.clockTimeOf(game.getStartDate(), game.getTimeZone());
     }
 
     private static void changePlace(Game game, Place place, String timeZone) {
