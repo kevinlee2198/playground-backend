@@ -133,6 +133,19 @@ public final class SecurityUtil {
         return context.get(BLOCKED_CONTEXT_KEY);
     }
 
+    public static PlaygroundPrincipal principalOfAccount(Long userId) {
+        return new PlaygroundPrincipal(
+                userId,
+                "",
+                "",
+                "",
+                "",
+                "",
+                Set.of(new SimpleGrantedAuthority(ROLE_PREFIX + "USER")),
+                Locale.US,
+                new ConcurrentHashMap<>());
+    }
+
     public static PlaygroundPrincipal getSystemUser() {
         return new PlaygroundPrincipal(
                 SecurityConstants.SYSTEM_USER_ID,

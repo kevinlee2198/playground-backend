@@ -42,7 +42,6 @@ class GameRepositoryTest extends AbstractDataJpaTest {
 
     private static final Long USER_ID = 10L;
     private static final Instant NOW = Instant.parse("2026-06-01T12:00:00Z");
-    private static final Instant WINDOW_END = NOW.plus(Duration.ofHours(2));
 
     @Autowired
     private GameRepository gameRepository;
@@ -125,21 +124,6 @@ class GameRepositoryTest extends AbstractDataJpaTest {
         void theListAboveNamesEverySport() {
             assertThat(theSettingsOfEverySport().map(row -> row.get()[0]))
                     .containsExactlyInAnyOrder((Object[]) GameMetadataEntity.class.getPermittedSubclasses());
-        }
-    }
-
-    @Nested
-    class StartingInWindow {
-
-        @Test
-        void leagueGames_lowerBoundExclusive_upperBoundInclusive_scheduledOnly() {
-            Long atUpperBound = insertLeagueGame(WINDOW_END, "SCHEDULED");
-            insertLeagueGame(NOW, "SCHEDULED");
-            insertLeagueGame(WINDOW_END.plusSeconds(1), "SCHEDULED");
-            insertSeriesGame(NOW.plus(Duration.ofHours(1)), "SCHEDULED");
-            insertLeagueGame(NOW.plus(Duration.ofHours(1)), "IN_PROGRESS");
-
-            assertThat(gameRepository.findComingLeagueGameIds(NOW, WINDOW_END)).containsExactly(atUpperBound);
         }
     }
 

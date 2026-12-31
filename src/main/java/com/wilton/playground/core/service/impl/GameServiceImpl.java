@@ -56,6 +56,7 @@ import com.wilton.playground.core.service.dto.GameSearchResult;
 import com.wilton.playground.core.service.dto.GamesOfFilter;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
+import com.wilton.playground.core.service.impl.GameMover.Movement;
 import com.wilton.playground.user.service.UserPreferencesService;
 import dev.cerbos.sdk.PlanResourcesResult;
 import jakarta.persistence.EntityManager;
@@ -64,6 +65,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -440,7 +442,8 @@ class GameServiceImpl implements GameService {
         }
 
         GameDetails before = GameDetails.of(game);
-        gameMover.move(locked, principal.id(), request.getPlace(), request.getCourt(), request.getLocalStart());
+        Movement movement =
+                gameMover.move(locked, principal.id(), request.getPlace(), request.getCourt(), request.getLocalStart());
 
         AtomicBoolean metadataChanged = new AtomicBoolean();
         callIfNotOmittedRejectNull(
@@ -472,7 +475,11 @@ class GameServiceImpl implements GameService {
                 gameRepository.flush();
                 entityManager.refresh(saved);
             }
-            gameAnswers.settleAfterAChange(locked);
+            Settled settled =
+                    gameAnswers.settleAfterAChange(locked, !Objects.equals(game.getPlaces(), before.places()));
+            if (!movement.isNews()) {
+                gameAnswers.tell(List.of(settled), principal.id());
+            }
             gameEventPublisher.pushGameChanged(game.getId());
         }
         return saved;

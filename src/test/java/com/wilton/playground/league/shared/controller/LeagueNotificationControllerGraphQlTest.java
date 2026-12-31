@@ -32,7 +32,6 @@ import com.wilton.playground.league.shared.service.Communities;
 import com.wilton.playground.notification.controller.TestNotificationControllerConfiguration;
 import com.wilton.playground.notification.controller.dto.GameForfeitedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameIssueReportedNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.GameReminderNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultConfirmedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultReportedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameScheduledNotificationGraphQLDto;
@@ -589,34 +588,6 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("notifications.edges[0].node.cancelledGameCount")
                 .entity(Integer.class)
                 .isEqualTo(0);
-    }
-
-    @Test
-    void gameReminderNotification_resolvesItsGame() {
-        var gameReminder = new GameReminderNotificationGraphQLDto();
-        gameReminder.setGameId(200L);
-        add(gameReminder);
-
-        graphQlTester
-                .document("""
-                        query {
-                          notifications(first: 50) {
-                            edges { node {
-                              __typename
-                              ... on GameReminderNotification { game { id } }
-                            } }
-                          }
-                        }
-                        """)
-                .execute()
-                .errors()
-                .verify()
-                .path("notifications.edges[0].node.__typename")
-                .entity(String.class)
-                .isEqualTo("GameReminderNotification")
-                .path("notifications.edges[0].node.game.id")
-                .entity(String.class)
-                .isEqualTo("200");
     }
 
     private static League league(Long id) {

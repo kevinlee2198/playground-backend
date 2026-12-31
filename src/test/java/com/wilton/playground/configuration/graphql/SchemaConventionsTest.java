@@ -226,6 +226,14 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     "MemberJoinedNotification.person",
                     BlockTreatment.PERSON,
                     "InviteLinksIntegrationTest#whoSharedTheLink_isTold_andSeesNoNameInABlock"),
+            pinned(
+                    "AthleteCannotComeNotification.user",
+                    BlockTreatment.NULL_WHEN_HIDDEN,
+                    "WhatChangedForAPersonIntegrationTest#somebodyInABlock_isNotNamedInANotice"),
+            pinned(
+                    "YourAnswerChangedNotification.changedBy",
+                    BlockTreatment.NULL_WHEN_HIDDEN,
+                    "WhatChangedForAPersonIntegrationTest#somebodyInABlock_isNotNamedInANotice"),
             pinned("Person.user", BlockTreatment.NULL_WHEN_HIDDEN, ON_SIDES),
             pinned(
                     "GameRecording.recordedBy",

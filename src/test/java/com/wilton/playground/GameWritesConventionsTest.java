@@ -98,7 +98,6 @@ class GameWritesConventionsTest {
             "GameSeriesServiceImpl",
             "GroupServiceImpl",
             "IcalFeedServiceImpl",
-            "LeagueGameReminderServiceImpl",
             "LeagueScheduleServiceImpl",
             "LeagueTeamServiceImpl",
             "NotificationRecipients",

@@ -11,6 +11,7 @@ import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.core.domain.ComingGames;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameInvitation;
 import com.wilton.playground.core.domain.GameInvitationStatus;
@@ -27,6 +28,7 @@ import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.dto.SentGameInvitations;
+import com.wilton.playground.core.service.dto.event.AthleteCannotComeEvent;
 import com.wilton.playground.core.service.dto.event.GameInvitationNotificationEvent;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
@@ -190,7 +192,14 @@ class GameInvitationServiceImpl implements GameInvitationService {
         GameInvitation invitation = findInvitationForInvitee(invitationId, principal);
         requireOpen(invitation);
         gameInvitationRepository.delete(invitation);
-        gameEventPublisher.pushGameChanged(invitation.getGame().getId());
+        Game game = invitation.getGame();
+        boolean hasAPlace =
+                gameAthleteUserIdResolver.resolvePlaceUserIds(game.getId()).contains(principal.id());
+        if (ComingGames.isComing(game, Instant.now()) && !hasAPlace) {
+            applicationEventPublisher.publishEvent(new AthleteCannotComeEvent(
+                    game.getId(), principal.id(), false, invitation.getInviter().getId()));
+        }
+        gameEventPublisher.pushGameChanged(game.getId());
         log.debug("Game invitation declined");
     }
 

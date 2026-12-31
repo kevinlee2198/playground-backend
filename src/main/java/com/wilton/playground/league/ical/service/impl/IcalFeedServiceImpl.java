@@ -4,7 +4,7 @@ import com.wilton.playground.common.domain.geo.Address;
 import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.domain.geo.PlaceDetails;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityConstants;
+import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameStatus;
@@ -45,15 +45,12 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -239,7 +236,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
 
     private PlaygroundPrincipal reader(String token, OwnerType kind, Long ownerId) {
         return verifiedUserId(token, kind, ownerId)
-                .map(IcalFeedServiceImpl::feedPrincipal)
+                .map(SecurityUtil::principalOfAccount)
                 .orElse(null);
     }
 
@@ -272,19 +269,6 @@ class IcalFeedServiceImpl implements IcalFeedService {
     private static Optional<Long> rejected(Long userId, OwnerType kind, TokenRejection reason) {
         log.info("ical_feed_token_rejected userId={} kind={} reason={}", userId, kind, reason);
         return Optional.empty();
-    }
-
-    private static PlaygroundPrincipal feedPrincipal(Long userId) {
-        return new PlaygroundPrincipal(
-                userId,
-                "",
-                "",
-                "",
-                "",
-                "",
-                Set.of(new SimpleGrantedAuthority(SecurityConstants.ROLE_PREFIX + "USER")),
-                Locale.US,
-                new ConcurrentHashMap<>());
     }
 
     private enum TokenRejection {
