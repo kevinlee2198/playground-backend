@@ -334,7 +334,7 @@ class GameAnswers {
     void forgetMembersWhoCannotCome(Game gameOfAGroup) {
         Predicate<Long> isMember = accountsExpectedIn(gameOfAGroup);
         gameAthleteRepository.deleteAll(gameAthleteRepository.findByGame_IdOrderByIdAsc(gameOfAGroup.getId()).stream()
-                .filter(athlete -> athlete.getAnswer() == GameAnswer.OUT)
+                .filter(athlete -> athlete.getAnswer() == GameAnswer.OUT && athlete.getInvitedById() == null)
                 .filter(athlete -> athlete.getPerson().getUserId() != null
                         && isMember.test(athlete.getPerson().getUserId()))
                 .toList());
