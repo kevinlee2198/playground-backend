@@ -74,9 +74,15 @@ class OperationsWithoutAccountIntegrationTest extends AbstractErrorIntegrationTe
     void everyRead_answersThemAsAVisitor() {
         assertSoftly(softly -> documentsOf("query", schema.getQueryType())
                 .filter(document -> isForAnybodyElse(document))
-                .forEach(document -> softly.assertThat(overHttp(postAs(PERSON, document)))
-                        .as(document)
-                        .isEqualTo(overHttp(post(document)))));
+                .forEach(document -> {
+                    Reply visitor = overHttp(post(document));
+                    softly.assertThat(visitor.refusals())
+                            .as("the arguments made up for %s are accepted", document)
+                            .doesNotContain("BAD_REQUEST");
+                    softly.assertThat(overHttp(postAs(PERSON, document)))
+                            .as(document)
+                            .isEqualTo(visitor);
+                }));
     }
 
     @Test
@@ -155,6 +161,8 @@ class OperationsWithoutAccountIntegrationTest extends AbstractErrorIntegrationTe
     private static Stream<GraphQLInputObjectField> fieldsToFill(GraphQLInputObjectType input) {
         return input.isOneOf()
                 ? input.getFieldDefinitions().stream().limit(1)
-                : input.getFieldDefinitions().stream().filter(field -> GraphQLTypeUtil.isNonNull(field.getType()));
+                : input.getFieldDefinitions().stream()
+                        .filter(field -> GraphQLTypeUtil.isNonNull(field.getType())
+                                || field.getName().equals("gameIds"));
     }
 }
