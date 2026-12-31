@@ -74,7 +74,10 @@ type GameScheduledNotification implements Notification & Node {
   game: Game
 }
 
-"""#9 — A planned game you play in was moved: to another start, to another place or court, or both."""
+"""
+#9 — A game you are in, wait for or are asked about was moved: to another start, to another place or court, or both. For
+another start also when you said that you cannot come.
+"""
 type GameRescheduledNotification implements Notification & Node {
   id: ID!
   isRead: Boolean!
@@ -85,13 +88,39 @@ type GameRescheduledNotification implements Notification & Node {
   previousStartDate: DateTime
 }
 
-"""#10 — A planned game you play in was cancelled."""
+"""#10 — A game you are in, wait for or are asked about was cancelled. Game.cancelNote says why, if anybody did."""
 type GameCancelledNotification implements Notification & Node {
   id: ID!
   isRead: Boolean!
   createdDate: DateTime!
   """The game. Null if deleted or no longer visible to you."""
   game: Game
+}
+
+"""A cancelled game you are in, wait for or are asked about is on after all, at the time it had."""
+type GameResumedNotification implements Notification & Node {
+  id: ID!
+  isRead: Boolean!
+  createdDate: DateTime!
+  """The game. Null if deleted or no longer visible to you."""
+  game: Game
+}
+
+"""
+Several games of a group changed at once, and you hear of it once: its weekly game moved to another time or place or got
+a last day, or the group was archived. What is planned now is in the games themselves.
+"""
+type GamesChangedNotification implements Notification & Node {
+  id: ID!
+  isRead: Boolean!
+  createdDate: DateTime!
+  """The group. Null if no longer visible to you."""
+  group: Group
+  """
+  The games that changed and that you are in, wait for or are asked about, the first made first. Without those that were
+  deleted or are no longer visible to you.
+  """
+  games: [Game!]!
 }
 
 """#11 — A league game you play in, or captain for, was forfeited."""

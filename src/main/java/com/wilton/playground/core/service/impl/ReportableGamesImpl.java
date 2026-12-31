@@ -87,6 +87,7 @@ class ReportableGamesImpl implements ReportableGames {
         List<Long> gameIds = List.of(game.getId());
         return Stream.of(
                         ReportedLine.of(ReportPart.DESCRIPTION, game.getDescription()),
+                        ReportedLine.of(ReportPart.CANCEL_NOTE, game.getCancelNote()),
                         gameSideRepository.findByGame_IdInOrderBySideNumberAsc(gameIds).stream()
                                 .flatMap(side -> ReportedLine.of(ReportPart.TEAM_NAME, side.getName())),
                         gameAthleteRepository.findByGame_IdOrderByIdAsc(game.getId()).stream()

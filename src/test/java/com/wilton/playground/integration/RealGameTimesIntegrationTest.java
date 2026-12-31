@@ -23,7 +23,10 @@ class RealGameTimesIntegrationTest extends AbstractGameRecordingIntegrationTest 
         GroupTestFixtures groups = new GroupTestFixtures(owner.tester());
         gameId =
                 groups.firstGameOwnedBy(owner.id(), groups.createSinglesSeries(groups.createGroup("Real Times Group")));
-        planned = change("updateGame", "localStart: \"2026-04-01T18:00\"", "UpdateGameResponse");
+        jdbcTemplate.update(
+                "UPDATE game SET start_date = '2026-04-01T18:00:00Z', end_date = '2026-04-01T19:30:00Z' WHERE id = ?",
+                Long.valueOf(gameId));
+        planned = change("updateGame", "description: \"Bring water\"", "UpdateGameResponse");
         plannedStart = Instant.parse((String) planned.get("startDate"));
         assertThat(planned)
                 .containsEntry(

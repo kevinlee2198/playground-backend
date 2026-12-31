@@ -5,6 +5,7 @@ import com.wilton.playground.core.domain.GameInvitationStatus;
 import com.wilton.playground.core.repository.GameInvitationRepository;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -41,10 +42,11 @@ class StandingInvitations {
         return invitation.isPresent();
     }
 
-    Set<Long> gameIdsWithAny(Collection<Long> gameIds) {
+    Map<Long, Set<Long>> inviteeIdsByGameId(Collection<Long> gameIds) {
         return gameInvitationRepository.findByGame_IdInAndStatusIn(gameIds, STANDING).stream()
-                .map(invitation -> invitation.getGame().getId())
-                .collect(Collectors.toSet());
+                .collect(Collectors.groupingBy(
+                        invitation -> invitation.getGame().getId(),
+                        Collectors.mapping(invitation -> invitation.getInvitee().getId(), Collectors.toSet())));
     }
 
     private Optional<GameInvitation> lock(Long gameId, Long userId) {

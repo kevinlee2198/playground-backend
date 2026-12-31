@@ -812,7 +812,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
 
         private static final String CANCEL_GAME = """
                 mutation {
-                  cancelGame(input: { gameId: "5", reason: "rain" }) {
+                  cancelGame(input: { gameId: "5", note: "rain" }) {
                     __typename
                     ... on CancelGameResponse { game { id gameStatus } }
                   }
@@ -854,13 +854,13 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
         }
 
         @Test
-        void cancelGame_reasonOver1000Chars_isTopLevelBadRequest() {
+        void cancelGame_noteOver1000Chars_isTopLevelBadRequest() {
             setAuthentication(TestConstants.principal(14L));
 
             graphQlTester
                     .document("""
                             mutation {
-                              cancelGame(input: { gameId: "5", reason: "%s" }) { __typename }
+                              cancelGame(input: { gameId: "5", note: "%s" }) { __typename }
                             }
                             """.formatted("r".repeat(1001)))
                     .execute()

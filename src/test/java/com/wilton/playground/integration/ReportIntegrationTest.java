@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.wilton.playground.common.shared.GameVisibility;
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Nested;
@@ -298,6 +299,23 @@ class ReportIntegrationTest extends AbstractReportIntegrationTest {
                             tuple("TEAM_NAME", "Team Blue"),
                             tuple("GUEST_NAME", "Casey"),
                             tuple("PLACE_NAME", "A park"));
+        }
+
+        @Test
+        void ofACancelledGame_holdsItsNote_alsoOnceTheGameIsOnAfterAll() {
+            String game = comingGame(author, TENNIS_SINGLES, "PUBLIC", Duration.ofDays(3), 4);
+            assertThat(mutationTypename(
+                            author,
+                            "cancelGame(input: { gameId: %s, note: \"The field is under water\" })".formatted(game)))
+                    .isEqualTo("CancelGameResponse");
+
+            assertReported(reporter, report("gameId: " + game));
+            assertThat(mutationTypename(author, "resumeGame(input: { gameId: %s })".formatted(game)))
+                    .isEqualTo("ResumeGameResponse");
+
+            assertThat(lines())
+                    .extracting(line -> line.get("part"), line -> line.get("text"))
+                    .containsExactly(tuple("CANCEL_NOTE", "The field is under water"));
         }
 
         @Test

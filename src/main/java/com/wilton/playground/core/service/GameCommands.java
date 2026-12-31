@@ -5,6 +5,7 @@ import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.user.domain.Person;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
@@ -23,8 +24,8 @@ public interface GameCommands {
     /**
      * Cancels, for an owner's archive, each game in {@code gameIds} that is SCHEDULED and starts after {@code
      * archivedAt}, decided from the locked rows: a game that changed after the caller read its id is skipped, never
-     * failed. Locks the games in ascending id order. Tells open game pages of each cancel after commit, with no
-     * application event, so this notifies nobody.
+     * failed. Locks the games in ascending id order. Tells open game pages of each cancel after commit, but
+     * publishes no application event: telling the people of the games is up to the caller.
      *
      * <p>Precondition: the caller holds the owner row lock. Pass ids from a scalar query, so that no {@code Game} is
      * loaded before the locked load.
@@ -47,6 +48,10 @@ public interface GameCommands {
      * @param userIds the accounts that belong on the side; empty for none
      */
     GameSide refreshSide(LockedGame locked, Long sideId, String name, String color, Set<Long> userIds);
+
+    Game resume(LockedGame locked, Long actorId);
+
+    Game resumeAndMove(LockedGame locked, Long actorId, LocalDateTime localStart);
 
     /** Deletes the games with everything that belongs to them. Their files go after commit. Tells nobody. */
     void deleteGames(List<LockedGame> locked);

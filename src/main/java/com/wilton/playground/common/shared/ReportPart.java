@@ -7,6 +7,7 @@ public enum ReportPart {
     DISPLAY_NAME,
     BIOGRAPHY,
     DESCRIPTION,
+    CANCEL_NOTE,
     TEAM_NAME,
     GUEST_NAME,
     PLACE_NAME,

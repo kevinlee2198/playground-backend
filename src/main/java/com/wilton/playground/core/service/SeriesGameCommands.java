@@ -2,6 +2,7 @@ package com.wilton.playground.core.service;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.service.dto.SeriesGameValues;
+import com.wilton.playground.core.service.dto.event.GamesChangedEvent;
 import com.wilton.playground.user.domain.Person;
 import java.time.LocalDate;
 import java.util.Collection;
@@ -11,7 +12,8 @@ import java.util.Set;
 /**
  * What a change of a group's series does to its games. A command asks no permission: the caller has asked. It runs only
  * inside the caller's transaction, which holds the lock on the series' group and then the lock on the series, and has
- * loaded none of the games. It locks the games in ascending id order and tells their open pages.
+ * loaded none of the games. It locks the games in ascending id order and tells their open pages. The people of the games
+ * it moves or cancels hear of all of them at once, through one {@link GamesChangedEvent}.
  */
 public interface SeriesGameCommands {
 
