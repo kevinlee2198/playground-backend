@@ -5,6 +5,12 @@ import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.core.security.ShareTokens;
+import com.wilton.playground.league.competition.domain.League;
+import com.wilton.playground.league.competition.domain.LeagueTeam;
+import com.wilton.playground.league.competition.service.LeagueTeamAction;
+import com.wilton.playground.league.competition.service.LeagueTeamPlayerService;
+import com.wilton.playground.league.competition.service.LeagueTeamQuestion;
+import com.wilton.playground.league.competition.service.LeagueTeamService;
 import com.wilton.playground.league.shared.domain.Community;
 import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.domain.InviteLink;
@@ -16,9 +22,17 @@ import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.Communities;
 import com.wilton.playground.league.shared.service.InviteLinkService;
 import com.wilton.playground.league.shared.service.MembershipService;
+import com.wilton.playground.league.shared.service.dto.InviteLinkDestination;
+import com.wilton.playground.league.shared.service.dto.JoinedByLink;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,6 +45,8 @@ class InviteLinkServiceImpl implements InviteLinkService {
     private final InviteLinkRepository inviteLinkRepository;
     private final CommunityRepository communityRepository;
     private final MembershipService membershipService;
+    private final LeagueTeamService teamService;
+    private final LeagueTeamPlayerService teamPlayerService;
     private final Communities communities;
     private final LeaguePermissionContext permissionContext;
 
@@ -39,11 +55,15 @@ class InviteLinkServiceImpl implements InviteLinkService {
             InviteLinkRepository inviteLinkRepository,
             CommunityRepository communityRepository,
             MembershipService membershipService,
+            LeagueTeamService teamService,
+            LeagueTeamPlayerService teamPlayerService,
             Communities communities,
             LeaguePermissionContext permissionContext) {
         this.inviteLinkRepository = inviteLinkRepository;
         this.communityRepository = communityRepository;
         this.membershipService = membershipService;
+        this.teamService = teamService;
+        this.teamPlayerService = teamPlayerService;
         this.communities = communities;
         this.permissionContext = permissionContext;
     }
@@ -57,9 +77,21 @@ class InviteLinkServiceImpl implements InviteLinkService {
             throw new InvalidRequestException();
         }
         Communities.requireNotArchived(community);
-        InviteLink link = inviteLinkRepository
-                .findByCommunityIdAndRevokedAtIsNull(communityId)
-                .orElseGet(() -> new InviteLink(communityId, principal.id(), ShareTokens.newToken()));
+        return goodFromNow(inviteLinkRepository
+                .findByCommunityIdAndTeamIdIsNullAndRevokedAtIsNull(communityId)
+                .orElseGet(() -> new InviteLink(communityId, principal.id(), ShareTokens.newToken())));
+    }
+
+    @Override
+    @Transactional
+    public InviteLink shareOfTeam(Long teamId, PlaygroundPrincipal principal) {
+        Long leagueId = teamService.lockToInvite(teamId, principal);
+        return goodFromNow(inviteLinkRepository
+                .findByTeamIdAndRevokedAtIsNull(teamId)
+                .orElseGet(() -> InviteLink.ofTeam(teamId, leagueId, principal.id(), ShareTokens.newToken())));
+    }
+
+    private InviteLink goodFromNow(InviteLink link) {
         link.setExpiresAt(Instant.now().plus(GOOD_FOR));
         return inviteLinkRepository.save(link);
     }
@@ -71,8 +103,15 @@ class InviteLinkServiceImpl implements InviteLinkService {
                 .findCommunityIdById(linkId)
                 .map(communities::lock)
                 .orElseThrow(() -> notFound(linkId));
-        requireAllowed(community.getId(), PlaygroundResourceAction.REVOKE, principal);
         InviteLink link = inviteLinkRepository.findById(linkId).orElseThrow(() -> notFound(linkId));
+        if (link.getTeamId() == null) {
+            requireAllowed(community.getId(), PlaygroundResourceAction.REVOKE, principal);
+        } else {
+            permissionContext.assertAllowed(
+                    principal,
+                    LeaguePermissionContext.teamResource(link.getTeamId(), (League) community),
+                    PlaygroundResourceAction.INVITE);
+        }
         if (link.getRevokedAt() == null) {
             link.setRevokedAt(Instant.now());
             inviteLinkRepository.save(link);
@@ -85,26 +124,69 @@ class InviteLinkServiceImpl implements InviteLinkService {
         if (!permissionContext.isListAllowed(principal, ResourceKinds.INVITATION, communityId)) {
             return Optional.empty();
         }
-        return inviteLinkRepository.findByCommunityIdAndRevokedAtIsNullAndExpiresAtAfter(communityId, Instant.now());
+        return inviteLinkRepository.findByCommunityIdAndTeamIdIsNullAndRevokedAtIsNullAndExpiresAtAfter(
+                communityId, Instant.now());
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Community> findCommunity(String token, PlaygroundPrincipal principal) {
+    public Map<Long, InviteLink> findGoodOfTeams(Collection<Long> teamIds, PlaygroundPrincipal principal) {
+        Map<LeagueTeamQuestion, Boolean> mayInvite = teamService.can(
+                teamIds.stream()
+                        .map(teamId -> new LeagueTeamQuestion(teamId, LeagueTeamAction.INVITE))
+                        .collect(Collectors.toSet()),
+                principal);
+        Set<Long> theirs = teamIds.stream()
+                .filter(teamId -> mayInvite.get(new LeagueTeamQuestion(teamId, LeagueTeamAction.INVITE)))
+                .collect(Collectors.toSet());
+        return theirs.isEmpty()
+                ? Map.of()
+                : inviteLinkRepository.findByTeamIdInAndRevokedAtIsNullAndExpiresAtAfter(theirs, Instant.now()).stream()
+                        .collect(Collectors.toMap(InviteLink::getTeamId, Function.identity()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<InviteLinkDestination> findDestination(String token, PlaygroundPrincipal principal) {
+        Long viewerId = principal == null ? null : principal.id();
         return inviteLinkRepository
-                .findWorking(token, Instant.now(), principal == null ? null : principal.id())
-                .flatMap(link -> communityRepository.findById(link.getCommunityId()));
+                .findWorking(token, Instant.now(), viewerId)
+                .flatMap(link -> communityRepository
+                        .findById(link.getCommunityId())
+                        .map(community -> destination(community, link.getTeamId(), viewerId)));
+    }
+
+    private InviteLinkDestination destination(Community community, Long teamId, Long viewerId) {
+        if (teamId == null) {
+            return new InviteLinkDestination(community, null, null, false);
+        }
+        LeagueTeam team = teamService.findAllByIds(Set.of(teamId)).getFirst();
+        LeagueTeam viewerTeam = viewerId == null
+                ? null
+                : teamPlayerService.findTeamInTheWay(team, viewerId).orElse(null);
+        boolean canBeCaptain = viewerTeam == null
+                && teamPlayerService.findCaptains(List.of(teamId)).isEmpty();
+        return new InviteLinkDestination(community, team, viewerTeam, canBeCaptain);
     }
 
     @Override
     @Transactional
-    public Community join(String token, PlaygroundPrincipal principal) {
+    public JoinedByLink join(String token, boolean asCaptain, PlaygroundPrincipal principal) {
         Community community = communities.lock(requireWorking(token, principal).getCommunityId());
         InviteLink link = requireWorking(token, principal);
-        membershipService.join(
-                community.getKind(), community.getId(), principal.id(), MembershipRole.MEMBER, link.getCreatedById());
+        LeagueTeam team = null;
+        if (link.getTeamId() == null) {
+            membershipService.join(
+                    community.getKind(),
+                    community.getId(),
+                    principal.id(),
+                    MembershipRole.MEMBER,
+                    link.getCreatedById());
+        } else {
+            team = teamPlayerService.joinUnchecked(link.getTeamId(), asCaptain, principal);
+        }
         principal.attributes().clear();
-        return community;
+        return new JoinedByLink(community, team);
     }
 
     private InviteLink requireWorking(String token, PlaygroundPrincipal principal) {

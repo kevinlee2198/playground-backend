@@ -33,6 +33,8 @@ enum LeagueTeamAction {
   MOVE
   """Put somebody on it, for the same admins and for its captain."""
   ADD_PLAYER
+  """Share its link and end it, for the same admins and for its captain."""
+  INVITE
 }
 
 type LeagueTeamEdge implements Edge {
@@ -133,9 +135,9 @@ extend type Mutation {
   deleteLeagueTeam(teamId: ID!): DeleteLeagueTeamResult!
   """
   Makes the teams of one Season anew in another Season of the same League, with everybody who is on them now, with
-  their captains and the numbers on their shirts. League admins only. A team whose name the other Season has already, in whatever case, is left out, so
-  sending it again makes nothing twice. Who left the League is not copied. Divisions that the other Season does not have
-  by their name are made too, in the same order.
+  their captains and the numbers on their shirts. League admins only. A team whose name the other Season has already, in
+  whatever case, is left out, so sending it again makes nothing twice. Who left the League is not copied. Divisions that
+  the other Season does not have by their name are made too, in the same order.
   Refused once the Season to copy to is over or the League is archived, and as a whole when the Season would get more
   than 20 Divisions.
   """

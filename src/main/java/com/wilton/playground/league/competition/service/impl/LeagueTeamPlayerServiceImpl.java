@@ -19,8 +19,11 @@ import com.wilton.playground.league.competition.service.dto.NumberInLeague;
 import com.wilton.playground.league.competition.service.dto.PersonOnSide;
 import com.wilton.playground.league.competition.service.impl.LeagueSeasons.TeamInLeague;
 import com.wilton.playground.league.exception.InvalidShirtNumberException;
+import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.domain.Membership;
 import com.wilton.playground.league.shared.domain.MembershipEndReason;
+import com.wilton.playground.league.shared.domain.MembershipRole;
+import com.wilton.playground.league.shared.repository.InviteLinkRepository;
 import com.wilton.playground.league.shared.repository.MembershipRepository;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.service.Communities;
@@ -51,6 +54,7 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
 
     private final LeagueTeamPlayerRepository playerRepository;
     private final MembershipRepository membershipRepository;
+    private final InviteLinkRepository inviteLinkRepository;
     private final MembershipService membershipService;
     private final LeagueSeasons leagueSeasons;
     private final LeaguePermissionContext permissionContext;
@@ -62,6 +66,7 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
     LeagueTeamPlayerServiceImpl(
             LeagueTeamPlayerRepository playerRepository,
             MembershipRepository membershipRepository,
+            InviteLinkRepository inviteLinkRepository,
             MembershipService membershipService,
             LeagueSeasons leagueSeasons,
             LeaguePermissionContext permissionContext,
@@ -70,6 +75,7 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
             PlatformTransactionManager transactionManager) {
         this.playerRepository = playerRepository;
         this.membershipRepository = membershipRepository;
+        this.inviteLinkRepository = inviteLinkRepository;
         this.membershipService = membershipService;
         this.leagueSeasons = leagueSeasons;
         this.permissionContext = permissionContext;
@@ -116,6 +122,27 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
         inSeason.forEach(onAnotherTeam -> permissionContext.assertAllowed(
                 principal, team.resourceOf(onAnotherTeam), PlaygroundResourceAction.MOVE));
         return join(team, person, request.number());
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public LeagueTeam joinUnchecked(Long teamId, boolean asCaptain, PlaygroundPrincipal principal) {
+        TeamInLeague team = leagueSeasons.lockTeam(teamId);
+        team.requireOpen();
+        Person person = membershipService
+                .join(CommunityKind.LEAGUE, team.leagueId(), principal.id(), MembershipRole.MEMBER, principal.id())
+                .getPerson();
+        List<LeagueTeamPlayer> inSeason = playersInSeason(team, person);
+        Optional<LeagueTeamPlayer> already = playerOn(team, inSeason);
+        if (already.isEmpty() && !inSeason.isEmpty()) {
+            throw new WrongStateException();
+        }
+        LeagueTeamPlayer player = already.orElseGet(() -> join(team, person, null));
+        if (asCaptain && findCaptains(Set.of(teamId)).isEmpty()) {
+            player.setCaptain(true);
+            playerRepository.save(player);
+        }
+        return team.team();
     }
 
     @Override
@@ -173,7 +200,7 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
         if (!player.isCaptain()) {
             playerRepository
                     .findByTeamIdInAndCaptainTrueAndEndedAtIsNull(Set.of(player.getTeamId()))
-                    .forEach(this::demote);
+                    .forEach(before -> demote(before, principal.id()));
             player.setCaptain(true);
             playerRepository.save(player);
             principal.attributes().clear();
@@ -189,7 +216,7 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
         permissionContext.assertAllowed(principal, team.resourceOf(player), PlaygroundResourceAction.END_CAPTAINCY);
         team.requireOpen();
         if (player.isCaptain()) {
-            demote(player);
+            demote(player, principal.id());
             principal.attributes().clear();
         }
         return team.team();
@@ -201,14 +228,17 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
         for (Long leagueId : playerRepository.findLeagueIdsWhereCaptain(personId)) {
             transaction.executeWithoutResult(_ -> {
                 communities.lock(leagueId);
-                playerRepository.findCaptainciesIn(leagueId, personId).forEach(this::demote);
+                playerRepository
+                        .findCaptainciesIn(leagueId, personId)
+                        .forEach(captain -> demote(captain, captain.getUserId()));
             });
         }
     }
 
-    private void demote(LeagueTeamPlayer captain) {
+    private void demote(LeagueTeamPlayer captain, Long actorUserId) {
         captain.setCaptain(false);
         playerRepository.saveAndFlush(captain);
+        inviteLinkRepository.revokeOfTeam(captain.getTeamId(), Instant.now(), actorUserId);
         gameEventPublisher.pushRoleLost(captain.getUserId());
     }
 
@@ -276,6 +306,19 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<LeagueTeam> findTeamInTheWay(LeagueTeam team, Long userId) {
+        List<Long> teamIds = playerRepository.findActiveInSeason(team.getSeasonId(), null, userId).stream()
+                .map(LeagueTeamPlayer::getTeamId)
+                .toList();
+        if (teamIds.isEmpty() || teamIds.contains(team.getId())) {
+            return Optional.empty();
+        }
+        Long first = teamIds.getFirst();
+        return Optional.of(leagueSeasons.findTeams(Set.of(first)).get(first).team());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Map<PersonOnSide, NumberInLeague> findNumbers(Collection<PersonOnSide> persons) {
         Set<Long> sideIds = new HashSet<>();
         Set<Long> userIds = new HashSet<>();
@@ -330,8 +373,12 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
 
     private void end(LeagueTeamPlayer player, PlaygroundPrincipal principal) {
         boolean theirOwn = principal.id().equals(player.getUserId());
-        player.end(Instant.now(), theirOwn ? null : MembershipEndReason.REMOVED);
+        Instant now = Instant.now();
+        player.end(now, theirOwn ? null : MembershipEndReason.REMOVED);
         playerRepository.save(player);
+        if (player.isCaptain()) {
+            inviteLinkRepository.revokeOfTeam(player.getTeamId(), now, principal.id());
+        }
         if (player.getUserId() != null) {
             gameEventPublisher.pushRoleLost(player.getUserId());
         }

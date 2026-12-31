@@ -435,12 +435,15 @@ When results are finalized (`gameStatus == FINALIZED`), the game is closed to it
 | Change the number on a player's shirt | The team's captain, or an admin | `changeTeamPlayerNumber` |
 | Name the captain | The team's captain, or an admin | `setLeagueTeamCaptain` |
 | End a captaincy, so that the team has no captain | The captain for themselves, or an admin | `endLeagueTeamCaptaincy` |
+| Share the team's link, see it, or end it | The team's captain, or an admin | `shareInviteLink`, `LeagueTeam.inviteLink`, `revokeInviteLink` |
+| Join by the team's link, also as its captain while it has none | Any authenticated user who has the link and is on no other team of the season | `joinByLink` |
 | Change the name of a member without an account | The captain of a team they are on, or an admin | `renameMember` |
 
 - A captain is a player of the team with an account. Whoever leaves the team, or the league, is no longer its captain. A captain who ends the captaincy stays on the team.
 - A captain adds nobody who is on another team of the season. An admin may.
 - The number on a shirt is shown to everybody who is shown the name. Members of the league get it also beside a person whose name they are not shown. The same holds in a game (`GameAthlete.number`).
-- Everything in this table but the last row is refused once the season is over, or the team or the league is archived.
+- A team's link puts people in the league and on the team. It ends as soon as the captain is captain no longer; the first captain of a team keeps it going. Whoever somebody else took off the team cannot use it until they were put back on it. The other rules for links are under [Invitations to a League, a Group or an Organization](#invitations-to-a-league-a-group-or-an-organization).
+- Everything in this table but the last row, and ending a link, is refused once the season is over, or the team or the league is archived.
 
 ---
 

@@ -51,6 +51,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Window;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -261,6 +262,7 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
                         case UPDATE, MOVE -> PlaygroundResourceAction.UPDATE;
                         case DELETE -> PlaygroundResourceAction.DELETE;
                         case ADD_PLAYER -> PlaygroundResourceAction.ADD;
+                        case INVITE -> PlaygroundResourceAction.INVITE;
                     };
             requests.put(question, new PermissionActionsOnResource(team.resource(), action));
         }
@@ -327,11 +329,22 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
         return season;
     }
 
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Long lockToInvite(Long teamId, PlaygroundPrincipal principal) {
+        return lockedOpenTeam(teamId, PlaygroundResourceAction.INVITE, principal)
+                .leagueId();
+    }
+
     private LeagueTeam lockForChange(Long teamId, PlaygroundResourceAction action, PlaygroundPrincipal principal) {
+        return lockedOpenTeam(teamId, action, principal).team();
+    }
+
+    private TeamInLeague lockedOpenTeam(Long teamId, PlaygroundResourceAction action, PlaygroundPrincipal principal) {
         TeamInLeague team = leagueSeasons.lockTeam(teamId);
         permissionContext.assertAllowed(principal, team.resource(), action);
         team.requireOpen();
-        return team.team();
+        return team;
     }
 
     private static String accepted(String name) {

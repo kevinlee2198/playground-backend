@@ -18,6 +18,7 @@ import com.wilton.playground.league.shared.domain.MembershipEndReason;
 import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.event.MembershipChanged;
 import com.wilton.playground.league.shared.repository.InvitationRepository;
+import com.wilton.playground.league.shared.repository.InviteLinkRepository;
 import com.wilton.playground.league.shared.repository.MembershipRepository;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.ResourceKinds;
@@ -55,6 +56,7 @@ class MembershipServiceImpl implements MembershipService {
 
     private final MembershipRepository membershipRepository;
     private final InvitationRepository invitationRepository;
+    private final InviteLinkRepository inviteLinkRepository;
     private final LeagueTeamPlayerRepository teamPlayerRepository;
     private final PersonService personService;
     private final Communities communities;
@@ -67,6 +69,7 @@ class MembershipServiceImpl implements MembershipService {
     MembershipServiceImpl(
             MembershipRepository membershipRepository,
             InvitationRepository invitationRepository,
+            InviteLinkRepository inviteLinkRepository,
             LeagueTeamPlayerRepository teamPlayerRepository,
             PersonService personService,
             Communities communities,
@@ -76,6 +79,7 @@ class MembershipServiceImpl implements MembershipService {
             PlatformTransactionManager transactionManager) {
         this.membershipRepository = membershipRepository;
         this.invitationRepository = invitationRepository;
+        this.inviteLinkRepository = inviteLinkRepository;
         this.teamPlayerRepository = teamPlayerRepository;
         this.personService = personService;
         this.communities = communities;
@@ -296,7 +300,7 @@ class MembershipServiceImpl implements MembershipService {
         membership.end(now, reason);
         Membership saved = membershipRepository.save(membership);
         if (community.getKind() == CommunityKind.LEAGUE) {
-            endTeamPlaces(community.getId(), membership.getPerson().getId(), now);
+            endTeamPlaces(community.getId(), membership.getPerson().getId(), now, actorUserId);
         }
         if (userId != null) {
             eventPublisher.publishEvent(new MembershipChanged(
@@ -305,10 +309,13 @@ class MembershipServiceImpl implements MembershipService {
         return saved;
     }
 
-    private void endTeamPlaces(Long leagueId, Long personId, Instant now) {
+    private void endTeamPlaces(Long leagueId, Long personId, Instant now, Long actorUserId) {
         List<LeagueTeamPlayer> places = teamPlayerRepository.findActiveInLeague(personId, leagueId);
         places.forEach(place -> place.end(now, null));
         teamPlayerRepository.saveAll(places);
+        places.stream()
+                .filter(LeagueTeamPlayer::isCaptain)
+                .forEach(captain -> inviteLinkRepository.revokeOfTeam(captain.getTeamId(), now, actorUserId));
     }
 
     private Community lockedCommunityOf(Long membershipId, PlaygroundPrincipal principal) {

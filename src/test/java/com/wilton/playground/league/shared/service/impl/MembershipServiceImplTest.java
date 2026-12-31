@@ -44,6 +44,7 @@ import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.event.MembershipChanged;
 import com.wilton.playground.league.shared.repository.CommunityRepository;
 import com.wilton.playground.league.shared.repository.InvitationRepository;
+import com.wilton.playground.league.shared.repository.InviteLinkRepository;
 import com.wilton.playground.league.shared.repository.MembershipRepository;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.ResourceKinds;
@@ -87,6 +88,9 @@ class MembershipServiceImplTest {
     private InvitationRepository invitationRepository;
 
     @Mock
+    private InviteLinkRepository inviteLinkRepository;
+
+    @Mock
     private MembershipRepository membershipRepository;
 
     @Mock
@@ -118,6 +122,7 @@ class MembershipServiceImplTest {
         service = new MembershipServiceImpl(
                 membershipRepository,
                 invitationRepository,
+                inviteLinkRepository,
                 teamPlayerRepository,
                 personService,
                 communities,

@@ -1666,6 +1666,7 @@ CREATE INDEX invitation_open_invitee_newest_idx
 CREATE TABLE invite_link (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('invite_link_seq'),
     community_id       BIGINT NOT NULL REFERENCES community(id) ON DELETE CASCADE,
+    team_id            BIGINT REFERENCES league_team(id) ON DELETE CASCADE,
     created_by_id      BIGINT NOT NULL REFERENCES playground_user(id),
     token              VARCHAR(64) NOT NULL UNIQUE,
     expires_at         TIMESTAMPTZ NOT NULL,
@@ -1675,7 +1676,9 @@ CREATE TABLE invite_link (
     created_by         BIGINT,
     last_modified_by   BIGINT
 );
-CREATE UNIQUE INDEX invite_link_not_revoked_uidx ON invite_link(community_id) WHERE revoked_at IS NULL;
+CREATE UNIQUE INDEX invite_link_not_revoked_uidx ON invite_link(community_id)
+    WHERE revoked_at IS NULL AND team_id IS NULL;
+CREATE UNIQUE INDEX invite_link_team_not_revoked_uidx ON invite_link(team_id) WHERE revoked_at IS NULL;
 
 CREATE TABLE game_result (
     id                     BIGINT PRIMARY KEY REFERENCES game(id) ON DELETE CASCADE,
