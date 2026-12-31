@@ -1,14 +1,16 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.AbstractGameRecordingIntegrationTest.startedGame;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.integration.AbstractGameRecordingIntegrationTest.Account;
 import com.wilton.playground.integration.errors.ProbeConfiguration;
 import com.wilton.playground.integration.errors.ProbeTransaction;
-import com.wilton.playground.league.competition.domain.LeagueTeam;
-import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
+import com.wilton.playground.statistic.domain.tennis.TennisStats;
+import com.wilton.playground.statistic.repository.TennisStatsRepository;
 import jakarta.persistence.EntityManager;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -45,7 +47,7 @@ class TemporaryFailureIntegrationTest extends AbstractErrorIntegrationTest {
     private GameRepository gameRepository;
 
     @Autowired
-    private LeagueTeamRepository leagueTeamRepository;
+    private TennisStatsRepository tennisStatsRepository;
 
     @Autowired
     private EntityManager entityManager;
@@ -128,17 +130,25 @@ class TemporaryFailureIntegrationTest extends AbstractErrorIntegrationTest {
     @ParameterizedTest
     @EnumSource
     void aLostOptimisticLock_whereTheCallerSentNoVersion_isUnavailable(Access access) {
-        LeagueTestFixtures leagues = new LeagueTestFixtures(owner);
-        String leagueId = leagues.createLeague(leagues.createOrganization("Probe Org"), "Probe League", "PUBLIC");
-        Long teamId = Long.valueOf(leagues.createTeam(leagues.createSeason(leagueId), "Probe"));
+        Account player = new Account(owner, getCurrentUserId(owner));
+        String startedGameId = startedGame(player, "tennis", "format: SINGLES", player);
+        Long statsId = StatsTestClient.save(
+                        owner,
+                        StatsMutation.TENNIS,
+                        startedGameId,
+                        "id",
+                        StatsTestClient.row(rosters.placeOf(startedGameId, player.id()), "aces: 2"))
+                .path("saveTennisStats.stats[0].id")
+                .entity(Long.class)
+                .get();
 
         assertUnavailable(() -> tx.executeWithoutResult(_ -> {
-            LeagueTeam team = leagueTeamRepository.findById(teamId).orElseThrow();
+            TennisStats stats = tennisStatsRepository.findById(statsId).orElseThrow();
             elsewhere.executeWithoutResult(
-                    _ -> jdbc.update("update league_team set version = version + 1 where id = ?", teamId));
-            team.setName("Renamed");
+                    _ -> jdbc.update("update tennis_stats set version = version + 1 where id = ?", statsId));
+            stats.setAces(3);
             switch (access) {
-                case REPOSITORY -> leagueTeamRepository.flush();
+                case REPOSITORY -> tennisStatsRepository.flush();
                 case ENTITY_MANAGER -> entityManager.flush();
             }
         }));
