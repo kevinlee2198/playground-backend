@@ -55,17 +55,17 @@ class GameMover {
 
     boolean moveWithSeries(
             Game game, SeriesGameValues before, SeriesGameValues after, String newTimeZone, Long actorId, Instant now) {
-        boolean placeStays = Objects.equals(before.place(), after.place());
-        boolean onlyTheCourtChanges = !placeStays && areEqualExceptForTheCourt(before.place(), after.place());
+        boolean placeChanges = !Objects.equals(before.place(), after.place());
+        boolean onlyTheCourtChanges = placeChanges && areEqualExceptForTheCourt(before.place(), after.place());
         boolean isAtTheSeriesPlace = onlyTheCourtChanges
                 ? Objects.equals(game.getPlace(), before.place())
                 : areEqualExceptForTheCourt(game.getPlace(), before.place());
-        Instant oldStart = game.getStartDate();
-        boolean isAtTheSeriesTime = oldStart.equals(before.startOn(game.getSourceOccurrenceDate(), game.getTimeZone()));
-        boolean placeFollows = !placeStays && isAtTheSeriesPlace;
-        boolean timeZoneFollows =
-                newTimeZone != null && isAtTheSeriesPlace && (placeFollows || placeStays && isAtTheSeriesTime);
+        boolean isAtTheSeriesTime = before.hasStartOf(game);
+        boolean placeFollows = placeChanges && isAtTheSeriesPlace;
+        boolean timeZoneFollows = newTimeZone != null && isAtTheSeriesPlace && (placeChanges || isAtTheSeriesTime);
 
+        Instant oldStart = game.getStartDate();
+        Instant oldEnd = game.getEndDate();
         String timeZone = timeZoneFollows ? newTimeZone : game.getTimeZone();
         Instant start = oldStart;
         if (isAtTheSeriesTime) {
@@ -77,14 +77,15 @@ class GameMover {
             start = oldStart;
             timeZone = placeFollows ? timeZone : game.getTimeZone();
         }
-        Duration oldDuration = game.getEndDate() == null ? null : Duration.between(oldStart, game.getEndDate());
-        Duration duration = before.duration().equals(oldDuration) ? after.duration() : oldDuration;
-        Instant end = duration == null ? null : start.plus(duration);
+        Instant end = oldEnd;
+        if (oldEnd != null) {
+            end = start.plus(before.hasDurationOf(game) ? after.duration() : Duration.between(oldStart, oldEnd));
+        }
         Place place = placeFollows ? after.place() : game.getPlace();
 
         if (start.equals(oldStart)
                 && timeZone.equals(game.getTimeZone())
-                && Objects.equals(end, game.getEndDate())
+                && Objects.equals(end, oldEnd)
                 && Objects.equals(place, game.getPlace())) {
             return false;
         }

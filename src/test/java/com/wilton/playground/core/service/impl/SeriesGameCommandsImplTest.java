@@ -12,7 +12,6 @@ import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameAthleteRepository;
-import com.wilton.playground.core.repository.GameInvitationRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameEventPublisher;
@@ -60,9 +59,6 @@ class SeriesGameCommandsImplTest {
     private GameAthleteRepository gameAthleteRepository;
 
     @Mock
-    private GameInvitationRepository gameInvitationRepository;
-
-    @Mock
     private GameWriteGate gameWriteGate;
 
     @Mock
@@ -100,7 +96,6 @@ class SeriesGameCommandsImplTest {
         commands = new SeriesGameCommandsImpl(
                 gameRepository,
                 gameAthleteRepository,
-                gameInvitationRepository,
                 gameWriteGate,
                 gameCommands,
                 new GameMover(placeTimeZones, applicationEventPublisher),

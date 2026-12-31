@@ -4,8 +4,10 @@ import com.wilton.playground.core.domain.GameInvitation;
 import com.wilton.playground.core.domain.GameInvitationStatus;
 import com.wilton.playground.core.repository.GameInvitationRepository;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -37,6 +39,12 @@ class StandingInvitations {
         Optional<GameInvitation> invitation = lock(gameId, userId);
         invitation.ifPresent(gameInvitationRepository::delete);
         return invitation.isPresent();
+    }
+
+    Set<Long> gameIdsWithAny(Collection<Long> gameIds) {
+        return gameInvitationRepository.findByGame_IdInAndStatusIn(gameIds, STANDING).stream()
+                .map(invitation -> invitation.getGame().getId())
+                .collect(Collectors.toSet());
     }
 
     private Optional<GameInvitation> lock(Long gameId, Long userId) {

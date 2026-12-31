@@ -63,24 +63,18 @@ class GameSeriesActionsImpl implements GameSeriesActions {
                             PlaygroundResourceAction.UPDATE,
                             PlaygroundResourceAction.ALWAYS_IN));
         }
-        Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> answers = requestByGroupId.isEmpty()
-                ? Map.of()
-                : permissionContext.isAllowedMany(principal, List.copyOf(requestByGroupId.values()));
+        Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> answers =
+                permissionContext.isAllowedMany(principal, List.copyOf(requestByGroupId.values()));
 
-        Map<GameSeriesQuestion, Boolean> result = new HashMap<>();
-        for (GameSeriesQuestion question : questions) {
+        return questions.stream().collect(Collectors.toMap(Function.identity(), question -> {
             GameSeries series = running.get(question.seriesId());
-            result.put(
-                    question,
-                    series != null
-                            && answers.getOrDefault(
-                                            requestByGroupId
-                                                    .get(series.getGroupId())
-                                                    .getResource(),
-                                            Map.of())
-                                    .getOrDefault(policyActionOf(question.action()), false));
-        }
-        return result;
+            if (series == null) {
+                return false;
+            }
+            PermissionResource resource =
+                    requestByGroupId.get(series.getGroupId()).getResource();
+            return answers.getOrDefault(resource, Map.of()).getOrDefault(policyActionOf(question.action()), false);
+        }));
     }
 
     private static PlaygroundResourceAction policyActionOf(GameSeriesAction action) {

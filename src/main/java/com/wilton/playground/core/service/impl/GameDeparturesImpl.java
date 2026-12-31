@@ -52,9 +52,13 @@ class GameDeparturesImpl implements GameDepartures {
 
     private void leave(List<Long> gameIds, Long userId, Instant now) {
         for (LockedGame locked : gameWriteGate.lockForWrite(gameIds)) {
+            if (!ComingGames.isComingOrCancelled(locked.game(), now)) {
+                continue;
+            }
             Long gameId = locked.game().getId();
-            if (ComingGames.isComingOrCancelled(locked.game(), now)
-                    && gameAnswers.takeAway(locked, userId) | standingInvitations.delete(gameId, userId)) {
+            boolean placeGone = gameAnswers.removeAccount(locked, userId);
+            boolean invitationGone = standingInvitations.delete(gameId, userId);
+            if (placeGone || invitationGone) {
                 gameEventPublisher.pushGameChanged(gameId);
             }
         }

@@ -8,9 +8,7 @@ import com.wilton.playground.common.shared.GameLifecycleEvent;
 import com.wilton.playground.core.domain.ComingGames;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameAnswer;
-import com.wilton.playground.core.domain.GameInvitationStatus;
 import com.wilton.playground.core.repository.GameAthleteRepository;
-import com.wilton.playground.core.repository.GameInvitationRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameEventPublisher;
@@ -29,6 +27,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -46,7 +45,6 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
 
     private final GameRepository gameRepository;
     private final GameAthleteRepository gameAthleteRepository;
-    private final GameInvitationRepository gameInvitationRepository;
     private final GameWriteGate gameWriteGate;
     private final GameCommands gameCommands;
     private final GameMover gameMover;
@@ -63,7 +61,6 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
     SeriesGameCommandsImpl(
             GameRepository gameRepository,
             GameAthleteRepository gameAthleteRepository,
-            GameInvitationRepository gameInvitationRepository,
             GameWriteGate gameWriteGate,
             GameCommands gameCommands,
             GameMover gameMover,
@@ -77,7 +74,6 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
         this(
                 gameRepository,
                 gameAthleteRepository,
-                gameInvitationRepository,
                 gameWriteGate,
                 gameCommands,
                 gameMover,
@@ -94,7 +90,6 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
     SeriesGameCommandsImpl(
             GameRepository gameRepository,
             GameAthleteRepository gameAthleteRepository,
-            GameInvitationRepository gameInvitationRepository,
             GameWriteGate gameWriteGate,
             GameCommands gameCommands,
             GameMover gameMover,
@@ -108,7 +103,6 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
             Clock clock) {
         this.gameRepository = gameRepository;
         this.gameAthleteRepository = gameAthleteRepository;
-        this.gameInvitationRepository = gameInvitationRepository;
         this.gameWriteGate = gameWriteGate;
         this.gameCommands = gameCommands;
         this.gameMover = gameMover;
@@ -160,7 +154,7 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
     }
 
     private static boolean changePlaces(Game game, SeriesGameValues before, SeriesGameValues after) {
-        if (Objects.equals(before.places(), after.places()) || !Objects.equals(game.getPlaces(), before.places())) {
+        if (Objects.equals(before.places(), after.places()) || !before.hasPlacesOf(game)) {
             return false;
         }
         game.setPlaces(after.places());
@@ -172,14 +166,11 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
             return false;
         }
         Game game = locked.game();
+        GameMetadataRequest settings = GameMetadataRequest.of(gameMetadataService.getGameMetadata(game));
         boolean formatFollows = before.format() != after.format()
-                && settingsOf(game).format() == before.format()
-                && gameAnswers.canPlayAnotherFormat(locked);
+                && settings.format() == before.format()
+                && gameAnswers.clearSidesForAnotherFormat(locked);
         return gameMetadataService.changeWithSeries(game, before, after, formatFollows);
-    }
-
-    private GameMetadataRequest settingsOf(Game game) {
-        return GameMetadataRequest.of(gameMetadataService.getGameMetadata(game));
     }
 
     @Override
@@ -212,10 +203,7 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
         gameAthleteRepository.findByGame_IdInOrderByIdAsc(gameIds).stream()
                 .filter(athlete -> athlete.isPlays() || athlete.getAnswer() == GameAnswer.WAITING)
                 .forEach(athlete -> result.add(athlete.getGame().getId()));
-        gameInvitationRepository
-                .findByGame_IdInAndStatusIn(
-                        gameIds, List.of(GameInvitationStatus.PENDING, GameInvitationStatus.ACCEPTED))
-                .forEach(invitation -> result.add(invitation.getGame().getId()));
+        result.addAll(standingInvitations.gameIdsWithAny(gameIds));
         return result;
     }
 
@@ -234,35 +222,38 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
         Map<Long, PlaceDetails> places = gamePlaces.placesOf(gameIds, viewer);
         Map<Place, PlaceDetails> seriesPlaces = venues.detailsOf(
                 valuesBySeriesId.values().stream().map(SeriesGameValues::place).toList());
-        Set<Long> changed = new HashSet<>();
-        gameRepository.findAllById(gameIds).stream()
+        List<Game> games = gameRepository.findAllById(gameIds).stream()
                 .filter(game -> ComingGames.isComingOrCancelled(game, now)
                         && valuesBySeriesId.containsKey(game.getSourceSeriesId()))
-                .collect(Collectors.groupingBy(Game::getSportType))
-                .forEach((sportType, games) -> {
-                    List<Long> ids = games.stream().map(Game::getId).toList();
-                    Map<Long, GameMetadataRequest> settings =
-                            gameMetadataService.getGameMetadata(ids, sportType, Scrollable.ofSize(ids.size())).stream()
-                                    .collect(Collectors.toMap(
-                                            metadata -> metadata.getId(),
-                                            metadata -> GameMetadataRequest.of(metadata)));
-                    for (Game game : games) {
-                        SeriesGameValues series = valuesBySeriesId.get(game.getSourceSeriesId());
-                        boolean isAtTheSeriesPlace = !ComingGames.isComing(game, now)
-                                || Objects.equals(places.get(game.getId()), seriesPlaces.get(series.place()));
-                        if (!isAtTheSeriesPlace || !hasTheValuesOf(series, game, settings.get(game.getId()))) {
-                            changed.add(game.getId());
-                        }
-                    }
-                });
+                .toList();
+        Map<Long, GameMetadataRequest> settings = settingsByGameId(games);
+
+        Set<Long> changed = new HashSet<>();
+        for (Game game : games) {
+            Long gameId = game.getId();
+            SeriesGameValues series = valuesBySeriesId.get(game.getSourceSeriesId());
+            boolean hasPlaceOfTheSeries = !ComingGames.isComing(game, now)
+                    || Objects.equals(places.get(gameId), seriesPlaces.get(series.place()));
+            boolean hasEveryValueOfTheSeries = hasPlaceOfTheSeries
+                    && series.hasStartOf(game)
+                    && series.hasDurationOf(game)
+                    && series.hasPlacesOf(game)
+                    && series.settings().equals(settings.get(gameId));
+            if (!hasEveryValueOfTheSeries) {
+                changed.add(gameId);
+            }
+        }
         return changed;
     }
 
-    private static boolean hasTheValuesOf(SeriesGameValues series, Game game, GameMetadataRequest settings) {
-        Instant start = series.startOn(game.getSourceOccurrenceDate(), game.getTimeZone());
-        return start.equals(game.getStartDate())
-                && start.plus(series.duration()).equals(game.getEndDate())
-                && Objects.equals(series.places(), game.getPlaces())
-                && series.settings().equals(settings);
+    private Map<Long, GameMetadataRequest> settingsByGameId(List<Game> games) {
+        Map<Long, GameMetadataRequest> settings = new HashMap<>();
+        games.stream()
+                .collect(
+                        Collectors.groupingBy(Game::getSportType, Collectors.mapping(Game::getId, Collectors.toList())))
+                .forEach((sportType, ids) -> gameMetadataService
+                        .getGameMetadata(ids, sportType, Scrollable.ofSize(ids.size()))
+                        .forEach(metadata -> settings.put(metadata.getId(), GameMetadataRequest.of(metadata))));
+        return settings;
     }
 }

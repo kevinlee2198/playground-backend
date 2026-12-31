@@ -235,11 +235,11 @@ class GameAnswers {
         if (losingTheirPlace.isEmpty() && sayingOut.isEmpty()) {
             return false;
         }
-        takeOut(game, losingTheirPlace, sayingOut);
+        giveUpPlaces(game, losingTheirPlace, sayingOut);
         return true;
     }
 
-    boolean takeAway(LockedGame locked, Long userId) {
+    boolean removeAccount(LockedGame locked, Long userId) {
         Game game = locked.game();
         GameAthlete athlete = gameAthleteRepository
                 .findByGame_IdAndPerson_UserId(game.getId(), userId)
@@ -247,9 +247,9 @@ class GameAnswers {
         if (athlete == null) {
             return false;
         }
-        Set<GameAthlete> going = guestsOf(List.of(athlete));
-        going.add(athlete);
-        takeOut(game, going, List.of());
+        Set<GameAthlete> losingTheirPlace = guestsOf(List.of(athlete));
+        losingTheirPlace.add(athlete);
+        giveUpPlaces(game, losingTheirPlace, List.of());
         return true;
     }
 
@@ -258,7 +258,7 @@ class GameAnswers {
                 hosts.stream().map(GameAthlete::getId).toList()));
     }
 
-    private void takeOut(Game game, Set<GameAthlete> losingTheirPlace, List<GameAthlete> sayingOut) {
+    private void giveUpPlaces(Game game, Set<GameAthlete> losingTheirPlace, List<GameAthlete> sayingOut) {
         boolean ofLeague = game.getLeagueId() != null;
         Set<Long> sidesWithoutTheirAthlete = gameSides.ruleOf(game).isSingles()
                 ? Stream.concat(losingTheirPlace.stream(), ofLeague ? Stream.empty() : sayingOut.stream())
@@ -313,8 +313,7 @@ class GameAnswers {
         settle(game, now);
     }
 
-    /** Singles players give up their own sides for it, unless a side has a score. */
-    boolean canPlayAnotherFormat(LockedGame locked) {
+    boolean clearSidesForAnotherFormat(LockedGame locked) {
         Game game = locked.game();
         if (gameSides.ruleOf(game).isSingles()) {
             deleteSidesWithoutAScore(game);
