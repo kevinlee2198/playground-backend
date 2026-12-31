@@ -62,7 +62,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.ArgumentValue;
 import org.springframework.graphql.data.method.annotation.Argument;
@@ -220,7 +219,7 @@ class GameSeriesController {
         Scrollable scrollable = new Scrollable(
                 GraphQLScrollUtil.defaultKeysetPosition(subrange),
                 GraphQLScrollUtil.defaultLimit(subrange),
-                Sort.by("id").descending());
+                GraphQLScrollUtil.NEWEST_FIRST);
         return gameSeriesService
                 .findForGroup(source.getId(), scrollable, principal)
                 .map(this::toDto);

@@ -1512,7 +1512,7 @@ CREATE TABLE season (
     CONSTRAINT season_dates_order CHECK (end_date IS NULL OR start_date IS NULL OR end_date >= start_date)
 );
 CREATE UNIQUE INDEX season_request_uidx ON season(created_by, request_id) WHERE request_id IS NOT NULL;
-CREATE INDEX season_league_idx ON season(league_id);
+CREATE INDEX season_league_newest_idx ON season(league_id, created_date DESC, id DESC);
 CREATE INDEX season_end_date_idx ON season(end_date) WHERE status = 'ACTIVE';
 
 CREATE TABLE league_team (
@@ -1619,7 +1619,10 @@ CREATE TABLE invitation (
 );
 CREATE UNIQUE INDEX invitation_open_uidx ON invitation(community_id, invitee_user_id) WHERE status = 'SENT';
 CREATE INDEX invitation_community_invitee_idx ON invitation(community_id, invitee_user_id);
-CREATE INDEX invitation_open_invitee_idx ON invitation(invitee_user_id) WHERE status = 'SENT';
+CREATE INDEX invitation_open_community_newest_idx
+    ON invitation(community_id, created_date DESC, id DESC) WHERE status = 'SENT';
+CREATE INDEX invitation_open_invitee_newest_idx
+    ON invitation(invitee_user_id, created_date DESC, id DESC) WHERE status = 'SENT';
 
 CREATE TABLE invite_link (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('invite_link_seq'),

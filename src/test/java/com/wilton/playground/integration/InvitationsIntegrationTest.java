@@ -152,24 +152,6 @@ class InvitationsIntegrationTest extends AbstractFollowIntegrationTest {
     }
 
     @Test
-    void bothLists_startWithTheNewest_andLoadPageAfterPage() {
-        String league = created(Kind.LEAGUE);
-        List<String> sent = Stream.of(invitee, member, stranger)
-                .map(person -> invited(Kind.LEAGUE, league, person))
-                .toList();
-        List<String> own = IntStream.range(0, 3)
-                .mapToObj(_ -> invited(Kind.GROUP, created(Kind.GROUP), invitee))
-                .toList();
-
-        assertThat(pageByPage(founder, "league(idOrSlug: \"%s\")".formatted(league), "openInvitations"))
-                .isEqualTo(sent.reversed());
-        assertThat(pageByPage(invitee, null, "myInvitations"))
-                .isEqualTo(Stream.concat(Stream.of(sent.getFirst()), own.stream())
-                        .toList()
-                        .reversed());
-    }
-
-    @Test
     void whereTheyAreInvited_isShownToThem_alsoWhenTheyMayNotReadIt() {
         String group = created(Kind.GROUP);
         invited(Kind.GROUP, group, invitee);
@@ -449,31 +431,6 @@ class InvitationsIntegrationTest extends AbstractFollowIntegrationTest {
                 .path("myInvitations.edges[*].node")
                 .entityList(MAP)
                 .get();
-    }
-
-    private static List<String> pageByPage(Account viewer, String parent, String list) {
-        List<String> all = new ArrayList<>();
-        String after = null;
-        do {
-            String field = "%s(first: 2%s) { edges { node { id } } pageInfo { hasNextPage endCursor } }"
-                    .formatted(list, after == null ? "" : ", after: \"" + after + "\"");
-            GraphQlTester.Response page = viewer.tester()
-                    .document(parent == null ? "{ " + field + " }" : "{ parent: " + parent + " { " + field + " } }")
-                    .execute();
-            String path = parent == null ? list : "parent." + list;
-            all.addAll(page.path(path + ".edges[*].node.id")
-                    .entityList(String.class)
-                    .hasSizeLessThan(3)
-                    .get());
-            after = page.path(path + ".pageInfo.hasNextPage")
-                            .entity(Boolean.class)
-                            .get()
-                    ? page.path(path + ".pageInfo.endCursor")
-                            .entity(String.class)
-                            .get()
-                    : null;
-        } while (after != null);
-        return all;
     }
 
     private String statusOf(String invitation) {

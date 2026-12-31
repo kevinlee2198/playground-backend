@@ -41,7 +41,6 @@ import org.springframework.core.convert.ConversionService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
@@ -128,9 +127,9 @@ class SeasonController {
             LeagueGraphQLDto source, @Argument SeasonStatus status, ScrollSubrange subrange) {
         ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
-        Sort sort = Sort.by("id").descending();
         return seasonService
-                .findByLeaguePaged(source.getId(), status, new Scrollable(position, limit, sort))
+                .findByLeaguePaged(
+                        source.getId(), status, new Scrollable(position, limit, GraphQLScrollUtil.NEWEST_FIRST))
                 .map(this::toSeasonDto);
     }
 
