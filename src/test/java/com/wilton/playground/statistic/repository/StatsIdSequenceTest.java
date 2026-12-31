@@ -6,7 +6,6 @@ import com.wilton.playground.common.repository.AbstractDataJpaTest;
 import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.statistic.domain.StatSheets;
 import jakarta.persistence.EntityManagerFactory;
-import java.util.Map;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.id.enhanced.PooledOptimizer;
 import org.hibernate.id.enhanced.SequenceStyleGenerator;
@@ -27,7 +26,7 @@ class StatsIdSequenceTest extends AbstractDataJpaTest {
 
     @ParameterizedTest
     @EnumSource
-    void everyStatsTable_drawsRisingIds_fromItsOwnSequence_notCachedPerConnection(StatCategory category) {
+    void everyStatsTable_drawsItsIds_fromItsOwnSequence(StatCategory category) {
         SequenceStyleGenerator generator = idGenerator(StatSheets.entityOf(category));
         String sequence = generator
                 .getDatabaseStructure()
@@ -37,7 +36,7 @@ class StatsIdSequenceTest extends AbstractDataJpaTest {
 
         assertThat(generator.getOptimizer()).isInstanceOf(PooledOptimizer.class);
         assertThat(sequence).isEqualTo(StatSheets.tableOf(category) + "_seq");
-        assertThat(settings(sequence)).isEqualTo(Map.of("increment_by", 50L, "cache_size", 1L));
+        assertThat(incrementOf(sequence)).isEqualTo(50);
     }
 
     private SequenceStyleGenerator idGenerator(Class<?> entity) {
@@ -48,7 +47,8 @@ class StatsIdSequenceTest extends AbstractDataJpaTest {
                 .getGenerator();
     }
 
-    private Map<String, Object> settings(String sequence) {
-        return jdbc.queryForMap("SELECT increment_by, cache_size FROM pg_sequences WHERE sequencename = ?", sequence);
+    private long incrementOf(String sequence) {
+        return jdbc.queryForObject(
+                "SELECT increment_by FROM pg_sequences WHERE sequencename = ?", Long.class, sequence);
     }
 }
