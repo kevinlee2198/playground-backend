@@ -9,7 +9,6 @@ public final class ComingGames {
     public static final String JPQL =
             "g.gameStatus = com.wilton.playground.common.shared.GameStatus.SCHEDULED and g.startDate > :now";
 
-    /** Also the games that somebody cancelled and that can still be on after all. */
     public static final String JPQL_OR_CANCELLED =
             "g.gameStatus in (com.wilton.playground.common.shared.GameStatus.SCHEDULED,"
                     + " com.wilton.playground.common.shared.GameStatus.CANCELLED) and g.startDate > :now";

@@ -56,7 +56,6 @@ public sealed interface GameMetadataRequest
 
     SportType sportType();
 
-    /** Null for a sport that is played in one format only. */
     Enum<?> format();
 
     @JsonIgnore

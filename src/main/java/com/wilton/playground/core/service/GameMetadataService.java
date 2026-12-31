@@ -17,7 +17,6 @@ public interface GameMetadataService {
 
     boolean updateGameMetadata(Game game, GameMetadataUpdate update);
 
-    /** Gives the game each setting that changes and that is still the old one in the game; the format only if asked. */
     boolean changeWithSeries(Game game, GameMetadataRequest before, GameMetadataRequest after, boolean formatFollows);
 
     Window<GameMetadataEntity> getGameMetadata(Collection<Long> gameIds, SportType sportType, Scrollable scrollable);

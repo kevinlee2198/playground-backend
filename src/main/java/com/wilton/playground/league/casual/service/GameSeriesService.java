@@ -25,10 +25,6 @@ public interface GameSeriesService {
 
     GameSeries updateGameSeries(UpdateGameSeriesRequest request, PlaygroundPrincipal principal);
 
-    /**
-     * Has the games of the group's series without a place on the map follow the group's new time zone, at the same clock
-     * time. Asks no permission. Runs in the caller's transaction, which has changed the group and holds its lock.
-     */
     void followTheGroupsTimeZone(Group group, Long actorId);
 
     GameSeries endGameSeries(Long seriesId, LocalDate lastDay, PlaygroundPrincipal principal);
@@ -47,11 +43,5 @@ public interface GameSeriesService {
 
     Map<Long, GameSeries> findReadableByIds(Collection<Long> seriesIds, PlaygroundPrincipal principal);
 
-    /**
-     * Which of these games that have not started differ from their series in a value. None for whoever may not read the
-     * series.
-     *
-     * @param seriesIdsByGameId the series each game was made from
-     */
     Set<Long> findGamesChangedByHand(Map<Long, Long> seriesIdsByGameId, PlaygroundPrincipal principal);
 }
