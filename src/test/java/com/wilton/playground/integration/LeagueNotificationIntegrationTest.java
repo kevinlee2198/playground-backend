@@ -20,6 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.graphql.test.tester.WebSocketGraphQlTester;
+import org.springframework.jdbc.core.JdbcTemplate;
 import reactor.core.Disposable;
 
 class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
@@ -47,6 +48,9 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private EntityManagerFactory emf;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @Test
     void inviteAccepted_notifiesInviteeOfInvitationOnly_andInviterOfWhoJoined() {
@@ -461,13 +465,7 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
 
         HttpGraphQlTester editor = provisionedTester("n-issue-editor");
         Long editorId = getCurrentUserId(editor);
-        admin.document("""
-                        mutation { addGameEditor(input: { gameId: %d, userId: %d }) { __typename } }
-                        """.formatted(gameId, editorId))
-                .execute()
-                .path("addGameEditor.__typename")
-                .entity(String.class)
-                .isEqualTo("AddGameEditorResponse");
+        GameRolesByHand.makeEditor(jdbcTemplate, gameId.toString(), editorId);
 
         HttpGraphQlTester reporter = provisionedTester("n-issue-reporter");
         Long reporterId = getCurrentUserId(reporter);

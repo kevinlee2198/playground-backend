@@ -101,6 +101,7 @@ resources:
       game_accepted_invitee_ids: ["4"]
       game_origin: PLANNED
       link_access: false
+      game_belongs_to: SEASON
       game_league_id: "20"
   privateLeagueGame:
     kind: game
@@ -121,6 +122,7 @@ resources:
       game_accepted_invitee_ids: ["4"]
       game_origin: PLANNED
       link_access: false
+      game_belongs_to: GROUP
       game_group_id: "10"
   privateGroupGame:
     kind: game
@@ -141,6 +143,7 @@ resources:
       game_accepted_invitee_ids: ["4"]
       game_origin: PLANNED
       link_access: false
+      game_belongs_to: NOTHING
   protectedGame:
     kind: game
     id: protectedGame
@@ -165,6 +168,7 @@ resources:
       game_accepted_invitee_ids: []
       game_origin: PLANNED
       link_access: false
+      game_belongs_to: SEASON
       game_league_id: "20"
 
 tests:

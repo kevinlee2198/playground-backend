@@ -14,6 +14,7 @@ record GameState(
         GameStatus status,
         boolean recorded,
         boolean inLeague,
+        boolean closedByItsLeague,
         boolean begun,
         boolean startAhead,
         boolean placeOpen,
@@ -25,6 +26,10 @@ record GameState(
         Long viewerId) {
 
     private static final int GUESTS_OF_ONE_PERSON = 2;
+
+    boolean hasASettledLeagueResult() {
+        return inLeague && (status == GameStatus.FINALIZED || status == GameStatus.FORFEITED);
+    }
 
     boolean isSingles() {
         return rule.isSingles();

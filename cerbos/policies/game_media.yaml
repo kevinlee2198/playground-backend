@@ -29,17 +29,19 @@ resourcePolicy:
         - create
       effect: EFFECT_ALLOW
       derivedRoles:
-        - game_owner
-        - game_editor
+        - game_organizer
         - game_participant
+        - game_group_admin
+        - game_league_admin
 
     - actions:
         - delete
       effect: EFFECT_ALLOW
       derivedRoles:
         - game_media_creator
-        - game_owner
-        - game_editor
+        - game_organizer
+        - game_group_admin
+        - game_league_admin
 
     - actions:
         - "*"

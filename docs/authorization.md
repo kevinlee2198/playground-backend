@@ -74,6 +74,7 @@ Derived roles are computed per-request based on the relationship between the aut
 | ----------------------- | ------------------------------------------------------------------------------------------------------ |
 | `game_owner`            | The user has a `GameMember` record with role `OWNER` for the game (`game_owner_id == principal.id`)    |
 | `game_editor`           | The user has a `GameMember` record with role `EDITOR` for the game (`principal.id in game_editor_ids`) |
+| `game_organizer`        | The game's owner or an editor, where that lets them run it: the game belongs to nothing, or to a group they are a member of. Never in a league ([Who runs a game](#who-runs-a-game)) |
 | `game_participant`      | The user plays in the game (`principal.id in game_participant_ids`)                                    |
 | `game_place_holder`     | The user has a place in the game, whatever they answered (`principal.id in game_place_user_ids`)       |
 | `game_side_captain`     | The user captains the league team this side was made from (`side_league_team_id in principal.captainOfLeagueTeamIds`) |
@@ -126,23 +127,43 @@ A DM that exists still opens when `SEND_MESSAGE` is `false`.
 
 ## Game
 
+### Who runs a game
+
+What a game belongs to decides who runs it:
+
+| The game belongs to | Who runs it |
+| --- | --- |
+| Nothing | Its owner and its editors |
+| A group | The group's admins; its owner and its editors while they are members of the group |
+| A season of a league | The league's admins, those of its organization included. Its owner and its editors have no say in it |
+
+In this document "admin" is an admin of the game's league or group, and "owner" and "editor" are an owner and an editor who run the game by this table. Only for reading a game, its answers and its whole place does being its owner or editor count wherever the game belongs. A captain looks after their own team's side of a league game, see [Athletes](#athletes).
+
+Every check about a game sends `game_belongs_to` (`NOTHING`, `GROUP` or `SEASON`), and the derived role `game_organizer` reads it. A check that leaves it out lets the owner and the editors do nothing.
+
+### Operations
+
 | Operation               | Who Can Do It               | GraphQL                  |
 | ----------------------- | --------------------------- | ------------------------ |
 | Create                  | Any authenticated user      | `createGame`             |
 | Read (PUBLIC/PROTECTED) | Any user or anonymous       | `game(id)`, `games(...)` |
 | Read (PRIVATE)          | Involved people only        | `game(id)`, `games(...)` |
 | Update                  | Game owner, editor or admin | `updateGame`             |
+| Choose who sees it      | Game owner or editor; in a group or a league only an admin (2) | `updateGame` with `visibility` |
 | Save the score          | Game owner, editor or admin | `saveGameScore`          |
 | Start                   | Game owner, editor or admin | `startGame`              |
 | End                     | Game owner, editor or admin | `endGame`                |
-| Delete                  | Game owner only             | `deleteGame`             |
+| Cancel                  | Game owner, editor or admin | `cancelGame`             |
+| Delete                  | Game owner or admin         | `deleteGame`             |
 | Add editor              | Game owner (1)              | `addGameEditor`          |
 | Remove editor           | Game owner (1)              | `removeGameEditor`       |
 | Transfer ownership      | Game owner (1)              | `transferGameOwnership`  |
 
-(1) While nobody owns a group's game, an admin of the group.
+(1) While nobody owns a group's game, an admin of the group. Nobody in a league's game.
 
-"Admin" here and below is an admin of the game's league or group. When each operation is possible is in the table of actions below.
+(2) Nobody while the league is `UNLISTED`: its games are private then.
+
+When each operation is possible is in the table of actions below.
 
 ### Frontend Fields for Game Management
 
@@ -152,26 +173,27 @@ A DM that exists still opens when `SEND_MESSAGE` is `false`.
 | `GameSide.can(action)`     | `Boolean!`             | The same for one side. Ask it on the page of one game, not in a list.                                                                                    |
 | `Game.members(...)`        | `GameMemberConnection` | Paginated list of management members (owner + editors). Use for the editor management screen. Each `GameMember` has `user: User!` and `role: GameRole!`. |
 
-**The actions** (`GameAction`, and `GameSideAction` for a side). Show a button when its action is `true`. "Owner" and "editor" are the game's; "admin" is an admin of the game's league or group.
+**The actions** (`GameAction`, and `GameSideAction` for a side). Show a button when its action is `true`. "Owner", "editor" and "admin" are the people of [Who runs a game](#who-runs-a-game).
 
 | Action | Who, and when | Mutation |
 | --- | --- | --- |
 | `UPDATE` | Owner, editor or admin; the game is not cancelled or forfeited | `updateGame`, `saveGameScore` |
-| `DELETE` | Owner; any status | `deleteGame` |
+| `SET_VISIBILITY` | Owner or editor of a game that belongs to nothing; an admin; the game is not cancelled or forfeited, and its league is not `UNLISTED` | `updateGame` with `visibility`, together with `UPDATE` |
+| `DELETE` | Owner or admin; any status, but not a league's game once its result is final or it was forfeited | `deleteGame` |
 | `START` | Owner, editor or admin; the game is `SCHEDULED` | `startGame` |
 | `END` | Owner, editor or admin; the game is `IN_PROGRESS` | `endGame` |
 | `CANCEL` | Whoever may `UPDATE`, by the same policy action; the game is `SCHEDULED` | `cancelGame` |
 | `RESUME` | Whoever may `UPDATE`, by the same policy action; the game is `CANCELLED` and its start is ahead | `resumeGame` |
 | `FINALIZE_RESULTS` | Owner, editor or admin; the game is `COMPLETE` and was not logged after it was played | `finalizeGameResults` |
 | `UNFINALIZE_RESULTS` | Owner, editor or admin; the game is `FINALIZED` | `unfinalizeGameResults` |
-| `MANAGE_EDITORS` | Owner, or an admin of the game's group while nobody owns the game; any status | `addGameEditor`, `removeGameEditor`, `transferGameOwnership` |
-| `INVITE` | Owner or editor; the game is `SCHEDULED` or `IN_PROGRESS` | `sendGameInvitations` |
+| `MANAGE_EDITORS` | Owner, or an admin of the game's group while nobody owns the game; any status. `false` in a league | `addGameEditor`, `removeGameEditor`, `transferGameOwnership` |
+| `INVITE` | Owner, editor or admin; the game is `SCHEDULED` or `IN_PROGRESS` | `sendGameInvitations` |
 | `ADD_PARTICIPANTS` | Owner, editor or admin; the game is not cancelled or forfeited. Stays `true` when the game is full | `addAthlete`, `moveAthlete` and `removeAthletes`, for other people and guests; `removeSide` |
 | `ADD_TEAM` | As `ADD_PARTICIPANTS`, and the game has room for another team. `false` on a singles game | `addSide` |
 | `ENTER_STATS` | Whoever may save statistics for anyone in the game, see [Sport-Specific Statistics](#sport-specific-statistics) | The `save…Stats` mutations |
 | `ENTER_OWN_STATS` | The viewer plays on a side and may save their own statistics, see the same section | The `save…Stats` mutations, own row |
-| `ADD_MEDIA` | Owner, editor or participant; the game is `IN_PROGRESS`, `COMPLETE` or `FINALIZED` | `resolveUrl`, `addGameMediaLink`, `requestUpload`, `confirmGameMediaUpload` |
-| `MODERATE_MEDIA` | Owner or editor, for media that other people added | `deleteGameMedia`, which checks each item |
+| `ADD_MEDIA` | Owner, editor, admin or participant; the game is `IN_PROGRESS`, `COMPLETE` or `FINALIZED` | `resolveUrl`, `addGameMediaLink`, `requestUpload`, `confirmGameMediaUpload` |
+| `MODERATE_MEDIA` | Owner, editor or admin, for media that other people added | `deleteGameMedia`, which checks each item |
 | `JOIN` on `Game` | A singles game that has begun; before that, `ANSWER`. Whoever may add themselves, see [Game Participants](#game-participants); a side is free and the viewer does not play yet. `false` on a team game | `addAthlete`, for oneself |
 | `JOIN` on `GameSide` | The game has begun; before that, `ANSWER`. Whoever may add themselves to this team, by the same section; the team has room and the viewer is not on it. `false` on a singles game | `addAthlete` with the `sideId`, for oneself; `moveAthlete` when the viewer is on another team of the game |
 | `ANSWER` on `Game` | Whoever may answer, see [Answers](#answers); the game is still ahead and the viewer has not said that they are in. Stays `true` when no place is free | `answerGame` |
@@ -204,7 +226,7 @@ The tier that counts is the game's **audience** (`Game.audience`, `GameAudience`
 
 Only a planned game that belongs to no league and no group can be `PROTECTED`. A league's game, a group's game and a game logged after it was played are `PUBLIC` or `PRIVATE`.
 
-The column "Self-Join" holds from the start of the game on; before that a person answers the game, see [Answers](#answers). In a league game only the owner, editors and admins can put themselves on a side, in every tier, see [Joining a game yourself](#athletes).
+The column "Self-Join" holds from the start of the game on; before that a person answers the game, see [Answers](#answers). In a league game only the league's admins can put themselves on a side, in every tier, see [Joining a game yourself](#athletes).
 
 "Involved" means the user is the owner, an editor, somebody with a place in the game (also one who waits or can't come), an invitee (PENDING or ACCEPTED), or a member of the game's league or group with any role, admins of the league's organization included. Being in the league lets a person read its games, but does not let them answer one or see who has answered. A stand-in, who has a place in a league's game but is not in the league, reads the game; when the league is `UNLISTED`, `Game.belongsTo` still says `SEASON`, but the season, the league and the league's team on each side (`GameSide.leagueTeam`) are null for them. A game that was logged after it was played is read by other people only through its link, and only when it is not `PRIVATE`.
 
@@ -222,7 +244,7 @@ The column "Self-Join" holds from the start of the game on; before that a person
 
 ### Filtering Games by Management Role
 
-The `organizedByMe: Boolean` filter on `games(...)` returns only games where the current viewer is an OWNER or EDITOR. Use this for the "My Games" or "Games I Manage" screen. For anonymous users, the filter is silently ignored (returns all games).
+The `organizedByMe: Boolean` filter on `games(...)` returns only games where the current viewer is an OWNER or EDITOR. Use this for the "My Games" or "Games I Manage" screen. For anonymous users, the filter is silently ignored (returns all games). It goes by the role alone, so it also returns a league's game that they own but do not run.
 
 ```graphql
 games(filter: { organizedByMe: true }) { ... }
@@ -236,7 +258,7 @@ games(filter: { organizedByMe: true }) { ... }
 | `removeGameEditor(input)`      | Owner only   | `RemoveGameEditorResponse { id }`              | `RefusedError` |
 | `transferGameOwnership(input)` | Owner only   | `TransferGameOwnershipResponse { gameMember }` | `RefusedError` |
 
-While nobody owns a game of a group, the group's admins may call all three.
+While nobody owns a game of a group, the group's admins may call all three. In a league's game nobody may: its admins run it, and an editor would have no say in it.
 
 **Transfer behavior:** The current owner, if there is one, becomes an EDITOR, and the target user becomes the new OWNER. If the target was already an EDITOR, they are promoted. If they had no role, a new OWNER membership is created.
 
@@ -252,13 +274,15 @@ While nobody owns a game of a group, the group's admins may call all three.
 | --------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `visibility`    | `PUBLIC` / `PROTECTED` / `PRIVATE`                                                 | Controls who can discover, view, and join the game. `PUBLIC`: anyone can view and self-join. `PROTECTED`: anyone can view, only the owner, editors, admins and accepted invitees can join. `PRIVATE`: only involved people can view, and the same people as for `PROTECTED` can join. In a league's game the league fills the sides, whatever the visibility, and an `UNLISTED` league makes it `PRIVATE`. Defaults to `PUBLIC`. |
 | `gameStatus`    | `SCHEDULED` / `IN_PROGRESS` / `COMPLETE` / `FINALIZED` / `CANCELLED` / `FORFEITED` | The game's lifecycle state. In a `FINALIZED` game only the owner, editors and admins can change statistics, sides and athletes. They can unfinalize it (`FINALIZED` → `COMPLETE`). A `CANCELLED` game can be `SCHEDULED` again until its start (`resumeGame`). A `FORFEITED` game stays so.                                       |
-| `statEntryMode` | `OPEN` / `SELF_REPORT` / `MANAGER_ONLY`                                            | Controls which athletes can enter statistics while the game is not finalized. Defaults to `OPEN`.                                                                                                                                                                                                           |
+| `statEntryMode` | `OPEN` / `SELF_REPORT` / `MANAGER_ONLY`                                            | Controls which athletes can enter statistics while the game is not finalized. Defaults to `OPEN`. In a league it is the league's choice, see below.                                                                                                                                                                                                     |
 
 **Stat entry modes:**
 
 - **`OPEN`**: Any game participant can enter or edit statistics for anyone. Suitable for casual, trust-based games.
 - **`SELF_REPORT`**: Participants can only enter their own statistics. Suitable for individual sports or accountability-focused games.
 - **`MANAGER_ONLY`**: Participants cannot enter statistics. The owner, editors and admins can. Suitable for organized games with a dedicated scorekeeper.
+
+**In a league the league chooses, for all of its games together.** `League.statEntryMode` is `SELF_REPORT` in a new league, and its admins change it with `updateLeague`. A change counts at once in every game of the league, published and played ones included. `Game.statEntryMode` of a league's game reads the league's choice, and `updateGame` with a `statEntryMode` answers `InputError` there. A group's game keeps a choice of its own, like a game that belongs to nothing.
 
 The `visibility` and `statEntryMode` properties are orthogonal — visibility controls who can be in the game, while `statEntryMode` controls what participants can do once they're in.
 
@@ -307,7 +331,7 @@ A league game has begun when its start time has passed, or when it was started, 
 
 `moveAthlete` keeps the athlete's place and what is saved for it. An organizer may move somebody into a full team, so that two partners can change places in two steps. Nobody counts as having left or been added: a move in a game that was logged after it was played leaves no note, sends no notice and does not touch the link to a profile. An athlete who is on the team already counts as moved. A place or a team of another game is refused like one that does not exist.
 
-**Joining a game yourself** is possible from its start on. Until then a person who is not in the game answers it ([Answers](#answers)), also an owner, editor or admin; `addAthlete` and `addSide` refuse them for themselves. Only in a league game may the owner, editors and admins add themselves before the start too, because without a place they cannot answer it. From the start on it follows the rule of `GameAction.JOIN` in singles and of `GameSideAction.JOIN` for a team: besides the visibility, the game is not finalized, cancelled or forfeited and was not logged after it was played, the team or the singles game has room, and no block stands between you and one of its organizers, unless you are a member of the game's group. From the moment a place of the game's own closes to everyone else ([The place after a game](#visibility-based-access)), and at the same moment for a game at a venue, only the people involved can still add themselves; the organizers can add anybody else. Being on that team already counts as success. Whoever is on another team of the game changes teams with `moveAthlete`; `addAthlete` refuses them. A refusal never says which of these it was. The owner, editors and admins of the game's league or group add themselves as they add anyone else, whatever blocks there are. A league game's sides are filled by the league: nobody but these people can put themselves on one, whatever the game's visibility, and an accepted invitation does not change that.
+**Joining a game yourself** is possible from its start on. Until then a person who is not in the game answers it ([Answers](#answers)), also an owner, editor or admin; `addAthlete` and `addSide` refuse them for themselves. Only in a league game may the admins add themselves before the start too, because without a place they cannot answer it. From the start on it follows the rule of `GameAction.JOIN` in singles and of `GameSideAction.JOIN` for a team: besides the visibility, the game is not finalized, cancelled or forfeited and was not logged after it was played, the team or the singles game has room, and no block stands between you and one of its organizers, unless you are a member of the game's group. From the moment a place of the game's own closes to everyone else ([The place after a game](#visibility-based-access)), and at the same moment for a game at a venue, only the people involved can still add themselves; the organizers can add anybody else. Being on that team already counts as success. Whoever is on another team of the game changes teams with `moveAthlete`; `addAthlete` refuses them. A refusal never says which of these it was. The owner, editors and admins of the game's league or group add themselves as they add anyone else, whatever blocks there are. A league game's sides are filled by the league: nobody but its admins can put themselves on one, whatever the game's visibility, and an accepted invitation does not change that.
 
 ### Guests
 
@@ -356,7 +380,7 @@ Until a game starts, a person answers it with `answerGame`: `IN` or `OUT`. A pla
 
 ### Sport-Specific Statistics
 
-Every statistics category has its own query and save mutation. Who may read and enter statistics is the same in every category: one policy, `cerbos/policies/athlete_stats.yaml`, decides it for all of them, from the person's role, the `gameStatus`, whether a result is reported and the `statEntryMode`.
+Every statistics category has its own query and save mutation. Who may read and enter statistics is the same in every category: one policy, `cerbos/policies/athlete_stats.yaml`, decides it for all of them, from the person's role, the `gameStatus`, whether a result is reported and the `statEntryMode`, which in a league is the league's.
 
 | Operation | Who Can Do It         | Condition                           |
 | --------- | --------------------- | ----------------------------------- |
@@ -428,11 +452,11 @@ Game media items (images, videos, link previews) are attached to games. The `Gam
 | Operation             | Who Can Do It                                         | GraphQL            |
 | --------------------- | ----------------------------------------------------- | ------------------ |
 | Read                  | Any user or anonymous (blocked users' media excluded) | via `game.media`   |
-| Resolve URL (preview) | Game owner, editor, or participant                    | `resolveUrl`       |
-| Add link              | Game owner, editor, or participant                    | `addGameMediaLink` |
-| Delete                | Media creator, game owner, or game editor             | `deleteGameMedia`  |
+| Resolve URL (preview) | Game owner, editor, admin or participant              | `resolveUrl`       |
+| Add link              | Game owner, editor, admin or participant              | `addGameMediaLink` |
+| Delete                | Media creator, game owner, editor or admin            | `deleteGameMedia`  |
 
-For image/video **uploads**, the two-phase upload flow in [Resources](#resources-file-uploads) applies. The `gameMedia` upload context restricts `requestUpload` to game owners, editors, and participants. A `GameMedia` record is created when `confirmGameMediaUpload` is called for the uploaded resource.
+For image/video **uploads**, the two-phase upload flow in [Resources](#resources-file-uploads) applies. The `gameMedia` upload context restricts `requestUpload` to game owners, editors, admins and participants. A `GameMedia` record is created when `confirmGameMediaUpload` is called for the uploaded resource.
 
 **Blocking on reads:** The `Game.media` resolver uses Cerbos PlanResources to filter out media uploaded by blocked users. Anonymous users see all media. `addGameMediaLink` follows the same rule: a link that is already in the game is a success, and `gameMedia` is null when the caller and the person who added it are in a block.
 
@@ -916,7 +940,7 @@ A video can also be sent in parts (`requestUpload` with `inParts`), so that a lo
 | Context              | Description                          | Who Can Upload                     |
 | -------------------- | ------------------------------------ | ---------------------------------- |
 | `userProfilePicture` | Profile picture for the current user | The user themselves                |
-| `gameMedia`          | Photos/videos attached to a game     | Game owner, editor, or participant |
+| `gameMedia`          | Photos/videos attached to a game     | Game owner, editor, admin or participant |
 | `chatMedia`          | Photo/video sent in a chat message   | Whoever may send a message there   |
 
 ### Resource Authorization
@@ -973,7 +997,7 @@ Only `staff` read and decide reports: `report_case:decide` covers both, and `Cur
 
 ## Game Invitations
 
-Game organizers and editors can invite users to join their games. Invitations grant access to PROTECTED and PRIVATE games.
+Whoever runs a game ([Who runs a game](#who-runs-a-game)) can invite users to join it. Invitations grant access to PROTECTED and PRIVATE games.
 
 ### Invitation Lifecycle
 
@@ -987,17 +1011,17 @@ There is no `DECLINED` status — declining deletes the invitation row entirely 
 
 **An answer to the game answers the invitation.** `answerGame` with `IN` accepts the open invitation, with `OUT` it deletes the invitation. After `OUT` a PRIVATE game stays readable only for who keeps a place in it or has a role, see [Answers](#answers).
 
-**Accept does not auto-join.** Accepting grants permission to join (and view access for PRIVATE games). The invitee then answers the game, or joins it once it has begun. In a league game accepting gives no way onto a side: the owner, an editor or an admin puts the invitee on one.
+**Accept does not auto-join.** Accepting grants permission to join (and view access for PRIVATE games). The invitee then answers the game, or joins it once it has begun. In a league game accepting gives no way onto a side: an admin puts the invitee on one.
 
 ### Invitation Operations
 
 | Operation               | Who Can Do It                | GraphQL                 |
 | ----------------------- | ---------------------------- | ----------------------- |
-| Send invitations        | Game owner or editor         | `sendGameInvitations`   |
-| Cancel invitation       | Game owner or editor         | `cancelGameInvitation`  |
+| Send invitations        | Game owner, editor or admin  | `sendGameInvitations`   |
+| Cancel invitation       | Game owner, editor or admin  | `cancelGameInvitation`  |
 | Accept invitation       | The invitee only             | `acceptGameInvitation`  |
 | Decline invitation      | The invitee only             | `declineGameInvitation` |
-| View game's invitations | Game owner or editor         | `Game.invitations(...)` |
+| View game's invitations | Game owner, editor or admin  | `Game.invitations(...)` |
 | View own invitation     | The invitee (via game field) | `Game.viewerInvitation` |
 
 ### Send Restrictions
@@ -1023,7 +1047,7 @@ A user can be re-invited after:
 | Field                   | Type                       | Description                                                                                            |
 | ----------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `Game.viewerInvitation` | `GameInvitation?`          | The current viewer's invitation (PENDING or ACCEPTED). Null if none.                                   |
-| `Game.invitations(...)` | `GameInvitationConnection` | Paginated invitations for the game. Returns empty connection for non-managers (soft auth).             |
+| `Game.invitations(...)` | `GameInvitationConnection` | Paginated invitations for the game. Empty for whoever may not send one, whatever the game's status.    |
 
 ### Invitation Filters on Game Queries
 
@@ -1125,8 +1149,9 @@ The frontend should:
 
 Common error scenarios:
 
-- Attempting to modify a game you don't own or edit -> `RefusedError` via result union
-- Attempting to delete a game as an editor (not owner) -> `RefusedError` via result union
+- Attempting to modify a game you don't run -> `RefusedError` via result union
+- Attempting to delete a game as an editor -> `RefusedError` via result union
+- Attempting to delete a league's game that is finalized or forfeited -> `RefusedError` via result union
 - Attempting to change the statistics of a finalized game as a participant -> `RefusedError` via result union
 - Attempting to finalize a game that is not `COMPLETE` -> `RefusedError` via result union
 - Attempting to unfinalize a game that is not `FINALIZED` -> `RefusedError` via result union
@@ -1147,7 +1172,7 @@ Common error scenarios:
 
 ### Game Operations
 
-An admin of the game's league or group may do what an editor may do here, except sending, cancelling and viewing invitations. The two self-join rows hold from the start of the game on, the two answer rows before it. In a league game the two self-join rows hold only for the owner, editors and admins, and the two answer rows only for participants and invitees.
+An admin of the game's league or group may do what an editor may do here, and may also delete the game. The columns "Owner" and "Editor" hold where they run the game ([Who runs a game](#who-runs-a-game)): in a league's game only their rows for viewing hold. The two self-join rows hold from the start of the game on, the two answer rows before it. In a league game the two self-join rows hold only for the admins, and the two answer rows only for participants and invitees.
 
 | Action                                  | Anonymous | Authenticated | Owner | Editor | Participant | Accepted Invitee | Pending Invitee |
 | --------------------------------------- | --------- | ------------- | ----- | ------ | ----------- | ---------------- | --------------- |
@@ -1156,6 +1181,7 @@ An admin of the game's league or group may do what an editor may do here, except
 | View game (FINALIZED)                   | Yes       | Yes           | Yes   | Yes    | Yes         | Yes              | Yes             |
 | Create game                             |           | Yes           |       |        |             |                  |                 |
 | Update game                             |           |               | Yes   | Yes    |             |                  |                 |
+| Choose who sees it (outside a group)    |           |               | Yes   | Yes    |             |                  |                 |
 | Start/End game                          |           |               | Yes   | Yes    |             |                  |                 |
 | Delete game                             |           |               | Yes   |        |             |                  |                 |
 | Add/Remove editor                       |           |               | Yes   |        |             |                  |                 |

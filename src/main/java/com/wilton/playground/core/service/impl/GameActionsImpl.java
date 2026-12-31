@@ -183,6 +183,7 @@ class GameActionsImpl implements GameActions {
                 game.getGameStatus(),
                 game.isRecorded(),
                 game.getLeagueId() != null,
+                game.isClosedByItsLeague(),
                 ComingGames.hasBegun(game, now),
                 game.getStartDate().isAfter(now),
                 OpenPlaces.isOpen(game, now),

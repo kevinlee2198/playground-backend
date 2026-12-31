@@ -11,6 +11,7 @@ import com.wilton.playground.common.security.service.dto.PermissionActionsOnReso
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
+import com.wilton.playground.core.domain.GameBelongsTo;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.integration.StatEntryTableIntegrationTest.Column;
 import java.util.List;
@@ -31,6 +32,8 @@ class StatPolicyIntegrationTest extends AbstractIntegrationTest {
     private enum Person {
         OWNER(1L, "user", Map.of()),
         EDITOR(2L, "user", Map.of()),
+        OWNER_IN_THE_GROUP(1L, "user", Map.of(GamePermissionPrincipals.GROUP_MEMBER_IDS, idList(GROUP_ID))),
+        EDITOR_IN_THE_GROUP(2L, "user", Map.of(GamePermissionPrincipals.GROUP_MEMBER_IDS, idList(GROUP_ID))),
         GROUP_ADMIN(3L, "user", Map.of(GamePermissionPrincipals.GROUP_ADMIN_IDS, idList(GROUP_ID))),
         LEAGUE_ADMIN(4L, "user", Map.of(GamePermissionPrincipals.LEAGUE_ADMIN_IDS, idList(LEAGUE_ID))),
         PARTICIPANT(5L, "user", Map.of()),
@@ -65,10 +68,17 @@ class StatPolicyIntegrationTest extends AbstractIntegrationTest {
         SoftAssertions.assertSoftly(softly -> {
             for (boolean resultReported : resultReportedValues(column)) {
                 TableCheck check = new TableCheck(softly, column, resultReported);
-                check.mayEnter(Person.OWNER, "MANAGER_ONLY", Person.PARTICIPANT, staff);
-                check.mayEnter(Person.EDITOR, "MANAGER_ONLY", Person.PARTICIPANT, staff);
-                check.mayEnter(Person.GROUP_ADMIN, "MANAGER_ONLY", Person.PARTICIPANT, staff);
-                check.mayEnter(Person.LEAGUE_ADMIN, "MANAGER_ONLY", Person.PARTICIPANT, staff);
+                check.mayEnterAsStaff(Person.OWNER, GameBelongsTo.NOTHING, staff);
+                check.mayEnterAsStaff(Person.EDITOR, GameBelongsTo.NOTHING, staff);
+                check.mayEnterAsStaff(Person.OWNER_IN_THE_GROUP, GameBelongsTo.GROUP, staff);
+                check.mayEnterAsStaff(Person.EDITOR_IN_THE_GROUP, GameBelongsTo.GROUP, staff);
+                check.mayEnterAsStaff(Person.GROUP_ADMIN, GameBelongsTo.GROUP, staff);
+                check.mayEnterAsStaff(Person.LEAGUE_ADMIN, GameBelongsTo.SEASON, staff);
+
+                check.mayEnterAsStaff(Person.OWNER, GameBelongsTo.GROUP, false);
+                check.mayEnterAsStaff(Person.EDITOR, GameBelongsTo.GROUP, false);
+                check.mayEnterAsStaff(Person.OWNER, GameBelongsTo.SEASON, false);
+                check.mayEnterAsStaff(Person.EDITOR, GameBelongsTo.SEASON, false);
 
                 check.mayEnter(Person.PARTICIPANT, "OPEN", Person.PARTICIPANT, player);
                 check.mayEnter(Person.PARTICIPANT, "OPEN", Person.OTHER_PARTICIPANT, player);
@@ -103,7 +113,18 @@ class StatPolicyIntegrationTest extends AbstractIntegrationTest {
             this.resultReported = resultReported;
         }
 
+        private void mayEnterAsStaff(Person caller, GameBelongsTo belongsTo, boolean expected) {
+            mayEnter(caller, belongsTo, "MANAGER_ONLY", Person.PARTICIPANT, expected);
+        }
+
         private void mayEnter(Person caller, String statEntryMode, Person target, boolean expected) {
+            for (GameBelongsTo belongsTo : GameBelongsTo.values()) {
+                mayEnter(caller, belongsTo, statEntryMode, target, expected);
+            }
+        }
+
+        private void mayEnter(
+                Person caller, GameBelongsTo belongsTo, String statEntryMode, Person target, boolean expected) {
             PermissionPrincipal principal = PermissionPrincipal.builder()
                     .id(caller.id.toString())
                     .roles(Set.of(caller.role))
@@ -112,18 +133,19 @@ class StatPolicyIntegrationTest extends AbstractIntegrationTest {
             PermissionResource row = PermissionResource.builder()
                     .kind("athlete_stats")
                     .id("row")
-                    .attributes(gameAttributes(statEntryMode, target))
+                    .attributes(gameAttributes(belongsTo, statEntryMode, target))
                     .build();
 
             softly.assertThat(permissionService.hasPermission(
                             principal, new PermissionActionsOnResource(row, READ, CREATE, UPDATE, DELETE)))
                     .as(
-                            "%s on the row of %s, %s, %s, result reported: %s",
-                            caller, target, statEntryMode, column.gameStatus(), resultReported)
+                            "%s on the row of %s, game of %s, %s, %s, result reported: %s",
+                            caller, target, belongsTo, statEntryMode, column.gameStatus(), resultReported)
                     .isEqualTo(Map.of(READ, true, CREATE, expected, UPDATE, expected, DELETE, false));
         }
 
-        private Map<String, PermissionAttribute> gameAttributes(String statEntryMode, Person target) {
+        private Map<String, PermissionAttribute> gameAttributes(
+                GameBelongsTo belongsTo, String statEntryMode, Person target) {
             return ResourceAttributeEnrichers.withGameScope(
                             ResourceAttributeEnrichers.statisticContext(
                                     Person.OWNER.id,
@@ -133,8 +155,8 @@ class StatPolicyIntegrationTest extends AbstractIntegrationTest {
                                     resultReported,
                                     statEntryMode,
                                     target.id),
-                            GROUP_ID,
-                            LEAGUE_ID)
+                            belongsTo == GameBelongsTo.GROUP ? GROUP_ID : null,
+                            belongsTo == GameBelongsTo.SEASON ? LEAGUE_ID : null)
                     .enrich();
         }
     }

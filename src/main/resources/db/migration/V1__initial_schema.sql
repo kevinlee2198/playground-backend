@@ -166,7 +166,7 @@ CREATE TABLE game
     place_geo          geography(Point, 4326),
     court              TEXT,
     visibility         TEXT        NOT NULL DEFAULT 'PUBLIC',
-    stat_entry_mode    TEXT        NOT NULL DEFAULT 'OPEN',
+    stat_entry_mode    TEXT        DEFAULT 'OPEN',
     places             INT,
     origin                TEXT        NOT NULL DEFAULT 'PLANNED',
     start_day             DATE,
@@ -1491,6 +1491,7 @@ CREATE TABLE league (
     sport_type         TEXT NOT NULL,
     sport_subtype      TEXT,
     visibility         TEXT NOT NULL DEFAULT 'PUBLIC',
+    stat_entry_mode    TEXT NOT NULL DEFAULT 'SELF_REPORT',
     timezone           TEXT NOT NULL,
     game_defaults      JSONB,
     CONSTRAINT league_kind CHECK (kind = 'LEAGUE'),
@@ -1729,6 +1730,8 @@ ALTER TABLE game ADD CONSTRAINT game_series_of_group FOREIGN KEY (source_series_
 ALTER TABLE game ADD CONSTRAINT game_series_in_group CHECK (source_series_id IS NULL OR group_id IS NOT NULL);
 ALTER TABLE game ADD CONSTRAINT game_season_or_group CHECK (season_id IS NULL OR group_id IS NULL);
 ALTER TABLE game ADD CONSTRAINT game_kind_in_season CHECK ((season_id IS NULL) = (kind IS NULL));
+ALTER TABLE game ADD CONSTRAINT game_stat_entry_mode_outside_seasons
+    CHECK ((season_id IS NULL) = (stat_entry_mode IS NOT NULL));
 ALTER TABLE game ADD CONSTRAINT game_season_visibility
     CHECK (season_id IS NULL OR visibility IN ('PUBLIC', 'PRIVATE'));
 ALTER TABLE game ADD CONSTRAINT game_group_visibility

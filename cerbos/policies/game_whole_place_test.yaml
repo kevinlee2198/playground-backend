@@ -63,6 +63,7 @@ resources:
     attr: &game
       game_owner_id: "1"
       game_editor_ids: ["2"]
+      game_belongs_to: NOTHING
       game_visibility: PUBLIC
       game_participant_ids: ["5"]
       game_place_user_ids: ["5", "13"]
@@ -94,12 +95,14 @@ resources:
     id: groupGame
     attr:
       <<: *game
+      game_belongs_to: GROUP
       game_group_id: "10"
   leagueGame:
     kind: game
     id: leagueGame
     attr:
       <<: *game
+      game_belongs_to: SEASON
       game_league_id: "20"
 
 tests:

@@ -6,6 +6,26 @@ principals:
   owner:
     id: "1"
     roles: [user]
+  ownerInTheGroup:
+    id: "1"
+    roles: [user]
+    attr:
+      groupMemberIds: ["10"]
+      groupAdminIds: []
+  editor:
+    id: "2"
+    roles: [user]
+  editorInTheGroup:
+    id: "2"
+    roles: [user]
+    attr:
+      groupMemberIds: ["10"]
+      groupAdminIds: []
+  leagueAdmin:
+    id: "4"
+    roles: [user]
+    attr:
+      leagueAdminIds: ["40"]
   participant:
     id: "5"
     roles: [user]
@@ -143,9 +163,10 @@ resources:
     id: groupsWithAnOwner
     attr:
       game_owner_id: "1"
-      game_editor_ids: []
+      game_editor_ids: ["2"]
       game_visibility: PRIVATE
       game_origin: PLANNED
+      game_belongs_to: GROUP
       game_group_id: "10"
   groupsWithoutAnOwner:
     kind: game
@@ -154,9 +175,122 @@ resources:
       game_editor_ids: []
       game_visibility: PRIVATE
       game_origin: PLANNED
+      game_belongs_to: GROUP
       game_group_id: "10"
+  pickup:
+    kind: game
+    id: pickup
+    attr:
+      game_owner_id: "1"
+      game_editor_ids: ["2"]
+      game_belongs_to: NOTHING
+  leagues:
+    kind: game
+    id: leagues
+    attr:
+      game_owner_id: "1"
+      game_editor_ids: ["2"]
+      game_belongs_to: SEASON
+      game_league_id: "40"
+  withoutSayingWhatItBelongsTo:
+    kind: game
+    id: withoutSayingWhatItBelongsTo
+    attr:
+      game_owner_id: "1"
+      game_editor_ids: ["2"]
 
 tests:
+  - name: owner and editors run a game that belongs to nothing, and only the owner deletes it and names editors
+    input:
+      principals: [owner, editor, leagueAdmin, groupAdmin, stranger, anonymous]
+      resources: [pickup]
+      actions: [update, start, end, send_invitation, cancel_invitation, set_visibility, delete, manage_editors]
+    expected:
+      - principal: owner
+        resource: pickup
+        actions:
+          update: EFFECT_ALLOW
+          start: EFFECT_ALLOW
+          end: EFFECT_ALLOW
+          send_invitation: EFFECT_ALLOW
+          cancel_invitation: EFFECT_ALLOW
+          set_visibility: EFFECT_ALLOW
+          delete: EFFECT_ALLOW
+          manage_editors: EFFECT_ALLOW
+      - principal: editor
+        resource: pickup
+        actions:
+          update: EFFECT_ALLOW
+          start: EFFECT_ALLOW
+          end: EFFECT_ALLOW
+          send_invitation: EFFECT_ALLOW
+          cancel_invitation: EFFECT_ALLOW
+          set_visibility: EFFECT_ALLOW
+          delete: EFFECT_DENY
+          manage_editors: EFFECT_DENY
+
+  - name: a league's admins run its game, and its owner and editors do not
+    input:
+      principals: [owner, editor, leagueAdmin, groupAdmin, stranger, anonymous]
+      resources: [leagues]
+      actions: [update, start, end, send_invitation, cancel_invitation, set_visibility, delete, manage_editors]
+    expected:
+      - principal: leagueAdmin
+        resource: leagues
+        actions:
+          update: EFFECT_ALLOW
+          start: EFFECT_ALLOW
+          end: EFFECT_ALLOW
+          send_invitation: EFFECT_ALLOW
+          cancel_invitation: EFFECT_ALLOW
+          set_visibility: EFFECT_ALLOW
+          delete: EFFECT_ALLOW
+          manage_editors: EFFECT_DENY
+
+  - name: owner and editors run a group's game while they are in the group, but only its admins choose who sees it
+    input:
+      principals: [owner, ownerInTheGroup, editor, editorInTheGroup, groupMember, groupAdmin]
+      resources: [groupsWithAnOwner]
+      actions: [update, send_invitation, set_visibility, delete, manage_editors]
+    expected:
+      - principal: ownerInTheGroup
+        resource: groupsWithAnOwner
+        actions:
+          update: EFFECT_ALLOW
+          send_invitation: EFFECT_ALLOW
+          set_visibility: EFFECT_DENY
+          delete: EFFECT_ALLOW
+          manage_editors: EFFECT_ALLOW
+      - principal: editorInTheGroup
+        resource: groupsWithAnOwner
+        actions:
+          update: EFFECT_ALLOW
+          send_invitation: EFFECT_ALLOW
+          set_visibility: EFFECT_DENY
+          delete: EFFECT_DENY
+          manage_editors: EFFECT_DENY
+      - principal: groupAdmin
+        resource: groupsWithAnOwner
+        actions:
+          update: EFFECT_ALLOW
+          send_invitation: EFFECT_ALLOW
+          set_visibility: EFFECT_ALLOW
+          delete: EFFECT_ALLOW
+          manage_editors: EFFECT_DENY
+
+  - name: a check that does not say what the game belongs to lets its owner and editors do nothing
+    input:
+      principals: [owner, ownerInTheGroup, editor, editorInTheGroup]
+      resources: [withoutSayingWhatItBelongsTo]
+      actions: [update, start, end, send_invitation, cancel_invitation, set_visibility, delete, manage_editors]
+    expected:
+      - principal: ownerInTheGroup
+        resource: withoutSayingWhatItBelongsTo
+        actions:
+          update: EFFECT_DENY
+          delete: EFFECT_DENY
+          manage_editors: EFFECT_DENY
+
   - name: a group's admin names the editors only while nobody owns the game
     input:
       principals: [owner, groupMember, groupAdmin, stranger, anonymous]
@@ -166,8 +300,8 @@ tests:
       - principal: owner
         resource: groupsWithAnOwner
         actions:
-          manage_editors: EFFECT_ALLOW
-          delete: EFFECT_ALLOW
+          manage_editors: EFFECT_DENY
+          delete: EFFECT_DENY
       - principal: owner
         resource: groupsWithoutAnOwner
         actions:
@@ -187,12 +321,12 @@ tests:
         resource: groupsWithAnOwner
         actions:
           manage_editors: EFFECT_DENY
-          delete: EFFECT_DENY
+          delete: EFFECT_ALLOW
       - principal: groupAdmin
         resource: groupsWithoutAnOwner
         actions:
           manage_editors: EFFECT_ALLOW
-          delete: EFFECT_DENY
+          delete: EFFECT_ALLOW
       - principal: stranger
         resource: groupsWithAnOwner
         actions:

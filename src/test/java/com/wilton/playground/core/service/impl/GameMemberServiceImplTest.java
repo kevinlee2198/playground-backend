@@ -3,7 +3,6 @@ package com.wilton.playground.core.service.impl;
 import static com.wilton.playground.core.service.GameParentLocks.lockOf;
 import static com.wilton.playground.core.service.GameParentLocks.locked;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -331,49 +330,6 @@ class GameMemberServiceImplTest {
             assertThrows(
                     ResourceNotFoundException.class,
                     () -> gameMemberService.transferOwnership(999L, USER_2_ID, TestConstants.principal(OWNER_1_ID)));
-        }
-    }
-
-    @Nested
-    class GetViewerRole {
-
-        @Test
-        void returnsOwnerRole_whenUserIsOwner() {
-            Game game = createGame(1L, OWNER_1_ID);
-            GameMember ownerMember = createMember(game, OWNER_1_ID, GameRole.OWNER);
-            when(gameMemberRepository.findByGame_IdAndUser_Id(1L, OWNER_1_ID)).thenReturn(Optional.of(ownerMember));
-
-            GameRole result = gameMemberService.getViewerRole(1L, OWNER_1_ID);
-
-            assertEquals(GameRole.OWNER, result);
-        }
-
-        @Test
-        void returnsEditorRole_whenUserIsEditor() {
-            Game game = createGame(1L, OWNER_1_ID);
-            GameMember editorMember = createMember(game, EDITOR_1_ID, GameRole.EDITOR);
-            when(gameMemberRepository.findByGame_IdAndUser_Id(1L, EDITOR_1_ID)).thenReturn(Optional.of(editorMember));
-
-            GameRole result = gameMemberService.getViewerRole(1L, EDITOR_1_ID);
-
-            assertEquals(GameRole.EDITOR, result);
-        }
-
-        @Test
-        void returnsNull_whenUserHasNoRole() {
-            when(gameMemberRepository.findByGame_IdAndUser_Id(1L, STRANGER_ID)).thenReturn(Optional.empty());
-
-            GameRole result = gameMemberService.getViewerRole(1L, STRANGER_ID);
-
-            assertNull(result);
-        }
-
-        @Test
-        void returnsNull_whenUserIdIsNull() {
-            GameRole result = gameMemberService.getViewerRole(1L, null);
-
-            assertNull(result);
-            verify(gameMemberRepository, never()).findByGame_IdAndUser_Id(any(), any());
         }
     }
 

@@ -211,8 +211,16 @@ class LeagueServiceImpl implements LeagueService {
         if (request.description() != null) {
             league.setDescription(request.description());
         }
-        if (request.visibility() != null && request.visibility() != league.getVisibility()) {
+        boolean newVisibility = request.visibility() != null && request.visibility() != league.getVisibility();
+        if (newVisibility) {
             league.setVisibility(request.visibility());
+        }
+        boolean newStatEntryMode =
+                request.statEntryMode() != null && request.statEntryMode() != league.getStatEntryMode();
+        if (newStatEntryMode) {
+            league.setStatEntryMode(request.statEntryMode());
+        }
+        if (newVisibility || newStatEntryMode) {
             gameEventPublisher.pushAudienceChanged(seasonGameRepository.findGameIdsOfLeague(league.getId()));
         }
 

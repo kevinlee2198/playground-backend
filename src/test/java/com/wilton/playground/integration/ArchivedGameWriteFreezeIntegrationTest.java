@@ -119,8 +119,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     void cancelGame_stranger_privateGame_sameAnswerForArchivedAndActiveLeague() {
         Competition archived = competition("UNLISTED");
         Competition active = competition("UNLISTED");
-        makePrivate(archived);
-        makePrivate(active);
         archive(archived.leagueId());
 
         assertThat(typename(stranger, cancelGame(active.gameId()), "cancelGame"))
@@ -307,8 +305,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     void joinTeam_privateGame_stranger_sameAnswerForArchivedAndActiveLeague() {
         Competition archived = competition("UNLISTED");
         Competition active = competition("UNLISTED");
-        makePrivate(archived);
-        makePrivate(active);
         Long strangerId = getCurrentUserId(stranger);
         archive(archived.leagueId());
 
@@ -409,16 +405,17 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void addGameEditor_archived_owner_stillAdds() {
-        Competition competition = competition("UNLISTED");
-        archive(competition.leagueId());
+        GroupGame groupGame = groupGame();
+        archiveGroup(groupGame.groupId());
+        Long strangerId = getCurrentUserId(stranger);
 
         assertThat(typename(
-                        admin,
+                        member,
                         "addGameEditor(input: { gameId: \"%d\", userId: \"%d\" })"
-                                .formatted(competition.gameId(), memberId),
+                                .formatted(groupGame.gameId(), strangerId),
                         "addGameEditor"))
                 .isEqualTo("AddGameEditorResponse");
-        assertThat(gameRole(competition.gameId(), memberId)).isEqualTo("EDITOR");
+        assertThat(gameRole(groupGame.gameId(), strangerId)).isEqualTo("EDITOR");
     }
 
     @Test
@@ -557,14 +554,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
                         "confirmGameResult"))
                 .isEqualTo("ConfirmGameResultResponse");
         assertThat(gameStatus(competition.gameId())).isEqualTo("FINALIZED");
-    }
-
-    private void makePrivate(Competition competition) {
-        assertThat(typename(
-                        admin,
-                        "updateGame(input: { id: \"%d\", visibility: PRIVATE })".formatted(competition.gameId()),
-                        "updateGame"))
-                .isEqualTo("UpdateGameResponse");
     }
 
     private void archive(Long leagueId) {

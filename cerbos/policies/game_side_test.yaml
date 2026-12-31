@@ -9,6 +9,16 @@ principals:
   editor:
     id: "2"
     roles: [user]
+  ownerInTheGroup:
+    id: "1"
+    roles: [user]
+    attr:
+      groupMemberIds: ["30"]
+  editorInTheGroup:
+    id: "2"
+    roles: [user]
+    attr:
+      groupMemberIds: ["30"]
   leagueAdmin:
     id: "3"
     roles: [user]
@@ -60,6 +70,7 @@ resources:
     attr:
       game_owner_id: "1"
       game_editor_ids: ["2"]
+      game_belongs_to: NOTHING
       game_visibility: PUBLIC
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
@@ -73,6 +84,7 @@ resources:
     attr:
       game_owner_id: "1"
       game_editor_ids: ["2"]
+      game_belongs_to: NOTHING
       game_visibility: PUBLIC
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
@@ -86,6 +98,7 @@ resources:
     attr:
       game_owner_id: "1"
       game_editor_ids: ["2"]
+      game_belongs_to: NOTHING
       game_visibility: PUBLIC
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
@@ -98,6 +111,7 @@ resources:
     attr:
       game_owner_id: "1"
       game_editor_ids: ["2"]
+      game_belongs_to: NOTHING
       game_visibility: PUBLIC
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
@@ -111,6 +125,7 @@ resources:
     attr:
       game_owner_id: "1"
       game_editor_ids: ["2"]
+      game_belongs_to: NOTHING
       game_visibility: PRIVATE
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
@@ -124,6 +139,7 @@ resources:
     attr:
       game_owner_id: "1"
       game_editor_ids: ["2"]
+      game_belongs_to: NOTHING
       game_visibility: PRIVATE
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
@@ -137,6 +153,7 @@ resources:
     attr:
       game_owner_id: "1"
       game_editor_ids: ["2"]
+      game_belongs_to: NOTHING
       game_visibility: PROTECTED
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
@@ -150,6 +167,7 @@ resources:
     attr:
       game_owner_id: "1"
       game_editor_ids: ["2"]
+      game_belongs_to: SEASON
       game_visibility: PUBLIC
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
@@ -164,6 +182,7 @@ resources:
     attr:
       game_owner_id: "1"
       game_editor_ids: ["2"]
+      game_belongs_to: SEASON
       game_visibility: PUBLIC
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
@@ -178,6 +197,7 @@ resources:
     attr:
       game_owner_id: "1"
       game_editor_ids: ["2"]
+      game_belongs_to: SEASON
       game_visibility: PRIVATE
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
@@ -192,6 +212,7 @@ resources:
     attr:
       game_owner_id: "1"
       game_editor_ids: ["2"]
+      game_belongs_to: NOTHING
       game_visibility: PUBLIC
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
@@ -205,6 +226,7 @@ resources:
     attr:
       game_owner_id: "1"
       game_editor_ids: ["2"]
+      game_belongs_to: NOTHING
       game_visibility: PUBLIC
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
@@ -218,6 +240,7 @@ resources:
     attr:
       game_owner_id: "1"
       game_editor_ids: ["2"]
+      game_belongs_to: NOTHING
       game_visibility: PRIVATE
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
@@ -231,6 +254,7 @@ resources:
     attr:
       game_owner_id: "1"
       game_editor_ids: ["2"]
+      game_belongs_to: NOTHING
       game_visibility: PUBLIC
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
@@ -243,6 +267,7 @@ resources:
     attr:
       game_owner_id: "1"
       game_editor_ids: ["2"]
+      game_belongs_to: NOTHING
       game_visibility: PRIVATE
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
@@ -255,6 +280,7 @@ resources:
     attr:
       game_owner_id: "1"
       game_editor_ids: ["2"]
+      game_belongs_to: NOTHING
       game_visibility: PROTECTED
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
@@ -268,6 +294,7 @@ resources:
     attr:
       game_owner_id: "1"
       game_editor_ids: ["2"]
+      game_belongs_to: NOTHING
       game_visibility: PROTECTED
       game_pending_invitee_ids: ["9"]
       game_accepted_invitee_ids: ["7"]
@@ -281,6 +308,7 @@ resources:
     attr:
       game_owner_id: "1"
       game_editor_ids: ["2"]
+      game_belongs_to: NOTHING
       game_visibility: PRIVATE
       game_pending_invitee_ids: ["9"]
       game_accepted_invitee_ids: ["7"]
@@ -294,6 +322,7 @@ resources:
     attr:
       game_owner_id: "1"
       game_editor_ids: ["2"]
+      game_belongs_to: NOTHING
       game_visibility: PRIVATE
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
@@ -307,6 +336,7 @@ resources:
     attr:
       game_owner_id: "1"
       game_editor_ids: ["2"]
+      game_belongs_to: NOTHING
       game_visibility: PUBLIC
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
@@ -320,6 +350,7 @@ resources:
     attr:
       game_owner_id: "1"
       game_editor_ids: ["2"]
+      game_belongs_to: NOTHING
       game_visibility: PRIVATE
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: []
@@ -333,6 +364,7 @@ resources:
     attr:
       game_owner_id: "1"
       game_editor_ids: ["2"]
+      game_belongs_to: SEASON
       game_visibility: PUBLIC
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: []
@@ -347,6 +379,7 @@ resources:
     attr:
       game_owner_id: "1"
       game_editor_ids: ["2"]
+      game_belongs_to: GROUP
       game_visibility: PRIVATE
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: []
@@ -361,6 +394,7 @@ resources:
     attr:
       game_owner_id: "1"
       game_editor_ids: ["2"]
+      game_belongs_to: NOTHING
       game_visibility: PUBLIC
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
@@ -374,6 +408,7 @@ resources:
     attr:
       game_owner_id: "1"
       game_editor_ids: ["2"]
+      game_belongs_to: NOTHING
       game_visibility: PUBLIC
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
@@ -387,6 +422,7 @@ resources:
     attr:
       game_owner_id: "1"
       game_editor_ids: ["2"]
+      game_belongs_to: NOTHING
       game_visibility: PUBLIC
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
@@ -399,6 +435,7 @@ resources:
     attr:
       game_owner_id: "1"
       game_editor_ids: ["2"]
+      game_belongs_to: NOTHING
       game_visibility: PRIVATE
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
@@ -412,6 +449,7 @@ resources:
     attr:
       game_owner_id: "1"
       game_editor_ids: ["2"]
+      game_belongs_to: NOTHING
       game_visibility: PRIVATE
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
@@ -425,6 +463,7 @@ resources:
     attr:
       game_owner_id: "1"
       game_editor_ids: ["2"]
+      game_belongs_to: NOTHING
       game_visibility: PROTECTED
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
@@ -438,6 +477,7 @@ resources:
     attr:
       game_owner_id: "1"
       game_editor_ids: ["2"]
+      game_belongs_to: NOTHING
       game_visibility: PUBLIC
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
@@ -451,6 +491,7 @@ resources:
     attr:
       game_owner_id: "1"
       game_editor_ids: ["2"]
+      game_belongs_to: NOTHING
       game_visibility: PRIVATE
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
@@ -464,6 +505,7 @@ resources:
     attr:
       game_owner_id: "1"
       game_editor_ids: ["2"]
+      game_belongs_to: NOTHING
       game_visibility: PUBLIC
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
@@ -476,6 +518,7 @@ resources:
     attr:
       game_owner_id: "1"
       game_editor_ids: ["2"]
+      game_belongs_to: NOTHING
       game_visibility: PRIVATE
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
@@ -488,6 +531,7 @@ resources:
     attr:
       game_owner_id: "1"
       game_editor_ids: ["2"]
+      game_belongs_to: NOTHING
       game_visibility: PUBLIC
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
@@ -501,6 +545,7 @@ resources:
     attr:
       game_owner_id: "1"
       game_editor_ids: ["2"]
+      game_belongs_to: NOTHING
       game_visibility: PUBLIC
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
@@ -514,6 +559,7 @@ resources:
     attr:
       game_owner_id: "1"
       game_editor_ids: ["2"]
+      game_belongs_to: NOTHING
       game_visibility: PUBLIC
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
@@ -527,6 +573,7 @@ resources:
     attr:
       game_owner_id: "1"
       game_editor_ids: ["2"]
+      game_belongs_to: NOTHING
       game_visibility: PRIVATE
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: []
@@ -539,6 +586,7 @@ resources:
     attr:
       game_owner_id: "1"
       game_editor_ids: ["2"]
+      game_belongs_to: SEASON
       game_visibility: PUBLIC
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: []
@@ -553,6 +601,7 @@ resources:
     attr:
       game_owner_id: "1"
       game_editor_ids: ["2"]
+      game_belongs_to: SEASON
       game_visibility: PUBLIC
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: []
@@ -723,7 +772,7 @@ tests:
 
   - name: leagueOther6 create and delete
     input:
-      principals: [leagueAdmin, member, stranger]
+      principals: [owner, editor, leagueAdmin, member, stranger]
       resources: [leagueOther6]
       actions: [create, delete]
     expected:
@@ -997,11 +1046,11 @@ tests:
       - principal: owner
         resource: leagueOther6
         actions:
-          add_user: EFFECT_ALLOW
+          add_user: EFFECT_DENY
       - principal: editor
         resource: leagueOther6
         actions:
-          add_user: EFFECT_ALLOW
+          add_user: EFFECT_DENY
       - principal: leagueAdmin
         resource: leagueOther6
         actions:
@@ -1032,11 +1081,11 @@ tests:
       - principal: owner
         resource: pubSelf9League
         actions:
-          add_user: EFFECT_ALLOW
+          add_user: EFFECT_DENY
       - principal: editor
         resource: pubSelf9League
         actions:
-          add_user: EFFECT_ALLOW
+          add_user: EFFECT_DENY
       - principal: leagueAdmin
         resource: pubSelf9League
         actions:
@@ -1067,11 +1116,11 @@ tests:
       - principal: owner
         resource: privSelf7League
         actions:
-          add_user: EFFECT_ALLOW
+          add_user: EFFECT_DENY
       - principal: editor
         resource: privSelf7League
         actions:
-          add_user: EFFECT_ALLOW
+          add_user: EFFECT_DENY
       - principal: leagueAdmin
         resource: privSelf7League
         actions:
@@ -1347,11 +1396,11 @@ tests:
       - principal: owner
         resource: leagueOther6
         actions:
-          remove_user: EFFECT_ALLOW
+          remove_user: EFFECT_DENY
       - principal: editor
         resource: leagueOther6
         actions:
-          remove_user: EFFECT_ALLOW
+          remove_user: EFFECT_DENY
       - principal: leagueAdmin
         resource: leagueOther6
         actions:
@@ -1511,10 +1560,17 @@ tests:
 
   - name: groupOther6 everything
     input:
-      principals: [groupAdmin, leagueAdmin, stranger]
+      principals: [owner, editor, ownerInTheGroup, editorInTheGroup, groupAdmin, leagueAdmin, stranger]
       resources: [groupOther6]
       actions: [create, delete, add_user, remove_user]
     expected:
+      - principals: [ownerInTheGroup, editorInTheGroup]
+        resource: groupOther6
+        actions:
+          create: EFFECT_ALLOW
+          delete: EFFECT_ALLOW
+          add_user: EFFECT_ALLOW
+          remove_user: EFFECT_ALLOW
       - principal: groupAdmin
         resource: groupOther6
         actions:

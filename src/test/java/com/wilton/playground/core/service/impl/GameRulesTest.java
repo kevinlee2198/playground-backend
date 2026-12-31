@@ -49,6 +49,7 @@ class GameRulesTest {
 
     private static final Map<GameAction, Set<GameStatus>> POSSIBLE_WHEN = Map.ofEntries(
             entry(GameAction.UPDATE, NOT_CALLED_OFF),
+            entry(GameAction.SET_VISIBILITY, NOT_CALLED_OFF),
             entry(GameAction.DELETE, EVERY_STATUS),
             entry(GameAction.START, EnumSet.of(GameStatus.SCHEDULED)),
             entry(GameAction.END, EnumSet.of(GameStatus.IN_PROGRESS)),
@@ -139,6 +140,25 @@ class GameRulesTest {
                     .isTrue();
         }
 
+        @ParameterizedTest
+        @EnumSource
+        void aLeaguesGame_isNotDeletedOnceItsResultIsSettled(GameStatus status) {
+            boolean settled = status == GameStatus.FINALIZED || status == GameStatus.FORFEITED;
+
+            assertThat(possible(GameAction.DELETE, ofALeague(teamGame(status, false, null, Map.of()))))
+                    .isEqualTo(!settled);
+        }
+
+        @Test
+        void nobodyChoosesWhoSeesAGame_whileItsLeagueClosesIt() {
+            GameState game = scheduledTeamGame(null, Map.of());
+
+            assertThat(possible(GameAction.SET_VISIBILITY, ofALeague(game))).isTrue();
+            assertThat(possible(GameAction.SET_VISIBILITY, ofALeague(game, true)))
+                    .isFalse();
+            assertThat(possible(GameAction.UPDATE, ofALeague(game, true))).isTrue();
+        }
+
         @Test
         void joiningBeginsWithTheStart() {
             GameState team = scheduledTeamGame(null, Map.of(TEAM_ID, Set.of()));
@@ -157,6 +177,7 @@ class GameRulesTest {
                     GameStatus.SCHEDULED,
                     false,
                     inLeague,
+                    false,
                     begun,
                     !begun,
                     true,
@@ -439,6 +460,7 @@ class GameRulesTest {
         static Stream<Arguments> thePolicyOfEveryAction() {
             return Stream.of(
                     Arguments.of(GameAction.UPDATE, "game", PlaygroundResourceAction.UPDATE),
+                    Arguments.of(GameAction.SET_VISIBILITY, "game", PlaygroundResourceAction.SET_VISIBILITY),
                     Arguments.of(GameAction.DELETE, "game", PlaygroundResourceAction.DELETE),
                     Arguments.of(GameAction.START, "game", PlaygroundResourceAction.START),
                     Arguments.of(GameAction.END, "game", PlaygroundResourceAction.END),
@@ -482,6 +504,7 @@ class GameRulesTest {
                     GameStatus.SCHEDULED,
                     false,
                     true,
+                    false,
                     false,
                     true,
                     true,
@@ -573,6 +596,14 @@ class GameRulesTest {
             assertThat(request.getResource().getAttributes()).doesNotContainKey("game_media_creator_id");
         }
 
+        @ParameterizedTest
+        @MethodSource("everyQuestion")
+        void everyQuestion_saysWhatTheGameBelongsTo(GameQuestion question) {
+            assertThat(GameRules.policiesFor(question, factsOf(TEAM_GAME), withClosedPlace(TEAM_GAME)))
+                    .allSatisfy(request ->
+                            assertThat(attribute(request, "game_belongs_to")).isEqualTo("NOTHING"));
+        }
+
         static Stream<GameQuestion> everyQuestion() {
             return Stream.concat(
                     Stream.concat(
@@ -654,6 +685,7 @@ class GameRulesTest {
                 state.status(),
                 state.recorded(),
                 state.inLeague(),
+                state.closedByItsLeague(),
                 state.begun(),
                 state.startAhead(),
                 false,
@@ -670,6 +702,7 @@ class GameRulesTest {
                 state.status(),
                 state.recorded(),
                 state.inLeague(),
+                state.closedByItsLeague(),
                 state.begun(),
                 state.startAhead(),
                 state.placeOpen(),
@@ -682,10 +715,15 @@ class GameRulesTest {
     }
 
     private static GameState ofALeague(GameState state) {
+        return ofALeague(state, false);
+    }
+
+    private static GameState ofALeague(GameState state, boolean closed) {
         return new GameState(
                 state.status(),
                 state.recorded(),
                 true,
+                closed,
                 state.begun(),
                 state.startAhead(),
                 state.placeOpen(),
@@ -708,7 +746,19 @@ class GameRulesTest {
         boolean begun = !coming && status != GameStatus.CANCELLED;
         Attendance attendance = new Attendance(coming, false, null, playing, 0);
         return new GameState(
-                status, recorded, false, begun, !begun, true, rule, attendance, sideIds, Map.of(), athletes, VIEWER_ID);
+                status,
+                recorded,
+                false,
+                false,
+                begun,
+                !begun,
+                true,
+                rule,
+                attendance,
+                sideIds,
+                Map.of(),
+                athletes,
+                VIEWER_ID);
     }
 
     private static GameState hasStarted(GameState scheduled) {
@@ -716,6 +766,7 @@ class GameRulesTest {
                 scheduled.status(),
                 scheduled.recorded(),
                 scheduled.inLeague(),
+                scheduled.closedByItsLeague(),
                 true,
                 false,
                 scheduled.placeOpen(),
