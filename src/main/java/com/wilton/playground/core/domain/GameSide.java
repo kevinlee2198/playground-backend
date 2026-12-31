@@ -72,7 +72,6 @@ public class GameSide extends AbstractAuditingEntity<Long> {
         this.sideNumber = sideNumber;
     }
 
-    /** A side of a league team has no name of its own: it always bears the one the team has now. */
     public String getName() {
         return leagueTeamId == null ? name : leagueTeamName;
     }

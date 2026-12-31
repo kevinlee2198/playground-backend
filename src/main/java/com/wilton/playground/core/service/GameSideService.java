@@ -17,7 +17,6 @@ public interface GameSideService {
 
     GameSide addSide(LockedGame locked, AddSideRequest request, PlaygroundPrincipal principal);
 
-    /** Precondition: the member is the person that the request's memberId stands for, null without one. */
     GameSide addAthlete(LockedGame locked, AddAthleteRequest request, Person member, PlaygroundPrincipal principal);
 
     GameSide putIn(LockedGame locked, GameAthlete athlete, PlaygroundPrincipal principal);
