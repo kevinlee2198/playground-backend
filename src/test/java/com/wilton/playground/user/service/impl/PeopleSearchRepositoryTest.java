@@ -9,6 +9,7 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PersonRepository;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
+import com.wilton.playground.user.repository.SignInRemovalRepository;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import jakarta.persistence.EntityManager;
 import java.util.ArrayList;
@@ -40,6 +41,9 @@ class PeopleSearchRepositoryTest extends AbstractDataJpaTest {
     private PersonRepository persons;
 
     @Autowired
+    private SignInRemovalRepository removals;
+
+    @Autowired
     private EntityManager entityManager;
 
     @Autowired
@@ -50,8 +54,8 @@ class PeopleSearchRepositoryTest extends AbstractDataJpaTest {
 
     @BeforeEach
     void setUp() {
-        service =
-                new PlaygroundUserServiceImpl(users, persons, entityManager, new AdvisoryLock(entityManager), _ -> {});
+        service = new PlaygroundUserServiceImpl(
+                users, persons, removals, entityManager, new AdvisoryLock(entityManager), _ -> {});
         person("viewer", "Viewer", null, null);
     }
 

@@ -61,7 +61,8 @@ public class PlaygroundUser extends AbstractTimestampEntity<Long> {
     @Convert(converter = LocaleAttributeConverter.class)
     private Locale locale = Locale.US;
 
-    @Column(name = "birth_date")
+    @NotNull
+    @Column(name = "birth_date", nullable = false)
     private LocalDate birthDate;
 
     @Column(name = "height_cm")

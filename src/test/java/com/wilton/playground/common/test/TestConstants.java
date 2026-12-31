@@ -9,6 +9,7 @@ import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.service.GameCommunityAccessLookup.CommunityAccess;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -29,6 +30,8 @@ public final class TestConstants {
     public static final String USER_3_KEYCLOAK_SUB = "test-user-3-sub";
     public static final String USER_3_USERNAME = "testuser3";
 
+    public static final LocalDate BIRTH_DATE = LocalDate.of(1990, 5, 15);
+
     public static final Long GAME_1_ID = 200L;
     public static final Long GAME_2_ID = 201L;
 
@@ -41,6 +44,7 @@ public final class TestConstants {
         PlaygroundUser user = new PlaygroundUser();
         user.setId(id);
         user.setKeycloakSub(keycloakSub);
+        user.setBirthDate(BIRTH_DATE);
         return user;
     }
 
