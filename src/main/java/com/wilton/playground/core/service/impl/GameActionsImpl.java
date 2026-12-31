@@ -201,7 +201,8 @@ class GameActionsImpl implements GameActions {
                 .collect(Collectors.groupingBy(SideIdRow::gameId));
         Map<Long, List<AthletePlaceRow>> athletes = gameAthleteRepository.findPlaceRowsByGameIdIn(gameIds).stream()
                 .collect(Collectors.groupingBy(AthletePlaceRow::gameId));
-        Map<Long, GameResult> results = resultsOfLeagueGames(games);
+        Map<Long, GameResult> results = gameResultRepository.findAllByIdIn(gameIds).stream()
+                .collect(Collectors.toMap(GameResult::getId, Function.identity()));
         Instant now = Instant.now();
         return games.stream()
                 .collect(Collectors.toMap(
@@ -213,18 +214,6 @@ class GameActionsImpl implements GameActions {
                                 results.get(game.getId()),
                                 viewerId,
                                 now)));
-    }
-
-    private Map<Long, GameResult> resultsOfLeagueGames(List<Game> games) {
-        Set<Long> leagueGameIds = games.stream()
-                .filter(game -> game.getLeagueId() != null)
-                .map(Game::getId)
-                .collect(Collectors.toSet());
-        if (leagueGameIds.isEmpty()) {
-            return Map.of();
-        }
-        return gameResultRepository.findAllByIdIn(leagueGameIds).stream()
-                .collect(Collectors.toMap(GameResult::getId, Function.identity()));
     }
 
     private GameState stateOf(
