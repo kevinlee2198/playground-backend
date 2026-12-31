@@ -79,6 +79,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
     private final PersonService personService;
     private final FollowService followService;
     private final RecordedGameAthletes recordedGameAthletes;
+    private final GroupGames groupGames;
     private final EntityManager entityManager;
     private final Clock clock;
 
@@ -97,6 +98,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
             PersonService personService,
             FollowService followService,
             RecordedGameAthletes recordedGameAthletes,
+            GroupGames groupGames,
             EntityManager entityManager) {
         this(
                 permissionService,
@@ -112,6 +114,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
                 personService,
                 followService,
                 recordedGameAthletes,
+                groupGames,
                 entityManager,
                 Clock.systemUTC());
     }
@@ -130,6 +133,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
             PersonService personService,
             FollowService followService,
             RecordedGameAthletes recordedGameAthletes,
+            GroupGames groupGames,
             EntityManager entityManager,
             Clock clock) {
         this.permissionService = permissionService;
@@ -145,6 +149,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
         this.personService = personService;
         this.followService = followService;
         this.recordedGameAthletes = recordedGameAthletes;
+        this.groupGames = groupGames;
         this.entityManager = entityManager;
         this.clock = clock;
     }
@@ -158,6 +163,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
         if (replayed.isPresent()) {
             return replayed.get();
         }
+        groupGames.requireMayAddTo(request.groupId(), principal);
 
         String timeZone = placeTimeZones.zoneOf(request.place(), request.start().timeZone());
         ResolvedStart start = GameStartResolver.resolve(request.start(), timeZone, clock);
@@ -195,6 +201,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
 
         gameRepository.flush();
         entityManager.refresh(game);
+        groupGames.requireMayShowOthers(game, principal);
         log.info("Game {} logged", game.getId());
         return game;
     }
@@ -334,6 +341,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
         game.setPlace(request.place());
         game.setDescription(request.description());
         game.setVisibility(request.visibility());
+        game.setGroupId(request.groupId());
         game.setResultRecordedAt(clock.instant());
         game.setResultRecordedById(callerId);
         game.setRecordRequestId(request.requestId());

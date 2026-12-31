@@ -1744,9 +1744,9 @@ ALTER TABLE game ADD CONSTRAINT game_season_visibility
 ALTER TABLE game ADD CONSTRAINT game_group_visibility
     CHECK (group_id IS NULL OR visibility IN ('PUBLIC', 'LINK', 'PRIVATE'));
 ALTER TABLE game ADD CONSTRAINT game_logged_shape CHECK (origin = 'PLANNED' OR (
-    visibility IN ('LINK', 'PRIVATE') AND season_id IS NULL AND group_id IS NULL AND source_series_id IS NULL));
+    visibility IN ('LINK', 'PRIVATE') AND season_id IS NULL AND source_series_id IS NULL));
 ALTER TABLE game ADD CONSTRAINT game_recorded_standalone CHECK (result_recorded_at IS NULL OR (
-    season_id IS NULL AND group_id IS NULL AND source_series_id IS NULL));
+    season_id IS NULL AND source_series_id IS NULL));
 ALTER TABLE game ADD CONSTRAINT game_season_without_places CHECK (season_id IS NULL OR places IS NULL);
 CREATE INDEX game_season_start_idx ON game(season_id, start_date) WHERE season_id IS NOT NULL;
 CREATE INDEX game_group_start_idx ON game(group_id, start_date) WHERE group_id IS NOT NULL;

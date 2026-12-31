@@ -13,9 +13,10 @@ public record LogGameRequest(
         List<LogGameSideRequest> sides,
         String description,
         Place place,
-        GameVisibility visibility) {
+        GameVisibility visibility,
+        Long groupId) {
 
     public LogGameRequest withPlace(Place newPlace) {
-        return new LogGameRequest(requestId, metadata, start, sides, description, newPlace, visibility);
+        return new LogGameRequest(requestId, metadata, start, sides, description, newPlace, visibility, groupId);
     }
 }
