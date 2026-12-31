@@ -73,7 +73,7 @@ class GameMover {
                     localStart -> changeStart(game, TimeZones.momentOf(localStart, game.getTimeZone())),
                     "localStart");
         });
-        if (game.getStartDate().isAfter(oldStart) && gameAnswers.isComing(game)) {
+        if (game.getStartDate().isAfter(oldStart) && game.getStartDate().isAfter(Instant.now())) {
             putOff(locked, oldStart, wasComing);
         }
         if (movement.isNews()) {
@@ -87,7 +87,7 @@ class GameMover {
         if (!playedGames.among(Set.of(game.getId())).isEmpty()) {
             throw new WrongStateException();
         }
-        if (!wasComing && game.getLeagueId() != null) {
+        if (!wasComing && gameAnswers.isComing(game) && game.getLeagueId() != null) {
             lineUps.catchUp(locked, oldStart);
         }
     }

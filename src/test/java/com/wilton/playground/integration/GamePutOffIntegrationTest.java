@@ -132,6 +132,18 @@ class GamePutOffIntegrationTest extends AbstractGameRecordingIntegrationTest {
         assertThat(putOff(pickup.gameId())).isEqualTo("RefusedError");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"IN_PROGRESS", "COMPLETE", "FINALIZED"})
+    void aGameWithAScore_isNotPutOff_howeverFarItHasCome(String status) {
+        rosters.letTheStartPass(sides.gameId());
+        assertScoreSaved(admin, sides);
+        jdbcTemplate.update("UPDATE game SET game_status = ? WHERE id = ?", status, Long.valueOf(sides.gameId()));
+
+        assertThat(putOff(sides.gameId())).isEqualTo("RefusedError");
+
+        assertThat(startOf(sides.gameId())).isBefore(Instant.now());
+    }
+
     @Test
     void theGame_isRemindedOfAgain() {
         Account player = member("put-off-player");
