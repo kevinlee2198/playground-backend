@@ -67,15 +67,17 @@ final class LeagueTestFixtures {
     }
 
     String createTeam(String seasonId, String name) {
-        return admin.document("""
-                        mutation { createLeagueTeam(input: { seasonId: "%s", name: "%s" }) {
-                          ... on CreateLeagueTeamResponse { team { id } }
-                        } }
-                        """.formatted(seasonId, name))
+        return admin.document("mutation { " + createTeamCall(seasonId, name, UUID.randomUUID())
+                        + " { ... on CreateLeagueTeamResponse { team { id } } } }")
                 .execute()
                 .path("createLeagueTeam.team.id")
                 .entity(String.class)
                 .get();
+    }
+
+    static String createTeamCall(String seasonId, String name, UUID requestId) {
+        return "createLeagueTeam(input: { requestId: \"%s\", seasonId: \"%s\", name: \"%s\" })"
+                .formatted(requestId, seasonId, name);
     }
 
     String createDivision(String seasonId, String name) {
@@ -140,41 +142,35 @@ final class LeagueTestFixtures {
     }
 
     void rosterAndCaptain(String teamId, String memberId, Long captainUserId) {
-        admin.document("""
-                        mutation { addLeaguePlayerToTeam(input: { teamId: "%s", memberId: "%s" }) { __typename } }
-                        """.formatted(teamId, memberId))
-                .execute()
-                .path("addLeaguePlayerToTeam.__typename")
-                .entity(String.class)
-                .isEqualTo("AddLeaguePlayerToTeamResponse");
-        if (captainUserId == null) {
-            return;
+        String teamPlayerId = addPlayerToTeam(teamId, memberId);
+        if (captainUserId != null) {
+            makeCaptain(teamPlayerId);
         }
-        admin.document("""
-                        mutation { setLeagueTeamCaptain(input: { teamId: "%s", captainUserId: "%d" }) {
-                          __typename
-                        } }
-                        """.formatted(teamId, captainUserId))
-                .execute()
-                .path("setLeagueTeamCaptain.__typename")
-                .entity(String.class)
-                .isEqualTo("SetLeagueTeamCaptainResponse");
     }
 
-    void addPlayerToTeam(String teamId, String memberId) {
-        rosterAndCaptain(teamId, memberId, null);
+    static String addTeamPlayerCall(String teamId, String player, UUID requestId) {
+        return "addTeamPlayer(teamId: \"%s\", player: { %s }, requestId: \"%s\")".formatted(teamId, player, requestId);
+    }
+
+    String addPlayerToTeam(String teamId, String memberId) {
+        String call = addTeamPlayerCall(teamId, "memberId: \"%s\"".formatted(memberId), UUID.randomUUID());
+        return admin.document("mutation { " + call + " { ... on AddTeamPlayerResponse { player { id } } } }")
+                .execute()
+                .path("addTeamPlayer.player.id")
+                .entity(String.class)
+                .get();
+    }
+
+    void makeCaptain(String teamPlayerId) {
+        MemberTestFixtures.does(admin, "setLeagueTeamCaptain(teamPlayerId: \"%s\")".formatted(teamPlayerId));
+    }
+
+    void removeTeamPlayer(String teamPlayerId) {
+        MemberTestFixtures.does(admin, "removeTeamPlayer(teamPlayerId: \"%s\")".formatted(teamPlayerId));
     }
 
     void removePlayerFromTeam(String teamId, String memberId) {
-        admin.document("""
-                        mutation { removeLeaguePlayerFromTeam(input: { teamId: "%s", memberId: "%s" }) {
-                          __typename
-                        } }
-                        """.formatted(teamId, memberId))
-                .execute()
-                .path("removeLeaguePlayerFromTeam.__typename")
-                .entity(String.class)
-                .isEqualTo("RemoveLeaguePlayerFromTeamResponse");
+        removeTeamPlayer(addPlayerToTeam(teamId, memberId));
     }
 
     void removeMember(String leagueId, Long userId) {

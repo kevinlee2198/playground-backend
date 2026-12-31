@@ -40,9 +40,12 @@ type Member implements Node {
   can(action: MemberAction!): Boolean!
 }
 
-"""What a person may do about a Member. All are for administrators."""
+"""What a person may do about a Member. For administrators where nothing else is said."""
 enum MemberAction {
-  """Change the name of a member without an account. False once the League or Group is archived."""
+  """
+  Change the name of a member without an account; in a League also for the captain of a team they are on. False once the
+  League or Group is archived.
+  """
   UPDATE
   """Take this member out. False for the only administrator, except in a League of an Organization."""
   REMOVE
@@ -142,8 +145,9 @@ extend type Mutation {
     requestId: ID!
   ): AddMemberResult!
   """
-  Change the name of a member without an account. Administrators only. Refused for a member with an account, whose name
-  is their own, and once it is archived. The name they already have changes nothing.
+  Change the name of a member without an account. Administrators, and the captain of a LeagueTeam they are on. Refused
+  for a member with an account, whose name is their own, and once it is archived. The name they already have changes
+  nothing.
   """
   renameMember(memberId: ID!, name: String!): RenameMemberResult!
   """

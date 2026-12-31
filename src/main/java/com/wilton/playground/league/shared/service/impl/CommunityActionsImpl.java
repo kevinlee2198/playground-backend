@@ -3,7 +3,8 @@ package com.wilton.playground.league.shared.service.impl;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
-import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.league.competition.repository.LeagueTeamPlayerRepository;
+import com.wilton.playground.league.competition.repository.TeamOfPlayerRow;
 import com.wilton.playground.league.shared.domain.Community;
 import com.wilton.playground.league.shared.domain.Membership;
 import com.wilton.playground.league.shared.domain.MembershipRole;
@@ -20,7 +21,6 @@ import com.wilton.playground.league.shared.service.impl.CommunityRules.MemberRul
 import com.wilton.playground.league.shared.service.impl.CommunityRules.MemberState;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
@@ -36,28 +36,33 @@ class CommunityActionsImpl implements CommunityActions {
 
     private final CommunityRepository communityRepository;
     private final MembershipRepository membershipRepository;
+    private final LeagueTeamPlayerRepository teamPlayerRepository;
     private final LeaguePermissionContext permissionContext;
 
     @Autowired
     CommunityActionsImpl(
             CommunityRepository communityRepository,
             MembershipRepository membershipRepository,
+            LeagueTeamPlayerRepository teamPlayerRepository,
             LeaguePermissionContext permissionContext) {
         this.communityRepository = communityRepository;
         this.membershipRepository = membershipRepository;
+        this.teamPlayerRepository = teamPlayerRepository;
         this.permissionContext = permissionContext;
     }
 
     @Override
     @Transactional(readOnly = true)
     public Map<CommunityQuestion, Boolean> can(Set<CommunityQuestion> questions, PlaygroundPrincipal principal) {
-        return answer(questions, principal == null ? Map.of() : possibleOnCommunities(questions, principal), principal);
+        return permissionContext.answer(
+                questions, principal == null ? Map.of() : possibleOnCommunities(questions, principal), principal);
     }
 
     @Override
     @Transactional(readOnly = true)
     public Map<MemberQuestion, Boolean> canOnMembers(Set<MemberQuestion> questions, PlaygroundPrincipal principal) {
-        return answer(questions, principal == null ? Map.of() : possibleOnMembers(questions), principal);
+        return permissionContext.answer(
+                questions, principal == null ? Map.of() : possibleOnMembers(questions), principal);
     }
 
     private Map<CommunityQuestion, PermissionActionsOnResource> possibleOnCommunities(
@@ -109,6 +114,7 @@ class CommunityActionsImpl implements CommunityActions {
                 .collect(byId(Membership::getId));
         Map<Long, Community> communities = communities(members.values().stream().map(Membership::getCommunityId));
         Set<Long> withOneAdmin = withOneAdmin(members.values());
+        Map<Long, Set<Long>> teamIds = teamsOfTypedNames(members.values());
 
         Map<MemberQuestion, PermissionActionsOnResource> requests = new HashMap<>();
         for (MemberQuestion question : questions) {
@@ -127,29 +133,26 @@ class CommunityActionsImpl implements CommunityActions {
                 requests.put(
                         question,
                         new PermissionActionsOnResource(
-                                LeaguePermissionContext.membershipResource(member), rule.policyActions()));
+                                LeaguePermissionContext.membershipResource(
+                                        member,
+                                        teamIds.getOrDefault(member.getPerson().getId(), Set.of())),
+                                rule.policyActions()));
             }
         }
         return requests;
     }
 
-    private <Q> Map<Q, Boolean> answer(
-            Set<Q> questions, Map<Q, PermissionActionsOnResource> requests, PlaygroundPrincipal principal) {
-        Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> answers =
-                permissionContext.isAllowedMany(principal, List.copyOf(requests.values()));
-        return questions.stream()
-                .collect(Collectors.toMap(
-                        Function.identity(), question -> isPermitted(requests.get(question), answers)));
-    }
-
-    private static boolean isPermitted(
-            PermissionActionsOnResource request,
-            Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> answers) {
-        if (request == null) {
-            return false;
-        }
-        Map<PlaygroundResourceAction, Boolean> answer = answers.getOrDefault(request.getResource(), Map.of());
-        return request.getResourceActions().stream().allMatch(action -> answer.getOrDefault(action, false));
+    private Map<Long, Set<Long>> teamsOfTypedNames(Collection<Membership> members) {
+        Set<Long> personIds = members.stream()
+                .filter(member -> member.getUserId() == null)
+                .map(member -> member.getPerson().getId())
+                .collect(Collectors.toSet());
+        return personIds.isEmpty()
+                ? Map.of()
+                : teamPlayerRepository.findTeamsOfPlayers(personIds).stream()
+                        .collect(Collectors.groupingBy(
+                                TeamOfPlayerRow::getPersonId,
+                                Collectors.mapping(row -> row.getTeam().getId(), Collectors.toSet())));
     }
 
     private Set<Long> withOneAdmin(Collection<Membership> memberships) {

@@ -10,6 +10,7 @@ import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.core.domain.GameResult;
 import com.wilton.playground.league.competition.domain.League;
+import com.wilton.playground.league.competition.domain.LeagueTeamPlayer;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.exception.InsufficientGroupRoleException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
@@ -25,7 +26,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -119,6 +122,26 @@ public class LeaguePermissionContext {
         return permissionService.hasPermission(buildPrincipal(principal), actionsOnResources);
     }
 
+    /** The answer to every question. A question without a request is about something not possible now: false. */
+    public <Q> Map<Q, Boolean> answer(
+            Set<Q> questions, Map<Q, PermissionActionsOnResource> requests, PlaygroundPrincipal principal) {
+        Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> answers =
+                isAllowedMany(principal, List.copyOf(requests.values()));
+        return questions.stream()
+                .collect(Collectors.toMap(
+                        Function.identity(), question -> isPermitted(requests.get(question), answers)));
+    }
+
+    private static boolean isPermitted(
+            PermissionActionsOnResource request,
+            Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> answers) {
+        if (request == null) {
+            return false;
+        }
+        Map<PlaygroundResourceAction, Boolean> answer = answers.getOrDefault(request.getResource(), Map.of());
+        return request.getResourceActions().stream().allMatch(action -> answer.getOrDefault(action, false));
+    }
+
     public boolean isListAllowed(PlaygroundPrincipal principal, String resourceKind, Long communityId) {
         return principal != null
                 && isAllowed(principal, resourceIn(communityId, resourceKind, null), PlaygroundResourceAction.LIST);
@@ -160,6 +183,42 @@ public class LeaguePermissionContext {
         return PermissionResource.builder()
                 .kind(ResourceKinds.MEMBERSHIP)
                 .id(membershipId == null ? null : membershipId.toString())
+                .attributes(attributes)
+                .build();
+    }
+
+    /** A member together with the teams they are on, so that a captain of one of them is known. */
+    public static PermissionResource membershipResource(Membership membership, Set<Long> leagueTeamIds) {
+        PermissionResource member = membershipResource(membership);
+        Map<String, PermissionAttribute> attributes = new HashMap<>(member.getAttributes());
+        attributes.put("teamIds", idListAttr(leagueTeamIds));
+        return PermissionResource.builder()
+                .kind(member.getKind())
+                .id(member.getId())
+                .attributes(attributes)
+                .build();
+    }
+
+    public static PermissionResource teamResource(Long teamId, League league) {
+        Map<String, PermissionAttribute> attributes = leagueAttributes(league);
+        attributes.put("teamIds", idListAttr(teamId == null ? Set.of() : Set.of(teamId)));
+        return PermissionResource.builder()
+                .kind(ResourceKinds.LEAGUE_TEAM)
+                .id(teamId == null ? null : teamId.toString())
+                .attributes(attributes)
+                .build();
+    }
+
+    public static PermissionResource teamPlayerResource(LeagueTeamPlayer player, Long leagueId) {
+        Map<String, PermissionAttribute> attributes = communityAttributes(leagueId);
+        attributes.put("teamIds", idListAttr(Set.of(player.getTeamId())));
+        if (player.getUserId() != null) {
+            attributes.put(
+                    "userId", PermissionAttribute.stringValue(player.getUserId().toString()));
+        }
+        return PermissionResource.builder()
+                .kind(ResourceKinds.LEAGUE_TEAM_PLAYER)
+                .id(player.getId().toString())
                 .attributes(attributes)
                 .build();
     }

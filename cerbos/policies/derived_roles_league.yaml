@@ -20,7 +20,7 @@ derivedRoles:
             has(request.resource.attr.communityId)
             && request.resource.attr.communityId in request.principal.attr.communityRoles
 
-    - name: team_captain_for_game
+    - name: team_captain
       parentRoles: ["user"]
       condition:
         match:

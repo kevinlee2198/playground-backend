@@ -7,14 +7,9 @@ import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.league.casual.service.SeriesRegulars;
-import com.wilton.playground.league.competition.domain.LeagueTeam;
-import com.wilton.playground.league.competition.domain.LeagueTeamRoster;
-import com.wilton.playground.league.competition.domain.Season;
-import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
-import com.wilton.playground.league.competition.repository.LeagueTeamRosterRepository;
-import com.wilton.playground.league.competition.repository.SeasonRepository;
+import com.wilton.playground.league.competition.domain.LeagueTeamPlayer;
+import com.wilton.playground.league.competition.repository.LeagueTeamPlayerRepository;
 import com.wilton.playground.league.exception.LastAdminException;
-import com.wilton.playground.league.security.LeaguePrincipalAttributes;
 import com.wilton.playground.league.shared.domain.Community;
 import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.domain.InvitationStatus;
@@ -37,8 +32,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -62,9 +55,7 @@ class MembershipServiceImpl implements MembershipService {
 
     private final MembershipRepository membershipRepository;
     private final InvitationRepository invitationRepository;
-    private final SeasonRepository seasonRepository;
-    private final LeagueTeamRepository leagueTeamRepository;
-    private final LeagueTeamRosterRepository rosterRepository;
+    private final LeagueTeamPlayerRepository teamPlayerRepository;
     private final PersonService personService;
     private final Communities communities;
     private final LeaguePermissionContext permissionContext;
@@ -76,9 +67,7 @@ class MembershipServiceImpl implements MembershipService {
     MembershipServiceImpl(
             MembershipRepository membershipRepository,
             InvitationRepository invitationRepository,
-            SeasonRepository seasonRepository,
-            LeagueTeamRepository leagueTeamRepository,
-            LeagueTeamRosterRepository rosterRepository,
+            LeagueTeamPlayerRepository teamPlayerRepository,
             PersonService personService,
             Communities communities,
             LeaguePermissionContext permissionContext,
@@ -87,9 +76,7 @@ class MembershipServiceImpl implements MembershipService {
             PlatformTransactionManager transactionManager) {
         this.membershipRepository = membershipRepository;
         this.invitationRepository = invitationRepository;
-        this.seasonRepository = seasonRepository;
-        this.leagueTeamRepository = leagueTeamRepository;
-        this.rosterRepository = rosterRepository;
+        this.teamPlayerRepository = teamPlayerRepository;
         this.personService = personService;
         this.communities = communities;
         this.permissionContext = permissionContext;
@@ -142,7 +129,13 @@ class MembershipServiceImpl implements MembershipService {
             return added.get();
         }
         Communities.requireNotArchived(community);
-        Person person = personService.addMember(name, principal.id());
+        return createTypedName(communityId, name, requestId, principal.id());
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Membership createTypedName(Long communityId, String name, UUID requestId, Long actorUserId) {
+        Person person = personService.addMember(name, actorUserId);
         return membershipRepository.save(Membership.ofTypedName(communityId, person, Instant.now(), requestId));
     }
 
@@ -151,7 +144,12 @@ class MembershipServiceImpl implements MembershipService {
     public Membership rename(Long membershipId, String name, PlaygroundPrincipal principal) {
         Community community = lockedCommunityOf(membershipId, principal);
         Membership membership = activeMembership(membershipId);
-        requireAllowed(membership, PlaygroundResourceAction.UPDATE, principal);
+        Set<Long> teamIds = teamPlayerRepository.findTeamIdsByPersonId(
+                membership.getPerson().getId());
+        permissionContext.assertAllowed(
+                principal,
+                LeaguePermissionContext.membershipResource(membership, teamIds),
+                PlaygroundResourceAction.UPDATE);
         if (membership.getUserId() != null) {
             throw new InvalidRequestException();
         }
@@ -281,22 +279,6 @@ class MembershipServiceImpl implements MembershipService {
 
     @Override
     @Transactional(readOnly = true)
-    public boolean seesDeparted(Long leagueId, PlaygroundPrincipal principal) {
-        if (principal == null) {
-            return false;
-        }
-        ConcurrentMap<Long, Boolean> memo =
-                principal.getAttribute(LeaguePrincipalAttributes.ATTR_DEPARTED_VISIBLE_LEAGUES, ConcurrentHashMap::new);
-        return memo.computeIfAbsent(
-                leagueId,
-                id -> permissionContext.isAllowed(
-                        principal,
-                        LeaguePermissionContext.membershipResource(id, null, null),
-                        PlaygroundResourceAction.LIST_DEPARTED));
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public Map<Long, Membership> findActive(Collection<Long> communityIds, Long userId) {
         if (communityIds.isEmpty()) {
             return Map.of();
@@ -315,9 +297,6 @@ class MembershipServiceImpl implements MembershipService {
         Membership saved = membershipRepository.save(membership);
         if (community.getKind() == CommunityKind.LEAGUE) {
             endTeamPlaces(community.getId(), membership.getPerson().getId(), now);
-            if (userId != null) {
-                clearCaptaincy(community.getId(), userId);
-            }
         }
         if (userId != null) {
             eventPublisher.publishEvent(new MembershipChanged(
@@ -327,29 +306,9 @@ class MembershipServiceImpl implements MembershipService {
     }
 
     private void endTeamPlaces(Long leagueId, Long personId, Instant now) {
-        List<LeagueTeamRoster> places = rosterRepository.findActiveInLeague(personId, leagueId);
-        for (LeagueTeamRoster place : places) {
-            place.setRemovedAt(now);
-        }
-        rosterRepository.saveAll(places);
-    }
-
-    /** Load-and-save rather than a bulk UPDATE because {@code LeagueTeam} is {@code @Version}ed. */
-    private void clearCaptaincy(Long leagueId, Long userId) {
-        List<Long> seasonIds = seasonRepository.findByLeagueId(leagueId).stream()
-                .map(Season::getId)
-                .toList();
-        if (seasonIds.isEmpty()) {
-            return;
-        }
-        List<LeagueTeam> captained = leagueTeamRepository.findByCaptainUserIdAndSeasonIdIn(userId, seasonIds);
-        if (captained.isEmpty()) {
-            return;
-        }
-        for (LeagueTeam team : captained) {
-            team.setCaptainUserId(null);
-        }
-        leagueTeamRepository.saveAll(captained);
+        List<LeagueTeamPlayer> places = teamPlayerRepository.findActiveInLeague(personId, leagueId);
+        places.forEach(place -> place.end(now, null));
+        teamPlayerRepository.saveAll(places);
     }
 
     private Community lockedCommunityOf(Long membershipId, PlaygroundPrincipal principal) {

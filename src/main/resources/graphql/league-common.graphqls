@@ -39,35 +39,11 @@ extend type Group {
   calendarFeed: CalendarFeed
 }
 
-"""
-Optimistic-concurrency write lost to a concurrent update. The caller should
-re-fetch the target entity and retry with the latest `version` in
-`expectedVersion`.
-"""
-type StaleWriteError implements Error {
-  message: String!
-  entityName: String!
-  entityId: ID!
-}
-
 """The caller did this too often just now."""
 type RateLimitError implements Error {
   message: String!
   """How many seconds to wait before it works again, at least 1."""
   retryAfterSeconds: Int!
-}
-
-"""The two seasons are not of the same League, so its teams cannot be copied from one to the other."""
-type CrossLeaguePlayerError implements Error {
-  message: String!
-  leagueId: ID!
-}
-
-"""The captain must be on the team now, with an account; a member known by a typed name cannot be captain."""
-type CaptainNotRosteredError implements Error {
-  message: String!
-  teamId: ID!
-  userId: ID!
 }
 
 """
@@ -79,18 +55,7 @@ type LeagueTeamNotFoundError implements Error {
   teamId: ID!
 }
 
-"""There is no such Member in the team's League, or they are not on the team they should be taken off."""
-type LeaguePlayerNotFoundError implements Error {
-  message: String!
-  memberId: ID!
-}
-
-"""
-The target `LeagueTeam` is archived (`archivedAt` is set) and cannot accept
-roster writes. An archived team is kept because a side of a game was made from
-it; it is read-only from the roster perspective. `deleteLeagueTeam` decides
-between archiving and deleting.
-"""
+"""The team is archived, so no new Game can be scheduled for it."""
 type ArchivedLeagueTeamError implements Error {
   message: String!
   teamId: ID!

@@ -43,7 +43,7 @@ CREATE SEQUENCE membership_seq START WITH 1 INCREMENT BY 50;
 CREATE SEQUENCE season_seq START WITH 1 INCREMENT BY 50;
 CREATE SEQUENCE division_seq START WITH 1 INCREMENT BY 50;
 CREATE SEQUENCE league_team_seq START WITH 1 INCREMENT BY 50;
-CREATE SEQUENCE league_team_roster_seq START WITH 1 INCREMENT BY 50;
+CREATE SEQUENCE league_team_player_seq START WITH 1 INCREMENT BY 50;
 CREATE SEQUENCE game_series_seq START WITH 1 INCREMENT BY 50;
 CREATE SEQUENCE invitation_seq START WITH 1 INCREMENT BY 50;
 CREATE SEQUENCE invite_link_seq START WITH 1 INCREMENT BY 50;
@@ -1538,33 +1538,38 @@ CREATE TABLE league_team (
     division_id        BIGINT,
     name               TEXT NOT NULL,
     color              TEXT,
-    captain_user_id    BIGINT REFERENCES playground_user(id),
     archived_at        TIMESTAMPTZ,
     created_date       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     created_by         BIGINT,
     last_modified_by   BIGINT,
-    version            BIGINT NOT NULL DEFAULT 0,
+    request_id         UUID,
     CONSTRAINT league_team_division_of_its_season FOREIGN KEY (division_id, season_id) REFERENCES division(id, season_id)
 );
 CREATE INDEX league_team_season_idx ON league_team(season_id);
 CREATE INDEX league_team_division_idx ON league_team(division_id) WHERE division_id IS NOT NULL;
-CREATE INDEX league_team_captain_idx ON league_team(captain_user_id) WHERE captain_user_id IS NOT NULL;
+CREATE UNIQUE INDEX league_team_request_uidx ON league_team(season_id, request_id) WHERE request_id IS NOT NULL;
 
-CREATE TABLE league_team_roster (
-    id                 BIGINT PRIMARY KEY DEFAULT nextval('league_team_roster_seq'),
+CREATE TABLE league_team_player (
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('league_team_player_seq'),
     team_id            BIGINT NOT NULL REFERENCES league_team(id) ON DELETE CASCADE,
     person_id          BIGINT NOT NULL REFERENCES person(id),
-    added_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    removed_at         TIMESTAMPTZ,
+    captain            BOOLEAN NOT NULL DEFAULT FALSE,
+    joined_at          TIMESTAMPTZ NOT NULL,
+    ended_at           TIMESTAMPTZ,
+    end_reason         TEXT,
     created_date       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     created_by         BIGINT,
-    last_modified_by   BIGINT
+    last_modified_by   BIGINT,
+    CONSTRAINT league_team_player_end_reason_known CHECK (end_reason IN ('REMOVED')),
+    CONSTRAINT league_team_player_reason_only_with_an_end CHECK (end_reason IS NULL OR ended_at IS NOT NULL)
 );
-CREATE UNIQUE INDEX league_team_roster_active_uidx
-    ON league_team_roster(team_id, person_id) WHERE removed_at IS NULL;
-CREATE INDEX league_team_roster_active_person_idx ON league_team_roster(person_id) WHERE removed_at IS NULL;
+CREATE UNIQUE INDEX league_team_player_active_uidx
+    ON league_team_player(team_id, person_id) WHERE ended_at IS NULL;
+CREATE UNIQUE INDEX league_team_player_captain_uidx
+    ON league_team_player(team_id) WHERE ended_at IS NULL AND captain;
+CREATE INDEX league_team_player_active_person_idx ON league_team_player(person_id) WHERE ended_at IS NULL;
 
 CREATE TABLE casual_group (
     id                 BIGINT PRIMARY KEY,

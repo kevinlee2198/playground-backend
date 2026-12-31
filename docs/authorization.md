@@ -77,7 +77,7 @@ Derived roles are computed per-request based on the relationship between the aut
 | `game_participant`      | The user plays in the game (`principal.id in game_participant_ids`)                                    |
 | `game_place_holder`     | The user has a place in the game, whatever they answered (`principal.id in game_place_user_ids`)       |
 | `game_side_captain`     | The user captains the league team this side was made from (`side_league_team_id in principal.captainOfLeagueTeamIds`) |
-| `game_side_player`      | The user is on the roster of the league team this side was made from (`side_league_team_id in principal.playsForLeagueTeamIds`) |
+| `game_side_player`      | The user is on the league team this side was made from (`side_league_team_id in principal.playsForLeagueTeamIds`) |
 | `game_pending_invitee`  | The user has a PENDING invitation to the game (`principal.id in game_pending_invitee_ids`)             |
 | `game_accepted_invitee` | The user has an ACCEPTED invitation to the game (`principal.id in game_accepted_invitee_ids`)          |
 | `invitation_invitee`\*  | The user is the invitee on a specific game invitation (`principal.id == invitee_id`)                   |
@@ -392,6 +392,25 @@ When results are finalized (`gameStatus == FINALIZED`), the game is closed to it
 - **Sides and athletes**: Only the game owner, editors and admins can add or remove them. Nobody else can join, and an athlete cannot leave. An athlete of a league game cannot leave from the moment it begins ([Athletes](#athletes))
 - **Reads**: Participants and viewers can still read all data
 - **Reversible**: The game owner, an editor or an admin can unfinalize at any time with `unfinalizeGameResults` to make corrections
+
+### League Teams
+
+"Admin" is an admin of the league or of its organization. The rules are in `cerbos/policies/league_team.yaml`, `league_team_player.yaml` and `membership.yaml`.
+
+| Operation | Who Can Do It | GraphQL |
+| --------- | ------------- | ------- |
+| Create a team, change or delete it, copy the teams of another season | An admin | `createLeagueTeam`, `updateLeagueTeam`, `deleteLeagueTeam`, `copyTeams` |
+| Put somebody on a team | The team's captain, or an admin | `addTeamPlayer` |
+| Take somebody off a team | The team's captain, an admin, and everybody for themselves | `removeTeamPlayer` |
+| Move somebody to another team of the season | An admin | `moveTeamPlayer` |
+| Name the captain | The team's captain, or an admin | `setLeagueTeamCaptain` |
+| Change the name of a member without an account | The captain of a team they are on, or an admin | `renameMember` |
+
+- A captain is a player of the team with an account. Whoever leaves the team, or the league, is no longer its captain.
+- A captain adds nobody who is on another team of the season. An admin may.
+- Everything in this table but the last row is refused once the season is over, or the team or the league is archived.
+
+---
 
 ### League Game Results
 

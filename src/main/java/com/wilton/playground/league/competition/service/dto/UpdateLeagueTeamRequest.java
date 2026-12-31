@@ -1,3 +1,5 @@
 package com.wilton.playground.league.competition.service.dto;
 
-public record UpdateLeagueTeamRequest(Long teamId, String name, String color, Long expectedVersion) {}
+import org.springframework.graphql.data.ArgumentValue;
+
+public record UpdateLeagueTeamRequest(Long teamId, ArgumentValue<String> name, ArgumentValue<String> color) {}

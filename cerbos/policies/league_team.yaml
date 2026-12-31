@@ -35,8 +35,14 @@ resourcePolicy:
     - actions:
         - create
         - update
-        - archive
         - delete
       effect: EFFECT_ALLOW
       derivedRoles:
         - community_admin
+
+    - actions:
+        - add
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - community_admin
+        - team_captain
