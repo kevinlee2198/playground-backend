@@ -25,11 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificationExecutor<Game> {
 
-    String HAS_A_PLACE_OR_AN_INVITATION =
-            "(exists (select 1 from GameAthlete a where a.game = g and a.person.userId = :userId)"
-                    + " or exists (select 1 from GameInvitation i where i.game = g and i.invitee.id = :userId"
-                    + " and i.status in (com.wilton.playground.core.domain.GameInvitationStatus.PENDING,"
-                    + " com.wilton.playground.core.domain.GameInvitationStatus.ACCEPTED)))";
+    String HAS_A_PLACE = "exists (select 1 from GameAthlete a where a.game = g and a.person.userId = :userId)";
 
     /**
      * Loads the game holding a {@code FOR NO KEY UPDATE} row lock (Hibernate's PostgreSQL
@@ -44,10 +40,10 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * {@code game_reminder_sent}, so that a move to another day never misses the mark of a reminder that is just being
      * sent, and nobody is asked for a place that is just being taken. Transactions that load the game here include
      * {@code deleteGame}, which locks before its cascade deletes the child rows, and changes of the owner or the
-     * editors, which write no {@code game} row but decide on the members the lock protects. Sending game invitations
-     * takes it too, so that two senders never insert invitations to one game at the same time. Roster writers (adds
-     * through {@code UserRosterCommands}, moves and removals of athletes, deletes of a side, the refresh of a side from its
-     * league team), answers to a game, so that two people never get its last place, and score writers take this lock
+     * editors, which write no {@code game} row but decide on the members the lock protects. Inviting to a game and
+     * taking an invitation back take it too, so that two senders never invite one person twice, and nobody loses a
+     * place that they are just accepting. Roster writers (adds through {@code UserRosterCommands}, moves and removals of
+     * athletes, deletes of a side, the refresh of a side from its league team), answers to a game, so that two people never get its last place, and score writers take this lock
      * before loading any side. The mutations of a game's sides, a
      * league's result report and that refresh authorize on scalar rows before taking it, so that a caller without
      * rights does not wait for a game, and again after it, with the caller's roles read again
@@ -85,18 +81,16 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * person ({@code FOR KEY SHARE} of whoever is added; {@code FOR SHARE}, ascending id, of a guest who is used again, so
      * that nobody is given that guest's account between the comparison by account and the commit) → game_athlete
      * (ascending id) → score rows ({@code points_score}, {@code sets_score}, {@code tennis_score} and their
-     * sets) → stats rows → game_tag / game_self_removal / game_add_notice → game_invitation → game_media →
+     * sets) → stats rows → game_tag / game_self_removal / game_add_notice → game_media →
      * membership of the league or group → chat_room (that of a league or group at commit) →
      * chat_room_member → game_revision (last, at commit, ascending id, {@link #raiseRevisions}).
      * A score save and a move of an athlete lock the game's sides (ascending id) before loading them.
      * {@code logGame} locks the guests before it inserts its game, which nobody else can lock before it commits.
      * A delete of a side locks its {@code game_side} row; its {@code game_athlete} rows go after it.
      * {@code GameCommands.deleteGames}, for {@code deleteGame}, {@code deleteSeason} and {@code endGameSeries}, locks these rows of all its
-     * games before it deletes the games: game_side → game_invitation → game_media, each in ascending id order. The rows
+     * games before it deletes the games: game_side → game_media, each in ascending id order. The rows
      * of {@code game_athlete}, of {@code game_member} and of the other tables go after them, with the database's
-     * cascade, and the {@code resource_metadata} rows of the confirmed uploads last. Accepting, declining and cancelling
-     * a game invitation lock only its {@code game_invitation} row before {@code game_revision}. An answer to a game
-     * locks the caller's own invitation last, after the sides and athletes. Deleting a media item
+     * cascade, and the {@code resource_metadata} rows of the confirmed uploads last. Deleting a media item
      * locks its {@code game_media} row before {@code game_revision}; the delete of an upload takes its
      * {@code resource_metadata} row in between.
      *
@@ -184,12 +178,11 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
     List<Long> findComingOrCancelledIdsBySourceSeriesId(@Param("seriesId") Long seriesId, @Param("now") Instant now);
 
     @Query("select g.id from Game g where g.groupId = :groupId and " + ComingGames.JPQL_OR_CANCELLED + " and "
-            + HAS_A_PLACE_OR_AN_INVITATION + " order by g.id")
+            + HAS_A_PLACE + " order by g.id")
     List<Long> findComingOrCancelledIdsOfPersonByGroupId(
             @Param("groupId") Long groupId, @Param("userId") Long userId, @Param("now") Instant now);
 
-    @Query("select g.id from Game g where " + ComingGames.JPQL_OR_CANCELLED + " and " + HAS_A_PLACE_OR_AN_INVITATION
-            + " order by g.id")
+    @Query("select g.id from Game g where " + ComingGames.JPQL_OR_CANCELLED + " and " + HAS_A_PLACE + " order by g.id")
     List<Long> findComingOrCancelledIdsOfPerson(@Param("userId") Long userId, @Param("now") Instant now);
 
     Window<Game> findByIdIn(Set<Long> ids, ScrollPosition position, Limit limit, Sort sort);

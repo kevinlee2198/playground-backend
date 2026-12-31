@@ -71,8 +71,8 @@ class AnonymousCallerIntegrationTest extends AbstractErrorIntegrationTest {
                 {
                   game(id: %s) {
                     shareToken
-                    viewerInvitation { id }
-                    invitations(first: 5) { edges { cursor } }
+                    viewerAthlete { id invitedBy { name } }
+                    answers { asked { id } }
                     viewerFollowingUsers { nodes { id } }
                     can(action: UPDATE)
                   }
@@ -89,8 +89,8 @@ class AnonymousCallerIntegrationTest extends AbstractErrorIntegrationTest {
                 {
                   "game": {
                     "shareToken": null,
-                    "viewerInvitation": null,
-                    "invitations": { "edges": [] },
+                    "viewerAthlete": null,
+                    "answers": { "asked": null },
                     "viewerFollowingUsers": { "nodes": [] },
                     "can": false
                   },
@@ -158,7 +158,7 @@ class AnonymousCallerIntegrationTest extends AbstractErrorIntegrationTest {
                     subscription { gameEvents(gameId: %s) {
                       __typename
                       ... on GameSubscriptionStartedEvent {
-                        game { id can(action: UPDATE) viewerInvitation { id } viewerLeagueRole }
+                        game { id can(action: UPDATE) viewerAthlete { id } viewerLeagueRole }
                       }
                     } }
                     """.formatted(gameId));
@@ -168,7 +168,7 @@ class AnonymousCallerIntegrationTest extends AbstractErrorIntegrationTest {
                       "data": {
                         "gameEvents": {
                           "__typename": "GameSubscriptionStartedEvent",
-                          "game": { "id": "%s", "can": false, "viewerInvitation": null, "viewerLeagueRole": null }
+                          "game": { "id": "%s", "can": false, "viewerAthlete": null, "viewerLeagueRole": null }
                         }
                       }
                     }

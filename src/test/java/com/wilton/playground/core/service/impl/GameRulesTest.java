@@ -15,7 +15,6 @@ import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.repository.AthletePlaceRow;
 import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameAthleteAction;
-import com.wilton.playground.core.service.GameInviteeResolver.GameInvitees;
 import com.wilton.playground.core.service.GameOwnershipResolver.GameOwnership;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameSideAction;
@@ -808,7 +807,6 @@ class GameRulesTest {
                     new GameAuthScope(
                             GAME_ID, state.status(), GameVisibility.PUBLIC, null, null, state.recorded(), false),
                     new GameOwnership(OWNER_ID, List.of()),
-                    new GameInvitees(List.of(), List.of()),
                     StatEntryMode.SELF_REPORT);
         }
 

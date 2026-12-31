@@ -270,11 +270,12 @@ type Query {
   Query and filter games
   Filters are AND-ed together
   Sort entries are sorted in-order of the list
-  Leaves out games whose owner has blocked you or whom you have blocked, except games you play in.
-  Without userId, myGames, organizedByMe, invitedToMe or venueId this is the list for everybody, without a game whose
+  Leaves out games whose owner has blocked you or whom you have blocked, except games you play in, wait for
+  or have said you can't come to.
+  Without userId, myGames, organizedByMe, notAnsweredByMe or venueId this is the list for everybody, without a game whose
   visibility is LINK or PRIVATE, not even one of yours. Every other list has a PLANNED game with the visibility LINK only
   for its own people.
-  Games created with logGame are returned only to a signed-in viewer, and only when userId, myGames, organizedByMe or invitedToMe is applied.
+  Games created with logGame are returned only to a signed-in viewer, and only when userId, myGames or organizedByMe is applied.
   """
   games(
     input: GameFilterInput!
@@ -508,10 +509,10 @@ type Mutation {
   is put on the waiting list, which is a success. When a place comes free, the first in line is in, except on the last
   day before the start: then it goes to whoever says IN first. Before the start this is also how to join a team or to
   change it (GameSideAction.ANSWER).
-  An open invitation of yours to the game is answered with it.
+  This is also how to answer an invitation: who was invited has a place in the game.
   With OUT the guests you brought leave the game too.
-  OUT is kept only for who has a place in the game, for a member of its Group and in a League's game. From anybody else
-  it is a success that leaves no place, and gives no right to read the game.
+  OUT is kept only for who has a place in the game, for a member of its Group and in a League's game: they can still open
+  the game and say IN later. From anybody else it is a success that leaves no place, and gives no right to read the game.
   Refused when the Game is gone or has started, the caller may not answer it (GameAction.ANSWER), the team is gone or
   full, or the Game's League or Group is archived.
   The same answer again changes nothing.
@@ -832,27 +833,19 @@ type Mutation {
     input: SaveSoccerStatsInput!
   ): SaveSoccerStatsResult!
   """
-  Invite people to a game. The answer says who has an open invitation now and who was not invited. Somebody who has a
-  place in the game, also who waits or said they can't come, is not invited and hears nothing.
-  Refused, and nothing is sent, when the game is over, cancelled or forfeited, the caller does not manage it, or its
-  League or Group is archived.
+  Invite people to a game (GameAction.INVITE). Who is invited has a place in the game without an answer, and answers
+  with answerGame. Somebody who has a place already keeps it as it is and hears nothing.
+  Refused, and nobody is invited, when the caller may not invite, the game is over, cancelled or forfeited, it belongs to
+  a League, or its Group is archived.
   """
   sendGameInvitations(input: SendGameInvitationsInput!): SendGameInvitationsResult!
   """
-  Accept a game invitation. Accepting it again changes nothing.
-  Refused when the invitation is gone or cancelled, or is not the caller's.
+  Take invitations back: these people have no place in the game any more, and nobody is told. Works as well for who said
+  they can't come. An athlete who is no longer in the game counts as done.
+  Refused, and nobody loses their place, when one of them is in or waits, or said they can't come and is a member of the
+  game's Group, or for the reasons sendGameInvitations is refused.
   """
-  acceptGameInvitation(input: AcceptGameInvitationInput!): AcceptGameInvitationResult!
-  """
-  Decline a game invitation. Deletes the invitation.
-  Refused when the invitation is gone or no longer pending, or is not the caller's.
-  """
-  declineGameInvitation(input: DeclineGameInvitationInput!): DeclineGameInvitationResult!
-  """
-  Cancel a pending game invitation.
-  Refused when the invitation is gone or no longer pending, or the caller does not manage the game.
-  """
-  cancelGameInvitation(input: CancelGameInvitationInput!): CancelGameInvitationResult!
+  withdrawGameInvitations(input: WithdrawGameInvitationsInput!): WithdrawGameInvitationsResult!
   """
   Request a presigned upload URL. Phase 1 of the upload flow.
   Refused when the target is gone, archived, read-only or not taking media, or the caller may not upload to it. An empty

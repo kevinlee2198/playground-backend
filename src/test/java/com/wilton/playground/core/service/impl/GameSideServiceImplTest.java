@@ -43,8 +43,8 @@ import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.security.ShareTokens;
 import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
+import com.wilton.playground.core.service.GameAthleteUserIdResolver;
 import com.wilton.playground.core.service.GameEventPublisher;
-import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameQuestion;
@@ -120,7 +120,7 @@ class GameSideServiceImplTest {
     private GameEventPublisher gameEventPublisher;
 
     @Mock
-    private GameInviteeResolver gameInviteeResolver;
+    private GameAthleteUserIdResolver gameAthleteUserIdResolver;
 
     @Mock
     private PersonService personService;
@@ -145,7 +145,7 @@ class GameSideServiceImplTest {
                         gameRepository,
                         gameAthleteRepository,
                         gameOwnershipResolver,
-                        gameInviteeResolver,
+                        gameAthleteUserIdResolver,
                         new GamePermissionPrincipals(_ -> TestConstants.NO_COMMUNITIES, mock()),
                         permissionService),
                 new GameSides(gameSideRepository, gameAthleteRepository, gameMetadataService),
@@ -168,8 +168,6 @@ class GameSideServiceImplTest {
         when(gameRepository.findAuthRowsByIdIn(List.of(GAME_ID))).thenReturn(List.of(new AuthRow(GAME_ID)));
         when(gameOwnershipResolver.resolve(GAME_ID))
                 .thenReturn(new GameOwnershipResolver.GameOwnership(OWNER_ID, List.of()));
-        when(gameInviteeResolver.resolve(GAME_ID))
-                .thenReturn(new GameInviteeResolver.GameInvitees(List.of(), List.of()));
         when(gameWriteGate.lockForWrite(GAME_ID)).thenReturn(Optional.of(locked(game)));
         when(gameSideRepository.findGameIdById(SIDE_ID)).thenReturn(Optional.of(GAME_ID));
         when(gameSideRepository.findWithLockById(SIDE_ID)).thenReturn(Optional.of(side));

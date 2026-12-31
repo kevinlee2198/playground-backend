@@ -4,8 +4,6 @@ import com.wilton.playground.common.security.queryplan.AttributeMapping;
 import com.wilton.playground.common.security.queryplan.JpaQueryPlanAdapter;
 import com.wilton.playground.common.shared.GameRole;
 import com.wilton.playground.core.domain.GameAthlete;
-import com.wilton.playground.core.domain.GameInvitation;
-import com.wilton.playground.core.domain.GameInvitationStatus;
 import com.wilton.playground.core.domain.GameMember;
 import jakarta.persistence.criteria.Path;
 import jakarta.persistence.criteria.Root;
@@ -35,8 +33,6 @@ public final class GameVisibilityAttributeMaps {
      *   <li>{@code game_editor_ids} — subquery on {@code game_member} where role = EDITOR.</li>
      *   <li>{@code game_place_user_ids} — subquery on {@code game_athlete}, of everybody with a place whatever they
      *       answered, by the account of the person.</li>
-     *   <li>{@code game_pending_invitee_ids} — subquery on {@code game_invitation} with PENDING status.</li>
-     *   <li>{@code game_accepted_invitee_ids} — subquery on {@code game_invitation} with ACCEPTED status.</li>
      *   <li>{@code game_group_id} — {@code groupId IN (...)} on the game; matches nothing when the list is empty.</li>
      *   <li>{@code game_league_id} — {@code leagueId IN (...)} on the game; matches nothing when the list is empty.</li>
      *   <li>{@code link_access} — {@code id IN (linkGrantedGameIds)} on the game; matches nothing when the set is
@@ -83,13 +79,6 @@ public final class GameVisibilityAttributeMaps {
                     return cb.exists(sq);
                 }));
 
-        map.put(
-                "request.resource.attr.game_pending_invitee_ids",
-                gameInvitationByStatus(gamePathFromRoot, GameInvitationStatus.PENDING));
-        map.put(
-                "request.resource.attr.game_accepted_invitee_ids",
-                gameInvitationByStatus(gamePathFromRoot, GameInvitationStatus.ACCEPTED));
-
         map.put("request.resource.attr.game_group_id", new AttributeMapping.PredicateMapping<>((cb, root, op, val) -> {
             List<Long> groupIds = toLongIds(val);
             return groupIds.isEmpty()
@@ -131,21 +120,6 @@ public final class GameVisibilityAttributeMaps {
                     cb.equal(member.get("game").get("id"), gamePath.get("id")),
                     cb.equal(member.get("role"), role),
                     cb.equal(member.get("user").get("id"), val));
-            return cb.exists(sq);
-        });
-    }
-
-    private static <T> AttributeMapping.PredicateMapping<T> gameInvitationByStatus(
-            Function<Root<T>, Path<?>> gamePathFromRoot, GameInvitationStatus status) {
-        return new AttributeMapping.PredicateMapping<>((cb, root, op, val) -> {
-            Path<?> gamePath = gamePathFromRoot.apply(root);
-            Subquery<Long> sq = cb.createQuery().subquery(Long.class);
-            var gi = sq.from(GameInvitation.class);
-            sq.select(cb.literal(1L));
-            sq.where(
-                    cb.equal(gi.get("game").get("id"), gamePath.get("id")),
-                    cb.equal(gi.get("status"), status),
-                    cb.equal(gi.get("invitee").get("id"), val));
             return cb.exists(sq);
         });
     }

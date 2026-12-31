@@ -72,8 +72,7 @@ resources:
       game_editor_ids: ["2"]
       game_belongs_to: NOTHING
       game_visibility: PUBLIC
-      game_pending_invitee_ids: []
-      game_accepted_invitee_ids: ["7"]
+      game_place_user_ids: ["7"]
       game_status: SCHEDULED
       game_recorded: false
       side_member_ids: ["5", "6"]
@@ -86,8 +85,7 @@ resources:
       game_editor_ids: ["2"]
       game_belongs_to: NOTHING
       game_visibility: PUBLIC
-      game_pending_invitee_ids: []
-      game_accepted_invitee_ids: ["7"]
+      game_place_user_ids: ["7"]
       game_status: SCHEDULED
       game_recorded: false
       side_member_ids: ["5", "6"]
@@ -100,8 +98,7 @@ resources:
       game_editor_ids: ["2"]
       game_belongs_to: NOTHING
       game_visibility: PUBLIC
-      game_pending_invitee_ids: []
-      game_accepted_invitee_ids: ["7"]
+      game_place_user_ids: ["7"]
       game_status: SCHEDULED
       game_recorded: false
       side_member_ids: ["5", "6"]
@@ -113,8 +110,7 @@ resources:
       game_editor_ids: ["2"]
       game_belongs_to: NOTHING
       game_visibility: PUBLIC
-      game_pending_invitee_ids: []
-      game_accepted_invitee_ids: ["7"]
+      game_place_user_ids: ["7"]
       game_status: FINALIZED
       game_recorded: false
       side_member_ids: ["5", "6"]
@@ -128,8 +124,7 @@ resources:
       game_belongs_to: NOTHING
       game_visibility: LINK
       link_access: false
-      game_pending_invitee_ids: []
-      game_accepted_invitee_ids: ["7"]
+      game_place_user_ids: ["7"]
       game_status: SCHEDULED
       game_recorded: false
       side_member_ids: ["5", "6"]
@@ -168,8 +163,7 @@ resources:
       game_editor_ids: ["2"]
       game_belongs_to: NOTHING
       game_visibility: PRIVATE
-      game_pending_invitee_ids: []
-      game_accepted_invitee_ids: ["7"]
+      game_place_user_ids: ["7"]
       game_status: SCHEDULED
       game_recorded: false
       side_member_ids: ["5", "6"]
@@ -182,8 +176,7 @@ resources:
       game_editor_ids: ["2"]
       game_belongs_to: NOTHING
       game_visibility: PRIVATE
-      game_pending_invitee_ids: []
-      game_accepted_invitee_ids: ["7"]
+      game_place_user_ids: ["7"]
       game_status: SCHEDULED
       game_recorded: false
       side_member_ids: ["5", "6"]
@@ -196,8 +189,7 @@ resources:
       game_editor_ids: ["2"]
       game_belongs_to: NOTHING
       game_visibility: PROTECTED
-      game_pending_invitee_ids: []
-      game_accepted_invitee_ids: ["7"]
+      game_place_user_ids: ["7"]
       game_status: SCHEDULED
       game_recorded: false
       side_member_ids: ["5", "6"]
@@ -210,8 +202,7 @@ resources:
       game_editor_ids: ["2"]
       game_belongs_to: SEASON
       game_visibility: PUBLIC
-      game_pending_invitee_ids: []
-      game_accepted_invitee_ids: ["7"]
+      game_place_user_ids: ["7"]
       game_status: SCHEDULED
       game_recorded: false
       game_league_id: "40"
@@ -225,8 +216,7 @@ resources:
       game_editor_ids: ["2"]
       game_belongs_to: SEASON
       game_visibility: PUBLIC
-      game_pending_invitee_ids: []
-      game_accepted_invitee_ids: ["7"]
+      game_place_user_ids: ["7"]
       game_status: SCHEDULED
       game_recorded: false
       game_league_id: "40"
@@ -240,8 +230,7 @@ resources:
       game_editor_ids: ["2"]
       game_belongs_to: SEASON
       game_visibility: PRIVATE
-      game_pending_invitee_ids: []
-      game_accepted_invitee_ids: ["7"]
+      game_place_user_ids: ["7"]
       game_status: SCHEDULED
       game_recorded: false
       game_league_id: "40"
@@ -255,8 +244,7 @@ resources:
       game_editor_ids: ["2"]
       game_belongs_to: NOTHING
       game_visibility: PUBLIC
-      game_pending_invitee_ids: []
-      game_accepted_invitee_ids: ["7"]
+      game_place_user_ids: ["7"]
       game_status: SCHEDULED
       game_recorded: false
       side_member_ids: ["5", "6"]
@@ -269,8 +257,7 @@ resources:
       game_editor_ids: ["2"]
       game_belongs_to: NOTHING
       game_visibility: PUBLIC
-      game_pending_invitee_ids: []
-      game_accepted_invitee_ids: ["7"]
+      game_place_user_ids: ["7"]
       game_status: SCHEDULED
       game_recorded: true
       side_member_ids: ["5", "6"]
@@ -283,8 +270,7 @@ resources:
       game_editor_ids: ["2"]
       game_belongs_to: NOTHING
       game_visibility: PRIVATE
-      game_pending_invitee_ids: []
-      game_accepted_invitee_ids: ["7"]
+      game_place_user_ids: ["7"]
       game_status: SCHEDULED
       game_recorded: true
       side_member_ids: ["5", "6"]
@@ -297,8 +283,7 @@ resources:
       game_editor_ids: ["2"]
       game_belongs_to: NOTHING
       game_visibility: PUBLIC
-      game_pending_invitee_ids: []
-      game_accepted_invitee_ids: ["7"]
+      game_place_user_ids: ["7"]
       game_status: SCHEDULED
       side_member_ids: ["5", "6"]
       target_user_id: "9"
@@ -310,8 +295,7 @@ resources:
       game_editor_ids: ["2"]
       game_belongs_to: NOTHING
       game_visibility: PRIVATE
-      game_pending_invitee_ids: []
-      game_accepted_invitee_ids: ["7"]
+      game_place_user_ids: ["7"]
       game_status: SCHEDULED
       side_member_ids: ["5", "6"]
       target_user_id: "7"
@@ -323,8 +307,7 @@ resources:
       game_editor_ids: ["2"]
       game_belongs_to: NOTHING
       game_visibility: PROTECTED
-      game_pending_invitee_ids: []
-      game_accepted_invitee_ids: ["7"]
+      game_place_user_ids: ["7"]
       game_status: SCHEDULED
       game_recorded: false
       side_member_ids: ["5", "6"]
@@ -337,8 +320,7 @@ resources:
       game_editor_ids: ["2"]
       game_belongs_to: NOTHING
       game_visibility: PROTECTED
-      game_pending_invitee_ids: ["9"]
-      game_accepted_invitee_ids: ["7"]
+      game_place_user_ids: ["7"]
       game_status: SCHEDULED
       game_recorded: false
       side_member_ids: ["5", "6"]
@@ -351,8 +333,7 @@ resources:
       game_editor_ids: ["2"]
       game_belongs_to: NOTHING
       game_visibility: PRIVATE
-      game_pending_invitee_ids: ["9"]
-      game_accepted_invitee_ids: ["7"]
+      game_place_user_ids: ["7"]
       game_status: SCHEDULED
       game_recorded: false
       side_member_ids: ["5", "6"]
@@ -365,8 +346,7 @@ resources:
       game_editor_ids: ["2"]
       game_belongs_to: NOTHING
       game_visibility: PRIVATE
-      game_pending_invitee_ids: []
-      game_accepted_invitee_ids: ["7"]
+      game_place_user_ids: ["7"]
       game_status: FINALIZED
       game_recorded: false
       side_member_ids: ["5", "6"]
@@ -379,8 +359,7 @@ resources:
       game_editor_ids: ["2"]
       game_belongs_to: NOTHING
       game_visibility: PUBLIC
-      game_pending_invitee_ids: []
-      game_accepted_invitee_ids: ["7"]
+      game_place_user_ids: ["7"]
       game_status: FINALIZED
       game_recorded: false
       side_member_ids: ["5", "6"]
@@ -393,8 +372,7 @@ resources:
       game_editor_ids: ["2"]
       game_belongs_to: NOTHING
       game_visibility: PRIVATE
-      game_pending_invitee_ids: []
-      game_accepted_invitee_ids: []
+      game_place_user_ids: []
       game_status: COMPLETE
       game_recorded: true
       side_member_ids: ["5", "6"]
@@ -407,8 +385,7 @@ resources:
       game_editor_ids: ["2"]
       game_belongs_to: SEASON
       game_visibility: PUBLIC
-      game_pending_invitee_ids: []
-      game_accepted_invitee_ids: []
+      game_place_user_ids: []
       game_status: SCHEDULED
       game_recorded: false
       game_league_id: "40"
@@ -422,8 +399,7 @@ resources:
       game_editor_ids: ["2"]
       game_belongs_to: GROUP
       game_visibility: PRIVATE
-      game_pending_invitee_ids: []
-      game_accepted_invitee_ids: []
+      game_place_user_ids: []
       game_status: SCHEDULED
       game_recorded: false
       game_group_id: "30"
@@ -437,8 +413,7 @@ resources:
       game_editor_ids: ["2"]
       game_belongs_to: NOTHING
       game_visibility: PUBLIC
-      game_pending_invitee_ids: []
-      game_accepted_invitee_ids: ["7"]
+      game_place_user_ids: ["7"]
       game_status: SCHEDULED
       game_recorded: false
       side_member_ids: []
@@ -451,8 +426,7 @@ resources:
       game_editor_ids: ["2"]
       game_belongs_to: NOTHING
       game_visibility: PUBLIC
-      game_pending_invitee_ids: []
-      game_accepted_invitee_ids: ["7"]
+      game_place_user_ids: ["7"]
       game_status: SCHEDULED
       game_recorded: false
       side_member_ids: []
@@ -465,8 +439,7 @@ resources:
       game_editor_ids: ["2"]
       game_belongs_to: NOTHING
       game_visibility: PUBLIC
-      game_pending_invitee_ids: []
-      game_accepted_invitee_ids: ["7"]
+      game_place_user_ids: ["7"]
       game_status: SCHEDULED
       game_recorded: false
       side_member_ids: []
@@ -478,8 +451,7 @@ resources:
       game_editor_ids: ["2"]
       game_belongs_to: NOTHING
       game_visibility: PRIVATE
-      game_pending_invitee_ids: []
-      game_accepted_invitee_ids: ["7"]
+      game_place_user_ids: ["7"]
       game_status: SCHEDULED
       game_recorded: false
       side_member_ids: []
@@ -492,8 +464,7 @@ resources:
       game_editor_ids: ["2"]
       game_belongs_to: NOTHING
       game_visibility: PRIVATE
-      game_pending_invitee_ids: []
-      game_accepted_invitee_ids: ["7"]
+      game_place_user_ids: ["7"]
       game_status: SCHEDULED
       game_recorded: false
       side_member_ids: []
@@ -506,8 +477,7 @@ resources:
       game_editor_ids: ["2"]
       game_belongs_to: NOTHING
       game_visibility: PROTECTED
-      game_pending_invitee_ids: []
-      game_accepted_invitee_ids: ["7"]
+      game_place_user_ids: ["7"]
       game_status: SCHEDULED
       game_recorded: false
       side_member_ids: []
@@ -520,8 +490,7 @@ resources:
       game_editor_ids: ["2"]
       game_belongs_to: NOTHING
       game_visibility: PUBLIC
-      game_pending_invitee_ids: []
-      game_accepted_invitee_ids: ["7"]
+      game_place_user_ids: ["7"]
       game_status: SCHEDULED
       game_recorded: true
       side_member_ids: []
@@ -534,8 +503,7 @@ resources:
       game_editor_ids: ["2"]
       game_belongs_to: NOTHING
       game_visibility: PRIVATE
-      game_pending_invitee_ids: []
-      game_accepted_invitee_ids: ["7"]
+      game_place_user_ids: ["7"]
       game_status: SCHEDULED
       game_recorded: true
       side_member_ids: []
@@ -548,8 +516,7 @@ resources:
       game_editor_ids: ["2"]
       game_belongs_to: NOTHING
       game_visibility: PUBLIC
-      game_pending_invitee_ids: []
-      game_accepted_invitee_ids: ["7"]
+      game_place_user_ids: ["7"]
       game_status: SCHEDULED
       side_member_ids: []
       target_user_id: "9"
@@ -561,8 +528,7 @@ resources:
       game_editor_ids: ["2"]
       game_belongs_to: NOTHING
       game_visibility: PRIVATE
-      game_pending_invitee_ids: []
-      game_accepted_invitee_ids: ["7"]
+      game_place_user_ids: ["7"]
       game_status: SCHEDULED
       side_member_ids: []
       target_user_id: "7"
@@ -574,8 +540,7 @@ resources:
       game_editor_ids: ["2"]
       game_belongs_to: NOTHING
       game_visibility: PUBLIC
-      game_pending_invitee_ids: []
-      game_accepted_invitee_ids: ["7"]
+      game_place_user_ids: ["7"]
       game_status: SCHEDULED
       game_recorded: false
       side_member_ids: ["9"]
@@ -588,8 +553,7 @@ resources:
       game_editor_ids: ["2"]
       game_belongs_to: NOTHING
       game_visibility: PUBLIC
-      game_pending_invitee_ids: []
-      game_accepted_invitee_ids: ["7"]
+      game_place_user_ids: ["7"]
       game_status: SCHEDULED
       game_recorded: false
       side_member_ids: ["6"]
@@ -602,8 +566,7 @@ resources:
       game_editor_ids: ["2"]
       game_belongs_to: NOTHING
       game_visibility: PUBLIC
-      game_pending_invitee_ids: []
-      game_accepted_invitee_ids: ["7"]
+      game_place_user_ids: ["7"]
       game_status: FINALIZED
       game_recorded: false
       side_member_ids: ["9"]
@@ -616,8 +579,7 @@ resources:
       game_editor_ids: ["2"]
       game_belongs_to: NOTHING
       game_visibility: PRIVATE
-      game_pending_invitee_ids: []
-      game_accepted_invitee_ids: []
+      game_place_user_ids: []
       game_status: COMPLETE
       game_recorded: true
       side_member_ids: []
@@ -629,8 +591,7 @@ resources:
       game_editor_ids: ["2"]
       game_belongs_to: SEASON
       game_visibility: PUBLIC
-      game_pending_invitee_ids: []
-      game_accepted_invitee_ids: []
+      game_place_user_ids: []
       game_league_id: "40"
       game_status: SCHEDULED
       game_recorded: false
@@ -644,8 +605,7 @@ resources:
       game_editor_ids: ["2"]
       game_belongs_to: SEASON
       game_visibility: PUBLIC
-      game_pending_invitee_ids: []
-      game_accepted_invitee_ids: []
+      game_place_user_ids: []
       game_league_id: "40"
       game_status: SCHEDULED
       game_recorded: false
@@ -1489,7 +1449,7 @@ tests:
         actions:
           add_user: EFFECT_ALLOW
 
-  - name: who accepted an invitation joins a game for the link without the link
+  - name: who was invited joins a game for the link without the link
     input:
       principals: [invitee]
       resources: [linkSelf7]
@@ -1523,7 +1483,7 @@ tests:
           add_user: EFFECT_ALLOW
           remove_user: EFFECT_DENY
 
-  - name: protSelf9 and privSelf9 add_user before accepting the invitation
+  - name: protSelf9 and privSelf9 add_user without a place in the game
     input:
       principals: [owner, stranger]
       resources: [protSelf9, privSelf9]

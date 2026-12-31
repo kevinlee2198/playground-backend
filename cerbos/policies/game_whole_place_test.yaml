@@ -9,11 +9,8 @@ principals:
   editor:
     id: "2"
     roles: [user]
-  pendingInvitee:
+  invited:
     id: "3"
-    roles: [user]
-  acceptedInvitee:
-    id: "4"
     roles: [user]
   participant:
     id: "5"
@@ -66,9 +63,7 @@ resources:
       game_belongs_to: NOTHING
       game_visibility: PUBLIC
       game_participant_ids: ["5"]
-      game_place_user_ids: ["5", "13"]
-      game_pending_invitee_ids: ["3"]
-      game_accepted_invitee_ids: ["4"]
+      game_place_user_ids: ["3", "5", "13"]
       link_access: false
   protectedGame:
     kind: game
@@ -107,7 +102,7 @@ resources:
 tests:
   - name: the people in a game read its whole place
     input:
-      principals: [owner, editor, pendingInvitee, acceptedInvitee, participant]
+      principals: [owner, editor, participant]
       resources: [publicGame]
       actions: [read_whole_place]
     expected:
@@ -119,25 +114,23 @@ tests:
         resource: publicGame
         actions:
           read_whole_place: EFFECT_ALLOW
-      - principal: pendingInvitee
-        resource: publicGame
-        actions:
-          read_whole_place: EFFECT_ALLOW
-      - principal: acceptedInvitee
-        resource: publicGame
-        actions:
-          read_whole_place: EFFECT_ALLOW
       - principal: participant
         resource: publicGame
         actions:
           read_whole_place: EFFECT_ALLOW
 
-  - name: whoever said they can't come still reads a private game, but not its whole place
+  - name: whoever was invited or said they can't come reads a private game, but not its whole place
     input:
-      principals: [whoCannotCome, stranger]
+      principals: [invited, whoCannotCome, stranger]
       resources: [privateGame]
       actions: [read, read_whole_place, answer]
     expected:
+      - principal: invited
+        resource: privateGame
+        actions:
+          read: EFFECT_ALLOW
+          read_whole_place: EFFECT_DENY
+          answer: EFFECT_ALLOW
       - principal: whoCannotCome
         resource: privateGame
         actions:
@@ -153,7 +146,7 @@ tests:
 
   - name: anybody answers a public game, and only whom it concerns answers one that is not
     input:
-      principals: [owner, editor, pendingInvitee, acceptedInvitee, participant, stranger, anonymous]
+      principals: [owner, editor, invited, participant, stranger, anonymous]
       resources: [publicGame, protectedGame]
       actions: [answer]
     expected:
@@ -173,19 +166,11 @@ tests:
         resource: protectedGame
         actions:
           answer: EFFECT_ALLOW
-      - principal: pendingInvitee
+      - principal: invited
         resource: publicGame
         actions:
           answer: EFFECT_ALLOW
-      - principal: pendingInvitee
-        resource: protectedGame
-        actions:
-          answer: EFFECT_ALLOW
-      - principal: acceptedInvitee
-        resource: publicGame
-        actions:
-          answer: EFFECT_ALLOW
-      - principal: acceptedInvitee
+      - principal: invited
         resource: protectedGame
         actions:
           answer: EFFECT_ALLOW

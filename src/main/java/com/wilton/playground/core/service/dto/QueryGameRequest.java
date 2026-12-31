@@ -4,6 +4,7 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 
 public class QueryGameRequest {
 
@@ -16,9 +17,10 @@ public class QueryGameRequest {
     private SportType sportType;
     private List<GameStatus> gameStatuses;
     private Boolean organizedByMe;
-    private Boolean invitedToMe;
+    private Boolean notAnsweredByMe;
     private Boolean myGames;
     private Long viewerUserId;
+    private Set<Long> viewerGroupIds;
     private NearLocation nearLocation;
     private Long venueId;
 
@@ -78,12 +80,12 @@ public class QueryGameRequest {
         this.organizedByMe = organizedByMe;
     }
 
-    public Boolean getInvitedToMe() {
-        return invitedToMe;
+    public Boolean getNotAnsweredByMe() {
+        return notAnsweredByMe;
     }
 
-    public void setInvitedToMe(Boolean invitedToMe) {
-        this.invitedToMe = invitedToMe;
+    public void setNotAnsweredByMe(Boolean notAnsweredByMe) {
+        this.notAnsweredByMe = notAnsweredByMe;
     }
 
     public Boolean getMyGames() {
@@ -100,6 +102,14 @@ public class QueryGameRequest {
 
     public void setViewerUserId(Long viewerUserId) {
         this.viewerUserId = viewerUserId;
+    }
+
+    public Set<Long> getViewerGroupIds() {
+        return viewerGroupIds;
+    }
+
+    public void setViewerGroupIds(Set<Long> viewerGroupIds) {
+        this.viewerGroupIds = viewerGroupIds;
     }
 
     public NearLocation getNearLocation() {

@@ -8,7 +8,6 @@ import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
 import java.time.Instant;
 import java.util.List;
-import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -20,7 +19,6 @@ class GameDeparturesImpl implements GameDepartures {
     private final GameRepository gameRepository;
     private final GameWriteGate gameWriteGate;
     private final GameAnswers gameAnswers;
-    private final StandingInvitations standingInvitations;
     private final GameEventPublisher gameEventPublisher;
 
     @Autowired
@@ -28,12 +26,10 @@ class GameDeparturesImpl implements GameDepartures {
             GameRepository gameRepository,
             GameWriteGate gameWriteGate,
             GameAnswers gameAnswers,
-            StandingInvitations standingInvitations,
             GameEventPublisher gameEventPublisher) {
         this.gameRepository = gameRepository;
         this.gameWriteGate = gameWriteGate;
         this.gameAnswers = gameAnswers;
-        this.standingInvitations = standingInvitations;
         this.gameEventPublisher = gameEventPublisher;
     }
 
@@ -55,13 +51,6 @@ class GameDeparturesImpl implements GameDepartures {
         List<LockedGame> ahead = gameWriteGate.lockForWrite(gameIds).stream()
                 .filter(locked -> ComingGames.isComingOrCancelled(locked.game(), now))
                 .toList();
-        Set<Long> withoutTheirPlace = gameAnswers.removeAccount(ahead, userId);
-        for (LockedGame locked : ahead) {
-            Long gameId = locked.game().getId();
-            boolean invitationGone = standingInvitations.deleteAndGetInviterId(gameId, userId) != null;
-            if (withoutTheirPlace.contains(gameId) || invitationGone) {
-                gameEventPublisher.pushGameChanged(gameId);
-            }
-        }
+        gameAnswers.removeAccount(ahead, userId).forEach(gameEventPublisher::pushGameChanged);
     }
 }

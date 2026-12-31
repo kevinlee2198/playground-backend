@@ -60,8 +60,8 @@ enum GameVisibility {
   """
   LINK
   """
-  Only the people of the game can view it: who runs it, who has a place in it or an invitation to it, and the members of
-  its League or Group. It is not in a list of games for everybody.
+  Only the people of the game can view it: who runs it, who has a place in it, whatever they answered, and the members
+  of its League or Group. It is not in a list of games for everybody.
   """
   PRIVATE
 }
@@ -356,8 +356,9 @@ type AnswerCount {
   """Said they come, guests included."""
   in: Int!
   """
-  Have not answered: who was put on a team by a League and, for a whole game, every member of its Group with an account
-  who has no place in the game. Null when it is not for the viewer, and when the game is no longer ahead.
+  Have not answered: who was put on a team by a League and, for a whole game, GameAnswers.asked and every member of its
+  Group with an account who has no place in the game. Null when it is not for the viewer, and when the game is no longer
+  ahead.
   """
   notAnswered: Int
   """Said they can't come. Null when it is not for the viewer."""
@@ -379,6 +380,11 @@ type GameAnswers {
   waiting: [GameAthlete!]
   """Null when it is not for the viewer."""
   cannot: [GameAthlete!]
+  """
+  Asked in person and has not answered: invited, or asked again after the game moved to another day. Members of its Group
+  who have no place in the game are in notAnswered. Null when it is not for the viewer.
+  """
+  asked: [GameAthlete!]
 }
 
 """What a person may do about a GameSide."""
@@ -427,6 +433,11 @@ type GameAthlete {
   was brought by nobody.
   """
   broughtByViewer: Boolean!
+  """
+  Who invited the viewer. In a block, name and user are null. Null for a place that is not the viewer's, and when nobody
+  invited them.
+  """
+  invitedBy: Person
   """Whether the viewer may do this for this person right now. False for a visitor."""
   can(action: GameAthleteAction!): Boolean!
 }
@@ -578,23 +589,6 @@ type Game implements Node {
     last: Int
     before: String
   ): GameMemberConnection!
-  """
-  Invitations to this game, for the people who run it (see GameAction), also when INVITE is false because the game is
-  over. An empty connection for everybody else.
-  """
-  invitations(
-    status: GameInvitationStatus
-    first: Int
-    after: String
-    last: Int
-    before: String
-  ): GameInvitationConnection!
-  """
-  The current viewer's invitation to this game, if any.
-  Null if the viewer has no invitation (or is unauthenticated).
-  Only returns PENDING or ACCEPTED invitations.
-  """
-  viewerInvitation: GameInvitation
 }
 
 type ViewerFollowingUsers {
@@ -665,6 +659,9 @@ enum GameAction {
   in a League's game.
   """
   MANAGE_EDITORS
+  """
+  Invite people and take invitations back. For who runs the game and for a Group's admins. For nobody in a League's game.
+  """
   INVITE
   """Add, move and remove other people, and remove teams. Stays true when the game is full."""
   ADD_PARTICIPANTS
@@ -732,7 +729,7 @@ input NearLocationInput {
 """
 Fields to filter games by.
 At least one filter must be provided — querying all games without any filter is not allowed.
-Games created with logGame are returned only to a signed-in viewer, and only when userId, myGames, organizedByMe or invitedToMe is applied.
+Games created with logGame are returned only to a signed-in viewer, and only when userId, myGames or organizedByMe is applied.
 """
 input GameFilterInput {
   """
@@ -769,13 +766,13 @@ input GameFilterInput {
   """
   organizedByMe: Boolean
   """
-  When true, only returns games where the current viewer has a PENDING invitation (i.e., "needs response" filter).
-  Does NOT include ACCEPTED invitations -- use myGames for the broader view.
+  When true, only games that are still ahead and wait for the current viewer's answer: they were invited or asked again
+  and have not answered, or they are a member of the game's Group and have said nothing yet.
   """
-  invitedToMe: Boolean
+  notAnsweredByMe: Boolean
   """
-  When true, returns games where the current viewer is a participant, organizer, or has a PENDING/ACCEPTED invitation.
-  Combines the effects of organizedByMe, userId (for own participation), and invitedToMe into a single unified filter.
+  When true, returns games the current viewer runs or has a place in: who plays, waits or was invited. Not a game they
+  said they can't come to.
   """
   myGames: Boolean
   """
@@ -843,8 +840,7 @@ input AddAthleteInput {
   athlete: NewAthleteInput!
   """
   Game.shareToken, for who adds themselves to a game with the visibility LINK, also when they can view it without its
-  link: as a member of its Group, or with an invitation they have not accepted yet. Not needed with an accepted
-  invitation, nor by the people who run the game.
+  link, as a member of its Group. Not needed by who has a place in the game, nor by the people who run it.
   """
   token: String
 }
@@ -888,8 +884,8 @@ input MoveAthleteInput {
   """The team they move to."""
   sideId: ID!
   """
-  Game.shareToken, for who changes teams themselves in a game with the visibility LINK. Not needed with an accepted
-  invitation, nor by the people who run the game.
+  Game.shareToken, for who changes teams themselves in a game with the visibility LINK. Not needed by who has a place in
+  the game, nor by the people who run it.
   """
   token: String
 }
@@ -1364,75 +1360,29 @@ type GameStatsChangedEvent {
   stats: GameStats!
 }
 
-enum GameInvitationStatus {
-  PENDING
-  ACCEPTED
-  CANCELLED
-}
-
-type GameInvitation implements Node {
-  id: ID!
-  """The game the invitation is for. Null if you can no longer view it, for example a private game whose invitation to you was cancelled."""
-  game: Game
-  """The user who sent the invitation."""
-  inviter: User!
-  """The user being invited."""
-  invitee: User!
-  status: GameInvitationStatus!
-  """When the invitation was accepted. Null if not yet accepted."""
-  acceptedDate: DateTime
-  createdDate: DateTime!
-}
-
-type GameInvitationEdge implements Edge {
-  cursor: String!
-  node: GameInvitation!
-}
-
-type GameInvitationConnection implements Connection {
-  edges: [GameInvitationEdge!]!
-  pageInfo: PageInfo!
-}
-
 input SendGameInvitationsInput {
   gameId: ID!
   """The people to invite, 1 to 100; any other number is rejected with a BAD_REQUEST error."""
   userIds: [ID!]!
 }
 
-input AcceptGameInvitationInput {
-  invitationId: ID!
-}
-
-input DeclineGameInvitationInput {
-  invitationId: ID!
-}
-
-input CancelGameInvitationInput {
-  invitationId: ID!
+input WithdrawGameInvitationsInput {
+  gameId: ID!
+  """GameAthlete.id of each, at most 100."""
+  athleteIds: [ID!]!
 }
 
 type SendGameInvitationsResponse {
-  """The open invitation of everyone asked who has one now, whether it was sent now or before."""
-  invitations: [GameInvitation!]!
-  """The people asked who have no open invitation now. Why is never said."""
+  """
+  The people asked who were not invited. Why is never said. Who was invited before and has not answered yet is not among
+  them.
+  """
   notInvited: [ID!]!
 }
 
-type AcceptGameInvitationResponse {
-  invitation: GameInvitation!
-}
-
-type DeclineGameInvitationResponse {
-  """The ID of the deleted invitation."""
-  id: ID!
-}
-
-type CancelGameInvitationResponse {
-  invitation: GameInvitation!
+type WithdrawGameInvitationsResponse {
+  gameId: ID!
 }
 
 union SendGameInvitationsResult = SendGameInvitationsResponse | RefusedError
-union AcceptGameInvitationResult = AcceptGameInvitationResponse | RefusedError
-union DeclineGameInvitationResult = DeclineGameInvitationResponse | RefusedError
-union CancelGameInvitationResult = CancelGameInvitationResponse | RefusedError
+union WithdrawGameInvitationsResult = WithdrawGameInvitationsResponse | RefusedError

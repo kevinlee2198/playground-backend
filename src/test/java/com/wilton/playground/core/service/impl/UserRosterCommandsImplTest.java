@@ -37,8 +37,7 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameActions;
-import com.wilton.playground.core.service.GameInviteeResolver;
-import com.wilton.playground.core.service.GameInviteeResolver.GameInvitees;
+import com.wilton.playground.core.service.GameAthleteUserIdResolver;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameOwnershipResolver.GameOwnership;
@@ -91,7 +90,7 @@ class UserRosterCommandsImplTest {
     private GameOwnershipResolver gameOwnershipResolver;
 
     @Mock
-    private GameInviteeResolver gameInviteeResolver;
+    private GameAthleteUserIdResolver gameAthleteUserIdResolver;
 
     @Mock
     private PermissionService permissionService;
@@ -134,7 +133,7 @@ class UserRosterCommandsImplTest {
                         gameRepository,
                         gameAthleteRepository,
                         gameOwnershipResolver,
-                        gameInviteeResolver,
+                        gameAthleteUserIdResolver,
                         new GamePermissionPrincipals(_ -> TestConstants.NO_COMMUNITIES, mock()),
                         permissionService),
                 followService,
@@ -150,7 +149,6 @@ class UserRosterCommandsImplTest {
         when(gameMetadataService.getGameMetadata(game)).thenReturn(doubles);
         when(gameRepository.findAuthRowsByIdIn(List.of(GAME_ID))).thenReturn(List.of(new AuthRow(GAME_ID)));
         when(gameOwnershipResolver.resolve(GAME_ID)).thenReturn(new GameOwnership(OWNER_ID, List.of()));
-        when(gameInviteeResolver.resolve(GAME_ID)).thenReturn(new GameInvitees(List.of(), List.of()));
         when(gameWriteGate.lockForWrite(GAME_ID)).thenReturn(Optional.of(locked(game)));
         when(playgroundUserRepository.findIdsByIdIn(anyCollection()))
                 .thenAnswer(invocation -> Set.copyOf(invocation.getArgument(0)));

@@ -50,7 +50,7 @@ class CoreEventNotificationListenerTest {
 
         @Test
         void publishesNotificationWithCorrectTemplateAndTokens() {
-            var event = new GameInvitationNotificationEvent(1L, 10L, 2L, 42L);
+            var event = new GameInvitationNotificationEvent(1L, 10L, 2L);
 
             listener.onGameInvitationNotification(event);
 
@@ -59,7 +59,7 @@ class CoreEventNotificationListenerTest {
                             event.eventId(),
                             NotificationTemplate.GAME_INVITATION_RECEIVED,
                             1L,
-                            Map.of("gameId", 10L, "inviterId", 2L, "invitationId", 42L)));
+                            Map.of("gameId", 10L, "inviterId", 2L)));
         }
     }
 

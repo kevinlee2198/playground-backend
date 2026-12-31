@@ -4,7 +4,6 @@ import static com.wilton.playground.integration.GameEventFeed.GAME_CHANGED;
 import static com.wilton.playground.integration.GameEventFeed.STARTED;
 import static com.wilton.playground.integration.GameEventFeed.STATS_CHANGED;
 import static com.wilton.playground.integration.RosterMutations.ATHLETE_ADDED;
-import static com.wilton.playground.integration.RosterMutations.addToTeam;
 import static com.wilton.playground.integration.RosterMutations.sayIn;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -222,42 +221,25 @@ class AnyoneWithTheLinkIntegrationTest extends AbstractGameRecordingIntegrationT
                 .extracting("sides")
                 .asString()
                 .contains("canJoin=true");
+        assertThat(act(stranger, joinATeam(gameId, sides.first()), null)).isEqualTo("RefusedError");
         assertThat(act(stranger, joinATeam(gameId, sides.first()), token)).isEqualTo(ATHLETE_ADDED);
         Long place = rosters.placeOf(gameId, stranger.id());
-        assertThat(act(stranger, MOVE.formatted(place, sides.second()), null)).isEqualTo("RefusedError");
-        assertThat(act(stranger, MOVE.formatted(place, sides.second()), token)).isEqualTo("MoveAthleteResponse");
+        assertThat(act(stranger, MOVE.formatted(place, sides.second()), null)).isEqualTo("MoveAthleteResponse");
         assertThat(rosters.placeOf(gameId, stranger.id())).isEqualTo(place);
     }
 
     @Test
-    void whoAcceptedAnInvitation_joinsAGameForTheLinkWithoutIt() {
-        Sides sides = begunTeamGame();
-        opened(sides.gameId());
-        Map<String, Object> sent = mutation(
-                owner,
-                "sendGameInvitations(input: { gameId: %s, userIds: [%d] })".formatted(sides.gameId(), stranger.id()),
-                "... on SendGameInvitationsResponse { invitations { id } }");
-        Object invitationId = listOf(sent.get("invitations")).getFirst().get("id");
-        done(stranger, "acceptGameInvitation(input: { invitationId: %s })".formatted(invitationId));
-
-        done(stranger, addToTeam(sides.gameId(), sides.first(), stranger.id()));
-    }
-
-    @Test
-    void whoHasNotAcceptedYet_seesTheGameAndItsLink_andJoinsWithThatLink() {
+    void whoWasInvited_seesTheGameAndItsLink_andJoinsWithoutIt() {
         Sides sides = begunTeamGame();
         opened(sides.gameId());
         done(
                 owner,
                 "sendGameInvitations(input: { gameId: %s, userIds: [%d] })".formatted(sides.gameId(), stranger.id()));
 
-        String shown = linkOf(stranger, sides.gameId());
-
+        assertThat(linkOf(stranger, sides.gameId())).isNotNull();
         assertThat(gameIn(read(stranger, sides.gameId(), null)).get("sides").toString())
                 .contains("canJoin=true");
         assertThat(act(stranger, joinATeam(sides.gameId(), sides.first()), null))
-                .isEqualTo("RefusedError");
-        assertThat(act(stranger, joinATeam(sides.gameId(), sides.first()), shown))
                 .isEqualTo(ATHLETE_ADDED);
     }
 

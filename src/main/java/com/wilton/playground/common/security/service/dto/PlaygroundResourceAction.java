@@ -29,7 +29,6 @@ public enum PlaygroundResourceAction {
     SEND,
     MANAGE_EDITORS,
     SEND_INVITATION,
-    CANCEL_INVITATION,
     REVOKE,
     ACCEPT,
     DECLINE,

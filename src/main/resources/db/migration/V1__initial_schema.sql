@@ -31,7 +31,6 @@ CREATE SEQUENCE baseball_fielding_stats_seq START WITH 1 INCREMENT BY 50;
 CREATE SEQUENCE user_preferences_seq START WITH 1 INCREMENT BY 50;
 CREATE SEQUENCE venue_seq START WITH 1 INCREMENT BY 50;
 CREATE SEQUENCE game_member_seq START WITH 1 INCREMENT BY 50;
-CREATE SEQUENCE game_invitation_seq START WITH 1 INCREMENT BY 50;
 CREATE SEQUENCE volleyball_stats_seq START WITH 1 INCREMENT BY 50;
 CREATE SEQUENCE points_score_seq START WITH 1 INCREMENT BY 50;
 CREATE SEQUENCE sets_score_seq START WITH 1 INCREMENT BY 50;
@@ -236,27 +235,6 @@ CREATE TABLE game_member (
 CREATE INDEX game_member_user_id_idx ON game_member (user_id);
 
 
-CREATE TABLE game_invitation (
-    id                 BIGINT PRIMARY KEY DEFAULT nextval('game_invitation_seq'),
-    game_id            BIGINT NOT NULL,
-    inviter_id         BIGINT NOT NULL,
-    invitee_id         BIGINT NOT NULL,
-    status             TEXT NOT NULL,
-    accepted_date      TIMESTAMPTZ,
-    created_by         BIGINT,
-    last_modified_by   BIGINT,
-    created_date       TIMESTAMPTZ,
-    last_modified_date TIMESTAMPTZ,
-    CONSTRAINT game_invitation_game_invitee_uq UNIQUE (game_id, invitee_id),
-    CONSTRAINT fk_game_invitation_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
-    CONSTRAINT fk_game_invitation_inviter FOREIGN KEY (inviter_id) REFERENCES playground_user (id) ON DELETE CASCADE,
-    CONSTRAINT fk_game_invitation_invitee FOREIGN KEY (invitee_id) REFERENCES playground_user (id) ON DELETE CASCADE
-);
-
-CREATE INDEX game_invitation_invitee_status_idx ON game_invitation (invitee_id, status);
-CREATE INDEX game_invitation_game_status_idx ON game_invitation (game_id, status);
-
-
 CREATE TABLE chat_room
 (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('chat_room_seq'),
@@ -428,6 +406,7 @@ CREATE TABLE game_athlete
     answer             TEXT CHECK (answer IN ('IN', 'WAITING', 'OUT')),
     waiting_since      TIMESTAMPTZ,
     brought_by_athlete_id      BIGINT,
+    invited_by_id      BIGINT,
     plays              BOOLEAN NOT NULL GENERATED ALWAYS AS (COALESCE(answer = 'IN', side_id IS NOT NULL)) STORED,
     created_by         BIGINT,
     last_modified_by   BIGINT,
@@ -446,12 +425,15 @@ CREATE TABLE game_athlete
     CONSTRAINT fk_game_athlete_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
     CONSTRAINT fk_game_athlete_side
         FOREIGN KEY (side_id, game_id) REFERENCES game_side (id, game_id) ON DELETE CASCADE,
-    CONSTRAINT fk_game_athlete_person FOREIGN KEY (person_id) REFERENCES person (id)
+    CONSTRAINT fk_game_athlete_person FOREIGN KEY (person_id) REFERENCES person (id),
+    CONSTRAINT fk_game_athlete_invited_by
+        FOREIGN KEY (invited_by_id) REFERENCES playground_user (id) ON DELETE SET NULL
 );
 
 CREATE INDEX game_athlete_person_game_idx ON game_athlete (person_id, game_id) INCLUDE (plays, answer);
 CREATE INDEX game_athlete_side_idx ON game_athlete (side_id);
 CREATE INDEX game_athlete_brought_by_athlete_idx ON game_athlete (brought_by_athlete_id) WHERE brought_by_athlete_id IS NOT NULL;
+CREATE INDEX game_athlete_invited_by_idx ON game_athlete (invited_by_id) WHERE invited_by_id IS NOT NULL;
 CREATE UNIQUE INDEX game_athlete_request_uidx ON game_athlete (game_id, request_id)
     WHERE request_id IS NOT NULL;
 

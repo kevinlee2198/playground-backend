@@ -2,7 +2,6 @@ package com.wilton.playground.core.service.impl;
 
 import com.wilton.playground.common.security.ResourceAttributeEnricher;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
-import com.wilton.playground.core.service.GameInviteeResolver.GameInvitees;
 import com.wilton.playground.core.service.GameOwnershipResolver.GameOwnership;
 import java.util.List;
 
@@ -28,15 +27,15 @@ final class RosterResources {
     }
 
     static ResourceAttributeEnricher sideOfLeagueTeam(
-            GameAuthScope scope, GameOwnership ownership, GameInvitees invitees, Long leagueTeamId) {
+            GameAuthScope scope, GameOwnership ownership, List<Long> placeUserIds, Long leagueTeamId) {
         return ResourceAttributeEnrichers.withSideLeagueTeam(
-                side(scope, ownership, invitees, List.of(), null), leagueTeamId);
+                side(scope, ownership, placeUserIds, List.of(), null), leagueTeamId);
     }
 
     static ResourceAttributeEnricher side(
             GameAuthScope scope,
             GameOwnership ownership,
-            GameInvitees invitees,
+            List<Long> placeUserIds,
             List<Long> memberUserIds,
             Long targetUserId) {
         return ResourceAttributeEnrichers.withGameScope(
@@ -45,8 +44,7 @@ final class RosterResources {
                         ownership.editorIds(),
                         scope.audience(),
                         memberUserIds,
-                        invitees.pendingInviteeIds(),
-                        invitees.acceptedInviteeIds(),
+                        placeUserIds,
                         scope.status().name(),
                         targetUserId,
                         scope.recorded(),

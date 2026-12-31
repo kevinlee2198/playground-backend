@@ -6,8 +6,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * What one viewer gets of the answers to a game. {@code waiting}, {@code cannot} and the counts of those who did not
- * answer or can't come are null for a viewer who may not know them.
+ * What one viewer gets of the answers to a game. {@code waiting}, {@code cannot}, {@code asked} and the counts of those
+ * who did not answer or can't come are null for a viewer who may not know them.
  *
  * @param groupId the game's group, or null
  * @param placeUserIds the accounts with a place in the game, whatever they answered. Not for the viewer.
@@ -22,6 +22,7 @@ public record AnswersOfGame(
         List<GameAthlete> withoutSide,
         List<GameAthlete> waiting,
         List<GameAthlete> cannot,
+        List<GameAthlete> asked,
         Set<Long> placeUserIds) {
 
     public AnswerCount countOf(Long sideId) {
