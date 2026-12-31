@@ -9,7 +9,6 @@ public class UpdateAthleticProfileInputGraphQLDtoToUpdateAthleticProfileRequest
     @Override
     public UpdateAthleticProfileRequest convert(UpdateAthleticProfileInputGraphQLDto source) {
         UpdateAthleticProfileRequest destination = new UpdateAthleticProfileRequest();
-        destination.setBirthDate(source.birthDate());
         destination.setHeight(source.height());
         destination.setWeight(source.weight());
         destination.setAthleticProfileVisibility(source.athleticProfileVisibility());

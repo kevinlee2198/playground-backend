@@ -62,7 +62,7 @@ CREATE TABLE playground_user
     email              TEXT,
     username           TEXT,
     locale                        TEXT NOT NULL,
-    birth_date                    DATE,
+    birth_date                    DATE NOT NULL,
     height_cm                     REAL,
     weight_kg                     REAL,
     athletic_profile_visibility   TEXT NOT NULL DEFAULT 'PRIVATE',

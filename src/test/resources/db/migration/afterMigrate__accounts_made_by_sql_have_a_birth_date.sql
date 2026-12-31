@@ -1,0 +1,1 @@
+ALTER TABLE playground_user ALTER COLUMN birth_date SET DEFAULT DATE '1990-05-15';

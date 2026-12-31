@@ -4,6 +4,7 @@ import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitt
 import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmittedRejectNull;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.InputNotAcceptedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.common.repository.keyset.KeysetConfig;
@@ -12,16 +13,22 @@ import com.wilton.playground.common.repository.keyset.KeysetWindows;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityUtil;
+import com.wilton.playground.user.domain.Age;
 import com.wilton.playground.user.domain.Person;
 import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.domain.SignInRemoval;
 import com.wilton.playground.user.repository.PersonRepository;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
+import com.wilton.playground.user.repository.SignInRemovalRepository;
+import com.wilton.playground.user.service.AccountState;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import com.wilton.playground.user.service.dto.UpdateAthleticProfileRequest;
 import com.wilton.playground.user.service.dto.UpdateUserRequest;
 import com.wilton.playground.user.service.dto.UserSearchResult;
 import com.wilton.playground.user.service.dto.event.UserCreatedApplicationEvent;
 import jakarta.persistence.EntityManager;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -48,9 +55,11 @@ class PlaygroundUserServiceImpl implements PlaygroundUserService {
 
     private final PlaygroundUserRepository playgroundUserRepository;
     private final PersonRepository personRepository;
+    private final SignInRemovalRepository signInRemovalRepository;
     private final EntityManager entityManager;
     private final AdvisoryLock advisoryLock;
     private final ApplicationEventPublisher eventPublisher;
+    private final Clock clock;
 
     private static final String SEARCH_RANK_SQL = """
                     (CASE
@@ -111,14 +120,35 @@ class PlaygroundUserServiceImpl implements PlaygroundUserService {
     PlaygroundUserServiceImpl(
             PlaygroundUserRepository playgroundUserRepository,
             PersonRepository personRepository,
+            SignInRemovalRepository signInRemovalRepository,
             EntityManager entityManager,
             AdvisoryLock advisoryLock,
             ApplicationEventPublisher eventPublisher) {
+        this(
+                playgroundUserRepository,
+                personRepository,
+                signInRemovalRepository,
+                entityManager,
+                advisoryLock,
+                eventPublisher,
+                Clock.systemUTC());
+    }
+
+    PlaygroundUserServiceImpl(
+            PlaygroundUserRepository playgroundUserRepository,
+            PersonRepository personRepository,
+            SignInRemovalRepository signInRemovalRepository,
+            EntityManager entityManager,
+            AdvisoryLock advisoryLock,
+            ApplicationEventPublisher eventPublisher,
+            Clock clock) {
         this.playgroundUserRepository = playgroundUserRepository;
         this.personRepository = personRepository;
+        this.signInRemovalRepository = signInRemovalRepository;
         this.entityManager = entityManager;
         this.advisoryLock = advisoryLock;
         this.eventPublisher = eventPublisher;
+        this.clock = clock;
     }
 
     @Override
@@ -190,15 +220,40 @@ class PlaygroundUserServiceImpl implements PlaygroundUserService {
     }
 
     @Override
-    @Transactional
-    public PlaygroundUser createUserIfMissing(Jwt jwt) {
-        advisoryLock.lock(List.of("new-user:" + jwt.getSubject()));
-        return playgroundUserRepository.findByKeycloakSub(jwt.getSubject()).orElseGet(() -> createUser(jwt));
+    @Transactional(readOnly = true)
+    public AccountState stateWithoutAccount(Jwt jwt) {
+        return signInRemovalRepository.existsById(jwt.getSubject())
+                ? AccountState.SIGN_IN_ENDED
+                : AccountState.NEEDS_BIRTH_DATE;
     }
 
-    private PlaygroundUser createUser(Jwt jwt) {
+    @Override
+    @Transactional
+    public AccountState openAccount(Jwt jwt, LocalDate birthDate) {
+        String keycloakSub = jwt.getSubject();
+        advisoryLock.lock(List.of("new-user:" + keycloakSub));
+        if (signInRemovalRepository.existsById(keycloakSub)) {
+            return AccountState.SIGN_IN_ENDED;
+        }
+        if (playgroundUserRepository.findByKeycloakSub(keycloakSub).isPresent()) {
+            return AccountState.ACTIVE;
+        }
+        LocalDate today = LocalDate.now(clock);
+        if (!Age.canBeTheBirthDateOfSomebody(birthDate, today)) {
+            throw new InputNotAcceptedException();
+        }
+        if (!Age.isOldEnoughForAnAccount(birthDate, today)) {
+            signInRemovalRepository.save(new SignInRemoval(keycloakSub));
+            return AccountState.SIGN_IN_ENDED;
+        }
+        createUser(jwt, birthDate);
+        return AccountState.ACTIVE;
+    }
+
+    private void createUser(Jwt jwt, LocalDate birthDate) {
         PlaygroundUser playgroundUser = new PlaygroundUser();
         playgroundUser.setKeycloakSub(jwt.getSubject());
+        playgroundUser.setBirthDate(birthDate);
         playgroundUser.setUsername(SecurityUtil.getPrincipalUsername(jwt));
         playgroundUser.setEmail(SecurityUtil.getPrincipalEmail(jwt));
         playgroundUser.setFirstName(SecurityUtil.getPrincipalFirstName(jwt));
@@ -209,7 +264,6 @@ class PlaygroundUserServiceImpl implements PlaygroundUserService {
         PlaygroundUser saved = playgroundUserRepository.save(playgroundUser);
         personRepository.save(Person.ofAccount(saved.getId()));
         eventPublisher.publishEvent(new UserCreatedApplicationEvent(saved.getId()));
-        return saved;
     }
 
     private void releaseUsernameHeldByAnother(String username, Jwt jwt) {
@@ -279,7 +333,6 @@ class PlaygroundUserServiceImpl implements PlaygroundUserService {
         PlaygroundUser user = playgroundUserRepository
                 .findById(principal.id())
                 .orElseThrow(() -> new ResourceNotFoundException("user", "id", principal.id()));
-        callIfNotOmitted(request.getBirthDate(), user::setBirthDate);
         callIfNotOmitted(request.getHeight(), user::setHeight);
         callIfNotOmitted(request.getWeight(), user::setWeight);
         callIfNotOmittedRejectNull(
