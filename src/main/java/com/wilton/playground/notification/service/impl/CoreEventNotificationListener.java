@@ -3,6 +3,8 @@ package com.wilton.playground.notification.service.impl;
 import com.wilton.playground.core.service.GameAthleteUserIdResolver;
 import com.wilton.playground.core.service.PeopleOfGames;
 import com.wilton.playground.core.service.dto.event.AddedToGameNotificationEvent;
+import com.wilton.playground.core.service.dto.event.AnswersChangedEvent;
+import com.wilton.playground.core.service.dto.event.AthleteCannotComeEvent;
 import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
 import com.wilton.playground.core.service.dto.event.GameInvitationNotificationEvent;
 import com.wilton.playground.core.service.dto.event.GameMovedEvent;
@@ -10,11 +12,13 @@ import com.wilton.playground.core.service.dto.event.GameReminderDueEvent;
 import com.wilton.playground.core.service.dto.event.GameResumedEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
 import com.wilton.playground.core.service.dto.event.GamesChangedEvent;
+import com.wilton.playground.core.service.dto.event.PlaceFreeEvent;
 import com.wilton.playground.notification.domain.NotificationTemplate;
 import com.wilton.playground.notification.service.NotificationPublisher;
 import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -138,6 +142,59 @@ class CoreEventNotificationListener {
         if (!requests.isEmpty()) {
             notificationPublisher.publish(requests);
         }
+    }
+
+    @ApplicationModuleListener
+    public void onAnswersChanged(AnswersChangedEvent event) {
+        List<CreateNotificationRequest> requests =
+                peopleOfGames.withGamesTheyMaySee(event.gameIdsByAccount()).entrySet().stream()
+                        .map(recipient -> new CreateNotificationRequest(
+                                event.eventId(),
+                                NotificationTemplate.YOUR_ANSWER_CHANGED,
+                                recipient.getKey(),
+                                answerTokens(event, recipient.getValue())))
+                        .toList();
+        log.debug("Telling {} people of their changed answer", requests.size());
+        if (!requests.isEmpty()) {
+            notificationPublisher.publish(requests);
+        }
+    }
+
+    private static Map<String, Object> answerTokens(AnswersChangedEvent event, List<Long> gameIds) {
+        Map<String, Object> tokens = new HashMap<>();
+        tokens.put("gameIds", gameIds);
+        tokens.put("answer", event.answer().name());
+        if (event.changedById() != null) {
+            tokens.put("changedById", event.changedById());
+        }
+        return tokens;
+    }
+
+    @ApplicationModuleListener
+    public void onPlaceFree(PlaceFreeEvent event) {
+        Set<Long> waiting = new HashSet<>(peopleOfGames.accountsWaiting(event.gameId()));
+        waiting.remove(event.actorId());
+        tell(event.eventId(), NotificationTemplate.PLACE_FREE, waiting, Map.of("gameId", event.gameId()));
+    }
+
+    @ApplicationModuleListener
+    public void onAthleteCannotCome(AthleteCannotComeEvent event) {
+        Long gameId = event.gameId();
+        Set<Long> recipients = new HashSet<>();
+        if (event.late()) {
+            recipients.addAll(peopleOfGames.accountsToTellOfALateDropOut(gameId, event.userId()));
+        }
+        if (event.inviterId() != null) {
+            recipients.addAll(peopleOfGames
+                    .withGamesTheyMaySee(Map.of(event.inviterId(), List.of(gameId)))
+                    .keySet());
+        }
+        recipients.remove(event.userId());
+        tell(
+                event.eventId(),
+                NotificationTemplate.ATHLETE_CANNOT_COME,
+                recipients,
+                Map.of("gameId", gameId, "userId", event.userId()));
     }
 
     @ApplicationModuleListener

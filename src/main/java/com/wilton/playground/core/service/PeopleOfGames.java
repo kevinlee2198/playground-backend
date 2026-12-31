@@ -19,4 +19,15 @@ public interface PeopleOfGames {
      * Without those who were invited to this one game.
      */
     Set<Long> accountsWithoutAnAnswer(Long gameId);
+
+    Set<Long> accountsWaiting(Long gameId);
+
+    /**
+     * Who has to know that this athlete cannot come on the last day: outside a league everybody who runs the game, in a
+     * league the captain of the athlete's side. Empty when the captain has no place on that side.
+     */
+    Set<Long> accountsToTellOfALateDropOut(Long gameId, Long athleteUserId);
+
+    /** Each account with those of its games that it may see now. Who may see none of them is missing. */
+    Map<Long, List<Long>> withGamesTheyMaySee(Map<Long, List<Long>> gameIdsByAccount);
 }

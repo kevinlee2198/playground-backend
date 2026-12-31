@@ -2,6 +2,7 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -214,6 +215,13 @@ class RosterTestFixtures {
 
     void letTheStartPass(String gameId) {
         jdbc.update("UPDATE game SET start_date = now() - INTERVAL '1 hour' WHERE id = ?", Long.valueOf(gameId));
+    }
+
+    void startIn(String gameId, Duration untilTheStart) {
+        jdbc.update(
+                "UPDATE game SET start_date = now() + make_interval(secs => ?), end_date = NULL WHERE id = ?",
+                untilTheStart.toSeconds(),
+                Long.valueOf(gameId));
     }
 
     void takeEverybodyOut(String gameId) {

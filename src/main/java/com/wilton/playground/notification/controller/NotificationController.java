@@ -11,6 +11,7 @@ import com.wilton.playground.core.domain.GameInvitation;
 import com.wilton.playground.core.service.GameInvitationService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.notification.controller.dto.AddedToGameNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.AthleteCannotComeNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.FollowRequestApprovedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.FollowRequestReceivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameCancelledNotificationGraphQLDto;
@@ -23,8 +24,10 @@ import com.wilton.playground.notification.controller.dto.GameStartedNotification
 import com.wilton.playground.notification.controller.dto.GamesChangedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NewFollowerNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.PlaceFreeNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ReadNotificationsInputGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ReadNotificationsResponseGraphQLDto;
+import com.wilton.playground.notification.controller.dto.YourAnswerChangedNotificationGraphQLDto;
 import com.wilton.playground.notification.domain.Notification;
 import com.wilton.playground.notification.service.NotificationService;
 import com.wilton.playground.user.controller.dto.FollowRequestGraphQLDto;
@@ -196,8 +199,53 @@ class NotificationController {
     public Map<GamesChangedNotificationGraphQLDto, List<GameGraphQLDto>> gamesChangedGames(
             List<GamesChangedNotificationGraphQLDto> notifications,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return resolveGameListsForNotifications(
+                notifications, GamesChangedNotificationGraphQLDto::getGameIds, principal);
+    }
+
+    @BatchMapping(typeName = "YourAnswerChangedNotification", field = "games")
+    public Map<YourAnswerChangedNotificationGraphQLDto, List<GameGraphQLDto>> yourAnswerChangedGames(
+            List<YourAnswerChangedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return resolveGameListsForNotifications(
+                notifications, YourAnswerChangedNotificationGraphQLDto::getGameIds, principal);
+    }
+
+    @BatchMapping(typeName = "YourAnswerChangedNotification", field = "changedBy")
+    public Map<YourAnswerChangedNotificationGraphQLDto, UserGraphQLDto> yourAnswerChangedBy(
+            List<YourAnswerChangedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return resolveUsersForNotifications(
+                notifications, YourAnswerChangedNotificationGraphQLDto::getChangedById, principal);
+    }
+
+    @BatchMapping(typeName = "PlaceFreeNotification", field = "game")
+    public Map<PlaceFreeNotificationGraphQLDto, GameGraphQLDto> placeFreeGame(
+            List<PlaceFreeNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return resolveGamesForNotifications(notifications, PlaceFreeNotificationGraphQLDto::getGameId, principal);
+    }
+
+    @BatchMapping(typeName = "AthleteCannotComeNotification", field = "game")
+    public Map<AthleteCannotComeNotificationGraphQLDto, GameGraphQLDto> athleteCannotComeGame(
+            List<AthleteCannotComeNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return resolveGamesForNotifications(
+                notifications, AthleteCannotComeNotificationGraphQLDto::getGameId, principal);
+    }
+
+    @BatchMapping(typeName = "AthleteCannotComeNotification", field = "user")
+    public Map<AthleteCannotComeNotificationGraphQLDto, UserGraphQLDto> athleteCannotComeUser(
+            List<AthleteCannotComeNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return resolveUsersForNotifications(
+                notifications, AthleteCannotComeNotificationGraphQLDto::getUserId, principal);
+    }
+
+    private <T extends NotificationGraphQLDto> Map<T, List<GameGraphQLDto>> resolveGameListsForNotifications(
+            List<T> notifications, Function<T, List<Long>> gameIdsExtractor, PlaygroundPrincipal principal) {
         Set<Long> gameIds = notifications.stream()
-                .flatMap(notification -> notification.getGameIds().stream())
+                .flatMap(notification -> gameIdsExtractor.apply(notification).stream())
                 .collect(Collectors.toSet());
         Map<Long, GameGraphQLDto> games = gameGraphQLDtoFactory.createMap(gameService
                 .getGames(gameIds, Scrollable.ofSize(gameIds.size()), principal)
@@ -205,7 +253,7 @@ class NotificationController {
         return notifications.stream()
                 .collect(Collectors.toMap(
                         Function.identity(),
-                        notification -> notification.getGameIds().stream()
+                        notification -> gameIdsExtractor.apply(notification).stream()
                                 .map(games::get)
                                 .filter(Objects::nonNull)
                                 .toList()));

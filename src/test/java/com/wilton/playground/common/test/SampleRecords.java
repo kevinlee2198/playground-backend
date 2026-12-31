@@ -45,7 +45,8 @@ public final class SampleRecords {
                 return Set.of(value(element), value(element));
             }
             if (parameterized.getRawType() == Map.class) {
-                return Map.of("key" + next, "value" + next);
+                Type[] keyAndValue = parameterized.getActualTypeArguments();
+                return Map.of(value(keyAndValue[0]), value(keyAndValue[1]));
             }
         }
         if (type instanceof Class<?> plain) {

@@ -36,10 +36,10 @@ class StandingInvitations {
         return invitation.isPresent();
     }
 
-    boolean delete(Long gameId, Long userId) {
+    Long deleteAndGetInviterId(Long gameId, Long userId) {
         Optional<GameInvitation> invitation = lock(gameId, userId);
         invitation.ifPresent(gameInvitationRepository::delete);
-        return invitation.isPresent();
+        return invitation.map(deleted -> deleted.getInviter().getId()).orElse(null);
     }
 
     Map<Long, Set<Long>> inviteeIdsByGameId(Collection<Long> gameIds) {

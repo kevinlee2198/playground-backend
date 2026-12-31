@@ -276,6 +276,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             interfaceField("HasUser.user"),
             interfaceField("GameMedia.addedBy"),
             shown("AddedToGameNotification.addedBy"),
+            shown("AthleteCannotComeNotification.user"),
             shown("ChatRoomMember.user"),
             shown("FollowRequestApprovedNotification.approver"),
             shown("FollowRequestReceivedNotification.requester"),
@@ -302,7 +303,8 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             shown("NewFollowerNotification.follower"),
             shown("Organization.createdBy"),
             shown("TextChatMessage.user"),
-            shown("UserChatMessage.user"));
+            shown("UserChatMessage.user"),
+            shown("YourAnswerChangedNotification.changedBy"));
 
     private static final Set<BlockTreatment> HIDING_TREATMENTS =
             Set.of(BlockTreatment.NULL_WHEN_HIDDEN, BlockTreatment.LEFT_OUT_WHEN_HIDDEN);

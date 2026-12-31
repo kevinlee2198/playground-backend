@@ -253,9 +253,14 @@ class GameSideServiceImpl implements GameSideService {
         }
         if (gameAnswers.isComing(game)) {
             List<GameAthlete> athletes = gameAthleteRepository.findByGame_IdAndIdIn(gameId, athleteIds);
+            boolean late = athletes.stream()
+                            .anyMatch(athlete ->
+                                    principal.id().equals(athlete.getPerson().getUserId()))
+                    && gameAnswers.playsOnTheLastDay(locked, principal.id());
             if (!gameAnswers.takeOff(locked, athletes, principal.id())) {
                 return;
             }
+            gameAnswers.tellOfADropOut(gameId, principal.id(), late, null);
         } else {
             Set<Long> before = accountsBefore(game);
             if (!gameAnswers.hasBegun(game)) {
