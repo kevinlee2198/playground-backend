@@ -95,6 +95,19 @@ class LeagueTeamsIntegrationTest extends AbstractFollowIntegrationTest {
         }
 
         @Test
+        void aNameThatAMemberHasTaken_isCopiedAsThatMember_andOnce() {
+            String sam = leagues.addTypedName(leagueId, "Sam");
+            leagues.addPlayerToTeam(blues, sam);
+            leagues.addPlayerToTeam(blues, memberIdOf(member));
+            jdbcTemplate.update("update membership set ended_at = now() where id = ?", Long.valueOf(sam));
+            jdbcTemplate.update("update person set user_id = ? where name = 'Sam'", member.id());
+
+            copy();
+
+            assertThat(playersIn(autumn, "Blues")).containsExactly("teams-member false");
+        }
+
+        @Test
         void aCaptainWhoLeftTheLeague_isNotCopied() {
             leagues.removeMember(leagueId, captain.id());
 
