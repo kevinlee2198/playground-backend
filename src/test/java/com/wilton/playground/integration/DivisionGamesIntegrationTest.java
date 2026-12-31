@@ -64,7 +64,9 @@ class DivisionGamesIntegrationTest extends AbstractFollowIntegrationTest {
         schedule(reds, blues, "PUBLIC");
         String anotherSeason = leagues.createSeason(leagueId, "Autumn");
         String elsewhere = leagues.createDivision(anotherSeason, "Monday");
-        LeagueTestFixtures.putInDivision(jdbcTemplate, leagues.createTeam(anotherSeason, "Reds"), elsewhere);
+        String redsOfAnotherSeason = leagues.createTeam(anotherSeason, "Reds");
+        LeagueTestFixtures.putInDivision(jdbcTemplate, redsOfAnotherSeason, elsewhere);
+        leagues.scheduleGame(anotherSeason, redsOfAnotherSeason, leagues.createTeam(anotherSeason, "Blues"), "PUBLIC");
 
         assertThat(games(admin.tester(), "divisionId: " + elsewhere)).isEmpty();
         assertThat(games(admin.tester(), "divisionId: " + leagues.createDivision(seasonId, "Empty")))
