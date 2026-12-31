@@ -162,6 +162,41 @@ class TeamPlayersIntegrationTest extends AbstractFollowIntegrationTest {
                 assertThat(feed.next()).containsEntry("__typename", GameEventFeed.GAME_CHANGED);
             }
         }
+
+        @Test
+        void whoseTeamIsArchived_getsTheOpenGameAnew() {
+            String gameId = leagues.scheduleGame(seasonId, reds, blues, "PUBLIC");
+
+            try (GameEventFeed feed = GameEventFeed.listening(authenticatedWsTester(CAPTAIN_SUB), gameId, "")) {
+                assertThat(answer(admin, "deleteLeagueTeam(teamId: %s)".formatted(reds)))
+                        .isEqualTo("ArchivedLeagueTeamResponse");
+                assertThat(feed.next()).containsEntry("__typename", GameEventFeed.GAME_CHANGED);
+            }
+        }
+
+        @Test
+        void isToldThatTheyMayCorrectANameOnTheOwnTeamOnly() {
+            leagues.addPlayerToTeam(reds, leagues.addTypedName(leagueId, "Sam"));
+            leagues.addPlayerToTeam(blues, leagues.addTypedName(leagueId, "Kim"));
+
+            assertThat(mayCorrect(captain, reds, "Sam")).isTrue();
+            assertThat(mayCorrect(captain, blues, "Kim")).isFalse();
+            assertThat(mayCorrect(member, reds, "Sam")).isFalse();
+        }
+    }
+
+    @Test
+    void anArchivedTeam_keepsItsPlayers_andTakesNobody() {
+        leagues.scheduleGame(seasonId, reds, blues, "PUBLIC");
+        assertThat(answer(admin, "deleteLeagueTeam(teamId: %s)".formatted(blues)))
+                .isEqualTo("ArchivedLeagueTeamResponse");
+
+        assertThat(answer(admin, move(captainOnReds, blues))).isEqualTo(REFUSED);
+        assertThat(captainOf(reds)).isEqualTo(captainOnReds);
+
+        assertThat(teamActions(admin, blues)).isEmpty();
+        assertThat(playerActions(admin, blues, captainOf(blues))).isEmpty();
+        assertThat(answer(admin, remove(captainOf(blues)))).isEqualTo(REFUSED);
     }
 
     @Nested
@@ -432,6 +467,19 @@ class TeamPlayersIntegrationTest extends AbstractFollowIntegrationTest {
                 .execute()
                 .path("league.team.players[?(@.person.name == '%s')].member.id".formatted(name))
                 .entityList(String.class)
+                .hasSize(1)
+                .get()
+                .getFirst();
+    }
+
+    private boolean mayCorrect(Account viewer, String teamId, String name) {
+        return viewer.tester()
+                .document(
+                        "{ league(idOrSlug: %s) { team(id: %s) { players { person { name } member { can(action: UPDATE) } } } } }"
+                                .formatted(leagueId, teamId))
+                .execute()
+                .path("league.team.players[?(@.person.name == '%s')].member.can".formatted(name))
+                .entityList(Boolean.class)
                 .hasSize(1)
                 .get()
                 .getFirst();
