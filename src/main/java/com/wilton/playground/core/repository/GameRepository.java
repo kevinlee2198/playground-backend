@@ -67,7 +67,9 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * inverse of {@code deleteSeason}'s season → games; that is safe because {@code deleteSeason} takes the league
      * share lock first. A group archive locks group → active series (id order) → games (id order); leaving a group
      * locks group → the person's rows in {@code series_regular} → their games ahead (id order), and no series: nobody
-     * changes one without the share lock on its group. Whoever becomes a regular of a series locks group (share) → the
+     * changes one without the share lock on its group. Closing an account takes no lock on a group: in one transaction
+     * for each series it locks the series → the person's row in {@code series_regular}, and in a last one it leaves the
+     * games ahead (id order). Whoever becomes a regular of a series locks group (share) → the
      * series → their row in {@code series_regular} → the series' coming games (id order). A change of a series locks
      * group (share) → the series → its games ahead (id order), if a value of its games or its last day changes. A new
      * time zone of a group locks group → its series without a zone of their own (id order), and after each one its games
@@ -78,7 +80,8 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      *
      * <p>Lock order: community (the row that every league, group and parent lock named here takes: share, or at once
      * the stronger lock of an edit, an archive or a change of who belongs to it) → game_series (group side) →
-     * series_regular → season (whoever changes it) → game (ascending id when several) → game_member → game_result → game_side (ascending id) →
+     * series_regular → season (whoever changes it) → game (ascending id when several) → game_member → game_result →
+     * game_side (ascending id) →
      * person ({@code FOR KEY SHARE} of whoever is added; {@code FOR SHARE}, ascending id, of a guest who is used again, so
      * that nobody is given that guest's account between the comparison by account and the commit) → game_athlete
      * (ascending id) → score rows ({@code points_score}, {@code sets_score}, {@code tennis_score} and their

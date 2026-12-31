@@ -5,8 +5,9 @@ extend type Game {
   sourceSeries: GameSeries
   """
   Whether this Game, which has not started yet, differs from its series in its start, length, places, place, court or
-  settings. What differs stays when the series changes. Of a cancelled Game the place and the court do not count. False
-  for a Game that was not made from a series and for non-members.
+  settings. What differs stays when the series changes, except for another court at the place of the series: when the
+  series goes to another place, the Game follows and gets the court there. Of a cancelled Game the place and the court
+  do not count. False for a Game that was not made from a series and for non-members.
   """
   changedByHand: Boolean!
 }
