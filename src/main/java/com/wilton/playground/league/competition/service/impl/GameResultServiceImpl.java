@@ -1,6 +1,5 @@
 package com.wilton.playground.league.competition.service.impl;
 
-import com.wilton.playground.common.exception.GameNotFoundException;
 import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.GameStatus;
@@ -10,11 +9,9 @@ import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.domain.score.GameScoreResult;
 import com.wilton.playground.core.domain.score.GameScoreResult.NotEntered;
 import com.wilton.playground.core.domain.score.GameScoreResult.Winner;
-import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameResultRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.service.GameAction;
-import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameScoreService;
@@ -49,7 +46,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -57,49 +53,37 @@ import org.springframework.transaction.annotation.Transactional;
 class GameResultServiceImpl implements GameResultService {
 
     private static final Logger log = LoggerFactory.getLogger(GameResultServiceImpl.class);
-    private static final String PLAYER_OR_ADMIN = "LEAGUE_PLAYER_OR_ADMIN";
-    private static final String CAPTAIN_OR_ADMIN = "LEAGUE_CAPTAIN_OR_ADMIN";
-    private static final String ADMIN = "LEAGUE_ADMIN";
 
-    private final GameRepository gameRepository;
     private final GameResultRepository gameResultRepository;
     private final GameSideRepository gameSideRepository;
     private final GameScoreService gameScoreService;
-    private final GameActions gameActions;
     private final LeagueGameActs leagueGameActs;
     private final LeagueTeamPlayerRepository teamPlayerRepository;
     private final LeagueRateLimiter rateLimiter;
     private final ApplicationEventPublisher eventPublisher;
-    private final LeagueGameReadGate leagueGameReadGate;
     private final GameLifecycleService gameLifecycleService;
     private final GameResultAuditRepository gameResultAuditRepository;
     private final GameEventPublisher gameEventPublisher;
 
     @Autowired
     GameResultServiceImpl(
-            GameRepository gameRepository,
             GameResultRepository gameResultRepository,
             GameSideRepository gameSideRepository,
             GameScoreService gameScoreService,
-            GameActions gameActions,
             LeagueGameActs leagueGameActs,
             LeagueTeamPlayerRepository teamPlayerRepository,
             LeagueRateLimiter rateLimiter,
             ApplicationEventPublisher eventPublisher,
-            LeagueGameReadGate leagueGameReadGate,
             GameLifecycleService gameLifecycleService,
             GameResultAuditRepository gameResultAuditRepository,
             GameEventPublisher gameEventPublisher) {
-        this.gameRepository = gameRepository;
         this.gameResultRepository = gameResultRepository;
         this.gameSideRepository = gameSideRepository;
         this.gameScoreService = gameScoreService;
-        this.gameActions = gameActions;
         this.leagueGameActs = leagueGameActs;
         this.teamPlayerRepository = teamPlayerRepository;
         this.rateLimiter = rateLimiter;
         this.eventPublisher = eventPublisher;
-        this.leagueGameReadGate = leagueGameReadGate;
         this.gameLifecycleService = gameLifecycleService;
         this.gameResultAuditRepository = gameResultAuditRepository;
         this.gameEventPublisher = gameEventPublisher;
@@ -108,11 +92,10 @@ class GameResultServiceImpl implements GameResultService {
     @Override
     @Transactional
     public GameResult report(Long gameId, Map<Long, Integer> totalsBySideId, PlaygroundPrincipal principal) {
-        requireReporterBeforeTheLock(gameId, principal);
+        leagueGameActs.requireReporterBeforeTheLock(gameId, principal);
         LockedGame locked = leagueGameActs.lockForWrite(gameId, principal);
         Game game = locked.game();
-        leagueGameActs.require(
-                GameAction.REPORT_RESULT, locked, principal, PLAYER_OR_ADMIN, () -> whyItTakesNoReport(game));
+        leagueGameActs.require(GameAction.REPORT_RESULT, locked, principal, () -> whyItTakesNoReport(game));
         GameResult result = lockedResult(gameId).orElseGet(() -> newResult(gameId));
         List<GameSide> sides = gameSideRepository.findByGame_IdIn(List.of(gameId));
         if (totalsBySideId != null) {
@@ -136,16 +119,6 @@ class GameResultServiceImpl implements GameResultService {
         gameEventPublisher.pushGameChanged(gameId);
         log.debug("Reported result for game {} by user {}", gameId, principal.id());
         return saved;
-    }
-
-    private void requireReporterBeforeTheLock(Long gameId, PlaygroundPrincipal principal) {
-        try {
-            gameActions.requireReporterBeforeTheLock(gameId, principal);
-        } catch (AccessDeniedException e) {
-            leagueGameReadGate.requireReadableLeagueGame(gameId, principal);
-            Long leagueId = gameRepository.findLeagueIdById(gameId).orElseThrow(GameNotFoundException::new);
-            throw new InsufficientLeagueRoleException(leagueId, PLAYER_OR_ADMIN);
-        }
     }
 
     @Override
@@ -172,8 +145,7 @@ class GameResultServiceImpl implements GameResultService {
     private void requireConfirmer(LockedGame locked, PlaygroundPrincipal principal) {
         Game game = locked.game();
         try {
-            leagueGameActs.require(
-                    GameAction.CONFIRM_RESULT, locked, principal, CAPTAIN_OR_ADMIN, () -> whyNothingWaits(game));
+            leagueGameActs.require(GameAction.CONFIRM_RESULT, locked, principal, () -> whyNothingWaits(game));
         } catch (InsufficientLeagueRoleException e) {
             boolean isTheReporter = lockedResult(game.getId())
                     .filter(result -> principal.id().equals(result.getReportedById()))
@@ -190,8 +162,7 @@ class GameResultServiceImpl implements GameResultService {
     public Game dispute(Long gameId, String note, PlaygroundPrincipal principal) {
         LockedGame locked = leagueGameActs.lockForWrite(gameId, principal);
         Game game = locked.game();
-        leagueGameActs.require(
-                GameAction.DISPUTE_RESULT, locked, principal, CAPTAIN_OR_ADMIN, () -> whyNothingWaits(game));
+        leagueGameActs.require(GameAction.DISPUTE_RESULT, locked, principal, () -> whyNothingWaits(game));
 
         rateLimiter.tryConsumeOrThrow("disputeGameResult:" + gameId + ":" + principal.id(), 1);
 
@@ -219,8 +190,7 @@ class GameResultServiceImpl implements GameResultService {
     public Game voidResult(Long gameId, String reason, PlaygroundPrincipal principal) {
         LockedGame locked = leagueGameActs.lockForWrite(gameId, principal);
         Game game = locked.game();
-        leagueGameActs.require(
-                GameAction.REOPEN_RESULT, locked, principal, ADMIN, () -> whyThereIsNothingToReopen(game));
+        leagueGameActs.require(GameAction.REOPEN_RESULT, locked, principal, () -> whyThereIsNothingToReopen(game));
 
         List<Long> leagueTeamIds = gameSideRepository.findLeagueTeamIdsByGameId(gameId);
         GameResult result = resultOf(gameId);

@@ -128,7 +128,6 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
                 GameAction.FORFEIT,
                 locked,
                 principal,
-                "LEAGUE_ADMIN",
                 () -> new InvalidGameStatusTransitionException(game.getGameStatus()));
 
         gameSideRepository

@@ -25,7 +25,7 @@ class LeagueGameReadGate {
         this.permissionContext = permissionContext;
     }
 
-    public void requireReadableLeagueGame(Long gameId, PlaygroundPrincipal principal) {
+    public Game requireReadableLeagueGame(Long gameId, PlaygroundPrincipal principal) {
         Game game = gameService.getGame(gameId, principal).orElseThrow(GameNotFoundException::new);
         if (game.getLeagueId() == null) {
             throw new GameNotFoundException();
@@ -33,5 +33,6 @@ class LeagueGameReadGate {
         League league = leagueRepository.findById(game.getLeagueId()).orElseThrow(GameNotFoundException::new);
         permissionContext.requireReadable(
                 principal, permissionContext.leagueResource(league), GameNotFoundException::new);
+        return game;
     }
 }

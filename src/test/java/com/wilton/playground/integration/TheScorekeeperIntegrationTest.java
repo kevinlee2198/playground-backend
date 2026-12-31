@@ -6,7 +6,6 @@ import static com.wilton.playground.integration.StatsTestClient.outcome;
 import static com.wilton.playground.integration.StatsTestClient.saveAssists;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -85,14 +84,15 @@ class TheScorekeeperIntegrationTest extends AbstractGameRecordingIntegrationTest
 
     @Test
     void doesNothingElseToAGame() {
-        assertDoesNothingOf(Map.of(
+        Map<String, String> mutationsByAction = Map.of(
                 "UPDATE", "updateGame(input: { id: %s, description: \"Later\" })".formatted(gameId),
                 "SET_VISIBILITY", "updateGame(input: { id: %s, visibility: PRIVATE })".formatted(gameId),
                 "CANCEL", "cancelGame(input: { gameId: %s })".formatted(gameId),
                 "DELETE", "deleteGame(input: { id: %s })".formatted(gameId),
                 "INVITE", "sendGameInvitations(input: { gameId: %s, userIds: [%d] })".formatted(gameId, newcomer.id()),
                 "ADD_PARTICIPANTS", RosterMutations.addToTeam(gameId, homeSideId, newcomer.id()),
-                "FORFEIT", "forfeitGame(input: { gameId: %s, winnerSideId: %s })".formatted(gameId, homeSideId)));
+                "FORFEIT", "forfeitGame(input: { gameId: %s, winnerSideId: %s })".formatted(gameId, homeSideId));
+        mutationsByAction.forEach((action, mutation) -> assertMayNot(scorekeeper, action, mutation));
         change(admin, report());
         assertMayNot(scorekeeper, "DISPUTE_RESULT", "disputeGameResult(input: { gameId: %s })".formatted(gameId));
         change(admin, confirm());
@@ -138,11 +138,6 @@ class TheScorekeeperIntegrationTest extends AbstractGameRecordingIntegrationTest
     private void assertDoes(String action, String mutation) {
         assertThat(can(scorekeeper, action)).as("the button of %s", action).isTrue();
         change(scorekeeper, mutation);
-    }
-
-    private void assertDoesNothingOf(Map<String, String> mutationsByAction) {
-        new LinkedHashMap<>(mutationsByAction)
-                .forEach((action, mutation) -> assertMayNot(scorekeeper, action, mutation));
     }
 
     private void assertMayNot(Account person, String action, String mutation) {

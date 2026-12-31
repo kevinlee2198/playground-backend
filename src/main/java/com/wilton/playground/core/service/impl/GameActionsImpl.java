@@ -155,10 +155,9 @@ class GameActionsImpl implements GameActions {
         Long leagueId = gameRepository.findLeagueIdById(gameId).orElseThrow(GameNotFoundException::new);
         PermissionActionsOnResource report =
                 GameRules.reportBeforeTheLock(gameId, leagueId, gameSideRepository.findLeagueTeamIdsByGameId(gameId));
-        if (!isPermitted(
-                report,
-                permissionService.hasPermission(
-                        gamePermissionPrincipals.buildWithLeagueTeams(principal), List.of(report)))) {
+        Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> answers = permissionService.hasPermission(
+                gamePermissionPrincipals.buildWithLeagueTeams(principal), List.of(report));
+        if (!isPermitted(report, answers)) {
             throw new AccessDeniedException("The caller may not report the result of the game");
         }
     }

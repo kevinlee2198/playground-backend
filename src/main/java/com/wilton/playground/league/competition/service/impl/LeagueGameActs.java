@@ -32,6 +32,15 @@ class LeagueGameActs {
         this.gameActions = gameActions;
     }
 
+    void requireReporterBeforeTheLock(Long gameId, PlaygroundPrincipal principal) {
+        try {
+            gameActions.requireReporterBeforeTheLock(gameId, principal);
+        } catch (AccessDeniedException e) {
+            Game game = leagueGameReadGate.requireReadableLeagueGame(gameId, principal);
+            throw roleMissingFor(GameAction.REPORT_RESULT, game);
+        }
+    }
+
     LockedGame lockForWrite(Long gameId, PlaygroundPrincipal principal) {
         LockedGame locked = gameWriteGate.lockForWrite(gameId).orElseThrow(GameNotFoundException::new);
         leagueGameReadGate.requireReadableLeagueGame(gameId, principal);
@@ -39,20 +48,20 @@ class LeagueGameActs {
     }
 
     void require(
-            GameAction action,
-            LockedGame locked,
-            PlaygroundPrincipal principal,
-            String requiredRole,
-            Supplier<RuntimeException> whyNotNow) {
+            GameAction action, LockedGame locked, PlaygroundPrincipal principal, Supplier<RuntimeException> whyNotNow) {
         Game game = locked.game();
         try {
             gameActions.require(Set.of(GameQuestion.ofGame(game.getId(), action)), locked, principal);
         } catch (AccessDeniedException e) {
-            throw new InsufficientLeagueRoleException(game.getLeagueId(), requiredRole);
+            throw roleMissingFor(action, game);
         } catch (GameReadOnlyException e) {
             throw new LeagueArchivedException(game.getLeagueId());
         } catch (WrongStateException e) {
             throw whyNotNow.get();
         }
+    }
+
+    private static InsufficientLeagueRoleException roleMissingFor(GameAction action, Game game) {
+        return new InsufficientLeagueRoleException(game.getLeagueId(), "one that may " + action);
     }
 }

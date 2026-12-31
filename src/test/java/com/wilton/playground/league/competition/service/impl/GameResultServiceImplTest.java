@@ -31,7 +31,6 @@ import com.wilton.playground.core.domain.score.GameScoreResult;
 import com.wilton.playground.core.domain.score.GameScoreResult.NotEntered;
 import com.wilton.playground.core.domain.score.GameScoreResult.Tie;
 import com.wilton.playground.core.domain.score.GameScoreResult.Winner;
-import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameResultRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.service.GameAction;
@@ -92,9 +91,6 @@ class GameResultServiceImplTest {
     private static final Map<Long, Integer> TOTALS = Map.of(SIDE_1_ID, 80, SIDE_2_ID, 75);
 
     @Mock
-    private GameRepository gameRepository;
-
-    @Mock
     private GameResultRepository gameResultRepository;
 
     @Mock
@@ -137,21 +133,18 @@ class GameResultServiceImplTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new GameResultServiceImpl(
-                gameRepository,
                 gameResultRepository,
                 gameSideRepository,
                 gameScoreService,
-                gameActions,
                 new LeagueGameActs(gameWriteGate, leagueGameReadGate, gameActions),
                 teamPlayerRepository,
                 rateLimiter,
                 eventPublisher,
-                leagueGameReadGate,
                 gameLifecycleService,
                 gameResultAuditRepository,
                 gameEventPublisher);
         game = leagueGame();
-        when(gameRepository.findLeagueIdById(any())).thenReturn(Optional.of(LEAGUE_ID));
+        when(leagueGameReadGate.requireReadableLeagueGame(any(), any())).thenReturn(game);
         when(gameResultRepository.save(any(GameResult.class))).thenAnswer(inv -> inv.getArgument(0));
     }
 
