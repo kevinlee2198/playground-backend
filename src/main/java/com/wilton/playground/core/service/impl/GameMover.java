@@ -7,6 +7,7 @@ import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.exception.InputNotAcceptedException;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.util.TimeZones;
+import com.wilton.playground.core.domain.ComingGames;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.PlaceTimeZones;
@@ -16,6 +17,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Objects;
+import java.util.function.Predicate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.graphql.data.ArgumentValue;
@@ -47,7 +49,7 @@ class GameMover {
             ArgumentValue<String> newCourt,
             ArgumentValue<LocalDateTime> newLocalStart) {
         Game game = locked.game();
-        Movement movement = change(game, actorId, () -> {
+        Movement movement = change(game, actorId, gameAnswers::isComing, () -> {
             callIfNotOmitted(
                     newPlace,
                     place -> changePlace(
@@ -94,15 +96,16 @@ class GameMover {
             end = start.plus(before.hasDurationOf(game) ? after.duration() : Duration.between(oldStart, oldEnd));
         }
         Place place = placeFollows ? after.place() : game.getPlace();
-        return moveTo(game, actorId, place, timeZone, start, end);
+        return moveTo(game, actorId, now, place, timeZone, start, end);
     }
 
     private static boolean areEqualExceptForTheCourt(Place one, Place other) {
         return Objects.equals(Place.atCourt(one, null), Place.atCourt(other, null));
     }
 
-    private Movement moveTo(Game game, Long actorId, Place place, String timeZone, Instant start, Instant end) {
-        return change(game, actorId, () -> {
+    private Movement moveTo(
+            Game game, Long actorId, Instant now, Place place, String timeZone, Instant start, Instant end) {
+        return change(game, actorId, moved -> ComingGames.isComing(moved, now), () -> {
             game.setPlace(place);
             game.setTimeZone(timeZone);
             game.setStartDate(start);
@@ -110,9 +113,9 @@ class GameMover {
         });
     }
 
-    private Movement change(Game game, Long actorId, Runnable change) {
+    private Movement change(Game game, Long actorId, Predicate<Game> isComing, Runnable change) {
         Values before = Values.of(game);
-        boolean wasComing = gameAnswers.isComing(game);
+        boolean wasComing = isComing.test(game);
         change.run();
         Values after = Values.of(game);
         boolean isAChange = !after.equals(before);
@@ -123,7 +126,7 @@ class GameMover {
         boolean dayChanged =
                 !after.localStart().toLocalDate().equals(before.localStart().toLocalDate());
         boolean placeChanged = !Objects.equals(after.place(), before.place());
-        if (gameAnswers.isComing(game)) {
+        if (isComing.test(game)) {
             if (dayChanged) {
                 gameAnswers.askAgain(game, actorId);
             }

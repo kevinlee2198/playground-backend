@@ -146,6 +146,17 @@ class SeriesGameCommandsImplTest {
     }
 
     @Test
+    void aGameStartsWhileItsSeriesIsBeingChanged_theChangeIsNotRefused() {
+        Game untouched = game(1L, GameStatus.SCHEDULED, TOMORROW, REC_CENTER);
+        stubLocked(untouched);
+        when(gameAnswers.isComing(any())).thenReturn(true, false);
+
+        commands.change(SERIES_ID, at(REC_CENTER), at(BEACH_HALL), null, ADMIN_ID);
+
+        assertThat(untouched.getPlace()).isEqualTo(BEACH_HALL);
+    }
+
+    @Test
     void onlyTheCourtChanges_soAGameOnAnotherCourtKeepsIt_andWithoutANewZoneAGameKeepsItsOwn() {
         Game untouched = game(1L, GameStatus.SCHEDULED, TOMORROW, REC_CENTER);
         Game onAnotherCourt = game(2L, GameStatus.SCHEDULED, TOMORROW, REC_CENTER.withCourt("Court 2"));
