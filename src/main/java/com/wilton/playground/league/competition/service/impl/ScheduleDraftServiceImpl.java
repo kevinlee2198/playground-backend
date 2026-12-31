@@ -84,13 +84,15 @@ class ScheduleDraftServiceImpl implements ScheduleDraftService {
         }
 
         List<LocalDate> dates = playingDates(request);
-        List<List<Pair>> pairs = RoundRobin.pairsByEvening(mixed(teams.keySet(), request), dates.size());
-        List<List<Slot>> slots = EveningSlots.slotOfEachGame(pairs, slots(request));
+        List<List<Pair>> pairsByEvening = RoundRobin.pairsByEvening(mixed(teams.keySet(), request), request.weeks());
+        List<List<Slot>> slotsByEvening = EveningSlots.slotOfEachGame(pairsByEvening, slots(request));
         List<ScheduleDraftGame> games = new ArrayList<>();
-        for (int evening = 0; evening < slots.size(); evening++) {
-            for (int game = 0; game < slots.get(evening).size(); game++) {
-                Pair pair = pairs.get(evening).get(game);
-                Slot slot = slots.get(evening).get(game);
+        for (int evening = 0; evening < slotsByEvening.size(); evening++) {
+            List<Pair> pairs = pairsByEvening.get(evening);
+            List<Slot> slots = slotsByEvening.get(evening);
+            for (int i = 0; i < pairs.size(); i++) {
+                Pair pair = pairs.get(i);
+                Slot slot = slots.get(i);
                 games.add(new ScheduleDraftGame(
                         teams.get(pair.homeTeamId()),
                         teams.get(pair.awayTeamId()),
