@@ -32,10 +32,10 @@ class MovedGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
     void theOtherPlayersOfAPickupGame_hearOnceThatItMoved_andWhenItWasBefore() {
         String gameId = pickupGameWithMoverPlayerAndGuest();
 
-        Game moved = update(gameId, "localStart: \"2026-04-02T20:00\"");
+        Game moved = update(gameId, "localStart: \"2030-04-02T20:00\"");
 
-        assertThat(moved.start()).isEqualTo(Instant.parse("2026-04-02T20:00:00Z"));
-        assertOnlyThePlayerHears(gameId, "2026-04-01T18:00:00Z");
+        assertThat(moved.start()).isEqualTo(Instant.parse("2030-04-02T20:00:00Z"));
+        assertOnlyThePlayerHears(gameId, "2030-04-01T18:00:00Z");
     }
 
     @Test
@@ -84,8 +84,8 @@ class MovedGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
         Game moved = update(gameId, "place: " + LOS_ANGELES);
 
-        assertThat(moved.localStart()).isEqualTo(LocalDateTime.parse("2026-04-01T18:00"));
-        assertThat(moved.start()).isEqualTo(Instant.parse("2026-04-02T01:00:00Z"));
+        assertThat(moved.localStart()).isEqualTo(LocalDateTime.parse("2030-04-01T18:00"));
+        assertThat(moved.start()).isEqualTo(Instant.parse("2030-04-02T01:00:00Z"));
         assertOnlyThePlayerHears(gameId, null);
     }
 
@@ -94,7 +94,7 @@ class MovedGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
         String gameId = pickupGameWithMoverPlayerAndGuest();
         update(gameId, "place: " + LOS_ANGELES);
 
-        update(gameId, "localStart: \"2026-04-01T18:00\", place: " + LOS_ANGELES);
+        update(gameId, "localStart: \"2030-04-01T18:00\", place: " + LOS_ANGELES);
 
         assertOnlyThePlayerHears(gameId, null);
     }
@@ -107,6 +107,8 @@ class MovedGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 RosterMutations.addGuestToTeam(sides.gameId(), sides.second(), "Dave"))) {
             assertThat(mutationTypename(mover, onTheTeam)).isEqualTo(RosterMutations.ATHLETE_ADDED);
         }
+        jdbcTemplate.update(
+                "UPDATE game SET start_date = '2030-04-01T18:00:00Z' WHERE id = ?", Long.valueOf(sides.gameId()));
         return sides.gameId();
     }
 
@@ -125,10 +127,7 @@ class MovedGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     private void assertOnlyThePlayerHears(String gameId, String previousStartDate) {
-        awaitEventPublicationsDrained();
-        assertThat(jdbcTemplate.queryForList(
-                        "select user_id from notification where template = 'GAME_RESCHEDULED'", Long.class))
-                .containsExactly(player.id());
+        assertThat(toldWith("GAME_RESCHEDULED")).containsExactly(player.id());
         Map<String, Object> notification =
                 player
                         .tester()

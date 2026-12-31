@@ -20,6 +20,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -298,6 +299,35 @@ class GameAnswers {
             return;
         }
         deleteSidesButKeepIn(onSide, Set.of(side.getId()));
+    }
+
+    void askAgain(Game game, Long moverId) {
+        boolean ofLeague = game.getLeagueId() != null;
+        boolean singles = gameSides.ruleOf(game).isSingles();
+        List<GameAthlete> broughtAlong = new ArrayList<>();
+        Set<Long> emptiedSides = new HashSet<>();
+        for (GameAthlete athlete : gameAthleteRepository.findByGame_IdOrderByIdAsc(game.getId())) {
+            Long userId = athlete.getPerson().getUserId();
+            boolean isBroughtAlong = athlete.getBroughtById() != null;
+            boolean staysIn = !isBroughtAlong && athlete.isPlays() && (userId == null || userId.equals(moverId));
+            if (isBroughtAlong) {
+                broughtAlong.add(athlete);
+            } else if (!staysIn) {
+                athlete.askAgain();
+            }
+            if (ofLeague || singles && staysIn) {
+                continue;
+            }
+            if (staysIn) {
+                athlete.sayIn();
+            }
+            if (singles && athlete.getSide() != null) {
+                emptiedSides.add(athlete.getSide().getId());
+            }
+            athlete.leaveSide();
+        }
+        gameAthleteRepository.deleteAll(broughtAlong);
+        deleteSides(emptiedSides);
     }
 
     void settleAfterAChange(LockedGame locked) {

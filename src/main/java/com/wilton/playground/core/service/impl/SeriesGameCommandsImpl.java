@@ -19,7 +19,9 @@ import com.wilton.playground.core.service.SeriesGameCommands;
 import com.wilton.playground.core.service.Venues;
 import com.wilton.playground.core.service.dto.SeriesGameValues;
 import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
+import com.wilton.playground.core.service.dto.event.GameMovedEvent;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
+import com.wilton.playground.core.service.impl.GameMover.Movement;
 import com.wilton.playground.user.domain.Person;
 import java.time.Clock;
 import java.time.Instant;
@@ -141,7 +143,12 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
             if (!ComingGames.isComingOrCancelled(game, now)) {
                 continue;
             }
-            boolean moved = gameMover.moveWithSeries(game, before, after, timeZone, actorId, now);
+            Movement movement = gameMover.moveWithSeries(game, before, after, timeZone, actorId, now);
+            if (movement.isNews()) {
+                applicationEventPublisher.publishEvent(
+                        new GameMovedEvent(game.getId(), actorId, movement.previousStart(), movement.toAnotherDay()));
+            }
+            boolean moved = movement.isAChange();
             boolean placesChanged = changePlaces(game, before, after);
             boolean settingsChanged = changeSettings(locked, before.settings(), after.settings());
             if (moved || placesChanged || settingsChanged) {
@@ -202,7 +209,7 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
         gameAthleteRepository.findByGame_IdInOrderByIdAsc(gameIds).stream()
                 .filter(athlete -> athlete.isPlays() || athlete.getAnswer() == GameAnswer.WAITING)
                 .forEach(athlete -> result.add(athlete.getGame().getId()));
-        result.addAll(standingInvitations.gameIdsWithAny(gameIds));
+        result.addAll(standingInvitations.inviteeIdsByGameId(gameIds).keySet());
         return result;
     }
 

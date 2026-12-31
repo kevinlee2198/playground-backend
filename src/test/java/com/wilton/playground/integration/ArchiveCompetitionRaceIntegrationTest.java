@@ -595,6 +595,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     @Test
     void moveInFlight_archiveWaits_newStartLands_thenArchived() throws Exception {
         Competition competition = competition();
+        jdbcTemplate.update("update game set game_status = 'IN_PROGRESS' where id = ?", competition.gameId());
         Instant twoDaysAgo = aDayAgo().minus(1, ChronoUnit.DAYS);
 
         String answer = waiterBehind(

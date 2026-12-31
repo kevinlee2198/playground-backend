@@ -2,6 +2,7 @@ package com.wilton.playground.core.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -93,12 +94,13 @@ class SeriesGameCommandsImplTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
+        when(gameAnswers.isComing(any())).thenReturn(true);
         commands = new SeriesGameCommandsImpl(
                 gameRepository,
                 gameAthleteRepository,
                 gameWriteGate,
                 gameCommands,
-                new GameMover(placeTimeZones, applicationEventPublisher),
+                new GameMover(placeTimeZones, gameAnswers, applicationEventPublisher),
                 gameMetadataService,
                 gameAnswers,
                 standingInvitations,

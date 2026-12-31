@@ -74,7 +74,10 @@ type GameScheduledNotification implements Notification & Node {
   game: Game
 }
 
-"""#9 — A planned game you play in was moved: to another start, to another place or court, or both."""
+"""
+#9 — A game you are in, wait for or are asked about was moved: to another start, to another place or court, or both. For
+another start also when you said that you cannot come.
+"""
 type GameRescheduledNotification implements Notification & Node {
   id: ID!
   isRead: Boolean!
@@ -85,7 +88,7 @@ type GameRescheduledNotification implements Notification & Node {
   previousStartDate: DateTime
 }
 
-"""#10 — A planned game you play in was cancelled."""
+"""#10 — A game you are in, wait for or are asked about was cancelled. Game.cancelNote says why, if anybody did."""
 type GameCancelledNotification implements Notification & Node {
   id: ID!
   isRead: Boolean!

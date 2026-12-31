@@ -25,22 +25,29 @@ import org.springframework.stereotype.Component;
 class GameMover {
 
     private final PlaceTimeZones placeTimeZones;
+    private final GameAnswers gameAnswers;
     private final ApplicationEventPublisher applicationEventPublisher;
 
     @Autowired
-    GameMover(PlaceTimeZones placeTimeZones, ApplicationEventPublisher applicationEventPublisher) {
+    GameMover(
+            PlaceTimeZones placeTimeZones,
+            GameAnswers gameAnswers,
+            ApplicationEventPublisher applicationEventPublisher) {
         this.placeTimeZones = placeTimeZones;
+        this.gameAnswers = gameAnswers;
         this.applicationEventPublisher = applicationEventPublisher;
     }
 
-    void move(
+    record Movement(boolean isAChange, boolean isNews, Instant previousStart, boolean toAnotherDay) {}
+
+    Movement move(
             LockedGame locked,
             Long actorId,
             ArgumentValue<Place> newPlace,
             ArgumentValue<String> newCourt,
             ArgumentValue<LocalDateTime> newLocalStart) {
         Game game = locked.game();
-        moveAndAnnounce(game, actorId, () -> {
+        Movement movement = change(game, actorId, () -> {
             callIfNotOmitted(
                     newPlace,
                     place -> changePlace(
@@ -51,9 +58,14 @@ class GameMover {
                     localStart -> changeStart(game, TimeZones.momentOf(localStart, game.getTimeZone())),
                     "localStart");
         });
+        if (movement.isNews()) {
+            applicationEventPublisher.publishEvent(
+                    new GameMovedEvent(game.getId(), actorId, movement.previousStart(), movement.toAnotherDay()));
+        }
+        return movement;
     }
 
-    boolean moveWithSeries(
+    Movement moveWithSeries(
             Game game, SeriesGameValues before, SeriesGameValues after, String newTimeZone, Long actorId, Instant now) {
         boolean placeChanges = !Objects.equals(before.place(), after.place());
         boolean onlyTheCourtChanges = placeChanges && areEqualExceptForTheCourt(before.place(), after.place());
@@ -82,23 +94,15 @@ class GameMover {
             end = start.plus(before.hasDurationOf(game) ? after.duration() : Duration.between(oldStart, oldEnd));
         }
         Place place = placeFollows ? after.place() : game.getPlace();
-
-        if (start.equals(oldStart)
-                && timeZone.equals(game.getTimeZone())
-                && Objects.equals(end, oldEnd)
-                && Objects.equals(place, game.getPlace())) {
-            return false;
-        }
-        moveTo(game, actorId, place, timeZone, start, end);
-        return true;
+        return moveTo(game, actorId, place, timeZone, start, end);
     }
 
     private static boolean areEqualExceptForTheCourt(Place one, Place other) {
         return Objects.equals(Place.atCourt(one, null), Place.atCourt(other, null));
     }
 
-    private void moveTo(Game game, Long actorId, Place place, String timeZone, Instant start, Instant end) {
-        moveAndAnnounce(game, actorId, () -> {
+    private Movement moveTo(Game game, Long actorId, Place place, String timeZone, Instant start, Instant end) {
+        return change(game, actorId, () -> {
             game.setPlace(place);
             game.setTimeZone(timeZone);
             game.setStartDate(start);
@@ -106,18 +110,38 @@ class GameMover {
         });
     }
 
-    private void moveAndAnnounce(Game game, Long actorId, Runnable move) {
-        Place placeBefore = game.getPlace();
-        Instant startBefore = game.getStartDate();
-        LocalDateTime localStartBefore = localStartOf(game);
-        move.run();
-        LocalDateTime localStart = localStartOf(game);
-        boolean clockTimeChanged = !localStart.equals(localStartBefore);
-        boolean placeChanged = !Objects.equals(game.getPlace(), placeBefore);
-        if (game.getGameStatus() == GameStatus.SCHEDULED && (clockTimeChanged || placeChanged)) {
-            boolean dayChanged = !localStart.toLocalDate().equals(localStartBefore.toLocalDate());
-            applicationEventPublisher.publishEvent(
-                    new GameMovedEvent(game.getId(), actorId, clockTimeChanged ? startBefore : null, dayChanged));
+    private Movement change(Game game, Long actorId, Runnable change) {
+        Values before = Values.of(game);
+        boolean wasComing = gameAnswers.isComing(game);
+        change.run();
+        Values after = Values.of(game);
+        boolean isAChange = !after.equals(before);
+        if (!isAChange || game.getGameStatus() != GameStatus.SCHEDULED) {
+            return new Movement(isAChange, false, null, false);
+        }
+        boolean clockTimeChanged = !after.localStart().equals(before.localStart());
+        boolean dayChanged =
+                !after.localStart().toLocalDate().equals(before.localStart().toLocalDate());
+        boolean placeChanged = !Objects.equals(after.place(), before.place());
+        if (gameAnswers.isComing(game)) {
+            if (dayChanged) {
+                gameAnswers.askAgain(game, actorId);
+            }
+        } else if (clockTimeChanged || wasComing) {
+            throw new InputNotAcceptedException();
+        }
+        return new Movement(
+                true, clockTimeChanged || placeChanged, clockTimeChanged ? before.start() : null, dayChanged);
+    }
+
+    private record Values(Place place, String timeZone, Instant start, Instant end) {
+
+        static Values of(Game game) {
+            return new Values(game.getPlace(), game.getTimeZone(), game.getStartDate(), game.getEndDate());
+        }
+
+        LocalDateTime localStart() {
+            return TimeZones.clockTimeOf(start, timeZone);
         }
     }
 

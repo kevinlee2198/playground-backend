@@ -333,6 +333,8 @@ Until a game starts, a person answers it with `answerGame`: `IN` or `OUT`. A pla
 
 **The maker** of a game without a league or a group is `IN` from the moment it is made and takes one of its places, as if they had answered. In a game whose start has already passed they get no place. In a game of a group or a league the maker is asked like everybody else.
 
+**Another day.** When a game that is still ahead moves to another day at its place, nobody has answered any more, those who said `OUT` and those who waited included. Whoever moved it stays in if they were in, and so do guests whom an organizer added; guests whom players brought lose their place. In a league game everybody keeps their side. At another time of the same day everybody keeps their answer.
+
 **Organizers** put somebody else in with `addAthlete`, past those who wait, while a place is free. They cannot put in somebody who said `OUT`; only that person can. Whoever takes themselves off a game that is still ahead keeps a place with `OUT`. When an organizer takes an account off, it keeps one only if the game expects it: a member of the game's group, or anybody in a league game. Everybody else loses the place, also one with `OUT`, and with it the right to read a `PRIVATE` game, unless an invitation or a role gives it to them; the organizers can add them again. Once the game has started, `answerGame` is refused, places no longer count and the organizers correct who played.
 
 **Captains** do the same for the side made from their league team until the game starts: they put in a player who has not answered and take one off, who then has the answer `OUT`. They add nobody who is not on the side.

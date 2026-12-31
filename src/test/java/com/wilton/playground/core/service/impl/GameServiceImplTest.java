@@ -212,9 +212,10 @@ class GameServiceImplTest {
                 gameEventPublisher,
                 gameCommands,
                 gameActions,
-                new GameMover(placeTimeZones, applicationEventPublisher),
+                new GameMover(placeTimeZones, gameAnswers, applicationEventPublisher),
                 gameAnswers);
 
+        when(gameAnswers.isComing(any())).thenReturn(true);
         when(gameAthleteUserIdResolver.resolvePlaceUserIds(any())).thenReturn(Set.of());
         when(gameInviteeResolver.resolve(any())).thenReturn(new GameInviteeResolver.GameInvitees(List.of(), List.of()));
     }
