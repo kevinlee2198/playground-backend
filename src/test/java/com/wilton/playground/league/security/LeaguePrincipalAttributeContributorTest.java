@@ -97,6 +97,7 @@ class LeaguePrincipalAttributeContributorTest {
 
             CommunityAccess access = contributor.load(principal);
 
+            assertThat(access.memberLeagueIds()).containsExactlyInAnyOrder(1L, 2L, 3L);
             assertThat(access.adminLeagueIds()).containsExactly(1L);
             assertThat(access.scorekeeperLeagueIds()).containsExactly(3L);
         }
@@ -118,7 +119,7 @@ class LeaguePrincipalAttributeContributorTest {
             stubRoles();
 
             assertThat(contributor.load(principal))
-                    .isEqualTo(new CommunityAccess(Set.of(), Set.of(), Set.of(), Set.of()));
+                    .isEqualTo(new CommunityAccess(Set.of(), Set.of(), Set.of(), Set.of(), Set.of()));
         }
     }
 

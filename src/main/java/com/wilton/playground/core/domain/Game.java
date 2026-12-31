@@ -78,6 +78,10 @@ public class Game extends AbstractAuditingEntity<Long> {
     @Enumerated(value = EnumType.STRING)
     private GameVisibility visibility = GameVisibility.PUBLIC;
 
+    @Formula(GameAudience.FORMULA)
+    @Enumerated(value = EnumType.STRING)
+    private GameVisibility audience;
+
     @NotNull
     @Column(name = "stat_entry_mode")
     @Enumerated(value = EnumType.STRING)
@@ -246,6 +250,14 @@ public class Game extends AbstractAuditingEntity<Long> {
 
     public void setVisibility(GameVisibility visibility) {
         this.visibility = visibility;
+    }
+
+    /**
+     * Hibernate reads a formula only with the game's own select: this is null on a game that was just made, and after
+     * {@link #setVisibility} or {@link #setSeasonId} it is right only once the game was flushed and refreshed.
+     */
+    public GameVisibility getAudience() {
+        return audience;
     }
 
     public boolean isFinalized() {

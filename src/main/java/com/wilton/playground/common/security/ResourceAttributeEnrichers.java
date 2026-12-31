@@ -101,7 +101,7 @@ public final class ResourceAttributeEnrichers {
      *
      * @param ownerUserId             user ID of the game owner
      * @param editorUserIds           user IDs of game editors
-     * @param visibility              the game's visibility setting
+     * @param audience                who sees the game, which its league can narrow
      * @param placeUserIds            user IDs of everybody with a place in the game, whatever they answered
      * @param pendingInviteeUserIds   user IDs of users with PENDING invitations
      * @param acceptedInviteeUserIds  user IDs of users with ACCEPTED invitations
@@ -111,14 +111,14 @@ public final class ResourceAttributeEnrichers {
     public static ResourceAttributeEnricher gameReadContext(
             Long ownerUserId,
             List<Long> editorUserIds,
-            GameVisibility visibility,
+            GameVisibility audience,
             List<Long> placeUserIds,
             List<Long> pendingInviteeUserIds,
             List<Long> acceptedInviteeUserIds,
             String origin,
             boolean linkAccess) {
         ResourceAttributeEnricher involved = gameAnswerContext(
-                ownerUserId, editorUserIds, visibility, placeUserIds, pendingInviteeUserIds, acceptedInviteeUserIds);
+                ownerUserId, editorUserIds, audience, placeUserIds, pendingInviteeUserIds, acceptedInviteeUserIds);
         return () -> {
             Map<String, PermissionAttribute> attrs = new HashMap<>(involved.enrich());
             attrs.put(GAME_ORIGIN, PermissionAttribute.stringValue(origin));
@@ -133,7 +133,7 @@ public final class ResourceAttributeEnrichers {
      *
      * @param ownerUserId            user ID of the game owner
      * @param editorUserIds          user IDs of game editors
-     * @param visibility             the game's visibility setting
+     * @param audience               who sees the game, which its league can narrow
      * @param placeUserIds           user IDs of everybody with a place in the game, whatever they answered
      * @param pendingInviteeUserIds  user IDs of users with PENDING invitations
      * @param acceptedInviteeUserIds user IDs of users with ACCEPTED invitations
@@ -141,7 +141,7 @@ public final class ResourceAttributeEnrichers {
     public static ResourceAttributeEnricher gameAnswerContext(
             Long ownerUserId,
             List<Long> editorUserIds,
-            GameVisibility visibility,
+            GameVisibility audience,
             List<Long> placeUserIds,
             List<Long> pendingInviteeUserIds,
             List<Long> acceptedInviteeUserIds) {
@@ -155,7 +155,7 @@ public final class ResourceAttributeEnrichers {
                         GAME_EDITOR_IDS,
                         editors,
                         GAME_VISIBILITY,
-                        PermissionAttribute.stringValue(visibility.name()),
+                        PermissionAttribute.stringValue(audience.name()),
                         GAME_PLACE_USER_IDS,
                         places,
                         GAME_PENDING_INVITEE_IDS,
@@ -194,7 +194,7 @@ public final class ResourceAttributeEnrichers {
      *
      * @param ownerUserId            user ID of the game owner
      * @param editorUserIds          user IDs of game editors
-     * @param visibility             the game's visibility setting
+     * @param audience               who sees the game, which its league can narrow
      * @param memberUserIds          user IDs of everybody on the side, or null
      * @param pendingInviteeUserIds  user IDs of users with PENDING invitations
      * @param acceptedInviteeUserIds user IDs of users with ACCEPTED invitations
@@ -205,7 +205,7 @@ public final class ResourceAttributeEnrichers {
     public static ResourceAttributeEnricher gameSideContext(
             Long ownerUserId,
             List<Long> editorUserIds,
-            GameVisibility visibility,
+            GameVisibility audience,
             List<Long> memberUserIds,
             List<Long> pendingInviteeUserIds,
             List<Long> acceptedInviteeUserIds,
@@ -217,7 +217,7 @@ public final class ResourceAttributeEnrichers {
         PermissionAttribute acceptedInvitees = toUserIdList(acceptedInviteeUserIds);
         return () -> {
             Map<String, PermissionAttribute> attrs = withOwner(ownerUserId, Map.of(GAME_EDITOR_IDS, editors));
-            attrs.put(GAME_VISIBILITY, PermissionAttribute.stringValue(visibility.name()));
+            attrs.put(GAME_VISIBILITY, PermissionAttribute.stringValue(audience.name()));
             if (memberUserIds != null) {
                 attrs.put(SIDE_MEMBER_IDS, toUserIdList(memberUserIds));
             }

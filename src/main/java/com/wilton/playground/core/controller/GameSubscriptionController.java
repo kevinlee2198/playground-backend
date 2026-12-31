@@ -11,6 +11,7 @@ import com.wilton.playground.core.controller.dto.event.GameSubscriptionStartedEv
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.dto.event.GameAudienceChangedEvent;
 import com.wilton.playground.core.service.dto.event.GameChangedEvent;
 import com.wilton.playground.core.service.dto.event.GameStatsChangedEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriberRoleLostEvent;
@@ -64,7 +65,7 @@ class GameSubscriptionController {
         return switch (event) {
             case GameSubscriptionStartedEvent started ->
                 new GameSubscriptionStartedEventGraphQLDto(gameFor(subscriber, started.gameId()));
-            case GameChangedEvent _, GameSubscriberRoleLostEvent _ ->
+            case GameChangedEvent _, GameSubscriberRoleLostEvent _, GameAudienceChangedEvent _ ->
                 new GameChangedEventGraphQLDto(gameFor(subscriber, event.gameId()));
             case GameStatsChangedEvent changed ->
                 new GameStatsChangedEventGraphQLDto(

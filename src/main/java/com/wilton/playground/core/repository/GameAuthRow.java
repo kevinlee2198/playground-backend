@@ -10,7 +10,7 @@ public interface GameAuthRow {
 
     GameStatus getGameStatus();
 
-    GameVisibility getVisibility();
+    GameVisibility getAudience();
 
     Long getLeagueId();
 

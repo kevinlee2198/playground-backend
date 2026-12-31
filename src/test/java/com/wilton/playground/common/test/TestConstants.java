@@ -6,6 +6,7 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMember;
+import com.wilton.playground.core.service.GameCommunityAccessLookup.CommunityAccess;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import java.time.Instant;
 import java.util.Locale;
@@ -32,6 +33,9 @@ public final class TestConstants {
     public static final Long GAME_2_ID = 201L;
 
     public static final Long TEST_AUDITOR_ID = 0L;
+
+    public static final CommunityAccess NO_COMMUNITIES =
+            new CommunityAccess(Set.of(), Set.of(), Set.of(), Set.of(), Set.of());
 
     public static PlaygroundUser playgroundUser(Long id, String keycloakSub) {
         PlaygroundUser user = new PlaygroundUser();

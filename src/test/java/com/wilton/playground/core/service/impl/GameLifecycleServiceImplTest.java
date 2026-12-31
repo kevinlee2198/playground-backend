@@ -35,6 +35,7 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
+import com.wilton.playground.core.domain.AudienceOfGame;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.LeagueOfGame;
 import com.wilton.playground.core.domain.StatEntryMode;
@@ -42,7 +43,6 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
-import com.wilton.playground.core.service.GameCommunityAccessLookup.CommunityAccess;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameFinalizationHook;
 import com.wilton.playground.core.service.GameLifecycleService;
@@ -112,7 +112,7 @@ class GameLifecycleServiceImplTest {
                 gameOwnershipResolver,
                 applicationEventPublisher,
                 gameEventPublisher,
-                new GamePermissionPrincipals(_ -> new CommunityAccess(Set.of(), Set.of(), Set.of(), Set.of()), mock()),
+                new GamePermissionPrincipals(_ -> TestConstants.NO_COMMUNITIES, mock()),
                 gameService,
                 List.of(hookA, hookB),
                 gameWriteGate,
@@ -302,8 +302,7 @@ class GameLifecycleServiceImplTest {
                     gameOwnershipResolver,
                     applicationEventPublisher,
                     gameEventPublisher,
-                    new GamePermissionPrincipals(
-                            _ -> new CommunityAccess(Set.of(), Set.of(), Set.of(), Set.of()), mock()),
+                    new GamePermissionPrincipals(_ -> TestConstants.NO_COMMUNITIES, mock()),
                     gameService,
                     List.of(),
                     gameWriteGate,
@@ -780,7 +779,7 @@ class GameLifecycleServiceImplTest {
         game.setId(id);
         game.setSportType(SportType.BASKETBALL);
         game.setGameStatus(status);
-        game.setVisibility(GameVisibility.PUBLIC);
+        AudienceOfGame.setAudience(game, GameVisibility.PUBLIC);
         game.setStatEntryMode(StatEntryMode.OPEN);
         game.setStartDate(Instant.parse("2025-06-01T12:00:00Z"));
         game.setCreatedBy(createdBy);

@@ -403,7 +403,6 @@ class AnswerGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
             answers(ann, sayCannot(gameId));
 
             assertThat(reads(ann, gameId)).isTrue();
-            assertThat(gamesListedTo(ann)).containsExactly(gameId);
             assertThat(reads(ben, gameId)).isFalse();
             assertThat(gamesListedTo(ben)).isEmpty();
             assertRefused(ben, sayIn(gameId));
@@ -952,7 +951,7 @@ class AnswerGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static List<String> gamesListedTo(Account viewer) {
         return viewer.tester()
-                .document("query { games(input: { sportType: BASKETBALL }, first: 10) { edges { node { id } } } }")
+                .document("query { games(input: { myGames: true }, first: 10) { edges { node { id } } } }")
                 .execute()
                 .path("games.edges[*].node.id")
                 .entityList(String.class)

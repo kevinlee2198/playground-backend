@@ -4,6 +4,7 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.util.TimeZones;
+import com.wilton.playground.core.domain.GameBelongsTo;
 import com.wilton.playground.core.domain.GameKind;
 import com.wilton.playground.core.domain.GameOrigin;
 import com.wilton.playground.core.domain.ParticipationType;
@@ -184,6 +185,16 @@ public class GameGraphQLDto {
 
     public void setGroupId(Long groupId) {
         this.groupId = groupId;
+    }
+
+    public GameBelongsTo getBelongsTo() {
+        if (seasonId != null) {
+            return GameBelongsTo.SEASON;
+        }
+        if (groupId != null) {
+            return GameBelongsTo.GROUP;
+        }
+        return GameBelongsTo.NOTHING;
     }
 
     public Long getSourceSeriesId() {

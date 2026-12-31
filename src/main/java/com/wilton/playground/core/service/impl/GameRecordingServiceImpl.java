@@ -37,6 +37,7 @@ import com.wilton.playground.user.domain.Person;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
 import com.wilton.playground.user.service.PersonService;
+import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -79,6 +80,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
     private final PersonService personService;
     private final FollowService followService;
     private final RecordedGameAthletes recordedGameAthletes;
+    private final EntityManager entityManager;
     private final Clock clock;
 
     @Autowired
@@ -95,7 +97,8 @@ class GameRecordingServiceImpl implements GameRecordingService {
             GameAthleteAdder gameAthleteAdder,
             PersonService personService,
             FollowService followService,
-            RecordedGameAthletes recordedGameAthletes) {
+            RecordedGameAthletes recordedGameAthletes,
+            EntityManager entityManager) {
         this(
                 permissionService,
                 gameRepository,
@@ -110,6 +113,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
                 personService,
                 followService,
                 recordedGameAthletes,
+                entityManager,
                 Clock.systemUTC());
     }
 
@@ -127,6 +131,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
             PersonService personService,
             FollowService followService,
             RecordedGameAthletes recordedGameAthletes,
+            EntityManager entityManager,
             Clock clock) {
         this.permissionService = permissionService;
         this.gameRepository = gameRepository;
@@ -141,6 +146,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
         this.personService = personService;
         this.followService = followService;
         this.recordedGameAthletes = recordedGameAthletes;
+        this.entityManager = entityManager;
         this.clock = clock;
     }
 
@@ -189,6 +195,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
         }
 
         gameRepository.flush();
+        entityManager.refresh(game);
         log.info("Game {} logged", game.getId());
         return game;
     }

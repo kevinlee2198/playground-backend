@@ -204,7 +204,7 @@ final class GameRules {
                         ResourceAttributeEnrichers.gameAnswerContext(
                                 facts.ownership().ownerId(),
                                 facts.ownership().editorIds(),
-                                facts.scope().visibility(),
+                                facts.scope().audience(),
                                 state.placeUserIds(),
                                 facts.invitees().pendingInviteeIds(),
                                 facts.invitees().acceptedInviteeIds())));

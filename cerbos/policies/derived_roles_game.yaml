@@ -62,6 +62,16 @@ derivedRoles:
               - expr: size(request.principal.attr.groupAdminIds) > 0
               - expr: request.resource.attr.game_group_id in request.principal.attr.groupAdminIds
 
+    - name: game_league_member
+      parentRoles: ["user"]
+      condition:
+        match:
+          all:
+            of:
+              - expr: has(request.principal.attr.leagueMemberIds)
+              - expr: size(request.principal.attr.leagueMemberIds) > 0
+              - expr: request.resource.attr.game_league_id in request.principal.attr.leagueMemberIds
+
     - name: game_league_admin
       parentRoles: ["user"]
       condition:

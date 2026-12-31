@@ -23,7 +23,7 @@ class SeasonGamesVisibilityIntegrationTest extends AbstractGameRecordingIntegrat
         VISITOR(false),
         STRANGER(false),
         BLOCKED_BY_THE_OWNER(false),
-        LEAGUE_MEMBER(false),
+        LEAGUE_MEMBER(true),
         PARTICIPANT(true),
         GAME_OWNER(true),
         GAME_EDITOR(true),

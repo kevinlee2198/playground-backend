@@ -37,6 +37,13 @@ enum GameStatus {
   FORFEITED
 }
 
+"""What a game belongs to. A SEASON is a season of a League."""
+enum GameBelongsTo {
+  NOTHING
+  GROUP
+  SEASON
+}
+
 """Controls who can discover, view, and join a game."""
 enum GameVisibility {
   PUBLIC
@@ -45,6 +52,10 @@ enum GameVisibility {
   Group.
   """
   PROTECTED
+  """
+  Only the people of the game can view it: who runs it, who has a place in it or an invitation to it, and the members of
+  its League or Group. It is not in a list of games for everybody.
+  """
   PRIVATE
 }
 
@@ -411,7 +422,8 @@ type Game implements Node {
   Not counted: statistics rows, which have their own version; changes to what the game only refers to, such as the name
   of a user, league or season; and what depends on the viewer, that is their follows, their blocks and their league and
   group roles. Archiving the game's league
-  or group does not raise it either, unless that cancels the game, although it can change what the viewer may do.
+  or group does not raise it either, unless that cancels the game, although it can change what the viewer may do. Nor does
+  a new visibility of its league, although it can change the game's own.
   """
   revision: Long!
   """
@@ -454,8 +466,14 @@ type Game implements Node {
   """
   Whether this game is open for anyone with a user account to join, or invite-only.
   In a league's game the league fills the sides, whatever the visibility.
+  This is who can view the game now: always PRIVATE while its League is UNLISTED, whatever was chosen for the game.
   """
   visibility: GameVisibility!
+  """
+  Tells everybody who can view the game that it belongs to a Group or a League, also when they may not see which one: then
+  the group, or the season and its league, is null.
+  """
+  belongsTo: GameBelongsTo!
   """Set exactly when the game is in a Season."""
   kind: GameKind
   """

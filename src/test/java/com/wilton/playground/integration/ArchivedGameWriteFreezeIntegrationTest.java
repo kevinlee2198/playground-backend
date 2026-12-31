@@ -15,7 +15,6 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -250,7 +249,7 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void joinTeam_archived_stranger_publicGame_isRefused_rosterUnchanged_andTheLeagueStaysHidden() {
+    void joinTeam_archivedClosedLeague_stranger_isRefused_rosterUnchanged_andTheGameStaysHidden() {
         Competition competition = competition("UNLISTED");
         Long strangerId = getCurrentUserId(stranger);
         List<Long> rosterBefore = roster(competition.homeSideId());
@@ -258,9 +257,11 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
 
         assertRefused(stranger, rosters.addToTeam(competition.homeSideId(), strangerId), "addAthlete");
         assertThat(roster(competition.homeSideId())).isEqualTo(rosterBefore).doesNotContain(strangerId);
-        assertThat(gameSeenBy(stranger, competition.gameId()))
-                .containsEntry("id", competition.gameId().toString())
-                .containsEntry("league", null);
+        stranger.document("query { game(id: \"%d\") { id } }".formatted(competition.gameId()))
+                .execute()
+                .errors()
+                .expect(error -> "NOT_FOUND".equals(error.getExtensions().get("classification")))
+                .verify();
     }
 
     @Test
@@ -654,14 +655,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
                 Arrays.stream(userIds)
                         .map(userId -> StatsTestClient.row(rosters.placeOf(competition.gameId(), userId), "assists: 5"))
                         .toArray(String[]::new)));
-    }
-
-    private static Map<String, Object> gameSeenBy(HttpGraphQlTester caller, Long gameId) {
-        return caller.document("query { game(id: \"%d\") { id league { id } } }".formatted(gameId))
-                .execute()
-                .path("game")
-                .entity(new ParameterizedTypeReference<Map<String, Object>>() {})
-                .get();
     }
 
     private List<String> standings(Competition competition) {

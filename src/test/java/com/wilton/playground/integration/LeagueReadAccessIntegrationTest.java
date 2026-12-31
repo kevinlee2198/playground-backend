@@ -58,8 +58,9 @@ class LeagueReadAccessIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void publicGameInAnUnlistedLeague_hidesItsLeagueAndSeasonFromNonMembers() {
-        String seasonId = new LeagueTestFixtures(leagueAdmin).createSeason(hiddenLeagueId);
+    void publicGameInAnUnlistedLeague_hidesItsLeagueAndSeasonFromAStandIn_andItselfFromEverybodyElseOutside() {
+        LeagueTestFixtures leagues = new LeagueTestFixtures(leagueAdmin);
+        String seasonId = leagues.createSeason(hiddenLeagueId);
         String gameId = leagueAdmin
                 .document("""
                         mutation { createScheduledGame(input: {
@@ -78,14 +79,21 @@ class LeagueReadAccessIntegrationTest extends AbstractIntegrationTest {
 
         for (GraphQlTester outsider : List.of(graphQlTester, stranger)) {
             gameContext(outsider, gameId)
-                    .path("game.id")
-                    .entity(String.class)
-                    .isEqualTo(gameId)
-                    .path("game.league")
-                    .valueIsNull()
-                    .path("game.season")
-                    .valueIsNull();
+                    .errors()
+                    .expect(error -> "NOT_FOUND".equals(error.getExtensions().get("classification")))
+                    .verify();
         }
+        RosterMutations.sideFrom(
+                leagueAdmin,
+                RosterMutations.addToTeam(gameId, leagues.sideId(gameId, "Reds"), getCurrentUserId(stranger)));
+        gameContext(stranger, gameId)
+                .path("game.id")
+                .entity(String.class)
+                .isEqualTo(gameId)
+                .path("game.league")
+                .valueIsNull()
+                .path("game.season")
+                .valueIsNull();
         gameContext(member, gameId)
                 .path("game.league.id")
                 .entity(String.class)

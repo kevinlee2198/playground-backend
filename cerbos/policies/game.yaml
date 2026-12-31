@@ -54,6 +54,7 @@ resourcePolicy:
       effect: EFFECT_ALLOW
       derivedRoles:
         - game_place_holder
+        - game_league_member
 
     - actions:
         - read_whole_place
