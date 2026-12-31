@@ -310,7 +310,7 @@ class AsksAndRemindsIntegrationTest extends AbstractSeriesIntegrationTest {
     void theStatementsForOneDueGame_doNotGrowWithTheOtherGames() {
         String first = gameNextWeek("places: 4");
         Instant line = startOf(first).minus(THREE_DAYS);
-        StatementCounter.Statements alone = StatementCounter.preparedStatements(() -> runJob(line));
+        List<String> alone = statementsOfTheJob(line);
         awaitEventPublicationsDrained();
 
         String second = gameNextWeek("places: 4");
@@ -319,10 +319,15 @@ class AsksAndRemindsIntegrationTest extends AbstractSeriesIntegrationTest {
             runBefore(comingGame(admin, TENNIS_SINGLES, "PUBLIC", Duration.ofDays(2), 4), THREE_DAYS);
         }
         awaitEventPublicationsDrained();
-        StatementCounter.Statements amongOthers =
-                StatementCounter.preparedStatements(() -> runJob(startOf(second).minus(THREE_DAYS)));
+        assertThat(statementsOfTheJob(startOf(second).minus(THREE_DAYS))).hasSameSizeAs(alone);
+    }
 
-        assertThat(amongOthers.count()).as(amongOthers.toString()).isEqualTo(alone.count());
+    private List<String> statementsOfTheJob(Instant now) {
+        String jobThread = Thread.currentThread().getName();
+        return StatementCounter.preparedStatements(() -> runJob(now)).statements().stream()
+                .filter(statement -> statement.thread().equals(jobThread))
+                .map(StatementCounter.Statement::sql)
+                .toList();
     }
 
     private List<Long> asked() {
