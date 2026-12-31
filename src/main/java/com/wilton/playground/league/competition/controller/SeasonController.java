@@ -147,17 +147,10 @@ class SeasonController {
         for (LeagueGraphQLDto league : sources) {
             leagueIds.add(league.getId());
         }
-        List<Season> activeSeasons = seasonService.findByLeaguesAndStatus(leagueIds, SeasonStatus.ACTIVE);
-        Map<Long, Season> newestByLeagueId = new HashMap<>();
-        for (Season season : activeSeasons) {
-            Season existing = newestByLeagueId.get(season.getLeagueId());
-            if (existing == null || (season.getId() != null && season.getId() > existing.getId())) {
-                newestByLeagueId.put(season.getLeagueId(), season);
-            }
-        }
+        Map<Long, Season> currentByLeagueId = seasonService.findCurrentByLeagues(leagueIds);
         Map<LeagueGraphQLDto, SeasonGraphQLDto> result = new HashMap<>();
         for (LeagueGraphQLDto league : sources) {
-            Season season = newestByLeagueId.get(league.getId());
+            Season season = currentByLeagueId.get(league.getId());
             result.put(league, season != null ? toSeasonDto(season) : null);
         }
         return result;
