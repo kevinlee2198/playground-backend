@@ -125,6 +125,24 @@ class GameParentSchemaTest extends AbstractDataJpaTest {
     }
 
     @Test
+    void whoEntersNumbers_isKeptOnAGame_onlyOutsideASeason() {
+        Map<String, Object> aChoice = Map.of("stat_entry_mode", "MANAGER_ONLY");
+
+        insert("PUBLIC", aChoice);
+        insert("PUBLIC", inTheGroup, aChoice);
+
+        assertRefused("game_stat_entry_mode_outside_seasons", () -> insert("PUBLIC", inTheSeason, aChoice));
+    }
+
+    @Test
+    void aGameInNoSeason_withoutAChoiceOfWhoEntersNumbers_isRefused() {
+        Map<String, Object> noChoice = new HashMap<>();
+        noChoice.put("stat_entry_mode", null);
+
+        assertRefused("game_stat_entry_mode_outside_seasons", () -> insert("PUBLIC", noChoice));
+    }
+
+    @Test
     void aGroupWithAGame_isNotDeleted() {
         insert("PRIVATE", inTheGroup);
         delete(inAnotherGroup);
@@ -150,6 +168,9 @@ class GameParentSchemaTest extends AbstractDataJpaTest {
                 "visibility",
                 visibility));
         List.of(belongsTo).forEach(row::putAll);
+        if (row.containsKey("season_id")) {
+            row.putIfAbsent("stat_entry_mode", null);
+        }
         new SimpleJdbcInsert(jdbc)
                 .withTableName("game")
                 .usingColumns(row.keySet().toArray(String[]::new))

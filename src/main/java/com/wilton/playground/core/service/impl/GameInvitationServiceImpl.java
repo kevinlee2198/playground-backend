@@ -1,5 +1,6 @@
 package com.wilton.playground.core.service.impl;
 
+import static com.wilton.playground.common.security.SecurityUtil.canUserPerformAction;
 import static com.wilton.playground.common.security.SecurityUtil.canUserPerformActionStrict;
 import static com.wilton.playground.core.security.GameVisibilityAttributeMaps.GAME_RESOURCE_NAME;
 
@@ -8,13 +9,14 @@ import com.wilton.playground.common.exception.DuplicateException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.ResourceAttributeEnrichers;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameInvitation;
 import com.wilton.playground.core.domain.GameInvitationStatus;
 import com.wilton.playground.core.repository.GameInvitationRepository;
+import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameAthleteUserIdResolver;
@@ -39,6 +41,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -50,8 +53,10 @@ class GameInvitationServiceImpl implements GameInvitationService {
     private static final Logger log = LoggerFactory.getLogger(GameInvitationServiceImpl.class);
 
     private final GameInvitationRepository gameInvitationRepository;
+    private final GameRepository gameRepository;
     private final PlaygroundUserRepository playgroundUserRepository;
     private final PermissionService permissionService;
+    private final GamePermissionPrincipals gamePermissionPrincipals;
     private final GameOwnershipResolver gameOwnershipResolver;
     private final GameAthleteUserIdResolver gameAthleteUserIdResolver;
     private final FollowService followService;
@@ -63,8 +68,10 @@ class GameInvitationServiceImpl implements GameInvitationService {
     @Autowired
     GameInvitationServiceImpl(
             GameInvitationRepository gameInvitationRepository,
+            GameRepository gameRepository,
             PlaygroundUserRepository playgroundUserRepository,
             PermissionService permissionService,
+            GamePermissionPrincipals gamePermissionPrincipals,
             GameOwnershipResolver gameOwnershipResolver,
             GameAthleteUserIdResolver gameAthleteUserIdResolver,
             FollowService followService,
@@ -73,8 +80,10 @@ class GameInvitationServiceImpl implements GameInvitationService {
             GameEventPublisher gameEventPublisher,
             GameActions gameActions) {
         this.gameInvitationRepository = gameInvitationRepository;
+        this.gameRepository = gameRepository;
         this.playgroundUserRepository = playgroundUserRepository;
         this.permissionService = permissionService;
+        this.gamePermissionPrincipals = gamePermissionPrincipals;
         this.gameOwnershipResolver = gameOwnershipResolver;
         this.gameAthleteUserIdResolver = gameAthleteUserIdResolver;
         this.followService = followService;
@@ -216,14 +225,13 @@ class GameInvitationServiceImpl implements GameInvitationService {
 
         Game game = invitation.getGame();
         Long gameId = game.getId();
-        var ownership = gameOwnershipResolver.resolve(gameId);
         canUserPerformActionStrict(
                 permissionService,
-                principal,
+                gamePermissionPrincipals.build(principal),
                 GAME_RESOURCE_NAME,
                 game,
                 PlaygroundResourceAction.CANCEL_INVITATION,
-                ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()));
+                RosterResources.game(GameAuthScope.of(game), gameOwnershipResolver.resolve(gameId)));
 
         requireOpen(invitation);
 
@@ -236,13 +244,30 @@ class GameInvitationServiceImpl implements GameInvitationService {
 
     @Override
     @Transactional(readOnly = true)
-    public Window<GameInvitation> getGameInvitations(Long gameId, GameInvitationStatus status, Scrollable scrollable) {
+    public Window<GameInvitation> getGameInvitations(
+            Long gameId, GameInvitationStatus status, Scrollable scrollable, PlaygroundPrincipal principal) {
+        if (!maySeeInvitations(gameId, principal)) {
+            return Window.from(List.of(), _ -> ScrollPosition.keyset(), false);
+        }
         if (status != null) {
             return gameInvitationRepository.findByGame_IdAndStatus(
                     gameId, status, scrollable.position(), scrollable.limit(), scrollable.sort());
         }
         return gameInvitationRepository.findByGame_Id(
                 gameId, scrollable.position(), scrollable.limit(), scrollable.sort());
+    }
+
+    private boolean maySeeInvitations(Long gameId, PlaygroundPrincipal principal) {
+        return gameRepository
+                .findById(gameId)
+                .filter(game -> canUserPerformAction(
+                        permissionService,
+                        gamePermissionPrincipals.build(principal),
+                        GAME_RESOURCE_NAME,
+                        game,
+                        PlaygroundResourceAction.SEND_INVITATION,
+                        RosterResources.game(GameAuthScope.of(game), gameOwnershipResolver.resolve(gameId))))
+                .isPresent();
     }
 
     @Override

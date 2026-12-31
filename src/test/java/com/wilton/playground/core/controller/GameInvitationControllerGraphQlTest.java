@@ -12,7 +12,6 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.shared.GameRole;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
@@ -298,8 +297,7 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
         GameInvitation invitation = buildInvitation(10L, 1L, 1L, 2L);
         Window<GameInvitation> invitationsWindow = Window.from(List.of(invitation), ScrollPosition::offset, false);
 
-        when(gameMemberService.getViewerRole(eq(1L), eq(1L))).thenReturn(GameRole.OWNER);
-        when(gameInvitationService.getGameInvitations(eq(1L), eq(null), any(Scrollable.class)))
+        when(gameInvitationService.getGameInvitations(eq(1L), eq(null), any(Scrollable.class), eq(principal)))
                 .thenReturn(invitationsWindow);
 
         graphQlTester
@@ -324,37 +322,6 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("game.invitations.edges[0].node.status")
                 .entity(String.class)
                 .isEqualTo("PENDING");
-    }
-
-    @Test
-    void invitations_viewerIsNotManager_returnsEmpty() {
-        var principal = TestConstants.principal(1L);
-        setAuthentication(principal);
-        stubNoBlockedUsers(principal.id());
-
-        GameGraphQLDto gameDto = buildGameDto(1L);
-        stubGameQuery(1L, principal, gameDto);
-
-        when(gameMemberService.getViewerRole(eq(1L), eq(1L))).thenReturn(null);
-
-        graphQlTester
-                .document("""
-                        query {
-                          game(id: 1) {
-                            invitations(first: 10) {
-                              edges {
-                                node {
-                                  id
-                                }
-                              }
-                            }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("game.invitations.edges")
-                .entityList(Object.class)
-                .hasSize(0);
     }
 
     @Test

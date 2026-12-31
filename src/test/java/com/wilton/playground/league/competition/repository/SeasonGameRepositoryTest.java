@@ -315,8 +315,8 @@ class SeasonGameRepositoryTest extends AbstractDataJpaTest {
         private Long insertLeagueGame(Long id, Long leagueId, String gameStatus, Instant startDate) {
             return ((Number) entityManager
                             .createNativeQuery(
-                                    "INSERT INTO game (id, sport_type, game_status, start_date, time_zone, season_id, kind) "
-                                            + "VALUES (:id, 'BASKETBALL', :status, :startDate, 'UTC', :seasonId, 'REGULAR') RETURNING id")
+                                    "INSERT INTO game (id, sport_type, game_status, start_date, time_zone, season_id, kind, stat_entry_mode) "
+                                            + "VALUES (:id, 'BASKETBALL', :status, :startDate, 'UTC', :seasonId, 'REGULAR', NULL) RETURNING id")
                             .setParameter("id", id)
                             .setParameter("status", gameStatus)
                             .setParameter("startDate", startDate)
@@ -355,8 +355,8 @@ class SeasonGameRepositoryTest extends AbstractDataJpaTest {
     private Long insertGameWithSeason(Long seasonId, String gameStatus) {
         return ((Number) entityManager
                         .createNativeQuery(
-                                "INSERT INTO game (sport_type, game_status, start_date, time_zone, season_id, kind) "
-                                        + "VALUES ('BASKETBALL', :status, NOW(), 'UTC', :seasonId, 'REGULAR') RETURNING id")
+                                "INSERT INTO game (sport_type, game_status, start_date, time_zone, season_id, kind, stat_entry_mode) "
+                                        + "VALUES ('BASKETBALL', :status, NOW(), 'UTC', :seasonId, 'REGULAR', NULL) RETURNING id")
                         .setParameter("status", gameStatus)
                         .setParameter("seasonId", seasonId)
                         .getSingleResult())

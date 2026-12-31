@@ -860,6 +860,26 @@ class GameServiceImplTest {
         }
 
         @Test
+        void whoEntersNumbers_isRefusedInASeason_andAcceptedOutside() {
+            Game game = createGame(1L, 1L);
+            game.setSeasonId(5L);
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.READ);
+            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
+            UpdateGameRequest request = createOmittedUpdateRequest(1L);
+            request.setStatEntryMode(ArgumentValue.ofNullable(StatEntryMode.MANAGER_ONLY));
+
+            assertUpdateThrows(request, InputNotAcceptedException.class);
+
+            game.setSeasonId(null);
+            assertThat(gameService
+                            .updateGame(request, TestConstants.principal(1L))
+                            .getStatEntryMode())
+                    .isEqualTo(StatEntryMode.MANAGER_ONLY);
+        }
+
+        @Test
         void updateGame_logged_privateToPublic_accepted_toProtected_refused() {
             Game game = recordedGame(1L);
             stubPermissionAllowed(PlaygroundResourceAction.READ);
@@ -999,6 +1019,24 @@ class GameServiceImplTest {
             assertThat(result.getStatEntryMode()).isEqualTo(StatEntryMode.OPEN);
             assertThat(result.getVisibility()).isEqualTo(GameVisibility.PROTECTED);
             assertThat(result.getDescription()).hasSize(5000);
+        }
+
+        @Test
+        void onlyAChangeOfWhoSeesTheGame_isAskedFor() {
+            LockedGame locked = locked(createGame(1L, 1L));
+            doReturn(Optional.of(locked)).when(gameWriteGate).lockForWrite(1L);
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.READ);
+            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
+            Set<GameQuestion> choosingWhoSeesIt = Set.of(GameQuestion.ofGame(1L, GameAction.SET_VISIBILITY));
+
+            gameService.updateGame(createOmittedUpdateRequest(1L), TestConstants.principal(1L));
+            verify(gameActions, never()).require(eq(choosingWhoSeesIt), any(), any());
+
+            UpdateGameRequest request = createOmittedUpdateRequest(1L);
+            request.setVisibility(ArgumentValue.ofNullable(GameVisibility.PRIVATE));
+            gameService.updateGame(request, TestConstants.principal(1L));
+            verify(gameActions).require(eq(choosingWhoSeesIt), same(locked), eq(TestConstants.principal(1L)));
         }
 
         @Test

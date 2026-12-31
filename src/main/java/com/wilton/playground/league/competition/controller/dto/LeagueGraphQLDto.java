@@ -1,6 +1,7 @@
 package com.wilton.playground.league.competition.controller.dto;
 
 import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
@@ -15,6 +16,7 @@ public class LeagueGraphQLDto implements CommunityGraphQLDto {
     private String sportSubtype;
     private String description;
     private LeagueVisibility visibility;
+    private StatEntryMode statEntryMode;
     private LeagueStatus status;
     private Instant archivedAt;
     private String timezone;
@@ -75,6 +77,14 @@ public class LeagueGraphQLDto implements CommunityGraphQLDto {
 
     public void setVisibility(LeagueVisibility visibility) {
         this.visibility = visibility;
+    }
+
+    public StatEntryMode getStatEntryMode() {
+        return statEntryMode;
+    }
+
+    public void setStatEntryMode(StatEntryMode statEntryMode) {
+        this.statEntryMode = statEntryMode;
     }
 
     public LeagueStatus getStatus() {

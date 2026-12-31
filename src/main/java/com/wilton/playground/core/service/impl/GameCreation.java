@@ -59,7 +59,7 @@ class GameCreation {
         gameToSave.setSportType(request.getMetadata().sportType());
         gameToSave.setDescription(request.getDescription());
         gameToSave.setVisibility(request.getVisibility());
-        gameToSave.setStatEntryMode(request.getStatEntryMode());
+        gameToSave.setStatEntryMode(request.getSeasonId() == null ? request.getStatEntryMode() : null);
         gameToSave.setSeasonId(request.getSeasonId());
         gameToSave.setKind(request.getKind());
         gameToSave.setGroupId(request.getGroupId());
