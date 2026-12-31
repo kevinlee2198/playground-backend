@@ -326,6 +326,69 @@ class AnyoneWithTheLinkIntegrationTest extends AbstractGameRecordingIntegrationT
         assertThat(map(forAStranger.get("place"))).containsEntry("name", "A yard");
     }
 
+    @Test
+    void aVisitorWithTheLink_seesNoMedia_whileWhoeverIsSignedInDoes() {
+        String gameId = startedGame(owner, "basketball", "format: FIVE_ON_FIVE");
+        String token = opened(gameId);
+        done(
+                owner,
+                "addGameMediaLink(input: { gameId: %s, url: \"https://www.youtube.com/watch?v=dQw4w9WgXcQ\" })"
+                        .formatted(gameId));
+
+        assertThat(mediaFor(null, gameId, token)).isEmpty();
+        assertThat(mediaFor(stranger, gameId, token)).hasSize(1);
+    }
+
+    @Test
+    void anOpenPage_endsAtTheNextEvent_onceTheGameHasAnotherLink() {
+        Account player = account("anyone-link-player");
+        String gameId = startedGame(owner, "basketball", "format: FIVE_ON_FIVE", player);
+
+        try (GameEventFeed page = listeningWith(authenticatedWsTester(STRANGER_SUB), gameId, opened(gameId))) {
+            replaceTheLink(gameId);
+            saveOwnStats(player, StatsMutation.BASKETBALL, gameId, "assists: 3");
+            assertThat(GameEventFeed.classificationOf(page.failure())).isEqualTo("FORBIDDEN");
+        }
+        String next = known(linkOf(owner, gameId));
+        try (GameEventFeed page = listeningWith(authenticatedWsTester(STRANGER_SUB), gameId, next)) {
+            replaceTheLink(gameId);
+            done(owner, "updateGame(input: { id: %s, description: \"Bring water\" })".formatted(gameId));
+            assertThat(GameEventFeed.classificationOf(page.failure())).isEqualTo("FORBIDDEN");
+        }
+    }
+
+    @Test
+    void calledOffAndOnAgain_keepsTheLink_andReachesAnOpenPage() {
+        String gameId = comingGame(owner, BASKETBALL, "PUBLIC", IN_A_WEEK, null);
+        String token = opened(gameId);
+
+        try (GameEventFeed page = listeningWith(authenticatedWsTester(STRANGER_SUB), gameId, token)) {
+            done(owner, "cancelGame(input: { gameId: %s })".formatted(gameId));
+            assertThat(page.next()).containsEntry("__typename", GAME_CHANGED);
+            assertThat(gameIn(read(stranger, gameId, token))).containsEntry("canAnswer", false);
+
+            done(owner, "resumeGame(input: { gameId: %s })".formatted(gameId));
+            assertThat(page.next()).containsEntry("__typename", GAME_CHANGED);
+            assertThat(gameIn(read(stranger, gameId, token))).containsEntry("canAnswer", true);
+        }
+    }
+
+    private void replaceTheLink(String gameId) {
+        jdbcTemplate.update(
+                "UPDATE game SET share_token = ? WHERE id = ?", known(ShareTokens.newToken()), Long.valueOf(gameId));
+    }
+
+    private List<Map<String, Object>> mediaFor(Account reader, String gameId, String token) {
+        return nodes(testerOf(reader)
+                .document("query($token: String) { game(id: %s, token: $token) { media { edges { node { id } } } } }"
+                        .formatted(gameId))
+                .variable("token", token)
+                .execute()
+                .path("game.media")
+                .entity(MAP)
+                .get());
+    }
+
     private Sides begunTeamGame() {
         String gameId = comingGame(owner, BASKETBALL, "PUBLIC", BEGUN, null);
         for (String name : List.of("Home", "Away")) {
