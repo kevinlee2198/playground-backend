@@ -4,6 +4,7 @@ import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
+import com.wilton.playground.league.competition.domain.LeagueTeamPlayer;
 import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.domain.SeasonStatus;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
@@ -23,7 +24,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
-class LeagueTeams {
+class LeagueSeasons {
 
     private final LeagueTeamRepository teamRepository;
     private final SeasonRepository seasonRepository;
@@ -31,7 +32,7 @@ class LeagueTeams {
     private final Communities communities;
 
     @Autowired
-    LeagueTeams(
+    LeagueSeasons(
             LeagueTeamRepository teamRepository,
             SeasonRepository seasonRepository,
             LeagueRepository leagueRepository,
@@ -42,34 +43,38 @@ class LeagueTeams {
         this.communities = communities;
     }
 
-    TeamInLeague lock(Long teamId) {
-        League league = lockedLeague(
-                teamRepository.findLeagueIdById(teamId).orElseThrow(() -> new LeagueTeamNotFoundException(teamId)));
-        LeagueTeam team = teamRepository.findById(teamId).orElseThrow(() -> new LeagueTeamNotFoundException(teamId));
-        return new TeamInLeague(team, seasonIn(league, team.getSeasonId()));
-    }
-
     SeasonInLeague lockSeason(Long seasonId) {
         League league = lockedLeague(
                 seasonRepository.findLeagueIdById(seasonId).orElseThrow(() -> new SeasonNotFoundException(seasonId)));
         return seasonIn(league, seasonId);
     }
 
-    Map<Long, TeamInLeague> find(Collection<Long> teamIds) {
-        List<LeagueTeam> teams = teamRepository.findAllById(teamIds);
-        List<Season> seasons = seasonRepository.findAllById(
-                teams.stream().map(LeagueTeam::getSeasonId).collect(Collectors.toSet()));
+    TeamInLeague lockTeam(Long teamId) {
+        League league = lockedLeague(
+                teamRepository.findLeagueIdById(teamId).orElseThrow(() -> new LeagueTeamNotFoundException(teamId)));
+        LeagueTeam team = teamRepository.findById(teamId).orElseThrow(() -> new LeagueTeamNotFoundException(teamId));
+        return new TeamInLeague(team, seasonIn(league, team.getSeasonId()));
+    }
+
+    Map<Long, SeasonInLeague> findSeasons(Collection<Long> seasonIds) {
+        List<Season> seasons = seasonRepository.findAllById(seasonIds);
         Map<Long, League> leagues =
                 leagueRepository
                         .findAllById(seasons.stream().map(Season::getLeagueId).collect(Collectors.toSet()))
                         .stream()
                         .collect(Collectors.toMap(League::getId, Function.identity()));
-        Map<Long, SeasonInLeague> seasonsById = seasons.stream()
+        return seasons.stream()
                 .collect(Collectors.toMap(
                         Season::getId, season -> new SeasonInLeague(season, leagues.get(season.getLeagueId()))));
+    }
+
+    Map<Long, TeamInLeague> findTeams(Collection<Long> teamIds) {
+        List<LeagueTeam> teams = teamRepository.findAllById(teamIds);
+        Map<Long, SeasonInLeague> seasons =
+                findSeasons(teams.stream().map(LeagueTeam::getSeasonId).collect(Collectors.toSet()));
         return teams.stream()
                 .collect(Collectors.toMap(
-                        LeagueTeam::getId, team -> new TeamInLeague(team, seasonsById.get(team.getSeasonId()))));
+                        LeagueTeam::getId, team -> new TeamInLeague(team, seasons.get(team.getSeasonId()))));
     }
 
     private League lockedLeague(Long leagueId) {
@@ -94,10 +99,14 @@ class LeagueTeams {
         }
     }
 
-    record TeamInLeague(LeagueTeam team, SeasonInLeague in) {
+    record TeamInLeague(LeagueTeam team, SeasonInLeague season) {
+
+        Long leagueId() {
+            return season.league().getId();
+        }
 
         boolean isOpen() {
-            return in.isOpen() && team.getArchivedAt() == null;
+            return season.isOpen() && team.getArchivedAt() == null;
         }
 
         void requireOpen() {
@@ -107,7 +116,11 @@ class LeagueTeams {
         }
 
         PermissionResource resource() {
-            return LeaguePermissionContext.teamResource(team.getId(), in.league());
+            return LeaguePermissionContext.teamResource(team.getId(), season.league());
+        }
+
+        PermissionResource resourceOf(LeagueTeamPlayer player) {
+            return LeaguePermissionContext.teamPlayerResource(player, leagueId());
         }
     }
 }

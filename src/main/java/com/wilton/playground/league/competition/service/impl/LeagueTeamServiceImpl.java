@@ -12,7 +12,6 @@ import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.LeagueTeamPlayer;
-import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.repository.LeagueOfTeamRow;
 import com.wilton.playground.league.competition.repository.LeagueTeamPlayerRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
@@ -25,8 +24,8 @@ import com.wilton.playground.league.competition.service.dto.CreateLeagueTeamRequ
 import com.wilton.playground.league.competition.service.dto.DeleteLeagueTeamResult;
 import com.wilton.playground.league.competition.service.dto.PlayerInSeason;
 import com.wilton.playground.league.competition.service.dto.UpdateLeagueTeamRequest;
-import com.wilton.playground.league.competition.service.impl.LeagueTeams.SeasonInLeague;
-import com.wilton.playground.league.competition.service.impl.LeagueTeams.TeamInLeague;
+import com.wilton.playground.league.competition.service.impl.LeagueSeasons.SeasonInLeague;
+import com.wilton.playground.league.competition.service.impl.LeagueSeasons.TeamInLeague;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
 import com.wilton.playground.league.shared.domain.Membership;
 import com.wilton.playground.league.shared.repository.MembershipRepository;
@@ -64,7 +63,7 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
     private final SeasonRepository seasonRepository;
     private final MembershipRepository membershipRepository;
     private final GameSideRepository gameSideRepository;
-    private final LeagueTeams leagueTeams;
+    private final LeagueSeasons leagueSeasons;
     private final SeasonDivisions seasonDivisions;
     private final LeaguePermissionContext permissionContext;
     private final GameEventPublisher gameEventPublisher;
@@ -76,7 +75,7 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
             SeasonRepository seasonRepository,
             MembershipRepository membershipRepository,
             GameSideRepository gameSideRepository,
-            LeagueTeams leagueTeams,
+            LeagueSeasons leagueSeasons,
             SeasonDivisions seasonDivisions,
             LeaguePermissionContext permissionContext,
             GameEventPublisher gameEventPublisher) {
@@ -85,7 +84,7 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
         this.seasonRepository = seasonRepository;
         this.membershipRepository = membershipRepository;
         this.gameSideRepository = gameSideRepository;
-        this.leagueTeams = leagueTeams;
+        this.leagueSeasons = leagueSeasons;
         this.seasonDivisions = seasonDivisions;
         this.permissionContext = permissionContext;
         this.gameEventPublisher = gameEventPublisher;
@@ -117,8 +116,7 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
     @Override
     @Transactional
     public LeagueTeam updateTeam(UpdateLeagueTeamRequest request, PlaygroundPrincipal principal) {
-        LeagueTeam team = lockForChange(request.teamId(), PlaygroundResourceAction.UPDATE, principal)
-                .team();
+        LeagueTeam team = lockForChange(request.teamId(), PlaygroundResourceAction.UPDATE, principal);
         callIfNotOmittedRejectNull(request.name(), name -> team.setName(accepted(name)), "name");
         callIfNotOmitted(request.color(), team::setColor);
         callIfNotOmitted(request.divisionId(), divisionId -> moveTo(divisionId, team));
@@ -143,8 +141,7 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
     @Override
     @Transactional
     public DeleteLeagueTeamResult deleteTeam(Long teamId, PlaygroundPrincipal principal) {
-        LeagueTeam team = lockForChange(teamId, PlaygroundResourceAction.DELETE, principal)
-                .team();
+        LeagueTeam team = lockForChange(teamId, PlaygroundResourceAction.DELETE, principal);
         if (gameSideRepository.countByLeagueTeamId(teamId) == 0) {
             teamRepository.delete(team);
             return new DeleteLeagueTeamResult.HardDeleted(teamId);
@@ -160,14 +157,14 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
         SeasonInLeague to = lockSeasonForNewTeams(toSeasonId, principal);
         to.requireOpen();
         Long leagueId = to.league().getId();
-        Season from = seasonRepository
-                .findByIdAndLeagueId(fromSeasonId, leagueId)
-                .orElseThrow(() -> new SeasonNotFoundException(fromSeasonId));
+        if (seasonRepository.findByIdAndLeagueId(fromSeasonId, leagueId).isEmpty()) {
+            throw new SeasonNotFoundException(fromSeasonId);
+        }
 
         Set<String> namesThere = teamRepository.findBySeasonIdAndArchivedAtIsNull(toSeasonId).stream()
                 .map(team -> inAnyCase(team.getName()))
                 .collect(Collectors.toSet());
-        List<LeagueTeam> missing = teamRepository.findBySeasonIdAndArchivedAtIsNull(from.getId()).stream()
+        List<LeagueTeam> missing = teamRepository.findBySeasonIdAndArchivedAtIsNull(fromSeasonId).stream()
                 .filter(team -> !namesThere.contains(inAnyCase(team.getName())))
                 .sorted(Comparator.comparing(LeagueTeam::getId))
                 .toList();
@@ -239,7 +236,7 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
     }
 
     private Map<LeagueTeamQuestion, PermissionActionsOnResource> possible(Set<LeagueTeamQuestion> questions) {
-        Map<Long, TeamInLeague> teams = leagueTeams.find(
+        Map<Long, TeamInLeague> teams = leagueSeasons.findTeams(
                 questions.stream().map(LeagueTeamQuestion::teamId).collect(Collectors.toSet()));
         Set<Long> toMove = questions.stream()
                 .filter(question -> question.action() == LeagueTeamAction.MOVE)
@@ -252,15 +249,16 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
             TeamInLeague team = teams.get(question.teamId());
             boolean staysInItsDivision =
                     question.action() == LeagueTeamAction.MOVE && withAComingGame.contains(question.teamId());
-            if (team != null && team.isOpen() && !staysInItsDivision) {
-                PlaygroundResourceAction action =
-                        switch (question.action()) {
-                            case UPDATE, MOVE -> PlaygroundResourceAction.UPDATE;
-                            case DELETE -> PlaygroundResourceAction.DELETE;
-                            case ADD_PLAYER -> PlaygroundResourceAction.ADD;
-                        };
-                requests.put(question, new PermissionActionsOnResource(team.resource(), action));
+            if (team == null || !team.isOpen() || staysInItsDivision) {
+                continue;
             }
+            PlaygroundResourceAction action =
+                    switch (question.action()) {
+                        case UPDATE, MOVE -> PlaygroundResourceAction.UPDATE;
+                        case DELETE -> PlaygroundResourceAction.DELETE;
+                        case ADD_PLAYER -> PlaygroundResourceAction.ADD;
+                    };
+            requests.put(question, new PermissionActionsOnResource(team.resource(), action));
         }
         return requests;
     }
@@ -317,7 +315,7 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
     }
 
     private SeasonInLeague lockSeasonForNewTeams(Long seasonId, PlaygroundPrincipal principal) {
-        SeasonInLeague season = leagueTeams.lockSeason(seasonId);
+        SeasonInLeague season = leagueSeasons.lockSeason(seasonId);
         permissionContext.assertAllowed(
                 principal,
                 LeaguePermissionContext.teamResource(null, season.league()),
@@ -325,11 +323,11 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
         return season;
     }
 
-    private TeamInLeague lockForChange(Long teamId, PlaygroundResourceAction action, PlaygroundPrincipal principal) {
-        TeamInLeague team = leagueTeams.lock(teamId);
+    private LeagueTeam lockForChange(Long teamId, PlaygroundResourceAction action, PlaygroundPrincipal principal) {
+        TeamInLeague team = leagueSeasons.lockTeam(teamId);
         permissionContext.assertAllowed(principal, team.resource(), action);
         team.requireOpen();
-        return team;
+        return team.team();
     }
 
     private static String accepted(String name) {

@@ -10,10 +10,11 @@ import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.LeagueTeamPlayer;
 import com.wilton.playground.league.competition.repository.LeagueTeamPlayerRepository;
+import com.wilton.playground.league.competition.service.LeagueTeamPlayerAction;
 import com.wilton.playground.league.competition.service.LeagueTeamPlayerQuestion;
 import com.wilton.playground.league.competition.service.LeagueTeamPlayerService;
 import com.wilton.playground.league.competition.service.dto.AddTeamPlayerRequest;
-import com.wilton.playground.league.competition.service.impl.LeagueTeams.TeamInLeague;
+import com.wilton.playground.league.competition.service.impl.LeagueSeasons.TeamInLeague;
 import com.wilton.playground.league.shared.domain.Membership;
 import com.wilton.playground.league.shared.domain.MembershipEndReason;
 import com.wilton.playground.league.shared.repository.MembershipRepository;
@@ -39,7 +40,7 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
     private final LeagueTeamPlayerRepository playerRepository;
     private final MembershipRepository membershipRepository;
     private final MembershipService membershipService;
-    private final LeagueTeams leagueTeams;
+    private final LeagueSeasons leagueSeasons;
     private final LeaguePermissionContext permissionContext;
     private final GameEventPublisher gameEventPublisher;
 
@@ -48,13 +49,13 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
             LeagueTeamPlayerRepository playerRepository,
             MembershipRepository membershipRepository,
             MembershipService membershipService,
-            LeagueTeams leagueTeams,
+            LeagueSeasons leagueSeasons,
             LeaguePermissionContext permissionContext,
             GameEventPublisher gameEventPublisher) {
         this.playerRepository = playerRepository;
         this.membershipRepository = membershipRepository;
         this.membershipService = membershipService;
-        this.leagueTeams = leagueTeams;
+        this.leagueSeasons = leagueSeasons;
         this.permissionContext = permissionContext;
         this.gameEventPublisher = gameEventPublisher;
     }
@@ -62,7 +63,7 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
     @Override
     @Transactional
     public LeagueTeamPlayer addPlayer(AddTeamPlayerRequest request, PlaygroundPrincipal principal) {
-        TeamInLeague team = leagueTeams.lock(request.teamId());
+        TeamInLeague team = leagueSeasons.lockTeam(request.teamId());
         permissionContext.assertAllowed(principal, team.resource(), PlaygroundResourceAction.ADD);
         return request.name() == null
                 ? addMember(team, request.memberId(), principal)
@@ -71,15 +72,15 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
 
     private LeagueTeamPlayer addTypedName(
             TeamInLeague team, AddTeamPlayerRequest request, PlaygroundPrincipal principal) {
-        Long leagueId = team.in().league().getId();
-        Optional<Membership> added = membershipRepository.findByCommunityIdAndRequestId(leagueId, request.requestId());
+        Optional<Membership> added =
+                membershipRepository.findByCommunityIdAndRequestId(team.leagueId(), request.requestId());
         if (added.isPresent()) {
             return playerOn(team, playersInSeason(team, added.get().getPerson()))
                     .orElseThrow(WrongStateException::new);
         }
         team.requireOpen();
         Membership member = membershipService.createTypedNameUnchecked(
-                leagueId, request.name(), request.requestId(), principal.id());
+                team.leagueId(), request.name(), request.requestId(), principal.id());
         return join(team, member.getPerson());
     }
 
@@ -87,8 +88,7 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
         team.requireOpen();
         Person person = membershipRepository
                 .findByIdAndEndedAtIsNull(memberId)
-                .filter(member ->
-                        member.getCommunityId().equals(team.in().league().getId()))
+                .filter(member -> member.getCommunityId().equals(team.leagueId()))
                 .map(Membership::getPerson)
                 .orElseThrow(() -> new ResourceNotFoundException("Member", "id", memberId));
         List<LeagueTeamPlayer> inSeason = playersInSeason(team, person);
@@ -96,8 +96,8 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
         if (already.isPresent()) {
             return already.get();
         }
-        inSeason.forEach(
-                onAnotherTeam -> requireAllowed(team, onAnotherTeam, PlaygroundResourceAction.MOVE, principal));
+        inSeason.forEach(onAnotherTeam -> permissionContext.assertAllowed(
+                principal, team.resourceOf(onAnotherTeam), PlaygroundResourceAction.MOVE));
         return join(team, person);
     }
 
@@ -106,7 +106,7 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
     public void removePlayer(Long teamPlayerId, PlaygroundPrincipal principal) {
         TeamInLeague team = lockTeamOf(teamPlayerId);
         LeagueTeamPlayer player = activePlayer(teamPlayerId);
-        requireAllowed(team, player, PlaygroundResourceAction.REMOVE, principal);
+        permissionContext.assertAllowed(principal, team.resourceOf(player), PlaygroundResourceAction.REMOVE);
         team.requireOpen();
         end(player, principal);
     }
@@ -116,12 +116,13 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
     public LeagueTeamPlayer movePlayer(Long teamPlayerId, Long teamId, PlaygroundPrincipal principal) {
         TeamInLeague from = lockTeamOf(teamPlayerId);
         LeagueTeamPlayer player = activePlayer(teamPlayerId);
-        requireAllowed(from, player, PlaygroundResourceAction.MOVE, principal);
+        permissionContext.assertAllowed(principal, from.resourceOf(player), PlaygroundResourceAction.MOVE);
         from.requireOpen();
         if (player.getTeamId().equals(teamId)) {
             return player;
         }
-        TeamInLeague to = Optional.ofNullable(leagueTeams.find(Set.of(teamId)).get(teamId))
+        TeamInLeague to = Optional.ofNullable(
+                        leagueSeasons.findTeams(Set.of(teamId)).get(teamId))
                 .filter(team -> team.team().getSeasonId().equals(from.team().getSeasonId()))
                 .orElseThrow(InvalidRequestException::new);
         to.requireOpen();
@@ -134,7 +135,7 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
     public LeagueTeam makeCaptain(Long teamPlayerId, PlaygroundPrincipal principal) {
         TeamInLeague team = lockTeamOf(teamPlayerId);
         LeagueTeamPlayer player = activePlayer(teamPlayerId);
-        requireAllowed(team, player, PlaygroundResourceAction.MAKE_CAPTAIN, principal);
+        permissionContext.assertAllowed(principal, team.resourceOf(player), PlaygroundResourceAction.MAKE_CAPTAIN);
         team.requireOpen();
         if (player.getUserId() == null) {
             throw new InvalidRequestException();
@@ -169,32 +170,31 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
                         .collect(Collectors.toSet()))
                 .stream()
                 .collect(Collectors.toMap(LeagueTeamPlayer::getId, Function.identity()));
-        Map<Long, TeamInLeague> teams = leagueTeams.find(
+        Map<Long, TeamInLeague> teams = leagueSeasons.findTeams(
                 players.values().stream().map(LeagueTeamPlayer::getTeamId).collect(Collectors.toSet()));
+
         Map<LeagueTeamPlayerQuestion, PermissionActionsOnResource> requests = new HashMap<>();
         for (LeagueTeamPlayerQuestion question : questions) {
             LeagueTeamPlayer player = players.get(question.teamPlayerId());
-            if (player == null || !teams.get(player.getTeamId()).isOpen()) {
+            if (player == null || !isPossible(question.action(), player)) {
                 continue;
             }
-            PlaygroundResourceAction action =
-                    switch (question.action()) {
-                        case REMOVE -> PlaygroundResourceAction.REMOVE;
-                        case MOVE -> PlaygroundResourceAction.MOVE;
-                        case MAKE_CAPTAIN ->
-                            player.getUserId() == null || player.isCaptain()
-                                    ? null
-                                    : PlaygroundResourceAction.MAKE_CAPTAIN;
-                    };
-            if (action != null) {
-                Long leagueId = teams.get(player.getTeamId()).in().league().getId();
-                requests.put(
-                        question,
-                        new PermissionActionsOnResource(
-                                LeaguePermissionContext.teamPlayerResource(player, leagueId), action));
+            TeamInLeague team = teams.get(player.getTeamId());
+            if (team.isOpen()) {
+                PlaygroundResourceAction action =
+                        switch (question.action()) {
+                            case REMOVE -> PlaygroundResourceAction.REMOVE;
+                            case MOVE -> PlaygroundResourceAction.MOVE;
+                            case MAKE_CAPTAIN -> PlaygroundResourceAction.MAKE_CAPTAIN;
+                        };
+                requests.put(question, new PermissionActionsOnResource(team.resourceOf(player), action));
             }
         }
         return requests;
+    }
+
+    private static boolean isPossible(LeagueTeamPlayerAction action, LeagueTeamPlayer player) {
+        return action != LeagueTeamPlayerAction.MAKE_CAPTAIN || (player.getUserId() != null && !player.isCaptain());
     }
 
     @Override
@@ -212,7 +212,7 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
     }
 
     private TeamInLeague lockTeamOf(Long teamPlayerId) {
-        return leagueTeams.lock(
+        return leagueSeasons.lockTeam(
                 playerRepository.findTeamIdById(teamPlayerId).orElseThrow(() -> notFound(teamPlayerId)));
     }
 
@@ -242,18 +242,6 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
             gameEventPublisher.pushRoleLost(player.getUserId());
         }
         principal.attributes().clear();
-    }
-
-    private void requireAllowed(
-            TeamInLeague team,
-            LeagueTeamPlayer player,
-            PlaygroundResourceAction action,
-            PlaygroundPrincipal principal) {
-        permissionContext.assertAllowed(
-                principal,
-                LeaguePermissionContext.teamPlayerResource(
-                        player, team.in().league().getId()),
-                action);
     }
 
     private static ResourceNotFoundException notFound(Long teamPlayerId) {
