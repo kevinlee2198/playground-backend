@@ -91,7 +91,7 @@ class CommunityActionsImpl implements CommunityActions {
             if (rule.possibleNow().test(state)) {
                 PermissionResource resource =
                         switch (rule) {
-                            case UPDATE -> permissionContext.communityResource(community);
+                            case UPDATE, ADD_GAME -> permissionContext.communityResource(community);
                             case ADD_MEMBER ->
                                 LeaguePermissionContext.membershipResource(community.getId(), null, null);
                             case INVITE ->

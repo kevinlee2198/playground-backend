@@ -60,6 +60,11 @@ enum GroupAction {
   ADD_MEMBER
   """Invite people and share the link, for its administrators. False once it is archived."""
   INVITE
+  """
+  Plan a game in this Group with createGame, add a played one with logGame, and move an own game in with updateGame. For
+  every member. False once it is archived.
+  """
+  ADD_GAME
   """False for who is not a member, and for the only administrator."""
   LEAVE
 }

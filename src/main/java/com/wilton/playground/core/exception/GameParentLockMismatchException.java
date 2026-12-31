@@ -1,8 +1,10 @@
 package com.wilton.playground.core.exception;
 
-public class GameParentLockMismatchException extends RuntimeException {
+import com.wilton.playground.common.exception.RefusedException;
 
-    public GameParentLockMismatchException(Long gameId) {
-        super("Game " + gameId + " is not in the parent lock taken for it");
+public class GameParentLockMismatchException extends RefusedException {
+
+    public GameParentLockMismatchException() {
+        super("The game moved to another group just now");
     }
 }

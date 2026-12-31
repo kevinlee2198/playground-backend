@@ -108,6 +108,7 @@ class GameServiceImpl implements GameService {
     private final GameMover gameMover;
     private final GameAnswers gameAnswers;
     private final GameLeagueTeams gameLeagueTeams;
+    private final GroupGames groupGames;
 
     @Autowired
     GameServiceImpl(
@@ -128,7 +129,8 @@ class GameServiceImpl implements GameService {
             GameActions gameActions,
             GameMover gameMover,
             GameAnswers gameAnswers,
-            GameLeagueTeams gameLeagueTeams) {
+            GameLeagueTeams gameLeagueTeams,
+            GroupGames groupGames) {
         this.entityManager = entityManager;
         this.gameRepository = gameRepository;
         this.permissionService = permissionService;
@@ -147,6 +149,7 @@ class GameServiceImpl implements GameService {
         this.gameMover = gameMover;
         this.gameAnswers = gameAnswers;
         this.gameLeagueTeams = gameLeagueTeams;
+        this.groupGames = groupGames;
     }
 
     @Override
@@ -417,7 +420,9 @@ class GameServiceImpl implements GameService {
             }
         }
 
+        groupGames.requireMayAddTo(request.getGroupId(), principal);
         Game savedGame = gameCreation.create(request, principal.id());
+        groupGames.requireMayOpenToOthers(savedGame, principal);
         if (savedGame.getSeasonId() == null && savedGame.getGroupId() == null) {
             gameAnswers.putMakerIn(savedGame, principal.id());
         }
@@ -428,7 +433,7 @@ class GameServiceImpl implements GameService {
     @Transactional
     public Game updateGame(UpdateGameRequest request, PlaygroundPrincipal principal) {
         LockedGame locked = gameWriteGate
-                .lockForWrite(request.getId())
+                .lockForWrite(request.getId(), request.getGroupId().value())
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", request.getId()));
         Game game = locked.game();
         requireReadable(game, principal);
@@ -437,6 +442,7 @@ class GameServiceImpl implements GameService {
             gameActions.require(
                     Set.of(GameQuestion.ofGame(request.getId(), GameAction.SET_VISIBILITY)), locked, principal);
         }
+        callIfNotOmitted(request.getGroupId(), groupId -> groupGames.requireMayMove(locked, groupId, principal));
         if (game.isRecorded()) {
             requireRecordedGameEditable(request);
         }
@@ -468,6 +474,7 @@ class GameServiceImpl implements GameService {
             game.setPlaces(places);
         });
         callIfNotOmitted(request.getKind(), kind -> changeKind(game, kind));
+        callIfNotOmitted(request.getGroupId(), groupId -> GroupGames.move(game, groupId));
 
         Game saved = gameRepository.save(game);
         if (metadataChanged.get() || !GameDetails.of(game).equals(before)) {
@@ -507,7 +514,8 @@ class GameServiceImpl implements GameService {
             StatEntryMode statEntryMode,
             String description,
             Integer places,
-            GameKind kind) {
+            GameKind kind,
+            Long groupId) {
 
         static GameDetails of(Game game) {
             return new GameDetails(
@@ -518,7 +526,8 @@ class GameServiceImpl implements GameService {
                     game.getStatEntryMode(),
                     game.getDescription(),
                     game.getPlaces(),
-                    game.getKind());
+                    game.getKind(),
+                    game.getGroupId());
         }
     }
 

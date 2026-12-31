@@ -71,6 +71,15 @@ class CommunityRulesTest {
         }
 
         @Test
+        void addingAGame_isForAGroupThatIsNotArchived() {
+            CommunityRule rule = CommunityRules.ruleFor(GroupAction.ADD_GAME);
+
+            assertThat(rule.policyActions()).containsExactly(PlaygroundResourceAction.ADD_GAME);
+            assertThat(possible(rule, new CommunityState(false, false, false))).isTrue();
+            assertThat(possible(rule, new CommunityState(true, true, false))).isFalse();
+        }
+
+        @Test
         void leaving_isAskedOfThePolicy_asLeaving() {
             assertThat(CommunityRule.LEAVE.policyActions()).containsExactly(PlaygroundResourceAction.LEAVE);
         }

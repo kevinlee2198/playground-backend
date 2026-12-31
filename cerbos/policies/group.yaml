@@ -15,6 +15,7 @@ resourcePolicy:
     - actions:
         - read
         - list
+        - add_game
       effect: EFFECT_ALLOW
       derivedRoles:
         - community_member

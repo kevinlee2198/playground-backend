@@ -13,6 +13,7 @@ import java.util.stream.Stream;
 record GameState(
         GameStatus status,
         boolean recorded,
+        boolean ofSeries,
         boolean inLeague,
         boolean closedByItsLeague,
         boolean begun,
