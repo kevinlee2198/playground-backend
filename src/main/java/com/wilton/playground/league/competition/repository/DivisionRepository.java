@@ -17,6 +17,8 @@ public interface DivisionRepository extends JpaRepository<Division, Long> {
 
     long countBySeasonId(Long seasonId);
 
+    boolean existsByIdAndSeasonId(Long id, Long seasonId);
+
     @Query("select d from Division d where d.seasonId = :seasonId and lower(d.name) = lower(:name)")
     Optional<Division> findByNameInAnyCase(@Param("seasonId") Long seasonId, @Param("name") String name);
 

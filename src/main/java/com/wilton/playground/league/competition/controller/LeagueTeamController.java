@@ -77,7 +77,8 @@ class LeagueTeamController {
     public Object createLeagueTeam(
             @Argument CreateLeagueTeamInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         LeagueTeam team = leagueTeamService.createTeam(
-                new CreateLeagueTeamRequest(input.requestId(), input.seasonId(), input.name(), input.color()),
+                new CreateLeagueTeamRequest(
+                        input.requestId(), input.seasonId(), input.name(), input.color(), input.divisionId()),
                 principal);
         return new CreateLeagueTeamResponseGraphQLDto(toTeamDto(team));
     }
@@ -87,7 +88,8 @@ class LeagueTeamController {
     public Object updateLeagueTeam(
             @Argument UpdateLeagueTeamInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         LeagueTeam team = leagueTeamService.updateTeam(
-                new UpdateLeagueTeamRequest(input.teamId(), input.name(), input.color()), principal);
+                new UpdateLeagueTeamRequest(input.teamId(), input.name(), input.color(), input.divisionId()),
+                principal);
         return new UpdateLeagueTeamResponseGraphQLDto(toTeamDto(team));
     }
 

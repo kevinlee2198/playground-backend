@@ -39,8 +39,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class DivisionServiceImpl implements DivisionService {
 
-    private static final int MAX_DIVISIONS_IN_A_SEASON = 20;
-
     private final DivisionRepository divisionRepository;
     private final LeagueTeamRepository teamRepository;
     private final SeasonRepository seasonRepository;
@@ -85,7 +83,7 @@ class DivisionServiceImpl implements DivisionService {
         if (divisionRepository.findByNameInAnyCase(seasonId, name).isPresent()) {
             throw new DuplicateException();
         }
-        if (divisionRepository.countBySeasonId(seasonId) >= MAX_DIVISIONS_IN_A_SEASON) {
+        if (divisionRepository.countBySeasonId(seasonId) >= SeasonDivisions.MAX_IN_A_SEASON) {
             throw new SizeException();
         }
 

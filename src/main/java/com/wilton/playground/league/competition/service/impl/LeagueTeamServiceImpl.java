@@ -4,6 +4,7 @@ import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitt
 import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmittedRejectNull;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
@@ -17,6 +18,7 @@ import com.wilton.playground.league.competition.repository.LeagueTeamPlayerRepos
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.competition.repository.TeamOfPlayerRow;
+import com.wilton.playground.league.competition.service.LeagueTeamAction;
 import com.wilton.playground.league.competition.service.LeagueTeamQuestion;
 import com.wilton.playground.league.competition.service.LeagueTeamService;
 import com.wilton.playground.league.competition.service.dto.CreateLeagueTeamRequest;
@@ -63,6 +65,7 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
     private final MembershipRepository membershipRepository;
     private final GameSideRepository gameSideRepository;
     private final LeagueTeams leagueTeams;
+    private final SeasonDivisions seasonDivisions;
     private final LeaguePermissionContext permissionContext;
     private final GameEventPublisher gameEventPublisher;
 
@@ -74,6 +77,7 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
             MembershipRepository membershipRepository,
             GameSideRepository gameSideRepository,
             LeagueTeams leagueTeams,
+            SeasonDivisions seasonDivisions,
             LeaguePermissionContext permissionContext,
             GameEventPublisher gameEventPublisher) {
         this.teamRepository = teamRepository;
@@ -82,6 +86,7 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
         this.membershipRepository = membershipRepository;
         this.gameSideRepository = gameSideRepository;
         this.leagueTeams = leagueTeams;
+        this.seasonDivisions = seasonDivisions;
         this.permissionContext = permissionContext;
         this.gameEventPublisher = gameEventPublisher;
     }
@@ -102,6 +107,8 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
         team.setRequestId(request.requestId());
         team.setName(accepted(request.name()));
         team.setColor(request.color());
+        seasonDivisions.requireInSeason(request.divisionId(), request.seasonId());
+        team.setDivisionId(request.divisionId());
         LeagueTeam saved = teamRepository.save(team);
         log.debug("LeagueTeam {} created in season {}", saved.getId(), request.seasonId());
         return saved;
@@ -110,11 +117,27 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
     @Override
     @Transactional
     public LeagueTeam updateTeam(UpdateLeagueTeamRequest request, PlaygroundPrincipal principal) {
-        TeamInLeague locked = lockForChange(request.teamId(), PlaygroundResourceAction.UPDATE, principal);
-        LeagueTeam team = locked.team();
+        LeagueTeam team = lockForChange(request.teamId(), PlaygroundResourceAction.UPDATE, principal)
+                .team();
         callIfNotOmittedRejectNull(request.name(), name -> team.setName(accepted(name)), "name");
         callIfNotOmitted(request.color(), team::setColor);
+        callIfNotOmitted(request.divisionId(), divisionId -> moveTo(divisionId, team));
         return teamRepository.save(team);
+    }
+
+    private void moveTo(Long divisionId, LeagueTeam team) {
+        if (Objects.equals(divisionId, team.getDivisionId())) {
+            return;
+        }
+        seasonDivisions.requireInSeason(divisionId, team.getSeasonId());
+        if (!withAComingGame(Set.of(team.getId())).isEmpty()) {
+            throw new WrongStateException();
+        }
+        team.setDivisionId(divisionId);
+    }
+
+    private Set<Long> withAComingGame(Set<Long> teamIds) {
+        return gameSideRepository.findLeagueTeamIdsWithAComingGame(teamIds, Instant.now());
     }
 
     @Override
@@ -148,13 +171,18 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
                 .filter(team -> !namesThere.contains(inAnyCase(team.getName())))
                 .sorted(Comparator.comparing(LeagueTeam::getId))
                 .toList();
+        if (missing.isEmpty()) {
+            return List.of();
+        }
 
+        Map<Long, Long> divisionIdByOldId = seasonDivisions.copy(fromSeasonId, toSeasonId);
         Map<Long, LeagueTeam> copyByTeamId = new LinkedHashMap<>();
         for (LeagueTeam team : missing) {
             LeagueTeam copy = new LeagueTeam();
             copy.setSeasonId(toSeasonId);
             copy.setName(team.getName());
             copy.setColor(team.getColor());
+            copy.setDivisionId(divisionIdByOldId.get(team.getDivisionId()));
             copyByTeamId.put(team.getId(), teamRepository.save(copy));
         }
         copyPlayers(copyByTeamId, leagueId);
@@ -213,13 +241,21 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
     private Map<LeagueTeamQuestion, PermissionActionsOnResource> possible(Set<LeagueTeamQuestion> questions) {
         Map<Long, TeamInLeague> teams = leagueTeams.find(
                 questions.stream().map(LeagueTeamQuestion::teamId).collect(Collectors.toSet()));
+        Set<Long> toMove = questions.stream()
+                .filter(question -> question.action() == LeagueTeamAction.MOVE)
+                .map(LeagueTeamQuestion::teamId)
+                .collect(Collectors.toSet());
+        Set<Long> withAComingGame = toMove.isEmpty() ? Set.of() : withAComingGame(toMove);
+
         Map<LeagueTeamQuestion, PermissionActionsOnResource> requests = new HashMap<>();
         for (LeagueTeamQuestion question : questions) {
             TeamInLeague team = teams.get(question.teamId());
-            if (team != null && team.isOpen()) {
+            boolean staysInItsDivision =
+                    question.action() == LeagueTeamAction.MOVE && withAComingGame.contains(question.teamId());
+            if (team != null && team.isOpen() && !staysInItsDivision) {
                 PlaygroundResourceAction action =
                         switch (question.action()) {
-                            case UPDATE -> PlaygroundResourceAction.UPDATE;
+                            case UPDATE, MOVE -> PlaygroundResourceAction.UPDATE;
                             case DELETE -> PlaygroundResourceAction.DELETE;
                             case ADD_PLAYER -> PlaygroundResourceAction.ADD;
                         };

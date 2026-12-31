@@ -400,6 +400,7 @@ class TeamPlayersIntegrationTest extends AbstractFollowIntegrationTest {
                 .document("""
                         { league(idOrSlug: %s) { teams(seasonId: %s, first: 20) { edges { node {
                           can(action: ADD_PLAYER)
+                          canMove: can(action: MOVE)
                           captain { id }
                           players { person { name user { id } } member { id } can(action: MOVE) }
                         } } } } }

@@ -26,6 +26,11 @@ enum LeagueTeamAction {
   UPDATE
   """Delete it, for the same admins."""
   DELETE
+  """
+  Put it into another Division or into none, for the same admins. False while it has a coming Game that is not
+  cancelled.
+  """
+  MOVE
   """Put somebody on it, for the same admins and for its captain."""
   ADD_PLAYER
 }
@@ -62,6 +67,8 @@ input CreateLeagueTeamInput {
   """Spaces around it are left out."""
   name: String!
   color: String
+  """A Division of the Season."""
+  divisionId: ID
 }
 
 """What is left out stays as it is."""
@@ -71,6 +78,8 @@ input UpdateLeagueTeamInput {
   name: String
   """Null for a team without a color."""
   color: String
+  """A Division of the team's Season. Null takes the team out of its Division."""
+  divisionId: ID
 }
 
 type CreateLeagueTeamResponse {
@@ -107,12 +116,14 @@ union CopyTeamsResult = CopyTeamsResponse | RefusedError
 extend type Mutation {
   """
   Creates a team in a Season. League admins only.
-  Refused once the Season is over or the League is archived. An empty name must be fixed.
+  Refused once the Season is over or the League is archived. An empty name and a Division of another Season must be
+  fixed.
   """
   createLeagueTeam(input: CreateLeagueTeamInput!): CreateLeagueTeamResult!
   """
-  Changes a team's name and color. League admins only.
-  Refused once the team or the League is archived or the Season is over. An empty name must be fixed.
+  Changes a team's name, color and Division. League admins only. A team that changes its Division keeps its record.
+  Refused once the team or the League is archived or the Season is over, and into another Division while the team has a
+  coming Game that is not cancelled. An empty name and a Division of another Season must be fixed.
   """
   updateLeagueTeam(input: UpdateLeagueTeamInput!): UpdateLeagueTeamResult!
   """
@@ -123,8 +134,10 @@ extend type Mutation {
   """
   Makes the teams of one Season anew in another Season of the same League, with everybody who is on them now and with
   their captains. League admins only. A team whose name the other Season has already, in whatever case, is left out, so
-  sending it again makes nothing twice. Who left the League is not copied.
-  Refused once the Season to copy to is over or the League is archived.
+  sending it again makes nothing twice. Who left the League is not copied. Divisions that the other Season does not have
+  by their name are made too, in the same order.
+  Refused once the Season to copy to is over or the League is archived, and as a whole when the Season would get more
+  than 20 Divisions.
   """
   copyTeams(fromSeasonId: ID!, toSeasonId: ID!): CopyTeamsResult!
 }

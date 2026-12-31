@@ -400,6 +400,7 @@ When results are finalized (`gameStatus == FINALIZED`), the game is closed to it
 | Operation | Who Can Do It | GraphQL |
 | --------- | ------------- | ------- |
 | Create a team, change or delete it, copy the teams of another season | An admin | `createLeagueTeam`, `updateLeagueTeam`, `deleteLeagueTeam`, `copyTeams` |
+| Put a team into another division of the season, or into none | An admin, while the team has no coming game that is not cancelled | `updateLeagueTeam` |
 | Put somebody on a team | The team's captain, or an admin | `addTeamPlayer` |
 | Take somebody off a team | The team's captain, an admin, and everybody for themselves | `removeTeamPlayer` |
 | Move somebody to another team of the season | An admin | `moveTeamPlayer` |
