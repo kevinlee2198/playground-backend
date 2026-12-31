@@ -1,5 +1,6 @@
 package com.wilton.playground.core.service;
 
+import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.service.dto.SeriesGameValues;
 import com.wilton.playground.user.domain.Person;
 import java.time.LocalDate;
@@ -35,8 +36,9 @@ public interface SeriesGameCommands {
     void end(Long seriesId, LocalDate lastDay, Long actorId);
 
     /**
-     * Which of these games, of those that start later than now, differ from their series in a value. A read, for which
-     * no lock is needed.
+     * Which of these games, of those that start later than now, differ from their series in a value. Of a cancelled game
+     * the place does not count, because not everybody may see it. A read, for which no lock is needed.
      */
-    Set<Long> findChangedByHand(Collection<Long> gameIds, Map<Long, SeriesGameValues> valuesBySeriesId);
+    Set<Long> findChangedByHand(
+            Collection<Long> gameIds, Map<Long, SeriesGameValues> valuesBySeriesId, PlaygroundPrincipal viewer);
 }

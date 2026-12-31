@@ -10,6 +10,7 @@ import com.wilton.playground.common.util.TimeZones;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.PlaceTimeZones;
+import com.wilton.playground.core.service.dto.SeriesGameValues;
 import com.wilton.playground.core.service.dto.event.GameMovedEvent;
 import java.time.Duration;
 import java.time.Instant;
@@ -52,7 +53,50 @@ class GameMover {
         });
     }
 
-    void moveTo(Game game, Long actorId, Place place, String timeZone, Instant start, Instant end) {
+    boolean moveWithSeries(
+            Game game, SeriesGameValues before, SeriesGameValues after, String newTimeZone, Long actorId, Instant now) {
+        boolean placeStays = Objects.equals(before.place(), after.place());
+        boolean onlyTheCourtChanges = !placeStays && areEqualExceptForTheCourt(before.place(), after.place());
+        boolean isAtTheSeriesPlace = onlyTheCourtChanges
+                ? Objects.equals(game.getPlace(), before.place())
+                : areEqualExceptForTheCourt(game.getPlace(), before.place());
+        Instant oldStart = game.getStartDate();
+        boolean isAtTheSeriesTime = oldStart.equals(before.startOn(game.getSourceOccurrenceDate(), game.getTimeZone()));
+        boolean placeFollows = !placeStays && isAtTheSeriesPlace;
+        boolean timeZoneFollows =
+                newTimeZone != null && isAtTheSeriesPlace && (placeFollows || placeStays && isAtTheSeriesTime);
+
+        String timeZone = timeZoneFollows ? newTimeZone : game.getTimeZone();
+        Instant start = oldStart;
+        if (isAtTheSeriesTime) {
+            start = after.startOn(game.getSourceOccurrenceDate(), timeZone);
+        } else if (timeZoneFollows) {
+            start = TimeZones.momentOf(localStartOf(game), timeZone);
+        }
+        if (!start.isAfter(now)) {
+            start = oldStart;
+            timeZone = placeFollows ? timeZone : game.getTimeZone();
+        }
+        Duration oldDuration = game.getEndDate() == null ? null : Duration.between(oldStart, game.getEndDate());
+        Duration duration = before.duration().equals(oldDuration) ? after.duration() : oldDuration;
+        Instant end = duration == null ? null : start.plus(duration);
+        Place place = placeFollows ? after.place() : game.getPlace();
+
+        if (start.equals(oldStart)
+                && timeZone.equals(game.getTimeZone())
+                && Objects.equals(end, game.getEndDate())
+                && Objects.equals(place, game.getPlace())) {
+            return false;
+        }
+        moveTo(game, actorId, place, timeZone, start, end);
+        return true;
+    }
+
+    private static boolean areEqualExceptForTheCourt(Place one, Place other) {
+        return Objects.equals(Place.atCourt(one, null), Place.atCourt(other, null));
+    }
+
+    private void moveTo(Game game, Long actorId, Place place, String timeZone, Instant start, Instant end) {
         moveAndAnnounce(game, actorId, () -> {
             game.setPlace(place);
             game.setTimeZone(timeZone);

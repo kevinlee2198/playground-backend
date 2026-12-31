@@ -202,7 +202,7 @@ class GameSeriesServiceImpl implements GameSeriesService {
                         .collect(Collectors.toMap(GameSeries::getId, GameSeriesServiceImpl::valuesOf));
         return valuesBySeriesId.isEmpty()
                 ? Set.of()
-                : seriesGameCommands.findChangedByHand(seriesIdsByGameId.keySet(), valuesBySeriesId);
+                : seriesGameCommands.findChangedByHand(seriesIdsByGameId.keySet(), valuesBySeriesId, principal);
     }
 
     private static SeriesGameValues valuesOf(GameSeries series) {

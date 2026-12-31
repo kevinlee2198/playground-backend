@@ -18,10 +18,12 @@ import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameParentLocks;
+import com.wilton.playground.core.service.GamePlaces;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.PlaceTimeZones;
 import com.wilton.playground.core.service.SeriesGameCommands;
+import com.wilton.playground.core.service.Venues;
 import com.wilton.playground.core.service.dto.SeriesGameValues;
 import com.wilton.playground.core.service.dto.event.GameMovedEvent;
 import com.wilton.playground.core.service.dto.sport.BaseballGameMetadataRequest;
@@ -79,6 +81,12 @@ class SeriesGameCommandsImplTest {
     private StandingInvitations standingInvitations;
 
     @Mock
+    private GamePlaces gamePlaces;
+
+    @Mock
+    private Venues venues;
+
+    @Mock
     private GameEventPublisher gameEventPublisher;
 
     @Mock
@@ -99,6 +107,8 @@ class SeriesGameCommandsImplTest {
                 gameMetadataService,
                 gameAnswers,
                 standingInvitations,
+                gamePlaces,
+                venues,
                 gameEventPublisher,
                 applicationEventPublisher,
                 Clock.fixed(NOW, ZoneOffset.UTC));

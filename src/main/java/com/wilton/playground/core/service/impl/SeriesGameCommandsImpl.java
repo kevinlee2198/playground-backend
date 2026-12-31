@@ -2,8 +2,9 @@ package com.wilton.playground.core.service.impl;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.domain.geo.Place;
+import com.wilton.playground.common.domain.geo.PlaceDetails;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.GameLifecycleEvent;
-import com.wilton.playground.common.util.TimeZones;
 import com.wilton.playground.core.domain.ComingGames;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameAnswer;
@@ -14,18 +15,18 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameMetadataService;
+import com.wilton.playground.core.service.GamePlaces;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.SeriesGameCommands;
+import com.wilton.playground.core.service.Venues;
 import com.wilton.playground.core.service.dto.SeriesGameValues;
 import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import com.wilton.playground.user.domain.Person;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -52,6 +53,8 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
     private final GameMetadataService gameMetadataService;
     private final GameAnswers gameAnswers;
     private final StandingInvitations standingInvitations;
+    private final GamePlaces gamePlaces;
+    private final Venues venues;
     private final GameEventPublisher gameEventPublisher;
     private final ApplicationEventPublisher applicationEventPublisher;
     private final Clock clock;
@@ -67,6 +70,8 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
             GameMetadataService gameMetadataService,
             GameAnswers gameAnswers,
             StandingInvitations standingInvitations,
+            GamePlaces gamePlaces,
+            Venues venues,
             GameEventPublisher gameEventPublisher,
             ApplicationEventPublisher applicationEventPublisher) {
         this(
@@ -79,6 +84,8 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
                 gameMetadataService,
                 gameAnswers,
                 standingInvitations,
+                gamePlaces,
+                venues,
                 gameEventPublisher,
                 applicationEventPublisher,
                 Clock.systemUTC());
@@ -94,6 +101,8 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
             GameMetadataService gameMetadataService,
             GameAnswers gameAnswers,
             StandingInvitations standingInvitations,
+            GamePlaces gamePlaces,
+            Venues venues,
             GameEventPublisher gameEventPublisher,
             ApplicationEventPublisher applicationEventPublisher,
             Clock clock) {
@@ -106,6 +115,8 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
         this.gameMetadataService = gameMetadataService;
         this.gameAnswers = gameAnswers;
         this.standingInvitations = standingInvitations;
+        this.gamePlaces = gamePlaces;
+        this.venues = venues;
         this.gameEventPublisher = gameEventPublisher;
         this.applicationEventPublisher = applicationEventPublisher;
         this.clock = clock;
@@ -137,7 +148,7 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
             if (!ComingGames.isComingOrCancelled(game, now)) {
                 continue;
             }
-            boolean moved = move(game, before, after, timeZone, actorId, now);
+            boolean moved = gameMover.moveWithSeries(game, before, after, timeZone, actorId, now);
             boolean placesChanged = changePlaces(game, before, after);
             boolean settingsChanged = changeSettings(locked, before.settings(), after.settings());
             if (moved || placesChanged || settingsChanged) {
@@ -146,46 +157,6 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
                 gameEventPublisher.pushGameChanged(game.getId());
             }
         }
-    }
-
-    private boolean move(
-            Game game, SeriesGameValues before, SeriesGameValues after, String newTimeZone, Long actorId, Instant now) {
-        boolean placeStays = Objects.equals(before.place(), after.place());
-        boolean onlyTheCourtChanges = !placeStays && areEqualExceptForTheCourt(before.place(), after.place());
-        boolean isAtTheSeriesPlace = onlyTheCourtChanges
-                ? Objects.equals(game.getPlace(), before.place())
-                : areEqualExceptForTheCourt(game.getPlace(), before.place());
-        boolean isAtTheSeriesTime = startsAtTheTimeOf(before, game);
-        boolean placeFollows = !placeStays && isAtTheSeriesPlace;
-        boolean timeZoneFollows =
-                newTimeZone != null && isAtTheSeriesPlace && (placeFollows || placeStays && isAtTheSeriesTime);
-
-        Instant oldStart = game.getStartDate();
-        String timeZone = timeZoneFollows ? newTimeZone : game.getTimeZone();
-        Instant start = oldStart;
-        if (isAtTheSeriesTime) {
-            start = startOn(game.getSourceOccurrenceDate(), after, timeZone);
-        } else if (timeZoneFollows) {
-            LocalDateTime clockTime = TimeZones.clockTimeOf(oldStart, game.getTimeZone());
-            start = TimeZones.momentOf(clockTime, timeZone);
-        }
-        if (!start.isAfter(now)) {
-            start = oldStart;
-            timeZone = placeFollows ? timeZone : game.getTimeZone();
-        }
-        Duration oldDuration = durationOf(game);
-        Duration duration = before.duration().equals(oldDuration) ? after.duration() : oldDuration;
-        Instant end = duration == null ? null : start.plus(duration);
-        Place place = placeFollows ? after.place() : game.getPlace();
-
-        boolean changes = !start.equals(oldStart)
-                || !timeZone.equals(game.getTimeZone())
-                || !Objects.equals(end, game.getEndDate())
-                || !Objects.equals(place, game.getPlace());
-        if (changes) {
-            gameMover.moveTo(game, actorId, place, timeZone, start, end);
-        }
-        return changes;
     }
 
     private static boolean changePlaces(Game game, SeriesGameValues before, SeriesGameValues after) {
@@ -257,8 +228,12 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
 
     @Override
     @Transactional(readOnly = true)
-    public Set<Long> findChangedByHand(Collection<Long> gameIds, Map<Long, SeriesGameValues> valuesBySeriesId) {
+    public Set<Long> findChangedByHand(
+            Collection<Long> gameIds, Map<Long, SeriesGameValues> valuesBySeriesId, PlaygroundPrincipal viewer) {
         Instant now = clock.instant();
+        Map<Long, PlaceDetails> places = gamePlaces.placesOf(gameIds, viewer);
+        Map<Place, PlaceDetails> seriesPlaces = venues.detailsOf(
+                valuesBySeriesId.values().stream().map(SeriesGameValues::place).toList());
         Set<Long> changed = new HashSet<>();
         gameRepository.findAllById(gameIds).stream()
                 .filter(game -> ComingGames.isComingOrCancelled(game, now)
@@ -271,35 +246,23 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
                                     .collect(Collectors.toMap(
                                             metadata -> metadata.getId(),
                                             metadata -> GameMetadataRequest.of(metadata)));
-                    games.stream()
-                            .filter(game -> !hasTheValuesOf(
-                                    valuesBySeriesId.get(game.getSourceSeriesId()), game, settings.get(game.getId())))
-                            .forEach(game -> changed.add(game.getId()));
+                    for (Game game : games) {
+                        SeriesGameValues series = valuesBySeriesId.get(game.getSourceSeriesId());
+                        boolean isAtTheSeriesPlace = !ComingGames.isComing(game, now)
+                                || Objects.equals(places.get(game.getId()), seriesPlaces.get(series.place()));
+                        if (!isAtTheSeriesPlace || !hasTheValuesOf(series, game, settings.get(game.getId()))) {
+                            changed.add(game.getId());
+                        }
+                    }
                 });
         return changed;
     }
 
     private static boolean hasTheValuesOf(SeriesGameValues series, Game game, GameMetadataRequest settings) {
-        return startsAtTheTimeOf(series, game)
-                && series.duration().equals(durationOf(game))
+        Instant start = series.startOn(game.getSourceOccurrenceDate(), game.getTimeZone());
+        return start.equals(game.getStartDate())
+                && start.plus(series.duration()).equals(game.getEndDate())
                 && Objects.equals(series.places(), game.getPlaces())
-                && Objects.equals(series.place(), game.getPlace())
                 && series.settings().equals(settings);
-    }
-
-    private static boolean startsAtTheTimeOf(SeriesGameValues series, Game game) {
-        return game.getStartDate().equals(startOn(game.getSourceOccurrenceDate(), series, game.getTimeZone()));
-    }
-
-    private static Instant startOn(LocalDate date, SeriesGameValues series, String timeZone) {
-        return TimeZones.momentOf(date.atTime(series.startTime()), timeZone);
-    }
-
-    private static Duration durationOf(Game game) {
-        return game.getEndDate() == null ? null : Duration.between(game.getStartDate(), game.getEndDate());
-    }
-
-    private static boolean areEqualExceptForTheCourt(Place one, Place other) {
-        return Objects.equals(Place.atCourt(one, null), Place.atCourt(other, null));
     }
 }

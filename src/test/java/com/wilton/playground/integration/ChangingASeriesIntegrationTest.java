@@ -111,6 +111,20 @@ class ChangingASeriesIntegrationTest extends AbstractSeriesIntegrationTest {
     }
 
     @Test
+    void ofACancelledGame_nobodyIsToldThatItsPlaceDiffers_butThatAnotherValueDoes() {
+        Account ann = member("ann");
+        String gameId = groups.firstGame(weekly("places: 4, place: " + REC_CENTER));
+        does(admin, "cancelGame(input: { gameId: %s })".formatted(gameId));
+        assertThat(changedByHand(ann, gameId)).isFalse();
+
+        jdbcTemplate.update("UPDATE game SET place_name = 'A park' WHERE id = ?", Long.valueOf(gameId));
+        assertThat(changedByHand(ann, gameId)).isFalse();
+
+        jdbcTemplate.update("UPDATE game SET places = 8 WHERE id = ?", Long.valueOf(gameId));
+        assertThat(changedByHand(ann, gameId)).isTrue();
+    }
+
+    @Test
     void whetherGamesWereChangedByHand_costsTheSameForOneSeriesAndForMany() {
         weekly("places: 4");
         long forOne = statementsOfTheGroupsGames(2);
