@@ -3,6 +3,7 @@ package com.wilton.playground.user.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
+import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,8 +28,7 @@ class PlaygroundUserRepositoryTest extends AbstractDataJpaTest {
 
         @BeforeEach
         void setUp() {
-            PlaygroundUser holder = new PlaygroundUser();
-            holder.setKeycloakSub("holder");
+            PlaygroundUser holder = TestConstants.playgroundUser(null, "holder");
             holder.setUsername("the_name");
             holderId = entityManager.persistFlushFind(holder).getId();
             lastChange = entityManager.find(PlaygroundUser.class, holderId).getLastModifiedDate();

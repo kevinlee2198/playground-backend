@@ -68,7 +68,7 @@ class FirstRequestsIntegrationTest extends AbstractIntegrationTest {
     }
 
     private List<Future<Long>> askWhileHeld(GameRowLockGate creation, int requestCount) throws Exception {
-        HttpGraphQlTester person = authenticatedTester(NEW_PERSON);
+        HttpGraphQlTester person = testerWithoutAccount(NEW_PERSON);
         try (ExecutorService requests = Executors.newVirtualThreadPerTaskExecutor();
                 creation) {
             creation.hold();
