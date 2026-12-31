@@ -434,6 +434,14 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
         return caller.tester().document(document).execute().returnResponse().toMap();
     }
 
+    static List<Object> errorClassifications(Account caller, String document) {
+        List<Map<String, Object>> errors = listOf(body(caller, document).get("errors"));
+        assertThat(errors).as("errors").isNotNull();
+        return errors.stream()
+                .map(error -> map(error.get("extensions")).get("classification"))
+                .toList();
+    }
+
     static Map<String, Object> field(Map<String, Object> body, String name) {
         assertThat(body.get("errors") == null).as("no errors").isTrue();
         return map(map(body.get("data")).get(name));
