@@ -60,8 +60,7 @@ class AfterCommitWorkConventionsTest {
                 "LeagueArchivedEvent",
                 "MembershipChanged",
                 "SeasonStatusChangedEvent",
-                "TeamPlayerJoinedEvent",
-                "TeamPlayerLeftEvent",
+                "TeamPlayerChanged",
                 "TeamsCopiedEvent")) {
             reasons.put("LeagueNotificationFanoutListener(" + event + ")", oncePerCause);
         }

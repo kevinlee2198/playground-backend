@@ -8,8 +8,8 @@ import com.wilton.playground.league.competition.event.GameResultVoidedEvent;
 import com.wilton.playground.league.competition.event.GameScheduledEvent;
 import com.wilton.playground.league.competition.event.LeagueArchivedEvent;
 import com.wilton.playground.league.competition.event.SeasonStatusChangedEvent;
-import com.wilton.playground.league.competition.event.TeamPlayerJoinedEvent;
-import com.wilton.playground.league.competition.event.TeamPlayerLeftEvent;
+import com.wilton.playground.league.competition.event.TeamPlayerChanged;
+import com.wilton.playground.league.competition.event.TeamPlayerChanged.Change;
 import com.wilton.playground.league.competition.event.TeamsCopiedEvent;
 import com.wilton.playground.league.shared.event.GameIssueReportedEvent;
 import com.wilton.playground.league.shared.event.InvitationSentEvent;
@@ -98,41 +98,25 @@ class LeagueNotificationFanoutListener {
     }
 
     @ApplicationModuleListener
-    public void on(TeamPlayerJoinedEvent event) {
-        Set<Long> whoeverRuns = event.captain()
-                ? recipients.whoeverRuns(event.leagueId())
-                : recipients.whoeverRunsTeam(event.teamId(), event.leagueId());
-        publish(
-                "team " + event.teamId(),
-                requests(
-                        event.eventId(),
-                        NotificationTemplate.TEAM_PLAYER_JOINED,
-                        withPlayer(whoeverRuns, event.userId(), event.leagueId()),
-                        event.actorUserId(),
-                        withActor("teamPlayerId", event.teamPlayerId(), event.actorUserId())));
-    }
-
-    @ApplicationModuleListener
-    public void on(TeamPlayerLeftEvent event) {
-        publish(
-                "team " + event.teamId(),
-                requests(
-                        event.eventId(),
-                        NotificationTemplate.TEAM_PLAYER_LEFT,
-                        withPlayer(
-                                recipients.whoeverRunsTeam(event.teamId(), event.leagueId()),
-                                event.userId(),
-                                event.leagueId()),
-                        event.actorUserId(),
-                        withActor("teamPlayerId", event.teamPlayerId(), event.actorUserId())));
-    }
-
-    private Set<Long> withPlayer(Set<Long> whoeverRuns, Long playerUserId, Long leagueId) {
-        Set<Long> told = new HashSet<>(whoeverRuns);
-        if (playerUserId != null && recipients.communityMembers(leagueId).contains(playerUserId)) {
-            told.add(playerUserId);
+    public void on(TeamPlayerChanged event) {
+        Set<Long> recipientIds = new HashSet<>(
+                event.change() == Change.JOINED_AS_CAPTAIN
+                        ? recipients.whoeverRuns(event.leagueId())
+                        : recipients.whoeverRunsTeam(event.teamId(), event.leagueId()));
+        if (event.userId() != null
+                && recipients.communityMembers(event.leagueId()).contains(event.userId())) {
+            recipientIds.add(event.userId());
         }
-        return told;
+        publish(
+                "team " + event.teamId(),
+                requests(
+                        event.eventId(),
+                        event.change() == Change.LEFT
+                                ? NotificationTemplate.TEAM_PLAYER_LEFT
+                                : NotificationTemplate.TEAM_PLAYER_JOINED,
+                        recipientIds,
+                        event.actorUserId(),
+                        withActor("teamPlayerId", event.teamPlayerId(), event.actorUserId())));
     }
 
     @ApplicationModuleListener

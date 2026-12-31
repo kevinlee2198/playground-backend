@@ -123,7 +123,8 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
     @Override
     @Transactional
     public LeagueTeam updateTeam(UpdateLeagueTeamRequest request, PlaygroundPrincipal principal) {
-        LeagueTeam team = lockForChange(request.teamId(), PlaygroundResourceAction.UPDATE, principal);
+        LeagueTeam team = lockOpenTeam(request.teamId(), PlaygroundResourceAction.UPDATE, principal)
+                .team();
         callIfNotOmittedRejectNull(request.name(), name -> team.setName(accepted(name)), "name");
         callIfNotOmitted(request.color(), team::setColor);
         callIfNotOmitted(request.divisionId(), divisionId -> moveTo(divisionId, team));
@@ -148,7 +149,8 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
     @Override
     @Transactional
     public DeleteLeagueTeamResult deleteTeam(Long teamId, PlaygroundPrincipal principal) {
-        LeagueTeam team = lockForChange(teamId, PlaygroundResourceAction.DELETE, principal);
+        LeagueTeam team =
+                lockOpenTeam(teamId, PlaygroundResourceAction.DELETE, principal).team();
         if (gameSideRepository.countByLeagueTeamId(teamId) == 0) {
             teamRepository.delete(team);
             return new DeleteLeagueTeamResult.HardDeleted(teamId);
@@ -343,16 +345,11 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public Long lockToInvite(Long teamId, PlaygroundPrincipal principal) {
-        return lockedOpenTeam(teamId, PlaygroundResourceAction.INVITE, principal)
-                .leagueId();
+    public Long lockLeagueToInvite(Long teamId, PlaygroundPrincipal principal) {
+        return lockOpenTeam(teamId, PlaygroundResourceAction.INVITE, principal).leagueId();
     }
 
-    private LeagueTeam lockForChange(Long teamId, PlaygroundResourceAction action, PlaygroundPrincipal principal) {
-        return lockedOpenTeam(teamId, action, principal).team();
-    }
-
-    private TeamInLeague lockedOpenTeam(Long teamId, PlaygroundResourceAction action, PlaygroundPrincipal principal) {
+    private TeamInLeague lockOpenTeam(Long teamId, PlaygroundResourceAction action, PlaygroundPrincipal principal) {
         TeamInLeague team = leagueSeasons.lockTeam(teamId);
         permissionContext.assertAllowed(principal, team.resource(), action);
         team.requireOpen();

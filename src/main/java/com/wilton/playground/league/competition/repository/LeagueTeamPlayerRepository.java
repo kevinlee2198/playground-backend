@@ -21,13 +21,6 @@ public interface LeagueTeamPlayerRepository extends JpaRepository<LeagueTeamPlay
     @EntityGraph(attributePaths = "person")
     List<LeagueTeamPlayer> findByIdIn(Collection<Long> ids);
 
-    @Query("""
-            select t.id from LeagueTeam t, Season s, League l
-            where t.id in :teamIds and s.id = t.seasonId and l.id = s.leagueId
-              and t.archivedAt is null and l.archivedAt is null
-              and s.status = com.wilton.playground.league.competition.domain.SeasonStatus.ACTIVE""")
-    Set<Long> findOpenTeamIds(@Param("teamIds") Collection<Long> teamIds);
-
     @EntityGraph(attributePaths = "person")
     List<LeagueTeamPlayer> findByTeamIdInAndEndedAtIsNullOrderByJoinedAtAscIdAsc(Collection<Long> teamIds);
 

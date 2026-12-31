@@ -257,7 +257,7 @@ class LeagueTeamPlayerController {
     }
 
     private static PersonOnSide onSide(GameAthleteGraphQLDto athlete) {
-        return PersonOnSide.of(athlete.givenAnswer().sideId(), athlete.accountId(), athlete.personId());
+        return new PersonOnSide(athlete.givenAnswer().sideId(), athlete.accountId(), athlete.personId());
     }
 
     private static PersonToShow toShow(String typedName, Long accountId, UserGraphQLDto account) {

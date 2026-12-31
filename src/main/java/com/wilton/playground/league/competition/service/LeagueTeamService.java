@@ -24,8 +24,7 @@ public interface LeagueTeamService {
 
     List<LeagueTeam> copyTeams(Long fromSeasonId, Long toSeasonId, PlaygroundPrincipal principal);
 
-    /** Holds the lock of the team's league and gives its id, for whoever may share the team's link now. */
-    Long lockToInvite(Long teamId, PlaygroundPrincipal principal);
+    Long lockLeagueToInvite(Long teamId, PlaygroundPrincipal principal);
 
     Map<LeagueTeamQuestion, Boolean> can(Set<LeagueTeamQuestion> questions, PlaygroundPrincipal principal);
 

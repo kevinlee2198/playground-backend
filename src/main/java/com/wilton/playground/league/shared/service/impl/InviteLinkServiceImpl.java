@@ -85,7 +85,7 @@ class InviteLinkServiceImpl implements InviteLinkService {
     @Override
     @Transactional
     public InviteLink shareOfTeam(Long teamId, PlaygroundPrincipal principal) {
-        Long leagueId = teamService.lockToInvite(teamId, principal);
+        Long leagueId = teamService.lockLeagueToInvite(teamId, principal);
         return goodFromNow(inviteLinkRepository
                 .findByTeamIdAndRevokedAtIsNull(teamId)
                 .orElseGet(() -> InviteLink.ofTeam(teamId, leagueId, principal.id(), ShareTokens.newToken())));
@@ -131,13 +131,12 @@ class InviteLinkServiceImpl implements InviteLinkService {
     @Override
     @Transactional(readOnly = true)
     public Map<Long, InviteLink> findGoodOfTeams(Collection<Long> teamIds, PlaygroundPrincipal principal) {
-        Map<LeagueTeamQuestion, Boolean> mayInvite = teamService.can(
-                teamIds.stream()
-                        .map(teamId -> new LeagueTeamQuestion(teamId, LeagueTeamAction.INVITE))
-                        .collect(Collectors.toSet()),
-                principal);
-        Set<Long> theirs = teamIds.stream()
-                .filter(teamId -> mayInvite.get(new LeagueTeamQuestion(teamId, LeagueTeamAction.INVITE)))
+        Set<LeagueTeamQuestion> questions = teamIds.stream()
+                .map(teamId -> new LeagueTeamQuestion(teamId, LeagueTeamAction.INVITE))
+                .collect(Collectors.toSet());
+        Set<Long> theirs = teamService.can(questions, principal).entrySet().stream()
+                .filter(Map.Entry::getValue)
+                .map(answer -> answer.getKey().teamId())
                 .collect(Collectors.toSet());
         return theirs.isEmpty()
                 ? Map.of()
