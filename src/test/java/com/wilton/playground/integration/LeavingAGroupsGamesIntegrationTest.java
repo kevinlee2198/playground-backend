@@ -131,6 +131,39 @@ class LeavingAGroupsGamesIntegrationTest extends AbstractSeriesIntegrationTest {
     }
 
     @Test
+    void whoLeavesWhileTheyAnswer_isInNoGameEitherWay() throws Exception {
+        String gameId = groups.firstGame(weekly("places: 4"));
+        String leave = MemberTestFixtures.leave("groupId", groupId);
+
+        List<String> leftFirst =
+                whileTheGroupIsBusy(() -> mutationTypename(ann, leave), () -> mutationTypename(ann, sayIn(gameId)));
+        List<String> answeredFirst =
+                whileTheGroupIsBusy(() -> mutationTypename(ben, sayIn(gameId)), () -> mutationTypename(ben, leave));
+
+        assertThat(leftFirst).containsExactly("LeaveCommunityResponse", "RefusedError");
+        assertThat(answeredFirst).containsExactly("AnswerGameResponse", "LeaveCommunityResponse");
+        assertThat(answersOf(gameId)).isEmpty();
+    }
+
+    @Test
+    void whoLeavesWhileTheyBecomeARegular_isNoneEitherWay() throws Exception {
+        String seriesId = weekly("places: 4");
+        String leave = MemberTestFixtures.leave("groupId", groupId);
+
+        List<String> leftFirst = whileTheGroupIsBusy(
+                () -> mutationTypename(ann, leave), () -> mutationTypename(ann, alwaysIn(seriesId)));
+        List<String> regularFirst = whileTheGroupIsBusy(
+                () -> mutationTypename(ben, alwaysIn(seriesId)), () -> mutationTypename(ben, leave));
+
+        assertThat(leftFirst).containsExactly("LeaveCommunityResponse", "RefusedError");
+        assertThat(regularFirst).containsExactly("SetAlwaysInResponse", "LeaveCommunityResponse");
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM series_regular", Long.class))
+                .isZero();
+        assertThat(groups.comingGames(seriesId))
+                .allSatisfy(game -> assertThat(answersOf(game)).isEmpty());
+    }
+
+    @Test
     void aGameMadeLater_byTheJobOrByAChange_hasNoPlaceForWhoLeft_wasRemoved_orCameBack() {
         Account cameBack = member("cat");
         Account stayed = member("dan");
