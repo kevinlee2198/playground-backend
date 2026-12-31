@@ -72,8 +72,10 @@ type League implements Community & Node {
     before: String
   ): SeasonConnection!
   """
-  The most recent `ACTIVE` Season, if any. Convenience accessor for
-  schedule and standings UIs.
+  The `ACTIVE` Season that runs today, in this League's timezone; of several, the one that started last. A date that is
+  not set is no limit, and a Season without a start date comes after those with one. If none runs today, the one that
+  started last, and if none has started, the next to start. Equal ones: the one made last. Null without an `ACTIVE`
+  Season.
   """
   currentSeason: Season
   """

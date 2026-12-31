@@ -27,7 +27,7 @@ type Season implements Node {
   league: League!
   name: String!
   status: SeasonStatus!
-  """Optional start date. Informational — not enforced."""
+  """Optional start date. Not enforced on Games; `League.currentSeason` goes by it."""
   startDate: Date
   """
   Optional end date. When set, status flips from `ACTIVE` to `COMPLETED`

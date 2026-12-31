@@ -167,7 +167,13 @@ class LeagueReadAccessIntegrationTest extends AbstractIntegrationTest {
     }
 
     private static void assertVisible(GraphQlTester tester, String leagueId) {
-        queryLeague(tester, leagueId).path("league.id").entity(String.class).isEqualTo(leagueId);
+        queryLeague(tester, leagueId)
+                .path("league.id")
+                .entity(String.class)
+                .isEqualTo(leagueId)
+                .path("league.currentSeason.name")
+                .entity(String.class)
+                .isEqualTo("Season 1");
     }
 
     private static void assertHidden(GraphQlTester tester, String leagueId) {
@@ -175,7 +181,7 @@ class LeagueReadAccessIntegrationTest extends AbstractIntegrationTest {
     }
 
     private static GraphQlTester.Response queryLeague(GraphQlTester tester, String leagueId) {
-        return tester.document("query { league(idOrSlug: \"%s\") { id } }".formatted(leagueId))
+        return tester.document("query { league(idOrSlug: \"%s\") { id currentSeason { name } } }".formatted(leagueId))
                 .execute();
     }
 
