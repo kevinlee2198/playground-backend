@@ -4,9 +4,7 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.repository.GameSideRepository;
-import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueGameRole;
-import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.security.CommunityRoles;
 import com.wilton.playground.league.security.LeaguePrincipalAttributes;
@@ -25,18 +23,15 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 class ViewerLeagueRoleContributor {
 
-    private final LeagueRepository leagueRepository;
     private final LeagueService leagueService;
     private final GameSideRepository gameSideRepository;
     private final LeaguePrincipalAttributes principalAttributes;
 
     @Autowired
     ViewerLeagueRoleContributor(
-            LeagueRepository leagueRepository,
             LeagueService leagueService,
             GameSideRepository gameSideRepository,
             LeaguePrincipalAttributes principalAttributes) {
-        this.leagueRepository = leagueRepository;
         this.leagueService = leagueService;
         this.gameSideRepository = gameSideRepository;
         this.principalAttributes = principalAttributes;
@@ -54,8 +49,7 @@ class ViewerLeagueRoleContributor {
         }
 
         LeagueGameContext ctx = loadLeagueGameContext(games);
-        Set<Long> readableLeagueIds =
-                leagueService.readableLeagueIds(ctx.leaguesById().keySet(), principal);
+        Set<Long> readableLeagueIds = leagueService.readableLeagueIds(ctx.leagueIds(), principal);
         if (readableLeagueIds.isEmpty()) {
             return out;
         }
@@ -90,7 +84,7 @@ class ViewerLeagueRoleContributor {
     }
 
     private record LeagueGameContext(
-            Set<Long> leagueGameIds, Map<Long, League> leaguesById, Map<Long, List<Long>> leagueTeamIdsByGameId) {}
+            Set<Long> leagueIds, Set<Long> leagueGameIds, Map<Long, List<Long>> leagueTeamIdsByGameId) {}
 
     private LeagueGameContext loadLeagueGameContext(List<GameGraphQLDto> games) {
         Set<Long> leagueIds = new HashSet<>();
@@ -102,11 +96,6 @@ class ViewerLeagueRoleContributor {
             }
         }
 
-        Map<Long, League> leaguesById = new HashMap<>();
-        for (League league : leagueRepository.findAllById(leagueIds)) {
-            leaguesById.put(league.getId(), league);
-        }
-
         Map<Long, List<Long>> leagueTeamIdsByGameId = new HashMap<>();
         for (GameSide side : gameSideRepository.findByGame_IdIn(leagueGameIds)) {
             if (side.getLeagueTeamId() != null) {
@@ -116,6 +105,6 @@ class ViewerLeagueRoleContributor {
             }
         }
 
-        return new LeagueGameContext(leagueGameIds, leaguesById, leagueTeamIdsByGameId);
+        return new LeagueGameContext(leagueIds, leagueGameIds, leagueTeamIdsByGameId);
     }
 }

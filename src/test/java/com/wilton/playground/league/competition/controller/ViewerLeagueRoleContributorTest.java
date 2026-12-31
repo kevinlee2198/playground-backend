@@ -13,9 +13,7 @@ import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.repository.GameSideRepository;
-import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueGameRole;
-import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.security.CommunityRoles;
 import com.wilton.playground.league.security.LeaguePrincipalAttributes;
@@ -35,9 +33,6 @@ class ViewerLeagueRoleContributorTest {
     private static final Long TEAM_ID = 400L;
 
     @Mock
-    private LeagueRepository leagueRepository;
-
-    @Mock
     private LeagueService leagueService;
 
     @Mock
@@ -52,11 +47,7 @@ class ViewerLeagueRoleContributorTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        contributor = new ViewerLeagueRoleContributor(
-                leagueRepository, leagueService, gameSideRepository, principalAttributes);
-        League league = new League();
-        league.setId(LEAGUE_ID);
-        when(leagueRepository.findAllById(any())).thenReturn(List.of(league));
+        contributor = new ViewerLeagueRoleContributor(leagueService, gameSideRepository, principalAttributes);
         when(gameSideRepository.findByGame_IdIn(any())).thenReturn(List.of(leagueSide()));
         when(leagueService.readableLeagueIds(eq(Set.of(LEAGUE_ID)), any())).thenReturn(Set.of(LEAGUE_ID));
         when(gameSideRepository.findGameIdsWhereUserIsRosterMember(any(), any()))
