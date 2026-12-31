@@ -14,6 +14,7 @@ import com.wilton.playground.notification.controller.dto.GameResultReportedNotif
 import com.wilton.playground.notification.controller.dto.GameResultVoidedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResumedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameScheduledNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GamesChangedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.InvitationReceivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.LeagueArchivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.MemberJoinedNotificationGraphQLDto;
@@ -25,6 +26,7 @@ import com.wilton.playground.notification.domain.Notification;
 import com.wilton.playground.notification.domain.NotificationTemplate;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -146,6 +148,14 @@ class NotificationToNotificationGraphQLDtoTest {
             var dto = (GameResumedNotificationGraphQLDto)
                     convert(NotificationTemplate.GAME_RESUMED, Map.of("gameId", 200));
             assertThat(dto.getGameId()).isEqualTo(200L);
+        }
+
+        @Test
+        void gamesChanged_readsSmallAndLargeIds() {
+            var dto = (GamesChangedNotificationGraphQLDto) convert(
+                    NotificationTemplate.GAMES_CHANGED, Map.of("groupId", 9, "gameIds", List.of(200, 3_000_000_000L)));
+            assertThat(dto.getGroupId()).isEqualTo(9L);
+            assertThat(dto.getGameIds()).containsExactly(200L, 3_000_000_000L);
         }
 
         @Test

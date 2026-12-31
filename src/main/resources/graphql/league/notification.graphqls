@@ -106,6 +106,23 @@ type GameResumedNotification implements Notification & Node {
   game: Game
 }
 
+"""
+Several games of a group changed at once, and you hear of it once: its weekly game moved to another time or place or got
+a last day, or the group was archived. What is planned now is in the games themselves.
+"""
+type GamesChangedNotification implements Notification & Node {
+  id: ID!
+  isRead: Boolean!
+  createdDate: DateTime!
+  """The group. Null if no longer visible to you."""
+  group: Group
+  """
+  The games that changed and that you are in, wait for or are asked about, the first made first. Without those that were
+  deleted or are no longer visible to you.
+  """
+  games: [Game!]!
+}
+
 """#11 — A league game you play in, or captain for, was forfeited."""
 type GameForfeitedNotification implements Notification & Node {
   id: ID!

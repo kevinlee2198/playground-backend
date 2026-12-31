@@ -12,6 +12,7 @@ import com.wilton.playground.core.service.dto.event.GameInvitationNotificationEv
 import com.wilton.playground.core.service.dto.event.GameMovedEvent;
 import com.wilton.playground.core.service.dto.event.GameResumedEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
+import com.wilton.playground.core.service.dto.event.GamesChangedEvent;
 import com.wilton.playground.notification.domain.NotificationTemplate;
 import com.wilton.playground.notification.service.NotificationPublisher;
 import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
@@ -109,6 +110,35 @@ class CoreEventNotificationListenerTest {
             verify(notificationPublisher)
                     .publish(List.of(new CreateNotificationRequest(
                             event.eventId(), NotificationTemplate.GAME_RESUMED, 2L, Map.of("gameId", 5L))));
+        }
+    }
+
+    @Nested
+    class OnGamesChanged {
+
+        @Test
+        void tellsEachPersonOnceOfTheirGames_butNotWhoDidIt() {
+            when(peopleOfGames.gameIdsByAccount(Set.of(5L, 6L), Set.of(6L)))
+                    .thenReturn(Map.of(2L, List.of(5L, 6L), 9L, List.of(5L)));
+            var event = new GamesChangedEvent(7L, 9L, Set.of(5L, 6L), Set.of(6L));
+
+            listener.onGamesChanged(event);
+
+            verify(notificationPublisher)
+                    .publish(List.of(new CreateNotificationRequest(
+                            event.eventId(),
+                            NotificationTemplate.GAMES_CHANGED,
+                            2L,
+                            Map.of("groupId", 7L, "gameIds", List.of(5L, 6L)))));
+        }
+
+        @Test
+        void withoutAnotherPerson_tellsNobody() {
+            when(peopleOfGames.gameIdsByAccount(Set.of(5L), Set.of())).thenReturn(Map.of(9L, List.of(5L)));
+
+            listener.onGamesChanged(new GamesChangedEvent(7L, 9L, Set.of(5L), Set.of()));
+
+            verifyNoInteractions(notificationPublisher);
         }
     }
 

@@ -233,12 +233,7 @@ class ChangingASeriesIntegrationTest extends AbstractSeriesIntegrationTest {
                         .containsExactly("SCHEDULED", "CANCELLED"));
         assertThat(List.of(empty, declined))
                 .allSatisfy(seriesId -> assertThat(datesOf(seriesId)).containsExactly(tomorrow));
-        awaitEventPublicationsDrained();
-        assertThat(jdbcTemplate.queryForList(
-                        "SELECT user_id FROM notification WHERE template = 'GAME_CANCELLED' AND user_id = ?",
-                        Long.class,
-                        ann.id()))
-                .isNotEmpty();
+        assertThat(toldWith("GAMES_CHANGED")).containsExactly(ann.id(), ann.id());
     }
 
     @Test

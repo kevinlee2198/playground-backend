@@ -18,8 +18,7 @@ import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.SeriesGameCommands;
 import com.wilton.playground.core.service.Venues;
 import com.wilton.playground.core.service.dto.SeriesGameValues;
-import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
-import com.wilton.playground.core.service.dto.event.GameMovedEvent;
+import com.wilton.playground.core.service.dto.event.GamesChangedEvent;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import com.wilton.playground.core.service.impl.GameMover.Movement;
 import com.wilton.playground.user.domain.Person;
@@ -138,6 +137,8 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
         }
         Instant now = clock.instant();
         List<Long> ids = gameRepository.findComingOrCancelledIdsBySourceSeriesId(seriesId, now);
+        List<Game> news = new ArrayList<>();
+        Set<Long> withAnotherStart = new HashSet<>();
         for (LockedGame locked : gameWriteGate.lockForWrite(ids)) {
             Game game = locked.game();
             if (!ComingGames.isComingOrCancelled(game, now)) {
@@ -145,8 +146,10 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
             }
             Movement movement = gameMover.moveWithSeries(game, before, after, timeZone, actorId, now);
             if (movement.isNews()) {
-                applicationEventPublisher.publishEvent(
-                        new GameMovedEvent(game.getId(), actorId, movement.previousStart(), movement.toAnotherDay()));
+                news.add(game);
+                if (movement.previousStart() != null) {
+                    withAnotherStart.add(game.getId());
+                }
             }
             boolean moved = movement.isAChange();
             boolean placesChanged = changePlaces(game, before, after);
@@ -157,6 +160,18 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
                 gameEventPublisher.pushGameChanged(game.getId());
             }
         }
+        tellOnce(news, withAnotherStart, actorId);
+    }
+
+    private void tellOnce(List<Game> changed, Set<Long> withAnotherStart, Long actorId) {
+        if (changed.isEmpty()) {
+            return;
+        }
+        applicationEventPublisher.publishEvent(new GamesChangedEvent(
+                changed.getFirst().getGroupId(),
+                actorId,
+                changed.stream().map(Game::getId).collect(Collectors.toSet()),
+                withAnotherStart));
     }
 
     private static boolean changePlaces(Game game, SeriesGameValues before, SeriesGameValues after) {
@@ -193,15 +208,18 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
         }
         Set<Long> withSomebody = gamesWithSomebody(
                 later.stream().map(locked -> locked.game().getId()).toList());
+        List<Game> cancelled = new ArrayList<>();
         List<LockedGame> empty = new ArrayList<>();
         for (LockedGame locked : later) {
             if (withSomebody.contains(locked.game().getId())) {
-                cancel(locked.game(), actorId);
+                cancel(locked.game());
+                cancelled.add(locked.game());
             } else {
                 empty.add(locked);
             }
         }
         gameCommands.deleteGames(empty);
+        tellOnce(cancelled, Set.of(), actorId);
     }
 
     private Set<Long> gamesWithSomebody(List<Long> gameIds) {
@@ -213,10 +231,9 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
         return result;
     }
 
-    private void cancel(Game game, Long actorId) {
+    private void cancel(Game game) {
         game.cancel(null);
         gameRepository.save(game);
-        applicationEventPublisher.publishEvent(new GameCancelledEvent(game.getId(), actorId));
         gameEventPublisher.pushGameChanged(game.getId());
     }
 

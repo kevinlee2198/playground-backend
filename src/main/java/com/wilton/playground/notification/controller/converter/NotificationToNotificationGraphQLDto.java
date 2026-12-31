@@ -16,6 +16,7 @@ import com.wilton.playground.notification.controller.dto.GameResultVoidedNotific
 import com.wilton.playground.notification.controller.dto.GameResumedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameScheduledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameStartedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GamesChangedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.InvitationReceivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.LeagueArchivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.MemberJoinedNotificationGraphQLDto;
@@ -26,6 +27,7 @@ import com.wilton.playground.notification.controller.dto.ReportDecidedNotificati
 import com.wilton.playground.notification.controller.dto.SeasonStatusChangedNotificationGraphQLDto;
 import com.wilton.playground.notification.domain.Notification;
 import java.time.Instant;
+import java.util.Collection;
 import org.springframework.core.convert.converter.Converter;
 
 public class NotificationToNotificationGraphQLDto implements Converter<Notification, NotificationGraphQLDto> {
@@ -146,6 +148,14 @@ public class NotificationToNotificationGraphQLDto implements Converter<Notificat
                 GameResumedNotificationGraphQLDto dto = new GameResumedNotificationGraphQLDto();
                 setCommonFields(dto, source);
                 dto.setGameId(longOrNull(source, "gameId"));
+                yield dto;
+            }
+            case GAMES_CHANGED -> {
+                GamesChangedNotificationGraphQLDto dto = new GamesChangedNotificationGraphQLDto();
+                setCommonFields(dto, source);
+                dto.setGroupId(longOrNull(source, "groupId"));
+                dto.setGameIds(((Collection<?>) source.getTokenMap().get("gameIds"))
+                        .stream().map(id -> ((Number) id).longValue()).toList());
                 yield dto;
             }
             case GAME_FORFEITED -> {

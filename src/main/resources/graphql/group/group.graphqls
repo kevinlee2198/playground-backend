@@ -161,7 +161,9 @@ extend type Mutation {
   Soft-archive a Group. Terminal write-freeze — status becomes `ARCHIVED`
   and its game series get no more games.
   Cancels the Group's upcoming games (every SCHEDULED game starting after
-  the archive) in the same transaction, without notifying anyone.
+  the archive) in the same transaction. Everybody who is in one, waits or
+  is asked and has not answered, except who archived it, is told of all
+  of them with one GamesChangedNotification.
   Revokes every pending invitation and active invite link in the same
   transaction; inviters are not notified. Afterwards nobody can be added
   or invited, and no invitation or invite link can be used.

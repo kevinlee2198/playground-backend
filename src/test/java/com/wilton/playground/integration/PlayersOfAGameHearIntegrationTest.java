@@ -7,6 +7,7 @@ import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
 import com.wilton.playground.core.service.dto.event.GameMovedEvent;
 import com.wilton.playground.core.service.dto.event.GameResumedEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
+import com.wilton.playground.core.service.dto.event.GamesChangedEvent;
 import com.wilton.playground.integration.StatementCounter.Statement;
 import com.wilton.playground.integration.StatementCounter.Statements;
 import com.wilton.playground.notification.domain.NotificationTemplate;
@@ -14,6 +15,7 @@ import com.wilton.playground.notification.service.NotificationPublisher;
 import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.LongStream;
 import org.junit.jupiter.api.BeforeEach;
@@ -83,7 +85,8 @@ class PlayersOfAGameHearIntegrationTest extends AbstractGameRecordingIntegration
                         tuple("GAME_STARTED", player.id()),
                         tuple("GAME_RESCHEDULED", player.id()),
                         tuple("GAME_CANCELLED", player.id()),
-                        tuple("GAME_RESUMED", player.id()));
+                        tuple("GAME_RESUMED", player.id()),
+                        tuple("GAMES_CHANGED", player.id()));
     }
 
     @Test
@@ -142,7 +145,8 @@ class PlayersOfAGameHearIntegrationTest extends AbstractGameRecordingIntegration
                 new GameStartedEvent(gameId),
                 new GameMovedEvent(gameId, owner.id(), null, false),
                 new GameCancelledEvent(gameId, owner.id()),
-                new GameResumedEvent(gameId, owner.id()));
+                new GameResumedEvent(gameId, owner.id()),
+                new GamesChangedEvent(1L, owner.id(), Set.of(gameId), Set.of()));
     }
 
     private void publish(Object event) {

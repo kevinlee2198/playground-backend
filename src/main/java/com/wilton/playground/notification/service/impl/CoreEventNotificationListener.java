@@ -8,6 +8,7 @@ import com.wilton.playground.core.service.dto.event.GameInvitationNotificationEv
 import com.wilton.playground.core.service.dto.event.GameMovedEvent;
 import com.wilton.playground.core.service.dto.event.GameResumedEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
+import com.wilton.playground.core.service.dto.event.GamesChangedEvent;
 import com.wilton.playground.notification.domain.NotificationTemplate;
 import com.wilton.playground.notification.service.NotificationPublisher;
 import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
@@ -99,6 +100,28 @@ class CoreEventNotificationListener {
                 gameIdsByRecipient(event.actorId(), Set.of(event.gameId()), Set.of())
                         .keySet(),
                 Map.of("gameId", event.gameId()));
+    }
+
+    @ApplicationModuleListener
+    public void onGamesChanged(GamesChangedEvent event) {
+        List<CreateNotificationRequest> requests =
+                gameIdsByRecipient(event.actorId(), event.gameIds(), event.gameIdsWithAnotherStart())
+                        .entrySet()
+                        .stream()
+                        .map(recipient -> new CreateNotificationRequest(
+                                event.eventId(),
+                                NotificationTemplate.GAMES_CHANGED,
+                                recipient.getKey(),
+                                Map.of("groupId", event.groupId(), "gameIds", recipient.getValue())))
+                        .toList();
+        log.debug(
+                "Telling {} people of {} changed games of group {}",
+                requests.size(),
+                event.gameIds().size(),
+                event.groupId());
+        if (!requests.isEmpty()) {
+            notificationPublisher.publish(requests);
+        }
     }
 
     @ApplicationModuleListener

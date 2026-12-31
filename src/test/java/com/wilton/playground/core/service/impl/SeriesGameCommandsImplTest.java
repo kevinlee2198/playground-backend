@@ -1,9 +1,7 @@
 package com.wilton.playground.core.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -25,7 +23,7 @@ import com.wilton.playground.core.service.PlaceTimeZones;
 import com.wilton.playground.core.service.SeriesGameCommands;
 import com.wilton.playground.core.service.Venues;
 import com.wilton.playground.core.service.dto.SeriesGameValues;
-import com.wilton.playground.core.service.dto.event.GameMovedEvent;
+import com.wilton.playground.core.service.dto.event.GamesChangedEvent;
 import com.wilton.playground.core.service.dto.sport.BaseballGameMetadataRequest;
 import java.time.Clock;
 import java.time.Duration;
@@ -34,6 +32,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -135,11 +134,15 @@ class SeriesGameCommandsImplTest {
             assertThat(game.getTimeZone()).isEqualTo("UTC");
         });
         verifyNoMoreInteractions(gameEventPublisher);
-        ArgumentCaptor<GameMovedEvent> moved = ArgumentCaptor.forClass(GameMovedEvent.class);
-        verify(applicationEventPublisher, times(2)).publishEvent(moved.capture());
-        assertThat(moved.getAllValues())
-                .extracting(GameMovedEvent::gameId, GameMovedEvent::actorId, GameMovedEvent::previousStart)
-                .containsExactly(tuple(1L, ADMIN_ID, null), tuple(2L, ADMIN_ID, null));
+        ArgumentCaptor<GamesChangedEvent> changed = ArgumentCaptor.forClass(GamesChangedEvent.class);
+        verify(applicationEventPublisher).publishEvent(changed.capture());
+        verifyNoMoreInteractions(applicationEventPublisher);
+        assertThat(changed.getValue())
+                .extracting(
+                        GamesChangedEvent::actorId,
+                        GamesChangedEvent::gameIds,
+                        GamesChangedEvent::gameIdsWithAnotherStart)
+                .containsExactly(ADMIN_ID, Set.of(1L, 2L), Set.of());
     }
 
     @Test

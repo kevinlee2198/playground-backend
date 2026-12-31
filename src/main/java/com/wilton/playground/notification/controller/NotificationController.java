@@ -18,6 +18,7 @@ import com.wilton.playground.notification.controller.dto.GameInvitationReceivedN
 import com.wilton.playground.notification.controller.dto.GameRescheduledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResumedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameStartedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GamesChangedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NewFollowerNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ReadNotificationsInputGraphQLDto;
@@ -173,6 +174,25 @@ class NotificationController {
             List<GameResumedNotificationGraphQLDto> notifications,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
         return resolveGamesForNotifications(notifications, GameResumedNotificationGraphQLDto::getGameId, principal);
+    }
+
+    @BatchMapping(typeName = "GamesChangedNotification", field = "games")
+    public Map<GamesChangedNotificationGraphQLDto, List<GameGraphQLDto>> gamesChangedGames(
+            List<GamesChangedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        Set<Long> gameIds = notifications.stream()
+                .flatMap(notification -> notification.getGameIds().stream())
+                .collect(Collectors.toSet());
+        Map<Long, GameGraphQLDto> games = gameGraphQLDtoFactory.createMap(gameService
+                .getGames(gameIds, Scrollable.ofSize(gameIds.size()), principal)
+                .getContent());
+        return notifications.stream()
+                .collect(Collectors.toMap(
+                        Function.identity(),
+                        notification -> notification.getGameIds().stream()
+                                .map(games::get)
+                                .filter(Objects::nonNull)
+                                .toList()));
     }
 
     @BatchMapping(typeName = "AddedToGameNotification", field = "game")
