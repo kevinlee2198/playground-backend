@@ -474,7 +474,7 @@ class GameServiceImpl implements GameService {
             game.setPlaces(places);
         });
         callIfNotOmitted(request.getKind(), kind -> changeKind(game, kind));
-        callIfNotOmitted(request.getGroupId(), groupId -> GroupGames.move(game, groupId));
+        callIfNotOmitted(request.getGroupId(), groupId -> groupGames.move(game, groupId));
 
         Game saved = gameRepository.save(game);
         if (metadataChanged.get() || !GameDetails.of(game).equals(before)) {

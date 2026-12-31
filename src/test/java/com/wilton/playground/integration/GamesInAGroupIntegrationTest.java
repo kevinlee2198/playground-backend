@@ -1,5 +1,6 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.RosterMutations.sayCannot;
 import static com.wilton.playground.integration.RosterMutations.sayIn;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -294,6 +295,26 @@ class GamesInAGroupIntegrationTest extends AbstractGameRecordingIntegrationTest 
         assertThat(runs(admin, gameId)).isFalse();
         change(member, chooseWhoSeesIt(gameId, "PRIVATE"));
         assertThat(answersOf(gameId)).containsEntry(player.id(), "IN");
+    }
+
+    @Test
+    void aMemberWhoCannotCome_losesTheGameWithTheGroup_andOneWhoIsInKeepsIt() {
+        Account outsider = account("in-group-outsider");
+        String gameId = pickupGame(member, "PUBLIC");
+        change(outsider, sayIn(gameId));
+        change(outsider, sayCannot(gameId));
+        change(member, moveInto(gameId, groupId));
+        change(admin, chooseWhoSeesIt(gameId, "PRIVATE"));
+        change(otherMember, sayCannot(gameId));
+        change(admin, sayIn(gameId));
+
+        change(admin, takeOut(gameId));
+
+        assertThat(canRead(otherMember, gameId, null)).isFalse();
+        assertRefused(otherMember, sayIn(gameId));
+        assertThat(canRead(admin, gameId, null)).isTrue();
+        assertThat(answersOf(gameId))
+                .containsExactlyInAnyOrderEntriesOf(Map.of(member.id(), "IN", admin.id(), "IN", outsider.id(), "OUT"));
     }
 
     @Test

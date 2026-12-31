@@ -21,12 +21,18 @@ class GroupGames {
     private final GroupGameAdmission groupGameAdmission;
     private final GameWriteGate gameWriteGate;
     private final GameActions gameActions;
+    private final GameAnswers gameAnswers;
 
     @Autowired
-    GroupGames(GroupGameAdmission groupGameAdmission, GameWriteGate gameWriteGate, GameActions gameActions) {
+    GroupGames(
+            GroupGameAdmission groupGameAdmission,
+            GameWriteGate gameWriteGate,
+            GameActions gameActions,
+            GameAnswers gameAnswers) {
         this.groupGameAdmission = groupGameAdmission;
         this.gameWriteGate = gameWriteGate;
         this.gameActions = gameActions;
+        this.gameAnswers = gameAnswers;
     }
 
     void requireMayAddTo(Long groupId, PlaygroundPrincipal principal) {
@@ -55,7 +61,10 @@ class GroupGames {
         requireMayAddTo(groupId, principal);
     }
 
-    static void move(Game game, Long groupId) {
+    void move(Game game, Long groupId) {
+        if (groupId == null && game.getGroupId() != null) {
+            gameAnswers.forgetMembersWhoCannotCome(game);
+        }
         game.setGroupId(groupId);
         if (groupId != null && game.getVisibility() == GameVisibility.PROTECTED) {
             game.setVisibility(GameVisibility.PRIVATE);
