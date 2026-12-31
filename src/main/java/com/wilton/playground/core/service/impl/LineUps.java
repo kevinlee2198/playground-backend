@@ -252,7 +252,8 @@ class LineUps {
         }
 
         private void remove(List<GameAthlete> gone) {
-            gameAthleteRepository.deleteAll(gone);
+            gameAthleteRepository.deleteAllByIdInBatch(
+                    gone.stream().map(GameAthlete::getId).toList());
             changed |= places.removeAll(gone);
         }
     }

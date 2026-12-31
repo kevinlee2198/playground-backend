@@ -123,6 +123,20 @@ class GamePutOffIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     @Test
+    void whoHadANumberThatWasCleared_andLeftTheTeam_isOut() {
+        Account player = member("put-off-player");
+        String place = join(homeTeamId, player);
+        rosters.letTheStartPass(sides.gameId());
+        rosters.enterAssists(rosters.placeOf(sides.gameId(), player.id()), 1);
+        jdbcTemplate.update("UPDATE basketball_stats SET assists = NULL");
+        leagues.removeTeamPlayer(place);
+
+        assertThat(putOff(sides.gameId())).isEqualTo(MOVED);
+
+        assertThat(answersOf(sides.gameId())).isEmpty();
+    }
+
+    @Test
     void aPickupGameWithAScore_isNotPutOffEither() {
         Sides pickup = plannedTeams(admin, "basketball", "{ format: FIVE_ON_FIVE }", "PUBLIC");
         assertThat(putOff(pickup.gameId())).isEqualTo(MOVED);

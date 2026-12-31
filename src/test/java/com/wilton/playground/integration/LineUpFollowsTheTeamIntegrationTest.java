@@ -185,6 +185,18 @@ class LineUpFollowsTheTeamIntegrationTest extends AbstractGameRecordingIntegrati
         assertThat(rosters.membersOfTeam(sides.first())).containsExactly(player.id());
     }
 
+    @Test
+    void whoHadANumberThatWasClearedAgain_leavesTheGameWithTheTeam() {
+        String place = join(homeTeamId, player);
+        Sides sides = game();
+        rosters.enterAssists(rosters.placeOf(sides.gameId(), player.id()), 1);
+        jdbcTemplate.update("UPDATE basketball_stats SET assists = NULL");
+
+        leagues.removeTeamPlayer(place);
+
+        assertThat(sideIn(sides, player)).isNull();
+    }
+
     private void nowHas(Played played, Sides sides) {
         switch (played) {
             case A_SCORE -> assertScoreSaved(sides);
