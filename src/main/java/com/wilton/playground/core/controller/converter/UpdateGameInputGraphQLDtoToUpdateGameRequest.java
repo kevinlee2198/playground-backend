@@ -23,6 +23,7 @@ public class UpdateGameInputGraphQLDtoToUpdateGameRequest
         destination.setStatEntryMode(source.statEntryMode());
         destination.setPlaces(source.places());
         destination.setKind(source.kind());
+        destination.setGroupId(source.groupId());
         destination.setMetadata(convertIfPresent(source.metadata(), GameMetadataInputGraphQLDto::metadata));
         return destination;
     }

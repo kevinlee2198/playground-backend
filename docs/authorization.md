@@ -145,12 +145,15 @@ Every check about a game sends `game_belongs_to` (`NOTHING`, `GROUP` or `SEASON`
 
 | Operation               | Who Can Do It               | GraphQL                  |
 | ----------------------- | --------------------------- | ------------------------ |
-| Create                  | Any authenticated user      | `createGame`             |
+| Create                  | Any authenticated user      | `createGame`, `logGame`  |
+| Create in a group       | Any member of the group; with another tier than `PRIVATE` only its admins (3) | `createGame` and `logGame` with `groupId` |
 | Read (PUBLIC/PROTECTED) | Any user or anonymous       | `game(id)`, `games(...)` |
 | Read (LINK)             | Whoever has its link, and involved people | `game(id, token)` |
 | Read (PRIVATE)          | Involved people only        | `game(id)`, `games(...)` |
 | Update                  | Game owner, editor or admin | `updateGame`             |
 | Choose who sees it      | Game owner or editor; in a group or a league only an admin (2) | `updateGame` with `visibility` |
+| Move into a group       | Game owner who is a member of the group (3) | `updateGame` with `groupId` |
+| Take out of its group   | The group's admins, while the game has an owner | `updateGame` with `groupId: null` |
 | Save the score          | Game owner, editor or admin | `saveGameScore`          |
 | Start                   | Game owner, editor or admin | `startGame`              |
 | End                     | Game owner, editor or admin | `endGame`                |
@@ -163,6 +166,8 @@ Every check about a game sends `game_belongs_to` (`NOTHING`, `GROUP` or `SEASON`
 (1) While nobody owns a group's game, an admin of the group. Nobody in a league's game.
 
 (2) Nobody while the league is `UNLISTED`: its games are private then.
+
+(3) A group the person is not in, one they left, an archived one and one that does not exist are refused alike, so the answer tells nothing about a group.
 
 When each operation is possible is in the table of actions below.
 
@@ -180,6 +185,7 @@ When each operation is possible is in the table of actions below.
 | --- | --- | --- |
 | `UPDATE` | Owner, editor or admin; the game is not cancelled or forfeited | `updateGame`, `saveGameScore` |
 | `SET_VISIBILITY` | Owner or editor of a game that belongs to nothing; an admin; the game is not cancelled or forfeited, and its league is not `UNLISTED` | `updateGame` with `visibility`, together with `UPDATE` |
+| `CHANGE_GROUP` | The owner of a game that belongs to nothing, to move it into a group; an admin of the game's group, to take it out, while the game has an owner. The game is not cancelled or forfeited and was not made by a weekly series. `false` in a league. Moving in also needs `Group.can(ADD_GAME)`, see [Games of a group](#games-of-a-group) | `updateGame` with `groupId`, together with `UPDATE` |
 | `DELETE` | Owner or admin; any status, but not a league's game once its result is final or it was forfeited | `deleteGame` |
 | `START` | Owner, editor or admin; the game is `SCHEDULED` | `startGame` |
 | `END` | Owner, editor or admin; the game is `IN_PROGRESS` | `endGame` |
@@ -215,6 +221,16 @@ Every rule is also refused when the game's league or group is archived, except `
 
 Nothing connects an action to its mutation: when step 3 is forgotten, only the action's rows in `GameActionsMatchTheChecksIntegrationTest` fail.
 
+### Games of a Group
+
+`Group.can(action: ADD_GAME)` is `true` for every member of a group that is not archived. It is asked with `GroupAction`, by the policy action `add_game` of a group, and `createGame`, `logGame` and `updateGame` check it again when they get a `groupId`, while they hold the group, so that nobody adds a game to a group that is just being archived or that they are just leaving.
+
+Whoever plans or adds a game in a group owns it, and runs it as long as they are a member ([Who runs a game](#who-runs-a-game)). They are not in the game until they answer it.
+
+**Moving a game in or out** changes who runs it and who sees it: invitations, the owner, the editors and the places of whoever is in or waits stay. While the game is in the group, its members may read and answer it, its admins run it, and only the admins choose who sees it. An editor cannot move a game in, because its owner could lose their say in it. Once it is taken out, the owner and the editors run it again. A member who had said `OUT` loses their place, because the game does not expect them any more; whoever is in or waits keeps it. Members who have no place in it and no invitation see it only if its tier lets them. A game of one group goes into another only after it was taken out. Nobody is notified of a move.
+
+A write to a game that is moving at the same moment is refused, and works when it is sent again.
+
 ### Visibility-Based Access
 
 | Tier          | View                     | Self-Join                                         | Discovery                         |
@@ -233,7 +249,9 @@ Which tiers can be chosen depends on what the game is:
 | Planned, of no league and no group | `PUBLIC`, `PROTECTED`, `LINK`, `PRIVATE` |
 | Planned in a group | `PUBLIC`, `LINK`, `PRIVATE` |
 | Of a league | `PUBLIC`, `PRIVATE` |
-| Logged after it was played | `LINK`, `PRIVATE` |
+| Logged after it was played, in a group too | `LINK`, `PRIVATE` |
+
+A new game in a group is `PRIVATE`, which there means the group and the people involved, unless one of its admins chooses another tier.
 
 **The link of a game:** A `LINK` game has a token, `Game.shareToken`, and no other game has one. It is made in the save that chooses `LINK` and removed in the save that chooses another tier, so choosing `LINK` again makes a new link and the old one stays dead. Whoever may read the game sees the token and can pass it on. The token goes with every call that needs it: `game(id, token)`, `gameEvents(gameId, token)`, `answerGame`, `addAthlete`, `moveAthlete`, `report` (`shareToken`) and the statistics queries (`shareTokens`). A person who is involved needs none, except to put or move themselves onto a team or a singles side, where only an accepted invitation, or running the game, stands in for it. Every check compares it again with the token the game has at that moment. A wrong token, an old one and none are answered alike, and like a game that does not exist. `Game.can` tells whoever is shown the game what they may do with its link.
 
@@ -253,7 +271,7 @@ The column "Self-Join" holds from the start of the game on; before that a person
 
 **A venue's page:** `venue(id)` is open to visitors, because a venue is a public place of the map: its name, address and point say nothing about who plays there. Its games are `games(...)` with the filter `venueId`, so a PRIVATE or LINK game is listed there only for the people involved. `Venue.sports` counts exactly the games of that list. A venue with nothing but hidden games therefore looks like one without games, and a game logged after it was played counts for nobody, not even for the people in it; they find it among their own games.
 
-**Visibility changes:** When a game's visibility changes, existing participants and invitees retain access. No participants or invitations are removed. Leaving `LINK` ends the link at once, also for a page that is open: its subscription ends at the next event. Visibility controls discovery and future access, not retroactive removal.
+**Visibility changes:** When a game's visibility changes, existing participants and invitees retain access. No participants or invitations are removed. Leaving `LINK` ends the link at once, also for a page that is open: its subscription ends at the next event. A game that moves into a group goes from `PROTECTED` to `PRIVATE`, because its members need no invitation; every other tier stays, also when the game is taken out, and a `LINK` game keeps its link. Visibility controls discovery and future access, not retroactive removal.
 
 ### Filtering Games by Management Role
 
@@ -1223,6 +1241,7 @@ An admin of the game's league or group may do what an editor may do here, and ma
 | Create game                             |           | Yes           |       |        |             |                  |                 |
 | Update game                             |           |               | Yes   | Yes    |             |                  |                 |
 | Choose who sees it (outside a group)    |           |               | Yes   | Yes    |             |                  |                 |
+| Move into a group they are in           |           |               | Yes   |        |             |                  |                 |
 | Start/End game                          |           |               | Yes   | Yes    |             |                  |                 |
 | Delete game                             |           |               | Yes   |        |             |                  |                 |
 | Add/Remove editor                       |           |               | Yes   |        |             |                  |                 |

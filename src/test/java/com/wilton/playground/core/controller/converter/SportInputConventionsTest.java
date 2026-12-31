@@ -33,7 +33,7 @@ class SportInputConventionsTest {
 
         CreateGameRequest created = new CreateGameInputGraphQLDtoToCreateGameRequest()
                 .convert(new CreateGameInputGraphQLDto(
-                        UUID.randomUUID(), input, null, "UTC", null, null, null, null, null, null));
+                        UUID.randomUUID(), input, null, "UTC", null, null, null, null, null, null, null));
         LogGameRequest logged = new LogGameInputGraphQLDtoToLogGameRequest()
                 .convert(new LogGameInputGraphQLDto(
                         UUID.randomUUID().toString(),
@@ -43,7 +43,8 @@ class SportInputConventionsTest {
                         null,
                         null,
                         null,
-                        GameVisibility.PRIVATE));
+                        GameVisibility.PRIVATE,
+                        null));
 
         assertThat(created.getMetadata().sportType()).isEqualTo(sport);
         assertThat(created.getMetadata()).isSameAs(settings);

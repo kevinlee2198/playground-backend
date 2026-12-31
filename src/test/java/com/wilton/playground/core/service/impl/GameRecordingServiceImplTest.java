@@ -170,6 +170,7 @@ class GameRecordingServiceImplTest {
                 personService,
                 followService,
                 recordedGameAthletes,
+                mock(GroupGames.class),
                 mock(EntityManager.class),
                 Clock.fixed(NOW, ZoneOffset.UTC));
 
@@ -412,7 +413,8 @@ class GameRecordingServiceImplTest {
                     List.of(side(null, me()), side(null, guest("Dave"))),
                     caption,
                     null,
-                    visibility);
+                    visibility,
+                    null);
         }
 
         @Test
@@ -760,7 +762,8 @@ class GameRecordingServiceImplTest {
                     List.of(side(null, me()), side(null, guest("Dave"))),
                     null,
                     null,
-                    GameVisibility.PRIVATE);
+                    GameVisibility.PRIVATE,
+                    null);
 
             assertThat(service.logGame(playedNextWeek, caller)).isSameAs(saved);
 
@@ -878,7 +881,8 @@ class GameRecordingServiceImplTest {
                 List.of(one, two),
                 "Sunday hit",
                 place,
-                GameVisibility.PRIVATE);
+                GameVisibility.PRIVATE,
+                null);
     }
 
     private static LogGameSideRequest side(String name, LogGameAthleteRequest... athletes) {

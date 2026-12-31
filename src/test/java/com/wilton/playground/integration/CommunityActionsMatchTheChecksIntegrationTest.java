@@ -210,6 +210,36 @@ class CommunityActionsMatchTheChecksIntegrationTest extends AbstractFollowIntegr
         assertThat(succeeds(member, leaving(kind, id))).isTrue();
     }
 
+    @Test
+    void aGroupsPageIsTold_whetherAGameCanBeAdded_forEveryMember_untilItIsArchived() {
+        String id = groups.createGroup("Pickup");
+        joined(Person.MEMBER, Kind.GROUP, null, id);
+        for (Account each : List.of(founder, member)) {
+            assertThat(toldAboutAddingAGame(each, id)).isTrue();
+            assertThat(succeeds(each, planningAGameIn(id))).isTrue();
+        }
+
+        assertThat(succeeds(founder, Kind.GROUP.close.formatted(id))).isTrue();
+
+        for (Account each : List.of(founder, member)) {
+            assertThat(toldAboutAddingAGame(each, id)).isFalse();
+            assertThat(succeeds(each, planningAGameIn(id))).isFalse();
+        }
+    }
+
+    private static boolean toldAboutAddingAGame(Account viewer, String groupId) {
+        return yes(
+                viewer.tester()
+                        .document("query { group(id: %s) { can(action: ADD_GAME) } }".formatted(groupId))
+                        .execute(),
+                "group.can");
+    }
+
+    private static String planningAGameIn(String groupId) {
+        return "createGame(input: { sport: { basketball: { format: FIVE_ON_FIVE } }, requestId: \"%s\", localStart: \"2030-01-08T19:00\", timeZone: \"UTC\", groupId: %s })"
+                .formatted(UUID.randomUUID(), groupId);
+    }
+
     @ParameterizedTest(name = "{0}, of {2}, by {1}: {3}")
     @CsvSource({
         "LEAGUE,       FOUNDER, member,  true,  true",

@@ -20,7 +20,6 @@ import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.SizeException;
 import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.shared.GameStatus;
-import com.wilton.playground.core.exception.GameParentLockMismatchException;
 import com.wilton.playground.core.exception.MapSearchFailedException;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.notification.service.ChatRoomService;
@@ -120,11 +119,8 @@ class RefusalConventionsTest {
                     "UserIcalTokenServiceImpl.getOrCreateIcalToken creates IllegalStateException",
                     "a token is stored right before it is read"));
 
-    private static final Set<Class<?>> INTERNAL_FAULTS = Set.of(
-            GameParentLockMismatchException.class,
-            MapSearchFailedException.class,
-            UploadNotArrivedException.class,
-            AccountNotRemovedException.class);
+    private static final Set<Class<?>> INTERNAL_FAULTS =
+            Set.of(MapSearchFailedException.class, UploadNotArrivedException.class, AccountNotRemovedException.class);
 
     private static final Set<Class<?>> REFUSALS =
             Set.of(RefusedException.class, InputException.class, RateLimitedException.class);

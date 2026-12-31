@@ -25,7 +25,8 @@ public class LogGameInputGraphQLDtoToLogGameRequest implements Converter<LogGame
                         .toList(),
                 source.description(),
                 PlaceInputs.toPlace(source),
-                source.visibility());
+                source.visibility(),
+                source.groupId());
     }
 
     private static LogGameSideRequest side(LogGameSideInputGraphQLDto side) {
