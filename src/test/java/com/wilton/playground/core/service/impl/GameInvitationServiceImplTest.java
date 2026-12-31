@@ -642,6 +642,21 @@ class GameInvitationServiceImplTest {
         }
 
         @Test
+        void byWhoWasPutInMeanwhile_tellsNobody() {
+            Game game = createGame(1L);
+            game.setStartDate(Instant.now().plus(Duration.ofDays(7)));
+            GameInvitation invitation = createInvitation(10L, game, 2L, GameInvitationStatus.PENDING);
+            invitation.setInviter(createUser(5L));
+            when(gameInvitationRepository.findWithLockById(10L)).thenReturn(Optional.of(invitation));
+            when(gameAthleteUserIdResolver.resolvePlaceUserIds(1L)).thenReturn(Set.of(2L));
+
+            gameInvitationService.declineInvitation(10L, TestConstants.principal(2L));
+
+            verify(gameInvitationRepository).delete(invitation);
+            verifyNoInteractions(applicationEventPublisher);
+        }
+
+        @Test
         void notFound_throwsResourceNotFoundException() {
             when(gameInvitationRepository.findWithLockById(999L)).thenReturn(Optional.empty());
 

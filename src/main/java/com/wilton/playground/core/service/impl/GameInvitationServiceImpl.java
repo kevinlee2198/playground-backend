@@ -193,7 +193,9 @@ class GameInvitationServiceImpl implements GameInvitationService {
         requireOpen(invitation);
         gameInvitationRepository.delete(invitation);
         Game game = invitation.getGame();
-        if (ComingGames.isComing(game, Instant.now())) {
+        boolean hasAPlace =
+                gameAthleteUserIdResolver.resolvePlaceUserIds(game.getId()).contains(principal.id());
+        if (ComingGames.isComing(game, Instant.now()) && !hasAPlace) {
             applicationEventPublisher.publishEvent(new AthleteCannotComeEvent(
                     game.getId(), principal.id(), false, invitation.getInviter().getId()));
         }
