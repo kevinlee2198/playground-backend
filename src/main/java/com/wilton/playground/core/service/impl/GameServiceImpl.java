@@ -343,7 +343,7 @@ class GameServiceImpl implements GameService {
 
         ScrollPosition position = subrange.position().orElse(ScrollPosition.keyset());
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
-        Scrollable scrollable = new Scrollable(position, limit, Sort.unsorted());
+        Scrollable scrollable = new Scrollable(position, limit, keysetConfig.toSort());
 
         return KeysetWindows.execute(
                 scrollable,

@@ -396,12 +396,23 @@ class GroupAndFeedGamesVisibilityIntegrationTest extends AbstractGameRecordingIn
     void aLeagueTeam_isNoFilterForAGroupsGames() {
         String asked = "query { group(id: %s) { games(first: 10, filter: { %s }) { edges { node { id } } } } }";
 
-        Map<String, Object> refused = body(owner, asked.formatted(groupId, "leagueTeamId: 1"));
-        assertThat(listOf(refused.get("errors")))
-                .extracting(error -> map(error.get("extensions")).get("classification"))
+        assertThat(errorClassifications(owner, asked.formatted(groupId, "leagueTeamId: 1")))
                 .containsExactly("BAD_REQUEST");
         assertThat(field(body(owner, asked.formatted(groupId, "leagueTeamId: null")), "group"))
                 .containsKey("games");
+    }
+
+    @Test
+    void aGroupsGames_refuseACursorOfAnotherOrder() {
+        groupGameAt(Instant.now().plus(3, ChronoUnit.DAYS));
+        Object cursor = map(groupGames("sort: CREATED_AT_DESC, first: 1").get("pageInfo"))
+                .get("endCursor");
+
+        assertThat(errorClassifications(
+                        owner,
+                        "query { group(id: %s) { games(sort: SCHEDULED_AT_ASC, first: 1, after: \"%s\") { edges { node { id } } } } }"
+                                .formatted(groupId, cursor)))
+                .containsExactly("BAD_REQUEST");
     }
 
     private Map<String, Object> groupGames(String arguments) {

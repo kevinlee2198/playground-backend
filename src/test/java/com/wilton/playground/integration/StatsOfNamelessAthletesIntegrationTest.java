@@ -155,6 +155,20 @@ class StatsOfNamelessAthletesIntegrationTest extends AbstractGameRecordingIntegr
         assertThat(numbersIn(endCursor(byAssists))).containsExactlyInAnyOrder(row, place, 2L);
     }
 
+    @Test
+    void aCursorOfAnotherOrder_isRefused() {
+        String gameId = basketballGameWithBothRows();
+        String cursor = endCursor(page(viewer, gameId, "[]", "first: 1, after: $cursor", null));
+
+        assertThat(errorClassifications(viewer, """
+                        query {
+                          basketballStats(input: { gameIds: [%s] }, sort: [{ field: ASSISTS, direction: DESC }], first: 1, after: "%s") {
+                            edges { node { id } }
+                          }
+                        }
+                        """.formatted(gameId, cursor))).containsExactly("BAD_REQUEST");
+    }
+
     @ParameterizedTest
     @CsvSource(delimiter = '|', textBlock = """
                     1 | []                                    | 0 1 2 3 4 5 6
