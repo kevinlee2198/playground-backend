@@ -41,7 +41,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
@@ -86,12 +85,11 @@ class NotificationController {
     @QueryMapping
     public Window<NotificationGraphQLDto> notifications(
             ScrollSubrange subrange, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        Sort sort = Sort.by("createdDate").descending().and(Sort.by("id").descending());
         ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
 
-        Window<Notification> notifications =
-                notificationService.getNotifications(new Scrollable(position, limit, sort), principal);
+        Window<Notification> notifications = notificationService.getNotifications(
+                new Scrollable(position, limit, GraphQLScrollUtil.NEWEST_FIRST), principal);
         return notifications.map(notification -> conversionService.convert(notification, NotificationGraphQLDto.class));
     }
 

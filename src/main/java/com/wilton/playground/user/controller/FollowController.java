@@ -55,9 +55,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 class FollowController {
-    private static final Sort FOLLOW_DEFAULT_SORT =
-            Sort.by("createdDate").descending().and(Sort.by("id").descending());
-
     private final FollowService followService;
     private final PlaygroundUserService playgroundUserService;
     private final ConversionService conversionService;
@@ -104,7 +101,7 @@ class FollowController {
         return new Scrollable(
                 GraphQLScrollUtil.defaultKeysetPosition(subrange),
                 GraphQLScrollUtil.defaultLimit(subrange),
-                FOLLOW_DEFAULT_SORT);
+                GraphQLScrollUtil.NEWEST_FIRST);
     }
 
     @PreAuthorize("isAuthenticated()")

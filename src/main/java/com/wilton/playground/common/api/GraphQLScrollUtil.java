@@ -8,6 +8,8 @@ import org.springframework.graphql.data.query.ScrollSubrange;
 import org.springframework.util.CollectionUtils;
 
 public final class GraphQLScrollUtil {
+    public static final Sort NEWEST_FIRST = Sort.by("createdDate", "id").descending();
+
     private static final int DEFAULT_LIMIT = 20;
     private static final int MAX_LIMIT = 100;
 

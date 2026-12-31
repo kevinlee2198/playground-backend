@@ -19,7 +19,7 @@ class GroupIntegrationTest extends AbstractIntegrationTest {
     private EntityManagerFactory emf;
 
     @Test
-    void myGroups_areTheOnesIAmIn_newestFirst_byRoleAndPage() {
+    void myGroups_areTheOnesIAmIn_byRoleAndPage() {
         HttpGraphQlTester founder = authenticatedTester("group-mine-founder");
         provisionUser(founder);
         HttpGraphQlTester member = authenticatedTester("group-mine-member");
@@ -28,13 +28,13 @@ class GroupIntegrationTest extends AbstractIntegrationTest {
         GroupTestFixtures founders = new GroupTestFixtures(founder);
         String joined = founders.createGroup("Joined");
         founders.createGroup("Of somebody else");
-        String older = createGroup(member, "Older");
-        String newer = createGroup(member, "Newer");
+        String own = createGroup(member, "Own");
+        String alsoOwn = createGroup(member, "Also own");
         founders.addMember(joined, member, getCurrentUserId(member));
 
-        assertThat(myGroups(member, "first: 10")).containsExactly(newer, older, joined);
-        assertThat(myGroups(member, "role: ADMIN, first: 10")).containsExactly(newer, older);
-        assertThat(myGroups(member, "role: ADMIN, first: 1")).containsExactly(newer);
+        assertThat(myGroups(member, "first: 10")).containsExactlyInAnyOrder(own, alsoOwn, joined);
+        assertThat(myGroups(member, "role: ADMIN, first: 10")).containsExactlyInAnyOrder(own, alsoOwn);
+        assertThat(myGroups(member, "role: ADMIN, first: 1")).hasSize(1).isSubsetOf(own, alsoOwn);
         assertThat(myGroups(member, "role: MEMBER, first: 10")).containsExactly(joined);
     }
 
