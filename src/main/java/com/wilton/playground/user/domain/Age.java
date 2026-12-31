@@ -11,7 +11,6 @@ public final class Age {
 
     private Age() {}
 
-    /** Null when {@code birthDate} is null. */
     public static Integer inYears(LocalDate birthDate) {
         return inYears(birthDate, LocalDate.now(ZoneOffset.UTC));
     }
