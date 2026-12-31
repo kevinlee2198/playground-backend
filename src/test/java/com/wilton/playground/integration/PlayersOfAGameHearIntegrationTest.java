@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
 import com.wilton.playground.core.service.dto.event.GameMovedEvent;
+import com.wilton.playground.core.service.dto.event.GameResumedEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
 import com.wilton.playground.integration.StatementCounter.Statement;
 import com.wilton.playground.integration.StatementCounter.Statements;
@@ -81,7 +82,8 @@ class PlayersOfAGameHearIntegrationTest extends AbstractGameRecordingIntegration
                         tuple("GAME_STARTED", owner.id()),
                         tuple("GAME_STARTED", player.id()),
                         tuple("GAME_RESCHEDULED", player.id()),
-                        tuple("GAME_CANCELLED", player.id()));
+                        tuple("GAME_CANCELLED", player.id()),
+                        tuple("GAME_RESUMED", player.id()));
     }
 
     @Test
@@ -139,7 +141,8 @@ class PlayersOfAGameHearIntegrationTest extends AbstractGameRecordingIntegration
         return List.of(
                 new GameStartedEvent(gameId),
                 new GameMovedEvent(gameId, owner.id(), null, false),
-                new GameCancelledEvent(gameId, owner.id()));
+                new GameCancelledEvent(gameId, owner.id()),
+                new GameResumedEvent(gameId, owner.id()));
     }
 
     private void publish(Object event) {

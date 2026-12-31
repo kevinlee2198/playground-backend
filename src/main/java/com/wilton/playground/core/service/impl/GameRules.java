@@ -1,5 +1,6 @@
 package com.wilton.playground.core.service.impl;
 
+import static com.wilton.playground.common.shared.GameStatus.CANCELLED;
 import static com.wilton.playground.common.shared.GameStatus.COMPLETE;
 import static com.wilton.playground.common.shared.GameStatus.FINALIZED;
 import static com.wilton.playground.common.shared.GameStatus.IN_PROGRESS;
@@ -48,6 +49,11 @@ final class GameRules {
             rule(GameAction.START, game(PlaygroundResourceAction.START), START, during(SCHEDULED)),
             rule(GameAction.END, game(PlaygroundResourceAction.END), END, during(IN_PROGRESS)),
             rule(GameAction.CANCEL, game(PlaygroundResourceAction.UPDATE), CANCEL, during(SCHEDULED)),
+            rule(
+                    GameAction.RESUME,
+                    game(PlaygroundResourceAction.UPDATE),
+                    CANCEL,
+                    during(CANCELLED).and(when(GameState::startAhead))),
             rule(
                     GameAction.FINALIZE_RESULTS,
                     game(PlaygroundResourceAction.UPDATE),

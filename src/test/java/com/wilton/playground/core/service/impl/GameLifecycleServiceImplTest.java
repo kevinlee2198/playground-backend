@@ -37,6 +37,7 @@ import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
+import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameFinalizationHook;
 import com.wilton.playground.core.service.GameLifecycleService;
@@ -83,6 +84,9 @@ class GameLifecycleServiceImplTest {
     @Mock
     private GameActions gameActions;
 
+    @Mock
+    private GameCommands gameCommands;
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
@@ -92,7 +96,8 @@ class GameLifecycleServiceImplTest {
                 gameEventPublisher,
                 List.of(hookA, hookB),
                 gameWriteGate,
-                gameActions);
+                gameActions,
+                gameCommands);
     }
 
     @Nested
@@ -278,7 +283,8 @@ class GameLifecycleServiceImplTest {
                     gameEventPublisher,
                     List.of(),
                     gameWriteGate,
-                    gameActions);
+                    gameActions,
+                    gameCommands);
             Game game = createGame(1L, 1L, GameStatus.FINALIZED);
             when(gameWriteGate.lockForWrite(1L)).thenReturn(Optional.of(locked(game)));
             when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));

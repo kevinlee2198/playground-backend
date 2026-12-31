@@ -53,6 +53,7 @@ class GameRulesTest {
             entry(GameAction.START, EnumSet.of(GameStatus.SCHEDULED)),
             entry(GameAction.END, EnumSet.of(GameStatus.IN_PROGRESS)),
             entry(GameAction.CANCEL, EnumSet.of(GameStatus.SCHEDULED)),
+            entry(GameAction.RESUME, EnumSet.of(GameStatus.CANCELLED)),
             entry(GameAction.FINALIZE_RESULTS, EnumSet.of(GameStatus.COMPLETE)),
             entry(GameAction.UNFINALIZE_RESULTS, EnumSet.of(GameStatus.FINALIZED)),
             entry(GameAction.MANAGE_EDITORS, EVERY_STATUS),
@@ -157,6 +158,7 @@ class GameRulesTest {
                     false,
                     inLeague,
                     begun,
+                    !begun,
                     true,
                     new ParticipationRule(ParticipationType.TEAM, null),
                     new Attendance(!begun, false, null, 1, 0),
@@ -441,6 +443,7 @@ class GameRulesTest {
                     Arguments.of(GameAction.START, "game", PlaygroundResourceAction.START),
                     Arguments.of(GameAction.END, "game", PlaygroundResourceAction.END),
                     Arguments.of(GameAction.CANCEL, "game", PlaygroundResourceAction.UPDATE),
+                    Arguments.of(GameAction.RESUME, "game", PlaygroundResourceAction.UPDATE),
                     Arguments.of(GameAction.FINALIZE_RESULTS, "game", PlaygroundResourceAction.UPDATE),
                     Arguments.of(GameAction.UNFINALIZE_RESULTS, "game", PlaygroundResourceAction.UPDATE),
                     Arguments.of(GameAction.MANAGE_EDITORS, "game", PlaygroundResourceAction.MANAGE_EDITORS),
@@ -480,6 +483,7 @@ class GameRulesTest {
                     false,
                     true,
                     false,
+                    true,
                     true,
                     new ParticipationRule(ParticipationType.TEAM, null),
                     new Attendance(true, false, null, 0, 0),
@@ -651,6 +655,7 @@ class GameRulesTest {
                 state.recorded(),
                 state.inLeague(),
                 state.begun(),
+                state.startAhead(),
                 false,
                 state.rule(),
                 state.attendance(),
@@ -666,6 +671,7 @@ class GameRulesTest {
                 state.recorded(),
                 state.inLeague(),
                 state.begun(),
+                state.startAhead(),
                 state.placeOpen(),
                 state.rule(),
                 attendance,
@@ -681,6 +687,7 @@ class GameRulesTest {
                 state.recorded(),
                 true,
                 state.begun(),
+                state.startAhead(),
                 state.placeOpen(),
                 state.rule(),
                 state.attendance(),
@@ -701,7 +708,7 @@ class GameRulesTest {
         boolean begun = !coming && status != GameStatus.CANCELLED;
         Attendance attendance = new Attendance(coming, false, null, playing, 0);
         return new GameState(
-                status, recorded, false, begun, true, rule, attendance, sideIds, Map.of(), athletes, VIEWER_ID);
+                status, recorded, false, begun, !begun, true, rule, attendance, sideIds, Map.of(), athletes, VIEWER_ID);
     }
 
     private static GameState hasStarted(GameState scheduled) {
@@ -710,6 +717,7 @@ class GameRulesTest {
                 scheduled.recorded(),
                 scheduled.inLeague(),
                 true,
+                false,
                 scheduled.placeOpen(),
                 scheduled.rule(),
                 new Attendance(false, false, null, scheduled.attendance().playing(), 0),

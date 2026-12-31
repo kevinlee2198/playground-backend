@@ -13,6 +13,7 @@ import com.wilton.playground.notification.controller.dto.GameResultConfirmedNoti
 import com.wilton.playground.notification.controller.dto.GameResultDisputedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultReportedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultVoidedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameResumedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameScheduledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameStartedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.InvitationReceivedNotificationGraphQLDto;
@@ -137,6 +138,12 @@ public class NotificationToNotificationGraphQLDto implements Converter<Notificat
             }
             case GAME_CANCELLED -> {
                 GameCancelledNotificationGraphQLDto dto = new GameCancelledNotificationGraphQLDto();
+                setCommonFields(dto, source);
+                dto.setGameId(longOrNull(source, "gameId"));
+                yield dto;
+            }
+            case GAME_RESUMED -> {
+                GameResumedNotificationGraphQLDto dto = new GameResumedNotificationGraphQLDto();
                 setCommonFields(dto, source);
                 dto.setGameId(longOrNull(source, "gameId"));
                 yield dto;

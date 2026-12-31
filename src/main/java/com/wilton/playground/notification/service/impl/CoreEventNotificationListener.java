@@ -6,6 +6,7 @@ import com.wilton.playground.core.service.dto.event.AddedToGameNotificationEvent
 import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
 import com.wilton.playground.core.service.dto.event.GameInvitationNotificationEvent;
 import com.wilton.playground.core.service.dto.event.GameMovedEvent;
+import com.wilton.playground.core.service.dto.event.GameResumedEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
 import com.wilton.playground.notification.domain.NotificationTemplate;
 import com.wilton.playground.notification.service.NotificationPublisher;
@@ -85,6 +86,16 @@ class CoreEventNotificationListener {
         tell(
                 event.eventId(),
                 NotificationTemplate.GAME_CANCELLED,
+                gameIdsByRecipient(event.actorId(), Set.of(event.gameId()), Set.of())
+                        .keySet(),
+                Map.of("gameId", event.gameId()));
+    }
+
+    @ApplicationModuleListener
+    public void onGameResumed(GameResumedEvent event) {
+        tell(
+                event.eventId(),
+                NotificationTemplate.GAME_RESUMED,
                 gameIdsByRecipient(event.actorId(), Set.of(event.gameId()), Set.of())
                         .keySet(),
                 Map.of("gameId", event.gameId()));

@@ -93,6 +93,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
     private static final String START = "startGame(input: { id: %1$s })";
     private static final String END = "endGame(input: { id: %1$s })";
     private static final String CANCEL = "cancelGame(input: { gameId: %1$s, note: \"Rain\" })";
+    private static final String RESUME = "resumeGame(input: { gameId: %1$s })";
     private static final String FINALIZE = "finalizeGameResults(input: { id: %1$s })";
     private static final String UNFINALIZE = "unfinalizeGameResults(input: { id: %1$s })";
     private static final String ADD_EDITOR = "addGameEditor(input: { gameId: %1$s, userId: %2$d })";
@@ -361,7 +362,16 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 row(CANCEL, GameAction.CANCEL, OWNER, PICKUP, IN_PROGRESS, REFUSED),
                 row(CANCEL, GameAction.CANCEL, OWNER, PICKUP, CANCELLED, REFUSED),
                 row(CANCEL, GameAction.CANCEL, OWNER, ARCHIVED_LEAGUE, SCHEDULED, REFUSED),
-                row(CANCEL, GameAction.CANCEL, GROUP_ADMIN, ARCHIVED_GROUP, SCHEDULED, REFUSED));
+                row(CANCEL, GameAction.CANCEL, GROUP_ADMIN, ARCHIVED_GROUP, SCHEDULED, REFUSED),
+                row(RESUME, GameAction.RESUME, OWNER, PICKUP, CANCELLED, ALLOWED),
+                row(RESUME, GameAction.RESUME, EDITOR, PICKUP, CANCELLED, ALLOWED),
+                row(RESUME, GameAction.RESUME, LEAGUE_ADMIN, LEAGUE, CANCELLED, ALLOWED),
+                row(RESUME, GameAction.RESUME, GROUP_ADMIN, GROUP, CANCELLED, ALLOWED),
+                row(RESUME, GameAction.RESUME, PLAYER, PICKUP, CANCELLED, REFUSED),
+                row(RESUME, GameAction.RESUME, GROUP_MEMBER, GROUP, CANCELLED, REFUSED),
+                row(RESUME, GameAction.RESUME, OWNER, PICKUP, SCHEDULED, REFUSED),
+                row(RESUME, GameAction.RESUME, OWNER, ARCHIVED_LEAGUE, CANCELLED, REFUSED),
+                row(RESUME, GameAction.RESUME, GROUP_ADMIN, ARCHIVED_GROUP, CANCELLED, REFUSED));
     }
 
     private static Stream<Row> theResults() {
@@ -838,8 +848,9 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
             default -> {}
         }
         bringTo(row.status(), owner, gameId);
-        boolean needsAGameAhead =
-                row.field().equals("answerGame") || row.anyOf().contains(GameAction.BRING_GUEST);
+        boolean needsAGameAhead = row.field().equals("answerGame")
+                || row.anyOf().contains(GameAction.BRING_GUEST)
+                || row.anyOf().contains(GameAction.RESUME);
         if (needsAGameAhead && row.status() != IN_PROGRESS) {
             moveStart(gameId, Instant.now().plus(2, ChronoUnit.DAYS));
         }

@@ -17,6 +17,7 @@ public enum NotificationTemplate {
     GAME_SCHEDULED,
     GAME_RESCHEDULED,
     GAME_CANCELLED,
+    GAME_RESUMED,
     GAME_FORFEITED,
     GAME_REMINDER,
     GAME_ISSUE_REPORTED,

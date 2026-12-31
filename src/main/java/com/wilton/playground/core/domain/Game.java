@@ -250,6 +250,11 @@ public class Game extends AbstractAuditingEntity<Long> {
         cancelNote = StringUtils.hasText(note) ? note.strip() : null;
     }
 
+    public void resume() {
+        gameStatus = gameStatus.next(GameLifecycleEvent.RESUME);
+        cancelNote = null;
+    }
+
     public Set<GameMedia> getGameMediaItems() {
         return gameMediaItems;
     }

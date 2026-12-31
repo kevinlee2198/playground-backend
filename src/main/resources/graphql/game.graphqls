@@ -33,6 +33,7 @@ enum GameStatus {
   IN_PROGRESS
   COMPLETE
   FINALIZED
+  """Called off. Until its start it can be on after all, with resumeGame."""
   CANCELLED
   FORFEITED
 }
@@ -583,6 +584,8 @@ enum GameAction {
   END
   """Call off a game that is planned, with cancelGame. For whoever may move it."""
   CANCEL
+  """Put a cancelled game on after all, with resumeGame, while its start is ahead. For whoever may cancel it."""
+  RESUME
   FINALIZE_RESULTS
   UNFINALIZE_RESULTS
   MANAGE_EDITORS
@@ -1159,6 +1162,14 @@ type CancelGameResponse {
   game: Game!
 }
 
+input ResumeGameInput {
+  gameId: ID!
+}
+
+type ResumeGameResponse {
+  game: Game!
+}
+
 union CreateGameResult = CreateGameResponse | RefusedError
 union LogGameResult = LogGameResponse | RefusedError | InputError | RateLimitedError
 union UpdateGameResult = UpdateGameResponse | RefusedError | InputError
@@ -1169,6 +1180,7 @@ union EndGameResult = EndGameResponse | RefusedError
 union FinalizeGameResultsResult = FinalizeGameResultsResponse | RefusedError
 union UnfinalizeGameResultsResult = UnfinalizeGameResultsResponse | RefusedError
 union CancelGameResult = CancelGameResponse | RefusedError
+union ResumeGameResult = ResumeGameResponse | RefusedError
 union AddSideResult = AddSideResponse | RefusedError | InputError
 union AnswerGameResult = AnswerGameResponse | RefusedError
 union AddAthleteResult = AddAthleteResponse | RefusedError | InputError

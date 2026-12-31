@@ -16,6 +16,7 @@ import com.wilton.playground.notification.controller.dto.FollowRequestReceivedNo
 import com.wilton.playground.notification.controller.dto.GameCancelledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameInvitationReceivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameRescheduledNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameResumedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameStartedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NewFollowerNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NotificationGraphQLDto;
@@ -165,6 +166,13 @@ class NotificationController {
             List<GameCancelledNotificationGraphQLDto> notifications,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
         return resolveGamesForNotifications(notifications, GameCancelledNotificationGraphQLDto::getGameId, principal);
+    }
+
+    @BatchMapping(typeName = "GameResumedNotification", field = "game")
+    public Map<GameResumedNotificationGraphQLDto, GameGraphQLDto> gameResumedGame(
+            List<GameResumedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return resolveGamesForNotifications(notifications, GameResumedNotificationGraphQLDto::getGameId, principal);
     }
 
     @BatchMapping(typeName = "AddedToGameNotification", field = "game")

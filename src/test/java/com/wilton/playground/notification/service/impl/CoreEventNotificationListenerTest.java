@@ -10,6 +10,7 @@ import com.wilton.playground.core.service.dto.event.AddedToGameNotificationEvent
 import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
 import com.wilton.playground.core.service.dto.event.GameInvitationNotificationEvent;
 import com.wilton.playground.core.service.dto.event.GameMovedEvent;
+import com.wilton.playground.core.service.dto.event.GameResumedEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
 import com.wilton.playground.notification.domain.NotificationTemplate;
 import com.wilton.playground.notification.service.NotificationPublisher;
@@ -91,6 +92,23 @@ class CoreEventNotificationListenerTest {
             verify(notificationPublisher)
                     .publish(List.of(new CreateNotificationRequest(
                             event.eventId(), NotificationTemplate.GAME_CANCELLED, 2L, Map.of("gameId", 5L))));
+        }
+    }
+
+    @Nested
+    class OnGameResumed {
+
+        @Test
+        void tellsItsPeopleButWhoResumedIt() {
+            when(peopleOfGames.gameIdsByAccount(Set.of(5L), Set.of()))
+                    .thenReturn(Map.of(2L, List.of(5L), 9L, List.of(5L)));
+            var event = new GameResumedEvent(5L, 9L);
+
+            listener.onGameResumed(event);
+
+            verify(notificationPublisher)
+                    .publish(List.of(new CreateNotificationRequest(
+                            event.eventId(), NotificationTemplate.GAME_RESUMED, 2L, Map.of("gameId", 5L))));
         }
     }
 

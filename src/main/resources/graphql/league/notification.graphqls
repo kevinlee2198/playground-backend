@@ -97,6 +97,15 @@ type GameCancelledNotification implements Notification & Node {
   game: Game
 }
 
+"""A cancelled game you are in, wait for or are asked about is on after all, at the time it had."""
+type GameResumedNotification implements Notification & Node {
+  id: ID!
+  isRead: Boolean!
+  createdDate: DateTime!
+  """The game. Null if deleted or no longer visible to you."""
+  game: Game
+}
+
 """#11 — A league game you play in, or captain for, was forfeited."""
 type GameForfeitedNotification implements Notification & Node {
   id: ID!

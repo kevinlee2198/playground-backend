@@ -11,6 +11,7 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
+import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameFinalizationHook;
 import com.wilton.playground.core.service.GameLifecycleService;
@@ -41,6 +42,7 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
     private final List<GameFinalizationHook> finalizationHooks;
     private final GameWriteGate gameWriteGate;
     private final GameActions gameActions;
+    private final GameCommands gameCommands;
 
     @Autowired
     GameLifecycleServiceImpl(
@@ -49,13 +51,15 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
             GameEventPublisher gameEventPublisher,
             List<GameFinalizationHook> finalizationHooks,
             GameWriteGate gameWriteGate,
-            GameActions gameActions) {
+            GameActions gameActions,
+            GameCommands gameCommands) {
         this.gameRepository = gameRepository;
         this.applicationEventPublisher = applicationEventPublisher;
         this.gameEventPublisher = gameEventPublisher;
         this.finalizationHooks = finalizationHooks;
         this.gameWriteGate = gameWriteGate;
         this.gameActions = gameActions;
+        this.gameCommands = gameCommands;
     }
 
     @Override
@@ -127,11 +131,15 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
     }
 
     private Game lockGameFor(GameAction action, Long gameId, PlaygroundPrincipal principal) {
+        return lockFor(action, gameId, principal).game();
+    }
+
+    private LockedGame lockFor(GameAction action, Long gameId, PlaygroundPrincipal principal) {
         LockedGame locked = gameWriteGate
                 .lockForWrite(gameId)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
         gameActions.require(Set.of(GameQuestion.ofGame(gameId, action)), locked, principal);
-        return locked.game();
+        return locked;
     }
 
     @Override
@@ -193,5 +201,11 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
         gameEventPublisher.pushGameChanged(gameId);
         log.info("Game {} cancelled", gameId);
         return saved;
+    }
+
+    @Override
+    @Transactional
+    public Game resumeGame(Long gameId, PlaygroundPrincipal principal) {
+        return gameCommands.resume(lockFor(GameAction.RESUME, gameId, principal), principal.id());
     }
 }

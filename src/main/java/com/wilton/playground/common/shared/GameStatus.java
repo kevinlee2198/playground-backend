@@ -54,7 +54,10 @@ public enum GameStatus {
     CANCELLED {
         @Override
         public GameStatus next(GameLifecycleEvent event) {
-            throw new InvalidGameStatusTransitionException(this);
+            return switch (event) {
+                case RESUME -> SCHEDULED;
+                default -> throw new InvalidGameStatusTransitionException(this);
+            };
         }
     };
 

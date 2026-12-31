@@ -12,6 +12,7 @@ import com.wilton.playground.notification.controller.dto.GameResultConfirmedNoti
 import com.wilton.playground.notification.controller.dto.GameResultDisputedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultReportedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultVoidedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameResumedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameScheduledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.InvitationReceivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.LeagueArchivedNotificationGraphQLDto;
@@ -137,6 +138,13 @@ class NotificationToNotificationGraphQLDtoTest {
         void gameCancelled() {
             var dto = (GameCancelledNotificationGraphQLDto)
                     convert(NotificationTemplate.GAME_CANCELLED, Map.of("gameId", 200));
+            assertThat(dto.getGameId()).isEqualTo(200L);
+        }
+
+        @Test
+        void gameResumed() {
+            var dto = (GameResumedNotificationGraphQLDto)
+                    convert(NotificationTemplate.GAME_RESUMED, Map.of("gameId", 200));
             assertThat(dto.getGameId()).isEqualTo(200L);
         }
 

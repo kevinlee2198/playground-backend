@@ -625,6 +625,14 @@ type Mutation {
   """
   cancelGame(input: CancelGameInput!): CancelGameResult!
   """
+  Put a cancelled game on after all, at the time it had (GameAction.RESUME). Everybody has the answer they gave, its note
+  is gone, and who waits gets a place that came free meanwhile.
+  Those who hear of a cancelled game are told with a GameResumedNotification.
+  Refused when the game is not CANCELLED, its start has passed, the caller may not cancel it, or its League or Group is
+  archived.
+  """
+  resumeGame(input: ResumeGameInput!): ResumeGameResult!
+  """
   Add a user as an editor to a game. Someone who is one already stays one.
   Refused when the caller is not the game's owner, or the user does not exist or cannot be added by them.
   """
