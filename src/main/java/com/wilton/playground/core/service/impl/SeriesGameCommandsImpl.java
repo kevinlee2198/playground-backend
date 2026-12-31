@@ -139,6 +139,7 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
         List<Long> ids = gameRepository.findComingOrCancelledIdsBySourceSeriesId(seriesId, now);
         List<Game> news = new ArrayList<>();
         Set<Long> withAnotherStart = new HashSet<>();
+        List<Settled> settledWithoutNews = new ArrayList<>();
         for (LockedGame locked : gameWriteGate.lockForWrite(ids)) {
             Game game = locked.game();
             if (!ComingGames.isComingOrCancelled(game, now)) {
@@ -155,11 +156,15 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
             boolean settingsChanged = changeSettings(locked, before.settings(), after.settings());
             if (movement.isAChange() || placesChanged || settingsChanged) {
                 gameRepository.save(game);
-                gameAnswers.settleAfterAChange(locked);
+                Settled settled = gameAnswers.settleAfterAChange(locked, placesChanged);
+                if (!movement.isNews()) {
+                    settledWithoutNews.add(settled);
+                }
                 gameEventPublisher.pushGameChanged(game.getId());
             }
         }
         tellOnce(news, withAnotherStart, actorId);
+        gameAnswers.tell(settledWithoutNews, actorId);
     }
 
     private void tellOnce(List<Game> changed, Set<Long> withAnotherStart, Long actorId) {

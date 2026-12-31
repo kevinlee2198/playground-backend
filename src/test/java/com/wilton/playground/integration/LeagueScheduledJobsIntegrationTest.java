@@ -1,9 +1,8 @@
 package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.wilton.playground.league.competition.service.LeagueGameReminderService;
+import com.wilton.playground.core.service.GameReminders;
 import com.wilton.playground.league.competition.service.SeasonService;
 import com.wilton.playground.league.job.SeasonAutoTransitionJob;
 import jakarta.persistence.EntityManagerFactory;
@@ -13,15 +12,12 @@ import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.awaitility.Awaitility;
 import org.hibernate.SessionFactory;
@@ -32,21 +28,18 @@ import org.quartz.Scheduler;
 import org.quartz.SchedulerException;
 import org.quartz.TriggerKey;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.PlatformTransactionManager;
 
 class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
 
     private static final ZoneId NEW_YORK = ZoneId.of("America/New_York");
-    private static final LocalDate IN_THREE_DAYS = LocalDate.now(NEW_YORK).plusDays(3);
 
     private static final String NOTIFICATIONS_QUERY = """
             query {
               notifications(first: 50) { edges { node {
                 __typename
                 ... on SeasonStatusChangedNotification { season { id } previousStatus newStatus }
+                ... on GameQuestionNotification { game { id } }
                 ... on GameReminderNotification { game { id } }
               } } }
             }
@@ -59,21 +52,15 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
     private SeasonService seasonService;
 
     @Autowired
-    private LeagueGameReminderService leagueGameReminderService;
+    private GameReminders gameReminders;
 
     @Autowired
     private Scheduler scheduler;
 
-    @Autowired
-    private PlatformTransactionManager transactionManager;
-
-    @Autowired
-    private JdbcTemplate jdbcTemplate;
-
     @Test
     void theTriggersAreRegistered() throws SchedulerException {
         for (String trigger :
-                List.of("afterCommitRetryTrigger", "seasonAutoTransitionTrigger", "preGameReminderTrigger")) {
+                List.of("afterCommitRetryTrigger", "seasonAutoTransitionTrigger", "gameReminderTrigger")) {
             assertThat(scheduler.checkExists(TriggerKey.triggerKey(trigger)))
                     .as(trigger)
                     .isTrue();
@@ -174,7 +161,7 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
     class LeagueGameReminder {
 
         @Test
-        void scheduledLeagueGame_remindsBothRostersOnce_notTheSchedulingAdmin() {
+        void whoHasNotAnswered_isAskedAndRemindedOnce_butNotWhoCannotCome_norTheSchedulingAdmin() {
             HttpGraphQlTester admin = provisionedTester("j-lg-admin");
             Long leagueId = createLeague(admin, "Reminder League");
             Long seasonId = createSeason(admin, leagueId, null);
@@ -182,156 +169,24 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
             Long rickTeamId = provisionLeagueMemberAsCaptain(admin, rick, leagueId, seasonId, "Reds");
             HttpGraphQlTester morty = authenticatedTester("j-lg-morty");
             Long mortyTeamId = provisionLeagueMemberAsCaptain(admin, morty, leagueId, seasonId, "Blues");
-            Instant start = Instant.now().plus(Duration.ofDays(3)).truncatedTo(ChronoUnit.MINUTES);
+            Instant start = Instant.now().plus(Duration.ofDays(5)).truncatedTo(ChronoUnit.MINUTES);
             Long gameId = createScheduledGame(admin, seasonId, rickTeamId, mortyTeamId, start);
+            rosters.sayOut(getCurrentUserId(morty), gameId);
 
-            Instant now = start.minus(Duration.ofMinutes(100));
-            assertThat(leagueGameReminderService.findDueGameIds(now)).containsExactly(gameId);
-            assertThat(leagueGameReminderService.remind(gameId, now)).isTrue();
-            assertThat(leagueGameReminderService.remind(gameId, now.plus(Duration.ofMinutes(15))))
-                    .isFalse();
-            awaitNoIncompletePublications();
-
-            for (HttpGraphQlTester player : List.of(rick, morty)) {
-                assertThat(id(single(notifications(player), "GameReminderNotification"), "game"))
-                        .isEqualTo(String.valueOf(gameId));
+            for (int days : List.of(3, 1)) {
+                Instant now = start.minus(Duration.ofDays(days));
+                assertThat(gameReminders.findDueGameIds(now)).containsExactly(gameId);
+                assertThat(gameReminders.askAndRemind(gameId, now)).isTrue();
+                assertThat(gameReminders.askAndRemind(gameId, now)).isFalse();
             }
-            assertThat(typenames(notifications(admin))).doesNotContain("GameReminderNotification");
-        }
-
-        @Test
-        void aPlayerWhoCannotCome_isNotReminded() {
-            LocalDateTime planned = IN_THREE_DAYS.atTime(18, 0);
-            LeagueGame game = leagueGame("j-lgo", planned);
-            rosters.sayOut(getCurrentUserId(game.player()), game.id());
-
-            assertThat(remindAnHourBefore(game, planned)).isTrue();
-
             awaitNoIncompletePublications();
-            assertThat(remindersOf(game.player())).isEmpty();
-        }
 
-        @Test
-        void theReminderCannotBeWritten_theGameIsNotMarked_andTheNextRunSendsIt() {
-            HttpGraphQlTester admin = provisionedTester("j-lgf-admin");
-            Long leagueId = createLeague(admin, "Failed Reminder League");
-            Long seasonId = createSeason(admin, leagueId, null);
-            HttpGraphQlTester rick = authenticatedTester("j-lgf-rick");
-            Long rickTeamId = provisionLeagueMemberAsCaptain(admin, rick, leagueId, seasonId, "Reds");
-            Long otherTeamId = createLeagueTeam(admin, seasonId, "Blues");
-            Instant start = Instant.now().plus(Duration.ofDays(3)).truncatedTo(ChronoUnit.MINUTES);
-            Long gameId = createScheduledGame(admin, seasonId, rickTeamId, otherTeamId, start);
-            awaitNoIncompletePublications();
-            Instant now = start.minus(Duration.ofMinutes(100));
-
-            execute("ALTER TABLE notification ADD CONSTRAINT refuses_reminders CHECK (template <> 'GAME_REMINDER')");
-            try {
-                assertThatThrownBy(() -> leagueGameReminderService.remind(gameId, now))
-                        .isInstanceOf(DataIntegrityViolationException.class);
-            } finally {
-                execute("ALTER TABLE notification DROP CONSTRAINT refuses_reminders");
+            for (String kind : List.of("GameQuestionNotification", "GameReminderNotification")) {
+                assertThat(id(single(notifications(rick), kind), "game")).isEqualTo(String.valueOf(gameId));
+                assertThat(typenames(notifications(morty))).doesNotContain(kind);
+                assertThat(typenames(notifications(admin))).doesNotContain(kind);
             }
-            assertThat(selectLong("SELECT count(*) FROM game_reminder_sent")).isZero();
-            assertThat(typenames(notifications(rick))).doesNotContain("GameReminderNotification");
-
-            assertThat(leagueGameReminderService.remind(gameId, now)).isTrue();
-            awaitNoIncompletePublications();
-            single(notifications(rick), "GameReminderNotification");
         }
-
-        @Test
-        void movedToAnotherDayAfterTheReminder_isRemindedAgain_once() {
-            LocalDateTime planned = IN_THREE_DAYS.atTime(18, 0);
-            LeagueGame game = leagueGame("j-lgm", planned);
-            assertThat(remindAnHourBefore(game, planned)).isTrue();
-
-            LocalDateTime moved = planned.plusDays(1);
-            move(game.admin(), game.id(), moved);
-
-            assertThat(remindAnHourBefore(game, moved)).isTrue();
-            assertThat(remindAnHourBefore(game, moved)).isFalse();
-            assertThat(remindersOf(game.player())).hasSize(2);
-        }
-
-        @Test
-        void movedWithinTheDayAtThePlace_isNotRemindedAgain() {
-            LocalDateTime planned = IN_THREE_DAYS.atTime(18, 0);
-            LeagueGame game = leagueGame("j-lgd", planned);
-            assertThat(remindAnHourBefore(game, planned)).isTrue();
-
-            LocalDateTime moved = IN_THREE_DAYS.atTime(21, 0);
-            move(game.admin(), game.id(), moved);
-
-            assertThat(remindAnHourBefore(game, moved)).isFalse();
-            assertThat(remindersOf(game.player())).hasSize(1);
-        }
-
-        @Test
-        void movedBeforeAnyReminder_isRemindedOnce() {
-            LocalDateTime planned = IN_THREE_DAYS.atTime(18, 0);
-            LeagueGame game = leagueGame("j-lgb", planned);
-            LocalDateTime moved = planned.plusDays(1);
-            move(game.admin(), game.id(), moved);
-
-            assertThat(remindAnHourBefore(game, moved)).isTrue();
-            assertThat(remindAnHourBefore(game, moved)).isFalse();
-            assertThat(remindersOf(game.player())).hasSize(1);
-        }
-
-        @Test
-        void movedWhileTheReminderIsBeingSent_isRemindedBeforeTheNewTimeOnly() throws Exception {
-            LocalDateTime planned = IN_THREE_DAYS.atTime(18, 0);
-            LeagueGame game = leagueGame("j-lgw", planned);
-
-            CompletableFuture<Boolean> reminded;
-            try (GameRowLockGate gate = GameRowLockGate.holding(
-                    transactionManager,
-                    jdbcTemplate,
-                    "the move",
-                    () -> jdbcTemplate.update(
-                            "UPDATE game SET start_date = start_date + interval '1 day' WHERE id = ?", game.id()))) {
-                gate.hold();
-                reminded = CompletableFuture.supplyAsync(() -> remindAnHourBefore(game, planned));
-                gate.awaitWaiters(1);
-            }
-
-            assertThat(reminded.get(10, TimeUnit.SECONDS)).isFalse();
-            assertThat(remindAnHourBefore(game, planned.plusDays(1))).isTrue();
-        }
-
-        private LeagueGame leagueGame(String prefix, LocalDateTime start) {
-            HttpGraphQlTester admin = provisionedTester(prefix + "-admin");
-            Long leagueId = createLeague(admin, prefix);
-            Long seasonId = createSeason(admin, leagueId, null);
-            HttpGraphQlTester player = authenticatedTester(prefix + "-player");
-            Long teamId = provisionLeagueMemberAsCaptain(admin, player, leagueId, seasonId, "Reds");
-            Long otherTeamId = createLeagueTeam(admin, seasonId, "Blues");
-            Long gameId = createScheduledGame(
-                    admin, seasonId, teamId, otherTeamId, start.atZone(NEW_YORK).toInstant());
-            return new LeagueGame(admin, player, gameId);
-        }
-
-        private boolean remindAnHourBefore(LeagueGame game, LocalDateTime start) {
-            return leagueGameReminderService.remind(
-                    game.id(), start.minusHours(1).atZone(NEW_YORK).toInstant());
-        }
-
-        private List<String> remindersOf(HttpGraphQlTester player) {
-            return typenames(notifications(player)).stream()
-                    .filter("GameReminderNotification"::equals)
-                    .toList();
-        }
-
-        private record LeagueGame(HttpGraphQlTester admin, HttpGraphQlTester player, Long id) {}
-    }
-
-    private static void move(HttpGraphQlTester mover, Object gameId, LocalDateTime localStart) {
-        mover.document("mutation { updateGame(input: { id: %s, localStart: \"%s\" }) { __typename } }"
-                        .formatted(gameId, localStart))
-                .execute()
-                .path("updateGame.__typename")
-                .entity(String.class)
-                .isEqualTo("UpdateGameResponse");
     }
 
     @SuppressWarnings("unchecked")

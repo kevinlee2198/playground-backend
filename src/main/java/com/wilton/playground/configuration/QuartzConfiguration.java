@@ -1,7 +1,7 @@
 package com.wilton.playground.configuration;
 
 import com.wilton.playground.common.job.AfterCommitRetryJob;
-import com.wilton.playground.league.job.PreGameReminderJob;
+import com.wilton.playground.core.job.GameReminderJob;
 import com.wilton.playground.league.job.SeasonAutoTransitionJob;
 import com.wilton.playground.league.job.SeriesGamesJob;
 import com.wilton.playground.resource.job.StaleResourceCleanupJob;
@@ -58,13 +58,13 @@ class QuartzConfiguration {
     }
 
     @Bean
-    public JobDetail preGameReminderJobDetail() {
-        return durableJob(PreGameReminderJob.class, "preGameReminderJob");
+    public JobDetail gameReminderJobDetail() {
+        return durableJob(GameReminderJob.class, "gameReminderJob");
     }
 
     @Bean
-    public Trigger preGameReminderTrigger(JobDetail preGameReminderJobDetail) {
-        return utcCronTrigger(preGameReminderJobDetail, "preGameReminderTrigger", "0 0/15 * * * ?");
+    public Trigger gameReminderTrigger(JobDetail gameReminderJobDetail) {
+        return utcCronTrigger(gameReminderJobDetail, "gameReminderTrigger", "0 0/15 * * * ?");
     }
 
     @Bean

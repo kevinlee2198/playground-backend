@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -200,7 +201,8 @@ class GameServiceImplTest {
                         gameMemberRepository,
                         gameMetadataService,
                         playgroundUserRepository,
-                        placeTimeZones),
+                        placeTimeZones,
+                        mock()),
                 gameMetadataService,
                 gameOwnershipResolver,
                 gameAthleteUserIdResolver,
@@ -212,11 +214,12 @@ class GameServiceImplTest {
                 gameEventPublisher,
                 gameCommands,
                 gameActions,
-                new GameMover(placeTimeZones, gameAnswers, applicationEventPublisher),
+                new GameMover(placeTimeZones, gameAnswers, mock(), applicationEventPublisher),
                 gameAnswers,
                 mock());
 
         when(gameAnswers.isComing(any())).thenReturn(true);
+        when(gameAnswers.settleAfterAChange(any(), anyBoolean())).thenReturn(Settled.withoutNews(1L));
         when(gameAthleteUserIdResolver.resolvePlaceUserIds(any())).thenReturn(Set.of());
         when(gameInviteeResolver.resolve(any())).thenReturn(new GameInviteeResolver.GameInvitees(List.of(), List.of()));
     }

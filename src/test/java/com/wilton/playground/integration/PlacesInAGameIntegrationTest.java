@@ -2,7 +2,7 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.wilton.playground.league.competition.service.LeagueGameReminderService;
+import com.wilton.playground.core.service.GameReminders;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -24,7 +24,7 @@ class PlacesInAGameIntegrationTest extends AbstractGameRecordingIntegrationTest 
     private PlatformTransactionManager transactionManager;
 
     @Autowired
-    private LeagueGameReminderService leagueGameReminderService;
+    private GameReminders gameReminders;
 
     private Account owner;
     private Account claimer;
@@ -298,7 +298,7 @@ class PlacesInAGameIntegrationTest extends AbstractGameRecordingIntegrationTest 
             rosters.putGuestOnTeam("Cy", owner.id(), sidesOf(gameId).first());
             rosters.giveAnAccount("Cy", claimer.id());
 
-            assertThat(leagueGameReminderService.remind(Long.valueOf(gameId), start.minus(Duration.ofMinutes(100))))
+            assertThat(gameReminders.askAndRemind(Long.valueOf(gameId), start.minus(Duration.ofDays(1))))
                     .isTrue();
             awaitEventPublicationsDrained();
 

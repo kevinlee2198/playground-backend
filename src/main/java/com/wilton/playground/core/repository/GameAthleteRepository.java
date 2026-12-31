@@ -90,6 +90,8 @@ public interface GameAthleteRepository extends JpaRepository<GameAthlete, Long> 
 
     long countBySide_IdAndPlaysTrue(Long sideId);
 
+    long countByGame_IdAndPlaysTrue(Long gameId);
+
     @Query("""
             select p.person.id as personId, coalesce(g.leagueId, g.groupId) as communityId, count(p) as games
             from GameAthlete p join p.game g

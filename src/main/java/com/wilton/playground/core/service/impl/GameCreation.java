@@ -29,6 +29,7 @@ class GameCreation {
     private final GameMetadataService gameMetadataService;
     private final PlaygroundUserRepository playgroundUserRepository;
     private final PlaceTimeZones placeTimeZones;
+    private final GameReminderMarks gameReminderMarks;
 
     @Autowired
     GameCreation(
@@ -37,13 +38,15 @@ class GameCreation {
             GameMemberRepository gameMemberRepository,
             GameMetadataService gameMetadataService,
             PlaygroundUserRepository playgroundUserRepository,
-            PlaceTimeZones placeTimeZones) {
+            PlaceTimeZones placeTimeZones,
+            GameReminderMarks gameReminderMarks) {
         this.entityManager = entityManager;
         this.gameRepository = gameRepository;
         this.gameMemberRepository = gameMemberRepository;
         this.gameMetadataService = gameMetadataService;
         this.playgroundUserRepository = playgroundUserRepository;
         this.placeTimeZones = placeTimeZones;
+        this.gameReminderMarks = gameReminderMarks;
     }
 
     Game create(CreateGameRequest request, Long ownerId) {
@@ -83,6 +86,7 @@ class GameCreation {
 
         gameRepository.flush();
         entityManager.refresh(savedGame);
+        gameReminderMarks.gameMade(savedGame);
         log.info("Game {} created", savedGame.getId());
         return savedGame;
     }

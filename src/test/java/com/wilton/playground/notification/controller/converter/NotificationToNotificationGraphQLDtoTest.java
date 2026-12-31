@@ -3,10 +3,13 @@ package com.wilton.playground.notification.controller.converter;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
+import com.wilton.playground.core.domain.GameAnswer;
 import com.wilton.playground.notification.controller.dto.AddedToGameNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.AthleteCannotComeNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameCancelledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameForfeitedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameIssueReportedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameQuestionNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameReminderNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameRescheduledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultConfirmedNotificationGraphQLDto;
@@ -21,10 +24,12 @@ import com.wilton.playground.notification.controller.dto.LeagueArchivedNotificat
 import com.wilton.playground.notification.controller.dto.MemberJoinedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.MemberRemovedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.PlaceFreeNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ReportDecidedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.SeasonStatusChangedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.TeamPlayerJoinedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.TeamPlayerLeftNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.YourAnswerChangedNotificationGraphQLDto;
 import com.wilton.playground.notification.domain.Notification;
 import com.wilton.playground.notification.domain.NotificationTemplate;
 import java.time.Instant;
@@ -175,6 +180,34 @@ class NotificationToNotificationGraphQLDtoTest {
         }
 
         @Test
+        void yourAnswerChanged_bySomebodyOrByNobody() {
+            var byAnAdmin = (YourAnswerChangedNotificationGraphQLDto) convert(
+                    NotificationTemplate.YOUR_ANSWER_CHANGED,
+                    Map.of("gameIds", List.of(200), "answer", "OUT", "changedById", 42));
+            assertThat(byAnAdmin.getGameIds()).containsExactly(200L);
+            assertThat(byAnAdmin.getAnswer()).isEqualTo(GameAnswer.OUT);
+            assertThat(byAnAdmin.getChangedById()).isEqualTo(42L);
+
+            var movedUp = (YourAnswerChangedNotificationGraphQLDto)
+                    convert(NotificationTemplate.YOUR_ANSWER_CHANGED, Map.of("gameIds", List.of(200), "answer", "IN"));
+            assertThat(movedUp.getChangedById()).isNull();
+        }
+
+        @Test
+        void placeFree() {
+            var dto = (PlaceFreeNotificationGraphQLDto) convert(NotificationTemplate.PLACE_FREE, Map.of("gameId", 200));
+            assertThat(dto.getGameId()).isEqualTo(200L);
+        }
+
+        @Test
+        void athleteCannotCome() {
+            var dto = (AthleteCannotComeNotificationGraphQLDto)
+                    convert(NotificationTemplate.ATHLETE_CANNOT_COME, Map.of("gameId", 200, "userId", 42));
+            assertThat(dto.getGameId()).isEqualTo(200L);
+            assertThat(dto.getUserId()).isEqualTo(42L);
+        }
+
+        @Test
         void gameForfeited() {
             var dto = (GameForfeitedNotificationGraphQLDto)
                     convert(NotificationTemplate.GAME_FORFEITED, Map.of("gameId", 200));
@@ -184,6 +217,13 @@ class NotificationToNotificationGraphQLDtoTest {
 
     @Nested
     class ScheduledReminders {
+
+        @Test
+        void gameQuestion() {
+            var dto = (GameQuestionNotificationGraphQLDto)
+                    convert(NotificationTemplate.GAME_QUESTION, Map.of("gameId", 200));
+            assertThat(dto.getGameId()).isEqualTo(200L);
+        }
 
         @Test
         void gameReminder() {

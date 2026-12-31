@@ -48,10 +48,12 @@ import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.dto.SentGameInvitations;
+import com.wilton.playground.core.service.dto.event.AthleteCannotComeEvent;
 import com.wilton.playground.core.service.dto.event.GameInvitationNotificationEvent;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
@@ -62,6 +64,7 @@ import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
@@ -617,6 +620,40 @@ class GameInvitationServiceImplTest {
             gameInvitationService.declineInvitation(invitationId, principal);
 
             verify(gameInvitationRepository).delete(invitation);
+            verifyNoInteractions(applicationEventPublisher);
+        }
+
+        @Test
+        void toAGameThatIsStillComing_tellsTheInviter() {
+            Game game = createGame(1L);
+            game.setStartDate(Instant.now().plus(Duration.ofDays(7)));
+            GameInvitation invitation = createInvitation(10L, game, 2L, GameInvitationStatus.PENDING);
+            invitation.setInviter(createUser(5L));
+            when(gameInvitationRepository.findWithLockById(10L)).thenReturn(Optional.of(invitation));
+
+            gameInvitationService.declineInvitation(10L, TestConstants.principal(2L));
+
+            ArgumentCaptor<AthleteCannotComeEvent> told = ArgumentCaptor.forClass(AthleteCannotComeEvent.class);
+            verify(applicationEventPublisher).publishEvent(told.capture());
+            assertThat(told.getValue())
+                    .usingRecursiveComparison()
+                    .ignoringFields("eventId")
+                    .isEqualTo(new AthleteCannotComeEvent(1L, 2L, false, 5L));
+        }
+
+        @Test
+        void byWhoWasPutInMeanwhile_tellsNobody() {
+            Game game = createGame(1L);
+            game.setStartDate(Instant.now().plus(Duration.ofDays(7)));
+            GameInvitation invitation = createInvitation(10L, game, 2L, GameInvitationStatus.PENDING);
+            invitation.setInviter(createUser(5L));
+            when(gameInvitationRepository.findWithLockById(10L)).thenReturn(Optional.of(invitation));
+            when(gameAthleteUserIdResolver.resolvePlaceUserIds(1L)).thenReturn(Set.of(2L));
+
+            gameInvitationService.declineInvitation(10L, TestConstants.principal(2L));
+
+            verify(gameInvitationRepository).delete(invitation);
+            verifyNoInteractions(applicationEventPublisher);
         }
 
         @Test
