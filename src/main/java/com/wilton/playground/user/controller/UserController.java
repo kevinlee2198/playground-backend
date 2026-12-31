@@ -14,6 +14,7 @@ import com.wilton.playground.user.controller.dto.UpdateUserInputGraphQLDto;
 import com.wilton.playground.user.controller.dto.UpdateUserResponseGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserSearchInputGraphQLDto;
+import com.wilton.playground.user.domain.Age;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import com.wilton.playground.user.service.dto.UpdateAthleticProfileRequest;
@@ -101,7 +102,7 @@ class UserController {
         dto.setDisplayName(user.getDisplayName());
         dto.setBiography(user.getBiography());
         dto.setEmail(email);
-        dto.setBirthDate(user.getBirthDate());
+        dto.setAge(Age.inYears(user.getBirthDate()));
         dto.setHeight(user.getHeight());
         dto.setWeight(user.getWeight());
         dto.setAthleticProfileVisibility(user.getAthleticProfileVisibility());

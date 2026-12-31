@@ -13,11 +13,17 @@ import ch.qos.logback.classic.Logger;
 import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.user.domain.Person;
 import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.domain.SignInRemoval;
 import com.wilton.playground.user.repository.PersonRepository;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
+import com.wilton.playground.user.repository.SignInRemovalRepository;
+import com.wilton.playground.user.service.AccountState;
 import com.wilton.playground.user.service.dto.event.UserCreatedApplicationEvent;
 import jakarta.persistence.EntityManager;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -53,6 +59,9 @@ class PlaygroundUserServiceImplTest {
     private PersonRepository personRepository;
 
     @Mock
+    private SignInRemovalRepository signInRemovalRepository;
+
+    @Mock
     private EntityManager entityManager;
 
     @Mock
@@ -67,11 +76,19 @@ class PlaygroundUserServiceImplTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new PlaygroundUserServiceImpl(
-                playgroundUserRepository, personRepository, entityManager, advisoryLock, eventPublisher);
+                playgroundUserRepository,
+                personRepository,
+                signInRemovalRepository,
+                entityManager,
+                advisoryLock,
+                eventPublisher,
+                Clock.fixed(LAST_CHANGE, ZoneOffset.UTC));
     }
 
     @Nested
-    class CreateUserIfMissing {
+    class OpenAccount {
+
+        private static final LocalDate EIGHTEEN_TODAY = LocalDate.of(2008, 1, 1);
 
         private final Jwt jwt = Jwt.withTokenValue("token")
                 .header("alg", "none")
@@ -80,24 +97,38 @@ class PlaygroundUserServiceImplTest {
                 .build();
 
         @Test
-        void missing_createsThePerson_andPublishesOneEvent() {
+        void onThe18thBirthday_createsThePersonWithTheirBirthDate_andPublishesOneEvent() {
             PlaygroundUser saved = new PlaygroundUser();
             saved.setId(USER_ID);
             when(playgroundUserRepository.save(any())).thenReturn(saved);
 
-            assertThat(service.createUserIfMissing(jwt)).isSameAs(saved);
+            assertThat(service.openAccount(jwt, EIGHTEEN_TODAY)).isEqualTo(AccountState.ACTIVE);
+            ArgumentCaptor<PlaygroundUser> account = ArgumentCaptor.captor();
+            verify(playgroundUserRepository).save(account.capture());
+            assertThat(account.getValue().getBirthDate()).isEqualTo(EIGHTEEN_TODAY);
             ArgumentCaptor<Person> person = ArgumentCaptor.captor();
             verify(personRepository).save(person.capture());
             assertThat(person.getValue().getUserId()).isEqualTo(USER_ID);
             verify(eventPublisher).publishEvent(new UserCreatedApplicationEvent(USER_ID));
+            verify(signInRemovalRepository, never()).save(any());
         }
 
         @Test
-        void createdByAnotherRequest_answersThatPerson_andPublishesNothing() {
-            PlaygroundUser existing = new PlaygroundUser();
-            when(playgroundUserRepository.findByKeycloakSub("sub")).thenReturn(Optional.of(existing));
+        void aDayBeforeThe18thBirthday_removesTheSignIn_andCreatesNobody() {
+            assertThat(service.openAccount(jwt, EIGHTEEN_TODAY.plusDays(1))).isEqualTo(AccountState.SIGN_IN_ENDED);
 
-            assertThat(service.createUserIfMissing(jwt)).isSameAs(existing);
+            ArgumentCaptor<SignInRemoval> removal = ArgumentCaptor.captor();
+            verify(signInRemovalRepository).save(removal.capture());
+            assertThat(removal.getValue().getKeycloakSub()).isEqualTo("sub");
+            verify(playgroundUserRepository, never()).save(any());
+            verifyNoInteractions(personRepository, eventPublisher);
+        }
+
+        @Test
+        void createdByAnotherRequest_isActive_andPublishesNothing() {
+            when(playgroundUserRepository.findByKeycloakSub("sub")).thenReturn(Optional.of(new PlaygroundUser()));
+
+            assertThat(service.openAccount(jwt, EIGHTEEN_TODAY)).isEqualTo(AccountState.ACTIVE);
             verifyNoInteractions(personRepository);
             verify(playgroundUserRepository, never()).save(any());
             verify(playgroundUserRepository, never()).releaseUsernameHeldByAnother(any(), any(), any(), any());

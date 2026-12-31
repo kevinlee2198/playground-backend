@@ -105,7 +105,9 @@ public class AuthenticationGraphQlInterceptor implements WebGraphQlInterceptor, 
                     expiryScheduler.scheduleExpiry(sessionInfo.getId(), result.tokenExpiry());
                 }
             } else {
-                log.warn("WebSocket connection_init failed: invalid token on session {}", sessionInfo.getId());
+                log.warn(
+                        "WebSocket connection_init: no account for the token, or the token is invalid, on session {}",
+                        sessionInfo.getId());
             }
         } else {
             log.warn("WebSocket connection_init: no Authorization token on session {}", sessionInfo.getId());

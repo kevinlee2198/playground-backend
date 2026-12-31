@@ -2,6 +2,7 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
@@ -101,12 +102,14 @@ class ReusedUsernameIntegrationTest extends AbstractIntegrationTest {
     }
 
     private void createNewcomer() {
-        playgroundUserService.createUserIfMissing(Jwt.withTokenValue("token")
-                .header("alg", "none")
-                .subject(NEWCOMER)
-                .claim("preferred_username", NAME)
-                .issuedAt(Instant.now())
-                .build());
+        playgroundUserService.openAccount(
+                Jwt.withTokenValue("token")
+                        .header("alg", "none")
+                        .subject(NEWCOMER)
+                        .claim("preferred_username", NAME)
+                        .issuedAt(Instant.now())
+                        .build(),
+                TestConstants.BIRTH_DATE);
         entityManager.flush();
     }
 

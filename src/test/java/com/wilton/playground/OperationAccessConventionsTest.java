@@ -28,6 +28,10 @@ class OperationAccessConventionsTest {
             entry("Query.game", "public games and share links; the game policy decides"),
             entry("Query.games", "the home page and public profiles; the game policy decides"),
             entry("Subscription.gameEvents", "the live game page; the game policy decides before every game event"),
+            entry("Query.myAccount", "whoever signed in without an account asks what to do next; null for a visitor"),
+            entry(
+                    "Mutation.openAccount",
+                    "somebody signed in without an account opens it; its own rule refuses visitors"),
             entry("Query.user", "public profiles; a private one keeps its hidden fields null"),
             entry("Query.searchUsers", "the search page; a private name is neither searched nor shown"),
             entry(
