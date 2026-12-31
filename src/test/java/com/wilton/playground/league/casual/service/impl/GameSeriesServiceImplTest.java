@@ -27,8 +27,9 @@ import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.domain.sport.TennisFormat;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameSourceDateRow;
-import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.PlaceTimeZones;
+import com.wilton.playground.core.service.SeriesGameCommands;
+import com.wilton.playground.core.service.dto.SeriesGameValues;
 import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.TennisGameMetadataRequest;
@@ -40,17 +41,18 @@ import com.wilton.playground.league.casual.service.SeriesGames;
 import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
 import com.wilton.playground.league.casual.service.dto.SeriesDate;
 import com.wilton.playground.league.casual.service.dto.UpdateGameSeriesRequest;
+import com.wilton.playground.league.exception.DateHasItsGameException;
 import com.wilton.playground.league.exception.GameSeriesEndedException;
 import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.InsufficientGroupRoleException;
-import com.wilton.playground.league.exception.OccurrenceAlreadyMaterializedException;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.security.ResourceKinds;
 import java.time.Clock;
 import java.time.DayOfWeek;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -101,7 +103,7 @@ class GameSeriesServiceImplTest {
     private GameRepository gameRepository;
 
     @Mock
-    private GameCommands gameCommands;
+    private SeriesGameCommands seriesGameCommands;
 
     @Mock
     private OwnerArchiveGate ownerArchiveGate;
@@ -122,7 +124,7 @@ class GameSeriesServiceImplTest {
                 new SeriesTimeZones(groupRepository, placeTimeZones),
                 seriesGames,
                 gameRepository,
-                gameCommands,
+                seriesGameCommands,
                 ownerArchiveGate,
                 CLOCK);
         Group group = new Group();
@@ -391,10 +393,16 @@ class GameSeriesServiceImplTest {
 
             service.updateGameSeries(placeUpdate(beachHall, "Court 4"), principal());
 
-            InOrder order = inOrder(gameSeriesRepository, gameCommands);
+            InOrder order = inOrder(gameSeriesRepository, seriesGameCommands, seriesGames);
             order.verify(gameSeriesRepository).save(existing);
-            order.verify(gameCommands)
-                    .moveWithSeries(SERIES_ID, REC_CENTER, beachHall.withCourt("Court 4"), "Europe/Paris", CALLER_ID);
+            order.verify(seriesGameCommands)
+                    .change(
+                            SERIES_ID,
+                            valuesAt(REC_CENTER),
+                            valuesAt(beachHall.withCourt("Court 4")),
+                            "Europe/Paris",
+                            CALLER_ID);
+            order.verify(seriesGames).makeAhead(SERIES_ID);
         }
 
         @Test
@@ -406,7 +414,12 @@ class GameSeriesServiceImplTest {
 
             service.updateGameSeries(placeUpdate(REC_CENTER, null), principal());
 
-            verify(gameCommands).moveWithSeries(SERIES_ID, null, REC_CENTER.withCourt(null), null, CALLER_ID);
+            verify(seriesGameCommands)
+                    .change(SERIES_ID, valuesAt(null), valuesAt(REC_CENTER.withCourt(null)), null, CALLER_ID);
+        }
+
+        private static SeriesGameValues valuesAt(Place place) {
+            return new SeriesGameValues(LocalTime.of(19, 0), Duration.ofMinutes(90), null, place, BASKETBALL_DEFAULTS);
         }
 
         @Test
@@ -605,7 +618,7 @@ class GameSeriesServiceImplTest {
                     .thenReturn(Optional.of(new Game()));
 
             assertThatThrownBy(() -> service.addGameSeriesSkipDate(SERIES_ID, date, principal()))
-                    .isInstanceOf(OccurrenceAlreadyMaterializedException.class);
+                    .isInstanceOf(DateHasItsGameException.class);
             assertThat(existing.getSkipDates()).isEmpty();
             verify(gameSeriesRepository, never()).save(any());
         }

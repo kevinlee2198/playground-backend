@@ -14,6 +14,7 @@ import com.wilton.playground.core.service.dto.GamesOfFilter;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.event.GroupArchivedEvent;
 import com.wilton.playground.league.casual.repository.GroupRepository;
+import com.wilton.playground.league.casual.service.GameSeriesService;
 import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.casual.service.dto.CreateGroupRequest;
 import com.wilton.playground.league.casual.service.dto.UpdateGroupRequest;
@@ -65,6 +66,7 @@ class GroupServiceImpl implements GroupService {
     private final GameRepository gameRepository;
     private final GameService gameService;
     private final GameCommands gameCommands;
+    private final GameSeriesService gameSeriesService;
     private final Communities communities;
 
     @Autowired
@@ -79,6 +81,7 @@ class GroupServiceImpl implements GroupService {
             GameRepository gameRepository,
             GameService gameService,
             GameCommands gameCommands,
+            GameSeriesService gameSeriesService,
             Communities communities) {
         this.groupRepository = groupRepository;
         this.membershipService = membershipService;
@@ -90,6 +93,7 @@ class GroupServiceImpl implements GroupService {
         this.gameRepository = gameRepository;
         this.gameService = gameService;
         this.gameCommands = gameCommands;
+        this.gameSeriesService = gameSeriesService;
         this.communities = communities;
     }
 
@@ -147,6 +151,8 @@ class GroupServiceImpl implements GroupService {
             throw new GroupArchivedException(group.getId());
         }
 
+        boolean movesToAnotherTimeZone =
+                request.timezone() != null && !request.timezone().equals(group.getTimezone());
         if (request.timezone() != null) {
             validateTimezone(request.timezone());
             group.setTimezone(request.timezone());
@@ -159,7 +165,11 @@ class GroupServiceImpl implements GroupService {
             group.setDescription(request.description());
         }
 
-        return groupRepository.save(group);
+        Group saved = groupRepository.save(group);
+        if (movesToAnotherTimeZone) {
+            gameSeriesService.followTheGroupsTimeZone(saved, principal.id());
+        }
+        return saved;
     }
 
     @Override

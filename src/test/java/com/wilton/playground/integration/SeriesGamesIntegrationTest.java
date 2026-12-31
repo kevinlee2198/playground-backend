@@ -1,47 +1,17 @@
 package com.wilton.playground.integration;
 
 import static com.wilton.playground.integration.CalendarFeedUrls.groupFeedPath;
-import static com.wilton.playground.integration.RosterMutations.ANSWERED;
 import static com.wilton.playground.integration.RosterMutations.sayCannot;
 import static com.wilton.playground.integration.RosterMutations.sayIn;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.wilton.playground.league.casual.service.SeriesGames;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.LocalTime;
-import java.time.ZoneId;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
-import java.util.concurrent.Callable;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.transaction.PlatformTransactionManager;
 
-class SeriesGamesIntegrationTest extends AbstractGameRecordingIntegrationTest {
-
-    @Autowired
-    private SeriesGames seriesGames;
-
-    @Autowired
-    private PlatformTransactionManager transactionManager;
-
-    private Account admin;
-    private GroupTestFixtures groups;
-    private String groupId;
-    private LocalDate tomorrow;
-
-    @BeforeEach
-    void setUpGroup() {
-        admin = account("series-games-admin");
-        groups = new GroupTestFixtures(admin.tester());
-        groupId = groups.createGroup("Weekly Singles");
-        tomorrow = LocalDate.now(ZoneId.of("America/New_York")).plusDays(1);
-    }
+class SeriesGamesIntegrationTest extends AbstractSeriesIntegrationTest {
 
     @Test
     void aNewWeeklyGame_hasItsGamesOfTheNextTwoWeeks_privateAndWithoutAnOwner() {
@@ -84,7 +54,7 @@ class SeriesGamesIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     @Test
-    void theRunThatEndsFirst_getsNoMoreGames_andAGameThatWasMadeFirstStays() throws Exception {
+    void aRunThatEndsWhileItsGamesAreMade_hasNoGameAfterItsLastDayEitherWay() throws Exception {
         String endedFirst = weeklyWithOnlyItsFirstGame();
         String madeFirst = weeklyWithOnlyItsFirstGame();
 
@@ -100,7 +70,7 @@ class SeriesGamesIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 .containsExactly("made", "EndGameSeriesResponse");
 
         assertThat(datesOf(endedFirst)).containsExactly(tomorrow);
-        assertThat(datesOf(madeFirst)).containsExactly(tomorrow, tomorrow.plusWeeks(1));
+        assertThat(datesOf(madeFirst)).containsExactly(tomorrow);
     }
 
     @Test
@@ -116,8 +86,7 @@ class SeriesGamesIntegrationTest extends AbstractGameRecordingIntegrationTest {
         assertThat(mutationTypename(admin, "removeGameSeriesSkipDate" + date))
                 .isEqualTo("RemoveGameSeriesSkipDateResponse");
         assertThat(datesOf(seriesId)).containsExactly(tomorrow, skipped);
-        assertThat(mutationTypename(admin, "addGameSeriesSkipDate" + date))
-                .isEqualTo("OccurrenceAlreadyMaterializedError");
+        assertThat(mutationTypename(admin, "addGameSeriesSkipDate" + date)).isEqualTo("DateHasItsGameError");
     }
 
     @Test
@@ -205,71 +174,8 @@ class SeriesGamesIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 .count();
     }
 
-    private String weekly(String otherFields) {
-        LocalDateTime firstStart = tomorrow.atTime(LocalTime.of(19, 0));
-        return groups.createSeries(GroupTestFixtures.weeklyFrom(
-                groupId, firstStart, "gameDefaults: %s, %s".formatted(TENNIS_SINGLES, otherFields)));
-    }
-
-    private String weeklyWithOnlyItsFirstGame() {
-        String seriesId = weekly("lastDay: \"%s\"".formatted(tomorrow));
-        jdbcTemplate.update("UPDATE game_series SET last_day = NULL WHERE id = ?", Long.valueOf(seriesId));
-        return seriesId;
-    }
-
-    private String makeAhead(String seriesId) {
-        seriesGames.makeAhead(Long.valueOf(seriesId));
-        return "made";
-    }
-
-    private static String endOn(LocalDate lastDay, String seriesId) {
-        return "endGameSeries(seriesId: %s, lastDay: \"%s\")".formatted(seriesId, lastDay);
-    }
-
-    private List<String> whileTheSeriesIsBusy(String seriesId, Callable<String> first, Callable<String> second)
-            throws Exception {
-        try (GameRowLockGate gate = GameRowLockGate.holding(
-                transactionManager,
-                jdbcTemplate,
-                "series",
-                () -> jdbcTemplate.queryForObject(
-                        "SELECT id FROM game_series WHERE id = ? FOR UPDATE", Long.class, Long.valueOf(seriesId)))) {
-            return gate.runInQueueOrder(first, second);
-        }
-    }
-
-    private List<LocalDate> datesOf(String seriesId) {
-        return gamesOf(seriesId).stream()
-                .map(game ->
-                        LocalDateTime.parse((String) game.get("localStart")).toLocalDate())
-                .toList();
-    }
-
-    private List<Map<String, Object>> gamesOf(String seriesId) {
-        return admin.tester()
-                .document("""
-                        query { group(id: %s) { series(id: %s) { comingGames {
-                          localStart visibility gameStatus places members(first: 5) { edges { node { id } } }
-                        } } } }
-                        """.formatted(groupId, seriesId))
-                .execute()
-                .path("group.series.comingGames")
-                .entityList(MAP)
-                .get();
-    }
-
     private List<Account> fourPeople() {
-        List<Account> people = new ArrayList<>();
-        Stream.of("ann", "ben", "cat", "dan").forEach(name -> {
-            Account person = account("series-games-" + name + "-" + UUID.randomUUID());
-            groups.addMember(groupId, person.tester(), person.id());
-            people.add(person);
-        });
-        return people;
-    }
-
-    private static void says(Account person, String answer) {
-        assertThat(mutationTypename(person, answer)).isEqualTo(ANSWERED);
+        return Stream.of("ann", "ben", "cat", "dan").map(this::member).toList();
     }
 
     private Map<String, Integer> playersOf(String gameId) {

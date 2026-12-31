@@ -18,6 +18,14 @@ record Attendance(boolean coming, boolean lastDay, Integer places, long playing,
                 waiting);
     }
 
+    Attendance withOneMorePlaying() {
+        return new Attendance(coming, lastDay, places, playing + 1, waiting);
+    }
+
+    Attendance withOneMoreWaiting() {
+        return new Attendance(coming, lastDay, places, playing, waiting + 1);
+    }
+
     boolean hasRoomFor(long newcomers) {
         return !coming || newcomers == 0 || places == null || playing + newcomers <= places;
     }

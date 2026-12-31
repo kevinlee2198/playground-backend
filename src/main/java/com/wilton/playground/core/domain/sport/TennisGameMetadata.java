@@ -32,7 +32,7 @@ public final class TennisGameMetadata extends AbstractAuditingEntity<Long> imple
 
     @NotNull
     @Enumerated(EnumType.STRING)
-    @Column(name = "format", updatable = false)
+    @Column(name = "format")
     private TennisFormat format;
 
     @Column(name = "best_of")

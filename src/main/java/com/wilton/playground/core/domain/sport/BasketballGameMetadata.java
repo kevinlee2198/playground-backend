@@ -32,7 +32,7 @@ public final class BasketballGameMetadata extends AbstractAuditingEntity<Long> i
 
     @NotNull
     @Enumerated(EnumType.STRING)
-    @Column(name = "format", updatable = false)
+    @Column(name = "format")
     private BasketballFormat format;
 
     @Column(name = "periods")

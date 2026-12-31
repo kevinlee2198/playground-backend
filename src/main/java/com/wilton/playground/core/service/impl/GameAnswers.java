@@ -99,6 +99,37 @@ class GameAnswers {
         settle(newGame, now);
     }
 
+    boolean putRegularsIn(Game game, List<Person> regulars) {
+        Instant now = clock.instant();
+        if (regulars.isEmpty() || !ComingGames.isComing(game, now)) {
+            return false;
+        }
+        Roster roster = rosterOf(game, now);
+        Attendance attendance = roster.attendance();
+        List<GameAthlete> placed = new ArrayList<>();
+        for (Person person : regulars) {
+            GameAthlete athlete = Objects.requireNonNullElseGet(
+                    roster.placeOf(person.getUserId()), () -> new GameAthlete(game, person, null));
+            if (athlete.getAnswer() != null) {
+                continue;
+            }
+            if (attendance.letsTheNextOneIn()) {
+                athlete.sayIn();
+                attendance = attendance.withOneMorePlaying();
+            } else {
+                athlete.waitSince(now);
+                attendance = attendance.withOneMoreWaiting();
+            }
+            placed.add(athlete);
+        }
+        if (placed.isEmpty()) {
+            return false;
+        }
+        gameAthleteRepository.saveAll(placed);
+        settle(game, now);
+        return true;
+    }
+
     void sayIn(LockedGame locked, Long userId, Long sideId) {
         Game game = locked.game();
         Instant now = clock.instant();
@@ -190,10 +221,8 @@ class GameAnswers {
 
     boolean takeOff(LockedGame locked, Collection<GameAthlete> athletes, Long actorId) {
         Game game = locked.game();
-        boolean ofLeague = game.getLeagueId() != null;
         Predicate<Long> isExpected = accountsExpectedIn(game);
-        Set<GameAthlete> losingTheirPlace = new LinkedHashSet<>(gameAthleteRepository.findByBroughtBy_IdIn(
-                athletes.stream().map(GameAthlete::getId).toList()));
+        Set<GameAthlete> losingTheirPlace = guestsOf(athletes);
         List<GameAthlete> sayingOut = new ArrayList<>();
         for (GameAthlete athlete : athletes) {
             Long userId = athlete.getPerson().getUserId();
@@ -206,6 +235,31 @@ class GameAnswers {
         if (losingTheirPlace.isEmpty() && sayingOut.isEmpty()) {
             return false;
         }
+        giveUpPlaces(game, losingTheirPlace, sayingOut);
+        return true;
+    }
+
+    boolean removeAccount(LockedGame locked, Long userId) {
+        Game game = locked.game();
+        GameAthlete athlete = gameAthleteRepository
+                .findByGame_IdAndPerson_UserId(game.getId(), userId)
+                .orElse(null);
+        if (athlete == null) {
+            return false;
+        }
+        Set<GameAthlete> losingTheirPlace = guestsOf(List.of(athlete));
+        losingTheirPlace.add(athlete);
+        giveUpPlaces(game, losingTheirPlace, List.of());
+        return true;
+    }
+
+    private Set<GameAthlete> guestsOf(Collection<GameAthlete> hosts) {
+        return new LinkedHashSet<>(gameAthleteRepository.findByBroughtBy_IdIn(
+                hosts.stream().map(GameAthlete::getId).toList()));
+    }
+
+    private void giveUpPlaces(Game game, Set<GameAthlete> losingTheirPlace, List<GameAthlete> sayingOut) {
+        boolean ofLeague = game.getLeagueId() != null;
         Set<Long> sidesWithoutTheirAthlete = gameSides.ruleOf(game).isSingles()
                 ? Stream.concat(losingTheirPlace.stream(), ofLeague ? Stream.empty() : sayingOut.stream())
                         .filter(athlete -> athlete.getSide() != null)
@@ -221,7 +275,6 @@ class GameAnswers {
         }
         deleteSides(sidesWithoutTheirAthlete);
         settle(game, clock.instant());
-        return true;
     }
 
     private Predicate<Long> accountsExpectedIn(Game game) {
@@ -258,6 +311,14 @@ class GameAnswers {
             deleteSidesWithoutAScore(game);
         }
         settle(game, now);
+    }
+
+    boolean clearSidesForAnotherFormat(LockedGame locked) {
+        Game game = locked.game();
+        if (gameSides.ruleOf(game).isSingles()) {
+            deleteSidesWithoutAScore(game);
+        }
+        return gameSideRepository.findByGame_IdIn(List.of(game.getId())).isEmpty();
     }
 
     private void deleteSidesWithoutAScore(Game game) {

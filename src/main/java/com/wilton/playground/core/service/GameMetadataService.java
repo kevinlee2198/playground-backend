@@ -17,5 +17,7 @@ public interface GameMetadataService {
 
     boolean updateGameMetadata(Game game, GameMetadataUpdate update);
 
+    boolean changeWithSeries(Game game, GameMetadataRequest before, GameMetadataRequest after, boolean formatFollows);
+
     Window<GameMetadataEntity> getGameMetadata(Collection<Long> gameIds, SportType sportType, Scrollable scrollable);
 }

@@ -210,6 +210,95 @@ class GameMetadataServiceImpl implements GameMetadataService {
 
     @Override
     @Transactional
+    public boolean changeWithSeries(
+            Game game, GameMetadataRequest before, GameMetadataRequest after, boolean formatFollows) {
+        return switch (getGameMetadata(game)) {
+            case BaseballGameMetadata metadata -> {
+                BaseballGameMetadataRequest from = (BaseballGameMetadataRequest) before;
+                BaseballGameMetadataRequest to = (BaseballGameMetadataRequest) after;
+                yield follow(metadata.getInnings(), from.innings(), to.innings(), metadata::setInnings);
+            }
+            case BasketballGameMetadata metadata -> {
+                BasketballGameMetadataRequest from = (BasketballGameMetadataRequest) before;
+                BasketballGameMetadataRequest to = (BasketballGameMetadataRequest) after;
+                yield (formatFollows && follow(metadata.getFormat(), from.format(), to.format(), metadata::setFormat))
+                        | follow(metadata.getPeriods(), from.periods(), to.periods(), metadata::setPeriods);
+            }
+            case TennisGameMetadata metadata -> {
+                TennisGameMetadataRequest from = (TennisGameMetadataRequest) before;
+                TennisGameMetadataRequest to = (TennisGameMetadataRequest) after;
+                yield (formatFollows && follow(metadata.getFormat(), from.format(), to.format(), metadata::setFormat))
+                        | follow(metadata.getBestOf(), from.bestOf(), to.bestOf(), metadata::setBestOf)
+                        | follow(
+                                metadata.getTiebreakFinalSet(),
+                                from.tiebreakFinalSet(),
+                                to.tiebreakFinalSet(),
+                                metadata::setTiebreakFinalSet);
+            }
+            case FootballGameMetadata metadata -> {
+                FootballGameMetadataRequest from = (FootballGameMetadataRequest) before;
+                FootballGameMetadataRequest to = (FootballGameMetadataRequest) after;
+                yield (formatFollows && follow(metadata.getFormat(), from.format(), to.format(), metadata::setFormat))
+                        | follow(metadata.getPeriods(), from.periods(), to.periods(), metadata::setPeriods);
+            }
+            case PickleballGameMetadata metadata -> {
+                PickleballGameMetadataRequest from = (PickleballGameMetadataRequest) before;
+                PickleballGameMetadataRequest to = (PickleballGameMetadataRequest) after;
+                yield (formatFollows && follow(metadata.getFormat(), from.format(), to.format(), metadata::setFormat))
+                        | follow(metadata.getBestOf(), from.bestOf(), to.bestOf(), metadata::setBestOf)
+                        | follow(
+                                metadata.getPointsPerGame(),
+                                from.pointsPerGame(),
+                                to.pointsPerGame(),
+                                metadata::setPointsPerGame)
+                        | follow(metadata.getWinByTwo(), from.winByTwo(), to.winByTwo(), metadata::setWinByTwo)
+                        | follow(
+                                metadata.getScoringType(),
+                                from.scoringType(),
+                                to.scoringType(),
+                                metadata::setScoringType);
+            }
+            case VolleyballGameMetadata metadata -> {
+                VolleyballGameMetadataRequest from = (VolleyballGameMetadataRequest) before;
+                VolleyballGameMetadataRequest to = (VolleyballGameMetadataRequest) after;
+                yield (formatFollows && follow(metadata.getFormat(), from.format(), to.format(), metadata::setFormat))
+                        | follow(metadata.getBestOf(), from.bestOf(), to.bestOf(), metadata::setBestOf)
+                        | follow(
+                                metadata.getPointsPerSet(),
+                                from.pointsPerSet(),
+                                to.pointsPerSet(),
+                                metadata::setPointsPerSet)
+                        | follow(
+                                metadata.getPointsPerFinalSet(),
+                                from.pointsPerFinalSet(),
+                                to.pointsPerFinalSet(),
+                                metadata::setPointsPerFinalSet)
+                        | follow(metadata.getWinByTwo(), from.winByTwo(), to.winByTwo(), metadata::setWinByTwo);
+            }
+            case SoccerGameMetadata metadata -> {
+                SoccerGameMetadataRequest from = (SoccerGameMetadataRequest) before;
+                SoccerGameMetadataRequest to = (SoccerGameMetadataRequest) after;
+                yield (formatFollows && follow(metadata.getFormat(), from.format(), to.format(), metadata::setFormat))
+                        | follow(metadata.getPeriods(), from.periods(), to.periods(), metadata::setPeriods)
+                        | follow(
+                                metadata.getMinutesPerPeriod(),
+                                from.minutesPerPeriod(),
+                                to.minutesPerPeriod(),
+                                metadata::setMinutesPerPeriod);
+            }
+        };
+    }
+
+    private static <T> boolean follow(T current, T before, T after, Consumer<T> setter) {
+        if (Objects.equals(before, after) || !Objects.equals(current, before)) {
+            return false;
+        }
+        setter.accept(after);
+        return true;
+    }
+
+    @Override
+    @Transactional
     public boolean updateGameMetadata(Game game, GameMetadataUpdate update) {
         return switch (update) {
             case GameMetadataUpdate.Baseball u -> {

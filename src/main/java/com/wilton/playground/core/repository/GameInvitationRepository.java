@@ -40,6 +40,9 @@ public interface GameInvitationRepository extends JpaRepository<GameInvitation, 
 
     Window<GameInvitation> findByGame_Id(Long gameId, ScrollPosition position, Limit limit, Sort sort);
 
+    List<GameInvitation> findByGame_IdInAndStatusIn(
+            Collection<Long> gameIds, Collection<GameInvitationStatus> statuses);
+
     @EntityGraph(attributePaths = "game")
     Window<GameInvitation> findByGame_IdInAndInvitee_IdAndStatusIn(
             Set<Long> gameIds,

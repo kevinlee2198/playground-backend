@@ -339,7 +339,7 @@ class GameSeriesIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     @Test
-    void groupMovesToAnotherTimeZone_seriesKeepsItsClockTimeAndLastDay_gamesMadeBeforeKeepTheirs() {
+    void groupMovesToAnotherTimeZone_seriesAndItsGamesKeepTheirClockTime_andTheSeriesItsLastDay() {
         LocalDate next = today.plusDays(1);
         LocalDate last = today.plusDays(22);
         String seriesId = groups.createSeries(weekly("lastDay: \"%s\"".formatted(last)));
@@ -352,10 +352,10 @@ class GameSeriesIntegrationTest extends AbstractGameRecordingIntegrationTest {
         assertThat(rhythmOf(seriesId)).containsEntry("startTime", "19:00").containsEntry("lastDay", last.toString());
         assertThat(field(body(member, "query { game(id: %s) { localStart timeZone } }".formatted(madeBefore)), "game"))
                 .containsEntry("localStart", next + "T19:00")
-                .containsEntry("timeZone", NEW_YORK);
+                .containsEntry("timeZone", LOS_ANGELES);
         String calendar = http("GET", groupFeedPath(member.tester(), groupId)).body();
         assertThat(calendar)
-                .contains(sevenInTheEvening(next, NEW_YORK))
+                .contains(sevenInTheEvening(next, LOS_ANGELES))
                 .contains(sevenInTheEvening(last.minusWeeks(1), LOS_ANGELES))
                 .contains(sevenInTheEvening(last, LOS_ANGELES))
                 .doesNotContain(sevenInTheEvening(last.plusWeeks(1), LOS_ANGELES));

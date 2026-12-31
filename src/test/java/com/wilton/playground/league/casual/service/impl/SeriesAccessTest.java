@@ -65,14 +65,14 @@ class SeriesAccessTest {
     }
 
     @Nested
-    class LockAsAdminOfActiveGroup {
+    class LockInActiveGroup {
 
         @Test
         void allowed_asksForTheSeriesGroup() {
             when(permissionContext.isAllowed(any(), any(), eq(PlaygroundResourceAction.UPDATE)))
                     .thenReturn(true);
 
-            seriesAccess.lockAsAdminOfActiveGroup(SERIES_ID, PlaygroundResourceAction.UPDATE, principal());
+            seriesAccess.lockInActiveGroup(SERIES_ID, PlaygroundResourceAction.UPDATE, principal());
 
             ArgumentCaptor<PermissionResource> resource = ArgumentCaptor.forClass(PermissionResource.class);
             verify(permissionContext).isAllowed(any(), resource.capture(), eq(PlaygroundResourceAction.UPDATE));
@@ -89,8 +89,8 @@ class SeriesAccessTest {
         void missingSeries_throwsNotFound_beforeAnyCerbosCall() {
             when(gameSeriesRepository.findGroupIdById(SERIES_ID)).thenReturn(Optional.empty());
 
-            assertThatThrownBy(() -> seriesAccess.lockAsAdminOfActiveGroup(
-                            SERIES_ID, PlaygroundResourceAction.UPDATE, principal()))
+            assertThatThrownBy(() ->
+                            seriesAccess.lockInActiveGroup(SERIES_ID, PlaygroundResourceAction.UPDATE, principal()))
                     .isInstanceOf(GameSeriesNotFoundException.class);
             verify(permissionContext, never()).isAllowed(any(), any(), any());
         }
@@ -102,8 +102,8 @@ class SeriesAccessTest {
                     .when(ownerArchiveGate)
                     .requireNotArchived(OwnerType.GROUP, GROUP_ID);
 
-            assertThatThrownBy(() -> seriesAccess.lockAsAdminOfActiveGroup(
-                            SERIES_ID, PlaygroundResourceAction.UPDATE, principal()))
+            assertThatThrownBy(() ->
+                            seriesAccess.lockInActiveGroup(SERIES_ID, PlaygroundResourceAction.UPDATE, principal()))
                     .isInstanceOf(GroupArchivedException.class);
             verify(gameSeriesRepository, never()).findByIdForUpdate(any());
         }
@@ -112,8 +112,8 @@ class SeriesAccessTest {
         void nonMember_throwsNotFound_noGroupLock() {
             when(permissionContext.isAllowed(any(), any(), any())).thenReturn(false);
 
-            assertThatThrownBy(() -> seriesAccess.lockAsAdminOfActiveGroup(
-                            SERIES_ID, PlaygroundResourceAction.UPDATE, principal()))
+            assertThatThrownBy(() ->
+                            seriesAccess.lockInActiveGroup(SERIES_ID, PlaygroundResourceAction.UPDATE, principal()))
                     .isInstanceOf(GameSeriesNotFoundException.class);
             verifyNoInteractions(ownerArchiveGate);
             verify(gameSeriesRepository, never()).findByIdForUpdate(any());
@@ -125,8 +125,8 @@ class SeriesAccessTest {
             when(permissionContext.isAllowed(any(), any(), eq(PlaygroundResourceAction.READ)))
                     .thenReturn(true);
 
-            assertThatThrownBy(() -> seriesAccess.lockAsAdminOfActiveGroup(
-                            SERIES_ID, PlaygroundResourceAction.UPDATE, principal()))
+            assertThatThrownBy(() ->
+                            seriesAccess.lockInActiveGroup(SERIES_ID, PlaygroundResourceAction.UPDATE, principal()))
                     .isInstanceOf(InsufficientGroupRoleException.class);
             verify(gameSeriesRepository, never()).findByIdForUpdate(any());
         }
@@ -136,7 +136,7 @@ class SeriesAccessTest {
             when(permissionContext.isAllowed(any(), any(), eq(PlaygroundResourceAction.UPDATE)))
                     .thenReturn(true);
 
-            assertThat(seriesAccess.lockAsAdminOfActiveGroup(SERIES_ID, PlaygroundResourceAction.UPDATE, principal()))
+            assertThat(seriesAccess.lockInActiveGroup(SERIES_ID, PlaygroundResourceAction.UPDATE, principal()))
                     .isSameAs(series);
             InOrder order = inOrder(permissionContext, ownerArchiveGate, gameSeriesRepository);
             order.verify(permissionContext).isAllowed(any(), any(), eq(PlaygroundResourceAction.UPDATE));

@@ -32,7 +32,7 @@ public final class VolleyballGameMetadata extends AbstractAuditingEntity<Long> i
 
     @NotNull
     @Enumerated(EnumType.STRING)
-    @Column(name = "format", updatable = false)
+    @Column(name = "format")
     private VolleyballFormat format;
 
     @Column(name = "best_of")

@@ -106,7 +106,7 @@ class GameAnswerServiceImplTest {
         service = new GameAnswerServiceImpl(
                 gameRepository,
                 gameAthleteRepository,
-                gameInvitationRepository,
+                new StandingInvitations(gameInvitationRepository),
                 gameWriteGate,
                 gameActions,
                 gameAnswers,
