@@ -1558,6 +1558,7 @@ CREATE TABLE league_team_player (
     team_id            BIGINT NOT NULL REFERENCES league_team(id) ON DELETE CASCADE,
     person_id          BIGINT NOT NULL REFERENCES person(id),
     captain            BOOLEAN NOT NULL DEFAULT FALSE,
+    number             TEXT,
     joined_at          TIMESTAMPTZ NOT NULL,
     ended_at           TIMESTAMPTZ,
     end_reason         TEXT,
@@ -1565,6 +1566,7 @@ CREATE TABLE league_team_player (
     last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     created_by         BIGINT,
     last_modified_by   BIGINT,
+    CONSTRAINT league_team_player_number_digits CHECK (number ~ '^[0-9]{1,3}$'),
     CONSTRAINT league_team_player_end_reason_known CHECK (end_reason IN ('REMOVED')),
     CONSTRAINT league_team_player_reason_only_with_an_end CHECK (end_reason IS NULL OR ended_at IS NOT NULL)
 );
@@ -1573,6 +1575,7 @@ CREATE UNIQUE INDEX league_team_player_active_uidx
 CREATE UNIQUE INDEX league_team_player_captain_uidx
     ON league_team_player(team_id) WHERE ended_at IS NULL AND captain;
 CREATE INDEX league_team_player_active_person_idx ON league_team_player(person_id) WHERE ended_at IS NULL;
+CREATE INDEX league_team_player_team_person_idx ON league_team_player(team_id, person_id, id);
 
 CREATE TABLE casual_group (
     id                 BIGINT PRIMARY KEY,

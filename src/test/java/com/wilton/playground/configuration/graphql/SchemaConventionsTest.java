@@ -128,6 +128,14 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
 
     static final Map<String, TextFieldRule> TEXT_FIELDS = Map.ofEntries(
             text("Person.name", TextTreatment.NULL_WHEN_HIDDEN, ON_SIDES),
+            text(
+                    "LeagueTeamPlayer.number",
+                    TextTreatment.NULL_WHEN_HIDDEN,
+                    "ShirtNumbersIntegrationTest#besideANameThatIsNotShown_onlyMembersGetTheNumber"),
+            text(
+                    "GameAthlete.number",
+                    TextTreatment.NULL_WHEN_HIDDEN,
+                    "ShirtNumbersIntegrationTest.InAGame#besideANameThatIsNotShown_onlyMembersGetIt"),
             shownText("GameSide.name"),
             shownText("GameSide.description"),
             text("User.username", TextTreatment.ACCOUNT_OWN),

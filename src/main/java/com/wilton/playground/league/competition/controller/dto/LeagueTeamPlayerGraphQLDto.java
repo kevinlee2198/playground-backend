@@ -7,7 +7,7 @@ import com.wilton.playground.league.competition.domain.LeagueTeamPlayer;
  * {@code gameEvents}, and two pushes of the same row on one subscription must not share a cached {@code person}.
  */
 public record LeagueTeamPlayerGraphQLDto(
-        Long id, Long teamId, Long personId, Long userId, String typedName, boolean captain) {
+        Long id, Long teamId, Long personId, Long userId, String typedName, boolean captain, String givenNumber) {
 
     public static LeagueTeamPlayerGraphQLDto of(LeagueTeamPlayer player) {
         return new LeagueTeamPlayerGraphQLDto(
@@ -16,7 +16,8 @@ public record LeagueTeamPlayerGraphQLDto(
                 player.getPerson().getId(),
                 player.getUserId(),
                 player.getPerson().getName(),
-                player.isCaptain());
+                player.isCaptain(),
+                player.getNumber());
     }
 
     @Override

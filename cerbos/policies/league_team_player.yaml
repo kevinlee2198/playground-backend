@@ -15,6 +15,7 @@ resourcePolicy:
     - actions:
         - remove
         - make_captain
+        - update
       effect: EFFECT_ALLOW
       derivedRoles:
         - community_admin

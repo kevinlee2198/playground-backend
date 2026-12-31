@@ -92,4 +92,20 @@ public interface LeagueTeamPlayerRepository extends JpaRepository<LeagueTeamPlay
               and t.archivedAt is null
             """)
     List<TeamOfPlayerRow> findTeamsOfPlayers(@Param("personIds") Collection<Long> personIds);
+
+    @Query("""
+            select side.id as sideId, person.userId as userId, person.id as personId, s.leagueId as leagueId,
+                   p.number as number
+            from LeagueTeamPlayer p join p.person person, GameSide side, LeagueTeam t, Season s
+            where side.id in :sideIds
+              and p.teamId = side.leagueTeamId
+              and t.id = p.teamId
+              and s.id = t.seasonId
+              and (person.userId in :userIds or person.id in :personIds)
+            order by p.joinedAt, p.id
+            """)
+    List<NumberOnSideRow> findNumbersOldestFirst(
+            @Param("sideIds") Collection<Long> sideIds,
+            @Param("userIds") Collection<Long> userIds,
+            @Param("personIds") Collection<Long> personIds);
 }

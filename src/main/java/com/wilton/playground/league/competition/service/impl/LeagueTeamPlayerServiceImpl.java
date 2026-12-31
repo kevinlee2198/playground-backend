@@ -10,11 +10,15 @@ import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.LeagueTeamPlayer;
 import com.wilton.playground.league.competition.repository.LeagueTeamPlayerRepository;
+import com.wilton.playground.league.competition.repository.NumberOnSideRow;
 import com.wilton.playground.league.competition.service.LeagueTeamPlayerAction;
 import com.wilton.playground.league.competition.service.LeagueTeamPlayerQuestion;
 import com.wilton.playground.league.competition.service.LeagueTeamPlayerService;
 import com.wilton.playground.league.competition.service.dto.AddTeamPlayerRequest;
+import com.wilton.playground.league.competition.service.dto.NumberInLeague;
+import com.wilton.playground.league.competition.service.dto.PersonOnSide;
 import com.wilton.playground.league.competition.service.impl.LeagueSeasons.TeamInLeague;
+import com.wilton.playground.league.exception.InvalidShirtNumberException;
 import com.wilton.playground.league.shared.domain.Membership;
 import com.wilton.playground.league.shared.domain.MembershipEndReason;
 import com.wilton.playground.league.shared.repository.MembershipRepository;
@@ -24,11 +28,13 @@ import com.wilton.playground.user.domain.Person;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -36,6 +42,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
+
+    private static final Pattern SHIRT_NUMBER = Pattern.compile("[0-9]{1,3}");
 
     private final LeagueTeamPlayerRepository playerRepository;
     private final MembershipRepository membershipRepository;
@@ -65,9 +73,8 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
     public LeagueTeamPlayer addPlayer(AddTeamPlayerRequest request, PlaygroundPrincipal principal) {
         TeamInLeague team = leagueSeasons.lockTeam(request.teamId());
         permissionContext.assertAllowed(principal, team.resource(), PlaygroundResourceAction.ADD);
-        return request.name() == null
-                ? addMember(team, request.memberId(), principal)
-                : addTypedName(team, request, principal);
+        requireShirtNumber(request.number());
+        return request.name() == null ? addMember(team, request, principal) : addTypedName(team, request, principal);
     }
 
     private LeagueTeamPlayer addTypedName(
@@ -81,16 +88,16 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
         team.requireOpen();
         Membership member = membershipService.createTypedNameUnchecked(
                 team.leagueId(), request.name(), request.requestId(), principal.id());
-        return join(team, member.getPerson());
+        return join(team, member.getPerson(), request.number());
     }
 
-    private LeagueTeamPlayer addMember(TeamInLeague team, Long memberId, PlaygroundPrincipal principal) {
+    private LeagueTeamPlayer addMember(TeamInLeague team, AddTeamPlayerRequest request, PlaygroundPrincipal principal) {
         team.requireOpen();
         Person person = membershipRepository
-                .findByIdAndEndedAtIsNull(memberId)
+                .findByIdAndEndedAtIsNull(request.memberId())
                 .filter(member -> member.getCommunityId().equals(team.leagueId()))
                 .map(Membership::getPerson)
-                .orElseThrow(() -> new ResourceNotFoundException("Member", "id", memberId));
+                .orElseThrow(() -> new ResourceNotFoundException("Member", "id", request.memberId()));
         List<LeagueTeamPlayer> inSeason = playersInSeason(team, person);
         Optional<LeagueTeamPlayer> already = playerOn(team, inSeason);
         if (already.isPresent()) {
@@ -98,7 +105,7 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
         }
         inSeason.forEach(onAnotherTeam -> permissionContext.assertAllowed(
                 principal, team.resourceOf(onAnotherTeam), PlaygroundResourceAction.MOVE));
-        return join(team, person);
+        return join(team, person, request.number());
     }
 
     @Override
@@ -127,7 +134,20 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
                 .orElseThrow(InvalidRequestException::new);
         to.requireOpen();
         end(player, principal);
-        return playerOn(to, playersInSeason(to, player.getPerson())).orElseGet(() -> join(to, player.getPerson()));
+        return playerOn(to, playersInSeason(to, player.getPerson()))
+                .orElseGet(() -> join(to, player.getPerson(), null));
+    }
+
+    @Override
+    @Transactional
+    public LeagueTeamPlayer changeNumber(Long teamPlayerId, String number, PlaygroundPrincipal principal) {
+        TeamInLeague team = lockTeamOf(teamPlayerId);
+        LeagueTeamPlayer player = activePlayer(teamPlayerId);
+        permissionContext.assertAllowed(principal, team.resourceOf(player), PlaygroundResourceAction.UPDATE);
+        team.requireOpen();
+        requireShirtNumber(number);
+        player.setNumber(number);
+        return playerRepository.save(player);
     }
 
     @Override
@@ -186,6 +206,7 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
                             case REMOVE -> PlaygroundResourceAction.REMOVE;
                             case MOVE -> PlaygroundResourceAction.MOVE;
                             case MAKE_CAPTAIN -> PlaygroundResourceAction.MAKE_CAPTAIN;
+                            case UPDATE -> PlaygroundResourceAction.UPDATE;
                         };
                 requests.put(question, new PermissionActionsOnResource(team.resourceOf(player), action));
             }
@@ -211,6 +232,29 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
                 .collect(Collectors.toMap(LeagueTeamPlayer::getTeamId, Function.identity()));
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Map<PersonOnSide, NumberInLeague> findNumbers(Collection<PersonOnSide> persons) {
+        Set<Long> sideIds = new HashSet<>();
+        Set<Long> userIds = new HashSet<>();
+        Set<Long> personIds = new HashSet<>();
+        for (PersonOnSide person : persons) {
+            sideIds.add(person.sideId());
+            if (person.userId() == null) {
+                personIds.add(person.personId());
+            } else {
+                userIds.add(person.userId());
+            }
+        }
+        Map<PersonOnSide, NumberInLeague> numbers = new HashMap<>();
+        for (NumberOnSideRow row : playerRepository.findNumbersOldestFirst(sideIds, userIds, personIds)) {
+            numbers.put(
+                    PersonOnSide.of(row.getSideId(), row.getUserId(), row.getPersonId()),
+                    new NumberInLeague(row.getLeagueId(), row.getNumber()));
+        }
+        return numbers;
+    }
+
     private TeamInLeague lockTeamOf(Long teamPlayerId) {
         return leagueSeasons.lockTeam(
                 playerRepository.findTeamIdById(teamPlayerId).orElseThrow(() -> notFound(teamPlayerId)));
@@ -230,8 +274,16 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
                 .findFirst();
     }
 
-    private LeagueTeamPlayer join(TeamInLeague team, Person person) {
-        return playerRepository.save(new LeagueTeamPlayer(team.team().getId(), person, Instant.now()));
+    private LeagueTeamPlayer join(TeamInLeague team, Person person, String number) {
+        LeagueTeamPlayer player = new LeagueTeamPlayer(team.team().getId(), person, Instant.now());
+        player.setNumber(number);
+        return playerRepository.save(player);
+    }
+
+    private static void requireShirtNumber(String number) {
+        if (number != null && !SHIRT_NUMBER.matcher(number).matches()) {
+            throw new InvalidShirtNumberException();
+        }
     }
 
     private void end(LeagueTeamPlayer player, PlaygroundPrincipal principal) {

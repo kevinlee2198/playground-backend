@@ -10,6 +10,11 @@ type LeagueTeamPlayer implements Node {
   member: Member
   """Whether they run the team."""
   captain: Boolean!
+  """
+  The number on their shirt: one to three digits, as they were entered, so "0" and "00" are two numbers. Null when they
+  have none. Two players may have the same. Beside a person without a name only members of the League get it.
+  """
+  number: String
   """Whether the viewer may do this right now. False for all of it once the Season is over."""
   can(action: LeagueTeamPlayerAction!): Boolean!
 }
@@ -22,6 +27,8 @@ enum LeagueTeamPlayerAction {
   MOVE
   """Make them captain, for the captain and the League's admins. False for who has no account or is captain already."""
   MAKE_CAPTAIN
+  """Change the number on their shirt, for the captain and the League's admins."""
+  UPDATE
 }
 
 """Whom to put on a team."""
@@ -50,6 +57,12 @@ type SetLeagueTeamCaptainResponse {
   team: LeagueTeam!
 }
 
+type ChangeTeamPlayerNumberResponse {
+  player: LeagueTeamPlayer!
+}
+
+union ChangeTeamPlayerNumberResult = ChangeTeamPlayerNumberResponse | InputError | RefusedError
+
 union AddTeamPlayerResult = AddTeamPlayerResponse | InputError | RefusedError
 
 union RemoveTeamPlayerResult = RemoveTeamPlayerResponse | RefusedError
@@ -62,10 +75,16 @@ extend type Mutation {
   """
   Puts somebody on a team. The team's captain and League admins. Who is on the team already stays on it. A captain adds
   nobody who is on another team of the Season; an admin does, and they are then on both.
-  Refused once the team or the League is archived or the Season is over. An empty name must be fixed.
+  Refused once the team or the League is archived or the Season is over. An empty name must be fixed, and a number that
+  is not one to three digits. Who is on the team already keeps the number they have.
   The requestId is made by the app when the form opens: a name sent again with it is the same person.
   """
-  addTeamPlayer(teamId: ID!, player: TeamPlayerRefInput!, requestId: ID!): AddTeamPlayerResult!
+  addTeamPlayer(teamId: ID!, player: TeamPlayerRefInput!, number: String, requestId: ID!): AddTeamPlayerResult!
+  """
+  Changes the number on a player's shirt. The team's captain and League admins. Null for no number.
+  Refused once the team or the League is archived or the Season is over. Anything but one to three digits must be fixed.
+  """
+  changeTeamPlayerNumber(teamPlayerId: ID!, number: String): ChangeTeamPlayerNumberResult!
   """
   Takes somebody off a team; they stay a Member of the League. The team's captain, League admins, and everybody for
   themselves. The captain's own going leaves the team without one.
@@ -74,7 +93,7 @@ extend type Mutation {
   removeTeamPlayer(teamPlayerId: ID!): RemoveTeamPlayerResult!
   """
   Takes somebody off their team and puts them on another of the same Season. League admins only. A captain is not one
-  on the other team.
+  on the other team, and the number on their shirt stays behind.
   Refused once a team or the League is archived or the Season is over.
   """
   moveTeamPlayer(teamPlayerId: ID!, teamId: ID!): MoveTeamPlayerResult!

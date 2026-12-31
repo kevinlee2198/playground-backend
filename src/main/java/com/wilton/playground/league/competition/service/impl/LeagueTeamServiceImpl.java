@@ -205,6 +205,9 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
             LeagueTeamPlayer copy = copies.computeIfAbsent(
                     new PersonOnTeam(member.getId(), teamId), _ -> new LeagueTeamPlayer(teamId, member, now));
             copy.setCaptain(copy.isCaptain() || player.isCaptain());
+            if (copy.getNumber() == null) {
+                copy.setNumber(player.getNumber());
+            }
         }
         playerRepository.saveAll(copies.values());
     }

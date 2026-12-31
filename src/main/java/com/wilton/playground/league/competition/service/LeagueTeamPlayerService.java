@@ -4,6 +4,8 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.LeagueTeamPlayer;
 import com.wilton.playground.league.competition.service.dto.AddTeamPlayerRequest;
+import com.wilton.playground.league.competition.service.dto.NumberInLeague;
+import com.wilton.playground.league.competition.service.dto.PersonOnSide;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -19,9 +21,14 @@ public interface LeagueTeamPlayerService {
 
     LeagueTeam makeCaptain(Long teamPlayerId, PlaygroundPrincipal principal);
 
+    LeagueTeamPlayer changeNumber(Long teamPlayerId, String number, PlaygroundPrincipal principal);
+
     Map<LeagueTeamPlayerQuestion, Boolean> can(Set<LeagueTeamPlayerQuestion> questions, PlaygroundPrincipal principal);
 
     Map<Long, List<LeagueTeamPlayer>> findPlayers(Collection<Long> teamIds);
 
     Map<Long, LeagueTeamPlayer> findCaptains(Collection<Long> teamIds);
+
+    /** From the latest stay of each on the league team their side was made from. Who was never on it has no entry. */
+    Map<PersonOnSide, NumberInLeague> findNumbers(Collection<PersonOnSide> persons);
 }

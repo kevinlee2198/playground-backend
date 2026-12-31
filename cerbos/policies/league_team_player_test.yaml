@@ -1,8 +1,8 @@
 ---
 name: LeagueTeamPlayerSuite
 description: >-
-  A team's captain and the admins of its league take people off it and name its captain. Everybody takes themselves off.
-  Only an admin moves somebody to another team.
+  A team's captain and the admins of its league take people off it, change the numbers on their shirts and name its
+  captain. Everybody takes themselves off. Only an admin moves somebody to another team.
 
 principals:
   admin:
@@ -53,36 +53,36 @@ tests:
     input:
       principals: [admin, captain, otherCaptain, player, visitor]
       resources: [withAnAccount]
-      actions: [remove, move, make_captain]
+      actions: [remove, move, make_captain, update]
     expected:
       - principal: admin
         resource: withAnAccount
-        actions: { remove: EFFECT_ALLOW, move: EFFECT_ALLOW, make_captain: EFFECT_ALLOW }
+        actions: { remove: EFFECT_ALLOW, move: EFFECT_ALLOW, make_captain: EFFECT_ALLOW, update: EFFECT_ALLOW }
       - principal: captain
         resource: withAnAccount
-        actions: { remove: EFFECT_ALLOW, move: EFFECT_DENY, make_captain: EFFECT_ALLOW }
+        actions: { remove: EFFECT_ALLOW, move: EFFECT_DENY, make_captain: EFFECT_ALLOW, update: EFFECT_ALLOW }
       - principal: otherCaptain
         resource: withAnAccount
-        actions: { remove: EFFECT_DENY, move: EFFECT_DENY, make_captain: EFFECT_DENY }
+        actions: { remove: EFFECT_DENY, move: EFFECT_DENY, make_captain: EFFECT_DENY, update: EFFECT_DENY }
       - principal: player
         resource: withAnAccount
-        actions: { remove: EFFECT_ALLOW, move: EFFECT_DENY, make_captain: EFFECT_DENY }
+        actions: { remove: EFFECT_ALLOW, move: EFFECT_DENY, make_captain: EFFECT_DENY, update: EFFECT_DENY }
       - principal: visitor
         resource: withAnAccount
-        actions: { remove: EFFECT_DENY, move: EFFECT_DENY, make_captain: EFFECT_DENY }
+        actions: { remove: EFFECT_DENY, move: EFFECT_DENY, make_captain: EFFECT_DENY, update: EFFECT_DENY }
 
   - name: a name without an account
     input:
       principals: [captain, player, visitor]
       resources: [typedName]
-      actions: [remove, move]
+      actions: [remove, move, update]
     expected:
       - principal: captain
         resource: typedName
-        actions: { remove: EFFECT_ALLOW, move: EFFECT_DENY }
+        actions: { remove: EFFECT_ALLOW, move: EFFECT_DENY, update: EFFECT_ALLOW }
       - principal: player
         resource: typedName
-        actions: { remove: EFFECT_DENY, move: EFFECT_DENY }
+        actions: { remove: EFFECT_DENY, move: EFFECT_DENY, update: EFFECT_DENY }
       - principal: visitor
         resource: typedName
-        actions: { remove: EFFECT_DENY, move: EFFECT_DENY }
+        actions: { remove: EFFECT_DENY, move: EFFECT_DENY, update: EFFECT_DENY }
