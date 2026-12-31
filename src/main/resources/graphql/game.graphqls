@@ -792,7 +792,11 @@ input AddAthleteInput {
   """
   sideId: ID
   athlete: NewAthleteInput!
-  """Game.shareToken, for who joins a game that its link opened for them."""
+  """
+  Game.shareToken, for who adds themselves to a game with the visibility LINK, also when they can view it without its
+  link: as a member of its Group, or with an invitation they have not accepted yet. Not needed with an accepted
+  invitation, nor by the people who run the game.
+  """
   token: String
 }
 

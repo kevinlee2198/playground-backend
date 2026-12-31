@@ -244,6 +244,24 @@ class AnyoneWithTheLinkIntegrationTest extends AbstractGameRecordingIntegrationT
     }
 
     @Test
+    void whoHasNotAcceptedYet_seesTheGameAndItsLink_andJoinsWithThatLink() {
+        Sides sides = begunTeamGame();
+        opened(sides.gameId());
+        done(
+                owner,
+                "sendGameInvitations(input: { gameId: %s, userIds: [%d] })".formatted(sides.gameId(), stranger.id()));
+
+        String shown = linkOf(stranger, sides.gameId());
+
+        assertThat(gameIn(read(stranger, sides.gameId(), null)).get("sides").toString())
+                .contains("canJoin=true");
+        assertThat(act(stranger, joinATeam(sides.gameId(), sides.first()), null))
+                .isEqualTo("RefusedError");
+        assertThat(act(stranger, joinATeam(sides.gameId(), sides.first()), shown))
+                .isEqualTo(ATHLETE_ADDED);
+    }
+
+    @Test
     void liveEvents_followTheLink_andEndWithIt() {
         String gameId = comingGame(owner, BASKETBALL, "PUBLIC", IN_A_WEEK, null);
         try (GameEventFeed withoutIt = GameEventFeed.listening(unauthenticatedWsTester(), gameId, "")) {
