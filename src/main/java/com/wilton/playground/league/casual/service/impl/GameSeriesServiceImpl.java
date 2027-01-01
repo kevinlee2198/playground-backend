@@ -223,7 +223,8 @@ class GameSeriesServiceImpl implements GameSeriesService {
             return created.get();
         }
         ownerArchiveGate.requireNotArchived(OwnerType.GROUP, groupId);
-        if (request.lastDay() != null && request.lastDay().isBefore(request.firstDay())) {
+        if (request.days().isEmpty()
+                || (request.lastDay() != null && request.lastDay().isBefore(request.firstDay()))) {
             throw new InputNotAcceptedException();
         }
 
@@ -263,9 +264,7 @@ class GameSeriesServiceImpl implements GameSeriesService {
     public GameSeries updateGameSeries(UpdateGameSeriesRequest request, PlaygroundPrincipal principal) {
         GameSeries series =
                 seriesAccess.lockInActiveGroup(request.seriesId(), PlaygroundResourceAction.UPDATE, principal);
-        if (seriesTimeZones.hasEnded(series, clock.instant())) {
-            throw new GameSeriesEndedException(series.getId());
-        }
+        requireNotEnded(series);
         SeriesGameValues before = valuesOf(series);
         String previousTimeZone = series.getTimeZone();
         if (request.gameDefaults() != null) {
@@ -317,9 +316,7 @@ class GameSeriesServiceImpl implements GameSeriesService {
         if (lastDay.equals(series.getLastDay())) {
             return series;
         }
-        if (seriesTimeZones.hasEnded(series, clock.instant())) {
-            throw new GameSeriesEndedException(seriesId);
-        }
+        requireNotEnded(series);
         if (lastDay.isBefore(seriesTimeZones.todayAt(series, clock.instant()))) {
             throw new InputNotAcceptedException();
         }
@@ -336,6 +333,10 @@ class GameSeriesServiceImpl implements GameSeriesService {
         GameSeries series = seriesAccess.lockInActiveGroup(seriesId, PlaygroundResourceAction.ADD_SKIP_DATE, principal);
         if (series.isSkipped(date)) {
             return series;
+        }
+        requireNotEnded(series);
+        if (!SeriesDates.isComing(series, seriesTimeZones.zoneOf(series), clock.instant(), date)) {
+            throw new InputNotAcceptedException();
         }
         if (gameRepository
                 .findBySourceSeriesIdAndSourceOccurrenceDate(seriesId, date)
@@ -356,12 +357,19 @@ class GameSeriesServiceImpl implements GameSeriesService {
         if (!series.isSkipped(date)) {
             return series;
         }
+        requireNotEnded(series);
         series.setSkipDates(Arrays.stream(series.getSkipDates())
                 .filter(d -> !d.equals(date))
                 .toArray(LocalDate[]::new));
         GameSeries saved = gameSeriesRepository.save(series);
         seriesGames.makeAhead(seriesId);
         return saved;
+    }
+
+    private void requireNotEnded(GameSeries series) {
+        if (seriesTimeZones.hasEnded(series, clock.instant())) {
+            throw new GameSeriesEndedException(series.getId());
+        }
     }
 
     private void requireMayCreateIn(Long groupId, PlaygroundPrincipal principal) {

@@ -5,7 +5,6 @@ import com.wilton.playground.common.api.geo.dto.PlaceInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameSportInputGraphQLDto;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.DayOfWeek;
@@ -19,7 +18,7 @@ public record CreateGameSeriesInputGraphQLDto(
         Long groupId,
         String name,
         @Max(2) Integer everyWeeks,
-        @NotEmpty List<DayOfWeek> days,
+        List<DayOfWeek> days,
         LocalDate firstDay,
         LocalDate lastDay,
         LocalTime startTime,

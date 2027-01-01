@@ -76,8 +76,9 @@ class SeriesGamesIntegrationTest extends AbstractSeriesIntegrationTest {
     @Test
     void aSkippedDate_getsNoGame_untilItIsPossibleAgain() {
         LocalDate skipped = tomorrow.plusWeeks(1);
-        String seriesId = weekly("lastDay: \"%s\"".formatted(tomorrow));
+        String seriesId = weeklyWithOnlyItsFirstGame();
         String date = "(input: { seriesId: %s, date: \"%s\" })".formatted(seriesId, skipped);
+        assertThat(mutationTypename(admin, "addGameSeriesSkipDate" + date)).isEqualTo("AddGameSeriesSkipDateResponse");
         assertThat(mutationTypename(admin, "addGameSeriesSkipDate" + date)).isEqualTo("AddGameSeriesSkipDateResponse");
 
         assertThat(mutationTypename(admin, endOn(skipped, seriesId))).isEqualTo("EndGameSeriesResponse");
@@ -86,7 +87,9 @@ class SeriesGamesIntegrationTest extends AbstractSeriesIntegrationTest {
         assertThat(mutationTypename(admin, "removeGameSeriesSkipDate" + date))
                 .isEqualTo("RemoveGameSeriesSkipDateResponse");
         assertThat(datesOf(seriesId)).containsExactly(tomorrow, skipped);
-        assertThat(mutationTypename(admin, "addGameSeriesSkipDate" + date)).isEqualTo("DateHasItsGameError");
+        assertThat(mutationTypename(admin, "removeGameSeriesSkipDate" + date))
+                .isEqualTo("RemoveGameSeriesSkipDateResponse");
+        assertRefused(admin, "addGameSeriesSkipDate" + date);
     }
 
     @Test

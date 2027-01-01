@@ -59,20 +59,41 @@ class GameSeriesIntegrationTest extends AbstractGameRecordingIntegrationTest {
     @Test
     void onlyAnAdminChangesASeries_andAStrangerDoesNotLearnThatItExists() {
         String seriesId = groups.createGameSeries(groupId);
-        List<String> writes = List.of(
-                "updateGameSeries(input: { seriesId: %s, name: \"Renamed\" })".formatted(seriesId),
-                "endGameSeries(seriesId: %s, lastDay: \"%s\")".formatted(seriesId, today),
-                "addGameSeriesSkipDate(input: { seriesId: %s, date: \"%s\" })".formatted(seriesId, today.plusDays(22)),
-                "removeGameSeriesSkipDate(input: { seriesId: %s, date: \"%s\" })"
-                        .formatted(seriesId, today.plusDays(22)));
+        List<String> writes = writesTo(seriesId);
+        List<String> writesToNone = writesTo("999999999");
 
-        assertThat(mutationTypename(member, weekly("name: \"Theirs\""))).isEqualTo("InsufficientGroupRoleError");
-        assertThat(mutationTypename(stranger, weekly("name: \"Theirs\""))).isEqualTo("GroupNotFoundError");
-        for (String write : writes) {
-            assertThat(mutationTypename(member, write)).as(write).isEqualTo("InsufficientGroupRoleError");
-            assertThat(mutationTypename(stranger, write)).as(write).isEqualTo("GameSeriesNotFoundError");
+        assertRefused(member, weekly("name: \"Theirs\""));
+        assertThat(refusalWithoutReference(stranger, weekly("name: \"Theirs\"")))
+                .isEqualTo(refusalWithoutReference(stranger, weeklyIn("999999999", "name: \"Theirs\"")));
+        for (int i = 0; i < writes.size(); i++) {
+            assertRefused(member, writes.get(i));
+            assertThat(refusalWithoutReference(stranger, writes.get(i)))
+                    .as(writes.get(i))
+                    .isEqualTo(refusalWithoutReference(stranger, writesToNone.get(i)));
+            assertRefused(admin, writesToNone.get(i));
         }
         assertThat(groups.comingGames(seriesId)).hasSize(2);
+
+        for (String write : writes) {
+            assertThat(mutationTypename(admin, write)).as(write).endsWith("Response");
+        }
+    }
+
+    private List<String> writesTo(String seriesId) {
+        LocalDate notMadeYet = today.plusDays(22);
+        return List.of(
+                "updateGameSeries(input: { seriesId: %s, name: \"Renamed\" })".formatted(seriesId),
+                addSkipDate(seriesId, notMadeYet),
+                removeSkipDate(seriesId, notMadeYet),
+                "endGameSeries(seriesId: %s, lastDay: \"%s\")".formatted(seriesId, today));
+    }
+
+    private static String addSkipDate(String seriesId, LocalDate date) {
+        return "addGameSeriesSkipDate(input: { seriesId: %s, date: \"%s\" })".formatted(seriesId, date);
+    }
+
+    private static String removeSkipDate(String seriesId, LocalDate date) {
+        return "removeGameSeriesSkipDate(input: { seriesId: %s, date: \"%s\" })".formatted(seriesId, date);
     }
 
     @Test
@@ -158,7 +179,7 @@ class GameSeriesIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"everyWeeks: 3, days: [MONDAY]", "everyWeeks: 0, days: [MONDAY]", "days: []"})
+    @ValueSource(strings = {"everyWeeks: 3, days: [MONDAY]", "everyWeeks: 0, days: [MONDAY]"})
     void aRhythmTheFormCannotSend_isABadRequest_andNothingIsStored(String rhythm) {
         Map<String, Object> answer = body(
                 admin,
@@ -183,8 +204,29 @@ class GameSeriesIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     @Test
+    void noDayChosen_isInput_andNothingIsStored() {
+        String rhythm = "days: [], firstDay: \"%s\", startTime: \"19:00\"".formatted(today);
+
+        assertThat(mutationTypename(admin, create(rhythm, UUID.randomUUID()))).isEqualTo("InputError");
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM game_series", Integer.class))
+                .isZero();
+    }
+
+    @Test
+    void aSkipDateOnAnotherDayOfTheWeek_isInput() {
+        String seriesId = groups.createGameSeries(groupId);
+
+        assertThat(mutationTypename(admin, addSkipDate(seriesId, today.plusDays(23))))
+                .isEqualTo("InputError");
+        assertThat(mutationTypename(admin, addSkipDate(seriesId, today.plusDays(22))))
+                .isEqualTo("AddGameSeriesSkipDateResponse");
+    }
+
+    @Test
     void theLastDay_canBeMoved_butNotToYesterday_andNotOnceItHasPassed() {
         String seriesId = groups.createGameSeries(groupId);
+        LocalDate skipped = today.plusDays(15);
+        assertThat(mutationTypename(admin, addSkipDate(seriesId, skipped))).isEqualTo("AddGameSeriesSkipDateResponse");
         String ended = "endGameSeries(seriesId: %s, lastDay: \"%s\")";
 
         assertThat(mutationTypename(admin, ended.formatted(seriesId, today.minusDays(1))))
@@ -201,11 +243,15 @@ class GameSeriesIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 today.minusDays(1),
                 Long.valueOf(seriesId));
 
-        assertThat(mutationTypename(admin, ended.formatted(seriesId, today.plusDays(9))))
-                .isEqualTo("GameSeriesEndedError");
-        assertThat(mutationTypename(
-                        admin, "updateGameSeries(input: { seriesId: %s, name: \"Renamed\" })".formatted(seriesId)))
-                .isEqualTo("GameSeriesEndedError");
+        assertThat(mutationTypename(admin, ended.formatted(seriesId, today.minusDays(1))))
+                .isEqualTo("EndGameSeriesResponse");
+        assertRefused(admin, ended.formatted(seriesId, today.plusDays(9)));
+        assertRefused(admin, "updateGameSeries(input: { seriesId: %s, name: \"Renamed\" })".formatted(seriesId));
+        assertThat(mutationTypename(admin, addSkipDate(seriesId, skipped))).isEqualTo("AddGameSeriesSkipDateResponse");
+        assertRefused(admin, addSkipDate(seriesId, skipped.plusWeeks(1)));
+        assertThat(mutationTypename(admin, removeSkipDate(seriesId, skipped.plusWeeks(1))))
+                .isEqualTo("RemoveGameSeriesSkipDateResponse");
+        assertRefused(admin, removeSkipDate(seriesId, skipped));
     }
 
     @Test
@@ -294,15 +340,8 @@ class GameSeriesIntegrationTest extends AbstractGameRecordingIntegrationTest {
         archiveTheGroup();
 
         assertThat(http("GET", calendar).body()).doesNotContain(notMadeYet);
-        assertThat(mutationTypename(admin, weekly("name: \"Another\""))).isEqualTo("GroupArchivedError");
-        for (String write : List.of(
-                "updateGameSeries(input: { seriesId: %s, name: \"Renamed\" })".formatted(seriesId),
-                "endGameSeries(seriesId: %s, lastDay: \"%s\")".formatted(seriesId, today),
-                "addGameSeriesSkipDate(input: { seriesId: %s, date: \"%s\" })".formatted(seriesId, today.plusDays(15)),
-                "removeGameSeriesSkipDate(input: { seriesId: %s, date: \"%s\" })"
-                        .formatted(seriesId, today.plusDays(15)))) {
-            assertThat(mutationTypename(admin, write)).as(write).isEqualTo("GroupArchivedError");
-        }
+        assertRefused(admin, weekly("name: \"Another\""));
+        writesTo(seriesId).forEach(write -> assertRefused(admin, write));
     }
 
     @Test
@@ -370,8 +409,12 @@ class GameSeriesIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     private String weekly(String otherFields) {
+        return weeklyIn(groupId, otherFields);
+    }
+
+    private String weeklyIn(String group, String otherFields) {
         return GroupTestFixtures.weeklyFrom(
-                groupId, today.plusDays(1).atTime(19, 0), "gameDefaults: %s, %s".formatted(BASKETBALL, otherFields));
+                group, today.plusDays(1).atTime(19, 0), "gameDefaults: %s, %s".formatted(BASKETBALL, otherFields));
     }
 
     private static String everyWeekFrom(LocalDate firstDay) {

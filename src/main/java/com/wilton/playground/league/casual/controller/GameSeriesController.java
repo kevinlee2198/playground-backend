@@ -4,16 +4,9 @@ import static com.wilton.playground.common.util.ArgumentValueUtil.convertIfPrese
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.api.geo.dto.PlaceGraphQLDto;
-import com.wilton.playground.common.controller.dto.error.InputError;
-import com.wilton.playground.common.controller.dto.error.RefusedError;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.domain.geo.PlaceDetails;
-import com.wilton.playground.common.exception.InputNotAcceptedException;
-import com.wilton.playground.common.exception.InvalidRequestException;
-import com.wilton.playground.common.exception.ResourceNotFoundException;
-import com.wilton.playground.common.exception.WrongStateException;
-import com.wilton.playground.common.reference.RequestReference;
 import com.wilton.playground.common.repository.UniqueIndexes;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
@@ -32,24 +25,12 @@ import com.wilton.playground.league.casual.controller.dto.GroupGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.RemoveGameSeriesSkipDateResponseGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.UpdateGameSeriesInputGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.UpdateGameSeriesResponseGraphQLDto;
-import com.wilton.playground.league.casual.controller.dto.error.DateHasItsGameError;
-import com.wilton.playground.league.casual.controller.dto.error.GameSeriesEndedError;
-import com.wilton.playground.league.casual.controller.dto.error.GameSeriesNotFoundError;
-import com.wilton.playground.league.casual.controller.dto.error.GroupArchivedError;
-import com.wilton.playground.league.casual.controller.dto.error.GroupNotFoundError;
-import com.wilton.playground.league.casual.controller.dto.error.InsufficientGroupRoleError;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.service.GameSeriesService;
 import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
 import com.wilton.playground.league.casual.service.dto.UpdateGameSeriesRequest;
-import com.wilton.playground.league.exception.DateHasItsGameException;
-import com.wilton.playground.league.exception.GameSeriesEndedException;
-import com.wilton.playground.league.exception.GameSeriesNotFoundException;
-import com.wilton.playground.league.exception.GroupArchivedException;
-import com.wilton.playground.league.exception.GroupNotFoundException;
-import com.wilton.playground.league.exception.InsufficientGroupRoleException;
 import jakarta.validation.Valid;
 import java.time.LocalDate;
 import java.util.HashMap;
@@ -57,8 +38,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -76,8 +55,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 class GameSeriesController {
-
-    private static final Logger log = LoggerFactory.getLogger(GameSeriesController.class);
 
     private static final String REQUEST_KEY = "game_series_request_key";
 
@@ -112,32 +89,18 @@ class GameSeriesController {
     public Object createGameSeries(
             @Argument @Valid CreateGameSeriesInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        CreateGameSeriesRequest request = conversionService.convert(input, CreateGameSeriesRequest.class);
+        Place placeAtItsVenue = mapPlaces.placeOf(input.mapPlaceId(), request.place(), principal.id());
+        GameSeries series;
         try {
-            CreateGameSeriesRequest request = conversionService.convert(input, CreateGameSeriesRequest.class);
-            Place placeAtItsVenue = mapPlaces.placeOf(input.mapPlaceId(), request.place(), principal.id());
-            GameSeries series;
-            try {
-                series = gameSeriesService.createGameSeries(request.withPlace(placeAtItsVenue), principal);
-            } catch (DataIntegrityViolationException e) {
-                if (!UniqueIndexes.isViolated(REQUEST_KEY, e)) {
-                    throw e;
-                }
-                series = gameSeriesService
-                        .findCreatedGameSeries(request, principal)
-                        .orElseThrow(() -> e);
+            series = gameSeriesService.createGameSeries(request.withPlace(placeAtItsVenue), principal);
+        } catch (DataIntegrityViolationException e) {
+            if (!UniqueIndexes.isViolated(REQUEST_KEY, e)) {
+                throw e;
             }
-            return new CreateGameSeriesResponseGraphQLDto(toDto(series));
-        } catch (GroupNotFoundException e) {
-            return new GroupNotFoundError(e.getMessage(), input.groupId());
-        } catch (InsufficientGroupRoleException e) {
-            return new InsufficientGroupRoleError(e.getMessage(), e.getGroupId());
-        } catch (GroupArchivedException e) {
-            return new GroupArchivedError(e.getMessage(), e.getGroupId());
-        } catch (InputNotAcceptedException e) {
-            return new InputError(logged("createGameSeries", e));
-        } catch (ResourceNotFoundException e) {
-            return new RefusedError(logged("createGameSeries", e));
+            series = gameSeriesService.findCreatedGameSeries(request, principal).orElseThrow(() -> e);
         }
+        return new CreateGameSeriesResponseGraphQLDto(toDto(series));
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -145,24 +108,12 @@ class GameSeriesController {
     public Object updateGameSeries(
             @Argument @Valid UpdateGameSeriesInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            UpdateGameSeriesRequest request = conversionService.convert(input, UpdateGameSeriesRequest.class);
-            ArgumentValue<Place> placeAtItsVenue = convertIfPresent(
-                    request.place(),
-                    place -> mapPlaces.placeOf(input.place().value().mapPlaceId(), place, principal.id()));
-            GameSeries series = gameSeriesService.updateGameSeries(request.withPlace(placeAtItsVenue), principal);
-            return new UpdateGameSeriesResponseGraphQLDto(toDto(series));
-        } catch (GameSeriesNotFoundException e) {
-            return new GameSeriesNotFoundError(e.getMessage(), e.getSeriesId());
-        } catch (InsufficientGroupRoleException e) {
-            return new InsufficientGroupRoleError(e.getMessage(), e.getGroupId());
-        } catch (GroupArchivedException e) {
-            return new GroupArchivedError(e.getMessage(), e.getGroupId());
-        } catch (GameSeriesEndedException e) {
-            return new GameSeriesEndedError(e.getMessage(), e.getSeriesId());
-        } catch (InvalidRequestException | WrongStateException | ResourceNotFoundException e) {
-            return new RefusedError(logged("updateGameSeries", e));
-        }
+        UpdateGameSeriesRequest request = conversionService.convert(input, UpdateGameSeriesRequest.class);
+        ArgumentValue<Place> placeAtItsVenue = convertIfPresent(
+                request.place(),
+                place -> mapPlaces.placeOf(input.place().value().mapPlaceId(), place, principal.id()));
+        GameSeries series = gameSeriesService.updateGameSeries(request.withPlace(placeAtItsVenue), principal);
+        return new UpdateGameSeriesResponseGraphQLDto(toDto(series));
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -171,44 +122,24 @@ class GameSeriesController {
             @Argument Long seriesId,
             @Argument LocalDate lastDay,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            return new EndGameSeriesResponseGraphQLDto(
-                    toDto(gameSeriesService.endGameSeries(seriesId, lastDay, principal)));
-        } catch (GameSeriesNotFoundException e) {
-            return new GameSeriesNotFoundError(e.getMessage(), e.getSeriesId());
-        } catch (InsufficientGroupRoleException e) {
-            return new InsufficientGroupRoleError(e.getMessage(), e.getGroupId());
-        } catch (GroupArchivedException e) {
-            return new GroupArchivedError(e.getMessage(), e.getGroupId());
-        } catch (GameSeriesEndedException e) {
-            return new GameSeriesEndedError(e.getMessage(), e.getSeriesId());
-        } catch (InputNotAcceptedException e) {
-            return new InputError(logged("endGameSeries", e));
-        }
+        GameSeries series = gameSeriesService.endGameSeries(seriesId, lastDay, principal);
+        return new EndGameSeriesResponseGraphQLDto(toDto(series));
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object addGameSeriesSkipDate(
             @Argument GameSeriesSkipDateInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            GameSeries series = gameSeriesService.addGameSeriesSkipDate(input.seriesId(), input.date(), principal);
-            return new AddGameSeriesSkipDateResponseGraphQLDto(toDto(series));
-        } catch (RuntimeException e) {
-            return mapSkipDateError(e);
-        }
+        GameSeries series = gameSeriesService.addGameSeriesSkipDate(input.seriesId(), input.date(), principal);
+        return new AddGameSeriesSkipDateResponseGraphQLDto(toDto(series));
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object removeGameSeriesSkipDate(
             @Argument GameSeriesSkipDateInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            GameSeries series = gameSeriesService.removeGameSeriesSkipDate(input.seriesId(), input.date(), principal);
-            return new RemoveGameSeriesSkipDateResponseGraphQLDto(toDto(series));
-        } catch (RuntimeException e) {
-            return mapSkipDateError(e);
-        }
+        GameSeries series = gameSeriesService.removeGameSeriesSkipDate(input.seriesId(), input.date(), principal);
+        return new RemoveGameSeriesSkipDateResponseGraphQLDto(toDto(series));
     }
 
     @SchemaMapping(typeName = "Group", field = "gameSeries")
@@ -283,21 +214,5 @@ class GameSeriesController {
 
     private GameSeriesGraphQLDto toDto(GameSeries series) {
         return conversionService.convert(series, GameSeriesGraphQLDto.class);
-    }
-
-    private static String logged(String mutation, RuntimeException e) {
-        String reference = RequestReference.current();
-        log.info("Refused Mutation.{}: {}, reference {}", mutation, e.getMessage(), reference);
-        return reference;
-    }
-
-    private static Object mapSkipDateError(RuntimeException e) {
-        return switch (e) {
-            case GameSeriesNotFoundException nf -> new GameSeriesNotFoundError(nf.getMessage(), nf.getSeriesId());
-            case InsufficientGroupRoleException ir -> new InsufficientGroupRoleError(ir.getMessage(), ir.getGroupId());
-            case GroupArchivedException ga -> new GroupArchivedError(ga.getMessage(), ga.getGroupId());
-            case DateHasItsGameException hg -> new DateHasItsGameError(hg.getMessage(), hg.getSeriesId(), hg.getDate());
-            default -> throw e;
-        };
     }
 }

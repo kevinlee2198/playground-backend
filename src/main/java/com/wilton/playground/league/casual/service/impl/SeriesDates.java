@@ -28,6 +28,11 @@ final class SeriesDates {
                 .toList();
     }
 
+    static boolean isComing(GameSeries series, String timeZone, Instant now, LocalDate date) {
+        return between(series, date, date).findAny().isPresent()
+                && TimeZones.momentOf(localStart(series, date), timeZone).isAfter(now);
+    }
+
     static LocalDateTime localStart(GameSeries series, LocalDate date) {
         return date.atTime(series.getStartTime());
     }
