@@ -147,7 +147,7 @@ class StandingsServiceImplTest {
     @Test
     void aGameWithOneSide_isLeftOut() {
         activeTeams(team(REDS, "Reds"));
-        played(1L, REDS, 1, BLUES, 0);
+        forfeited(1L, REDS, BLUES, 10L);
         sides.removeLast();
 
         assertThat(rows()).extracting(StandingRow::gamesPlayed).containsExactly(0);
