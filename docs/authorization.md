@@ -500,6 +500,8 @@ Only an admin of the league or of its organization plans its games. The rules ar
 | Publish a schedule for the whole season | It has at least two active teams, none of them in a division, and no coming game | `publishSchedule` |
 | Take back a division's coming games | Two of its teams have a coming game against each other | `takeBackSchedule` |
 | Take back the season's coming games | It has one, and no division has one between two of its own teams | `takeBackSchedule` |
+| Cancel several games of the season | None was started, is over or is cancelled | `cancelGames` |
+| Move the games of one evening to another day | None was started, is over, or has a score or a number. Cancelled ones are on again | `moveGames` |
 
 ### League Teams
 

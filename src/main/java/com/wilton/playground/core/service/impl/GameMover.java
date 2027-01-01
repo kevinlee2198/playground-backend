@@ -16,10 +16,14 @@ import com.wilton.playground.core.service.dto.SeriesGameValues;
 import com.wilton.playground.core.service.dto.event.GameMovedEvent;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.graphql.data.ArgumentValue;
@@ -87,13 +91,49 @@ class GameMover {
     }
 
     private void putOff(LockedGame locked, Instant oldStart, boolean wasComing) {
-        Game game = locked.game();
-        if (!playedGames.among(Set.of(game.getId())).isEmpty()) {
+        requireNothingRecorded(Set.of(locked.game().getId()));
+        catchUpIfComingAgain(locked, oldStart, wasComing);
+    }
+
+    private void requireNothingRecorded(Set<Long> gameIds) {
+        if (!playedGames.among(gameIds).isEmpty()) {
             throw new WrongStateException();
         }
+    }
+
+    private void catchUpIfComingAgain(LockedGame locked, Instant oldStart, boolean wasComing) {
+        Game game = locked.game();
         if (!wasComing && gameAnswers.isComing(game) && game.getLeagueId() != null) {
             lineUps.catchUp(locked, oldStart);
         }
+    }
+
+    void requireNotPlayed(List<LockedGame> locked) {
+        if (locked.stream().map(LockedGame::game).anyMatch(GameMover::wasStarted)) {
+            throw new WrongStateException();
+        }
+        requireNothingRecorded(locked.stream().map(game -> game.game().getId()).collect(Collectors.toSet()));
+    }
+
+    private static boolean wasStarted(Game game) {
+        return game.getGameStatus() != GameStatus.SCHEDULED && game.getGameStatus() != GameStatus.CANCELLED;
+    }
+
+    void moveToDay(LockedGame locked, Long actorId, LocalDate day) {
+        Game game = locked.game();
+        Instant oldStart = game.getStartDate();
+        boolean wasComing = gameAnswers.isComing(game);
+        LocalTime clockTime =
+                TimeZones.clockTimeOf(oldStart, game.getTimeZone()).toLocalTime();
+        change(
+                game,
+                actorId,
+                gameAnswers::isComing,
+                () -> changeStart(game, TimeZones.momentOf(day.atTime(clockTime), game.getTimeZone())));
+        if (!gameAnswers.isComing(game)) {
+            throw new InputNotAcceptedException();
+        }
+        catchUpIfComingAgain(locked, oldStart, wasComing);
     }
 
     Movement moveWithSeries(

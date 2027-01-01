@@ -9,8 +9,12 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.MapPlaces;
+import com.wilton.playground.league.competition.controller.dto.CancelGamesInputGraphQLDto;
+import com.wilton.playground.league.competition.controller.dto.CancelGamesResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.CreateScheduledGameInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.CreateScheduledGameResponseGraphQLDto;
+import com.wilton.playground.league.competition.controller.dto.MoveGamesInputGraphQLDto;
+import com.wilton.playground.league.competition.controller.dto.MoveGamesResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.PublishScheduleInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.PublishScheduleResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.SeasonGraphQLDto;
@@ -106,6 +110,22 @@ class LeagueScheduleController {
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         return new TakeBackScheduleResponseGraphQLDto(
                 toSeasonDto(scheduleService.takeBackSchedule(seasonId, divisionId, principal)));
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public Object cancelGames(
+            @Argument @Valid CancelGamesInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        return new CancelGamesResponseGraphQLDto(
+                toSeasonDto(scheduleService.cancelGames(input.gameIds(), input.reason(), principal)));
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public Object moveGames(
+            @Argument MoveGamesInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        return new MoveGamesResponseGraphQLDto(
+                toSeasonDto(scheduleService.moveGames(input.gameIds(), input.toDate(), principal)));
     }
 
     private SeasonGraphQLDto toSeasonDto(Season season) {

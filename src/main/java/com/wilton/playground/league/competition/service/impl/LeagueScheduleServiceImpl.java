@@ -7,8 +7,10 @@ import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameStatus;
+import com.wilton.playground.common.util.TimeZones;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.GameCommands;
+import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.dto.GamesToSchedule;
 import com.wilton.playground.core.service.dto.GamesToSchedule.GameToSchedule;
@@ -34,6 +36,7 @@ import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -52,6 +55,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
     private static final Logger log = LoggerFactory.getLogger(LeagueScheduleServiceImpl.class);
 
     private static final int MAX_GAMES_OF_A_SCHEDULE = 400;
+    private static final int MAX_GAMES_OF_AN_EVENING = 100;
 
     private final ScheduledGameCreator scheduledGameCreator;
     private final SeasonSchedules seasonSchedules;
@@ -62,6 +66,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
     private final SeasonGameRepository seasonGameRepository;
     private final LeagueTeamPlayerService leagueTeamPlayerService;
     private final GameCommands gameCommands;
+    private final GameWriteGate gameWriteGate;
     private final LeaguePermissionContext permissionContext;
     private final OwnerArchiveGate ownerArchiveGate;
 
@@ -76,6 +81,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
             SeasonGameRepository seasonGameRepository,
             LeagueTeamPlayerService leagueTeamPlayerService,
             GameCommands gameCommands,
+            GameWriteGate gameWriteGate,
             LeaguePermissionContext permissionContext,
             OwnerArchiveGate ownerArchiveGate) {
         this.scheduledGameCreator = scheduledGameCreator;
@@ -87,6 +93,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
         this.seasonGameRepository = seasonGameRepository;
         this.leagueTeamPlayerService = leagueTeamPlayerService;
         this.gameCommands = gameCommands;
+        this.gameWriteGate = gameWriteGate;
         this.permissionContext = permissionContext;
         this.ownerArchiveGate = ownerArchiveGate;
     }
@@ -142,6 +149,55 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
         gameCommands.deleteGames(games);
         log.info("Season {} had {} game(s) taken back", seasonId, games.size());
         return locked.season();
+    }
+
+    @Override
+    @Transactional
+    public Season cancelGames(List<Long> gameIds, String reason, PlaygroundPrincipal principal) {
+        GamesOfASeason locked = lockGames(gameIds, principal);
+        gameCommands.cancel(locked.games(), reason);
+        log.info(
+                "Season {} had {} game(s) cancelled",
+                locked.season().getId(),
+                locked.games().size());
+        return locked.season();
+    }
+
+    @Override
+    @Transactional
+    public Season moveGames(List<Long> gameIds, LocalDate toDate, PlaygroundPrincipal principal) {
+        GamesOfASeason locked = lockGames(gameIds, principal);
+        if (locked.games().stream().map(game -> dayOf(game.game())).distinct().count() > 1) {
+            throw new WrongStateException();
+        }
+        gameCommands.moveToDay(locked.games(), principal.id(), toDate);
+        log.info(
+                "Season {} had {} game(s) moved to another day",
+                locked.season().getId(),
+                locked.games().size());
+        return locked.season();
+    }
+
+    private static LocalDate dayOf(Game game) {
+        return TimeZones.clockTimeOf(game.getStartDate(), game.getTimeZone()).toLocalDate();
+    }
+
+    private record GamesOfASeason(Season season, List<LockedGame> games) {}
+
+    private GamesOfASeason lockGames(List<Long> gameIds, PlaygroundPrincipal principal) {
+        requireSize(gameIds, MAX_GAMES_OF_AN_EVENING);
+        Set<Long> ids = Set.copyOf(gameIds);
+        List<Long> seasonIds = seasonGameRepository.findSeasonIdsOfGames(ids);
+        if (seasonIds.size() != 1 || seasonIds.getFirst() == null) {
+            throw new WrongStateException();
+        }
+        Season season = lockFor(PlaygroundResourceAction.UPDATE, seasonIds.getFirst(), principal)
+                .season();
+        List<LockedGame> games = gameWriteGate.lockForWrite(ids);
+        if (games.size() < ids.size()) {
+            throw new WrongStateException();
+        }
+        return new GamesOfASeason(season, games);
     }
 
     private SeasonInLeague lockFor(PlaygroundResourceAction action, Long seasonId, PlaygroundPrincipal principal) {

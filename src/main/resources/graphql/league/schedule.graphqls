@@ -68,7 +68,52 @@ extend type Mutation {
   false.
   """
   takeBackSchedule(seasonId: ID!, divisionId: ID): TakeBackScheduleResult!
+
+  """
+  Cancels several Games of a Season, or none of them: an evening, or what is ahead for a team that leaves. The players
+  and their answers stay in the Games.
+  Refused for who may not manage the League, when a Game was started, is over, is cancelled already or is gone, when the
+  Games are not all of one Season, and once the League is archived.
+  To be fixed: no Game or too many.
+  """
+  cancelGames(input: CancelGamesInput!): CancelGamesResult!
+
+  """
+  Moves the Games of one evening to another day, or none of them. Each keeps its clock time, its place and how long it
+  takes. Cancelled Games are on again, also when their old start has passed. On another day everybody is asked again
+  whether they come.
+  Refused for who may not manage the League, when a Game was started, is over, has a score or a statistic or is gone,
+  when the Games are not all of one Season and on one day, and once the League is archived.
+  To be fixed: no Game or too many, and a day on which one of them would start in the past.
+  """
+  moveGames(input: MoveGamesInput!): MoveGamesResult!
 }
+
+input CancelGamesInput {
+  """1 to 100, all of one Season."""
+  gameIds: [ID!]!
+  """Shown on each cancelled Game to everybody who can view it. At most 1,000 characters."""
+  reason: String
+}
+
+type CancelGamesResponse {
+  season: Season!
+}
+
+union CancelGamesResult = CancelGamesResponse | RefusedError | InputError
+
+input MoveGamesInput {
+  """1 to 100, all of one Season and on one day, each at its own place."""
+  gameIds: [ID!]!
+  """The new day."""
+  toDate: Date!
+}
+
+type MoveGamesResponse {
+  season: Season!
+}
+
+union MoveGamesResult = MoveGamesResponse | RefusedError | InputError
 
 input PublishScheduleInput {
   seasonId: ID!
