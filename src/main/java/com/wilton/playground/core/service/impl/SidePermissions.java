@@ -55,6 +55,14 @@ class SidePermissions {
     }
 
     Optional<GameAccess> beforeTheLock(Long gameId, String token) {
+        return accessTo(gameId, token);
+    }
+
+    GameAccess behindTheLock(LockedGame locked) {
+        return accessTo(locked.game().getId(), null).orElseThrow();
+    }
+
+    private Optional<GameAccess> accessTo(Long gameId, String token) {
         return gameRepository.findAuthRowsByIdIn(List.of(gameId)).stream()
                 .findFirst()
                 .map(row -> new GameAccess(
@@ -62,10 +70,6 @@ class SidePermissions {
                         gameOwnershipResolver.resolve(gameId),
                         List.copyOf(gameAthleteUserIdResolver.resolvePlaceUserIds(gameId)),
                         row.getResultConfirmed()));
-    }
-
-    GameAccess behindTheLock(LockedGame locked) {
-        return beforeTheLock(locked.game().getId()).orElseThrow();
     }
 
     void requireOrganizer(PlaygroundResourceAction action, GameAccess game, PlaygroundPrincipal principal) {

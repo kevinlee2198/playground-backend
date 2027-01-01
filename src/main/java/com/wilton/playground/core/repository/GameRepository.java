@@ -152,7 +152,7 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
 
     @Query("select g.id as id, g.audience as audience, g.leagueId as leagueId, g.groupId as groupId,"
             + " g.resultRecordedAt as resultRecordedAt, g.shareToken as shareToken,"
-            + " case when r.confirmedAt is null then false else true end as resultConfirmed"
+            + " r.confirmedAt is not null as resultConfirmed"
             + " from Game g left join GameResult r on r.id = g.id where g.id in :ids")
     List<GameAuthRow> findAuthRowsByIdIn(@Param("ids") Collection<Long> ids);
 
