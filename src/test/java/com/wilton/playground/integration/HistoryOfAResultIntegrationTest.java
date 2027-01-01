@@ -3,6 +3,7 @@ package com.wilton.playground.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.integration.StatementCounter.Statements;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -104,6 +105,21 @@ class HistoryOfAResultIntegrationTest extends AbstractGameRecordingIntegrationTe
 
         assertThat(history(admin)).containsExactly("WINNER_STATED by history-admin null->null won by Home note null");
         assertThat(game(redsCaptain, "first: 1").get("changes")).isNull();
+    }
+
+    @Test
+    void aGroupsGame_showsItsHistoryToAMemberWhoIsNotInIt_andToNobodyOutsideTheGroup() {
+        GroupTestFixtures groups = new GroupTestFixtures(admin.tester());
+        String groupId = groups.createGroup("History Group");
+        groups.addMember(groupId, redsCaptain.tester(), redsCaptain.id());
+        gameId = createdGame(
+                admin,
+                createGame(BASKETBALL, "PUBLIC", Duration.ofHours(-2), null)
+                        .replace("places: null", "groupId: " + groupId));
+        recordByHand("SCORE_SET", admin.id());
+
+        assertThat(history(redsCaptain)).containsExactly("SCORE_SET by history-admin null->null won by null note null");
+        assertThat(game(bluesCaptain, "first: 1").get("changes")).isNull();
     }
 
     @Test
