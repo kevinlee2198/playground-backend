@@ -193,7 +193,7 @@ class GroupServiceImpl implements GroupService {
 
         if (!cancelled.isEmpty()) {
             eventPublisher.publishEvent(
-                    new GamesChangedEvent(groupId, principal.id(), Set.copyOf(cancelled), Set.of()));
+                    new GamesChangedEvent(groupId, principal.id(), Set.copyOf(cancelled), Set.of(), null));
         }
         eventPublisher.publishEvent(new GroupArchivedEvent(saved.getId()));
         return saved;

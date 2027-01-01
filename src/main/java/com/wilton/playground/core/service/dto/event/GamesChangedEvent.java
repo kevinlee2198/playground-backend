@@ -8,11 +8,18 @@ import java.util.UUID;
  * own, so that each person hears of the act once.
  *
  * @param gameIdsWithAnotherStart those of {@code gameIds} whose clock time at the place changed
+ * @param newSeriesId the series that took over from the one that ended, or null
  */
 public record GamesChangedEvent(
-        UUID eventId, Long groupId, Long actorId, Set<Long> gameIds, Set<Long> gameIdsWithAnotherStart) {
+        UUID eventId,
+        Long groupId,
+        Long actorId,
+        Set<Long> gameIds,
+        Set<Long> gameIdsWithAnotherStart,
+        Long newSeriesId) {
 
-    public GamesChangedEvent(Long groupId, Long actorId, Set<Long> gameIds, Set<Long> gameIdsWithAnotherStart) {
-        this(UUID.randomUUID(), groupId, actorId, gameIds, gameIdsWithAnotherStart);
+    public GamesChangedEvent(
+            Long groupId, Long actorId, Set<Long> gameIds, Set<Long> gameIdsWithAnotherStart, Long newSeriesId) {
+        this(UUID.randomUUID(), groupId, actorId, gameIds, gameIdsWithAnotherStart, newSeriesId);
     }
 }

@@ -157,11 +157,11 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
                 gameEventPublisher.pushGameChanged(game.getId());
             }
         }
-        tellOnce(news, withAnotherStart, actorId);
+        tellOnce(news, withAnotherStart, null, actorId);
         gameAnswers.tell(settledWithoutNews, actorId);
     }
 
-    private void tellOnce(List<Game> changed, Set<Long> withAnotherStart, Long actorId) {
+    private void tellOnce(List<Game> changed, Set<Long> withAnotherStart, Long newSeriesId, Long actorId) {
         if (changed.isEmpty()) {
             return;
         }
@@ -169,7 +169,8 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
                 changed.getFirst().getGroupId(),
                 actorId,
                 changed.stream().map(Game::getId).collect(Collectors.toSet()),
-                withAnotherStart));
+                withAnotherStart,
+                newSeriesId));
     }
 
     private static boolean changePlaces(Game game, SeriesGameValues before, SeriesGameValues after) {
@@ -194,7 +195,7 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void end(Long seriesId, LocalDate lastDay, Long actorId) {
+    public void end(Long seriesId, LocalDate lastDay, Long newSeriesId, Long actorId) {
         Instant now = clock.instant();
         List<LockedGame> later =
                 gameWriteGate.lockForWrite(gameRepository.findComingIdsBySourceSeriesId(seriesId, now)).stream()
@@ -217,7 +218,7 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
             }
         }
         gameCommands.deleteGames(empty);
-        tellOnce(cancelled, Set.of(), actorId);
+        tellOnce(cancelled, Set.of(), newSeriesId, actorId);
     }
 
     private Set<Long> gamesWithSomebody(List<Long> gameIds) {

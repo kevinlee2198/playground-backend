@@ -146,7 +146,7 @@ class PlayersOfAGameHearIntegrationTest extends AbstractGameRecordingIntegration
                 new GameMovedEvent(gameId, owner.id(), null),
                 new GameCancelledEvent(gameId, owner.id()),
                 new GameResumedEvent(gameId, owner.id()),
-                new GamesChangedEvent(1L, owner.id(), Set.of(gameId), Set.of()));
+                new GamesChangedEvent(1L, owner.id(), Set.of(gameId), Set.of(), null));
     }
 
     private void publish(Object event) {
