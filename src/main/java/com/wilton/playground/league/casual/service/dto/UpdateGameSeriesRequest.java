@@ -7,7 +7,7 @@ import org.springframework.graphql.data.ArgumentValue;
 
 public record UpdateGameSeriesRequest(
         Long seriesId,
-        String name,
+        ArgumentValue<String> name,
         LocalTime startTime,
         Integer durationMinutes,
         ArgumentValue<Integer> places,

@@ -290,7 +290,7 @@ class GameSeriesControllerGraphQlTest extends AbstractGraphQlTest {
                     .thenReturn(groupDto);
             GameSeries withoutGames = series();
             withoutGames.setId(301L);
-            when(gameSeriesService.findForGroup(eq(GROUP_ID), any(Scrollable.class), any()))
+            when(gameSeriesService.findForGroup(eq(GROUP_ID), eq(false), any(Scrollable.class), any()))
                     .thenReturn(Window.from(List.of(series(), withoutGames), ScrollPosition::offset, false));
         }
 

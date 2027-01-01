@@ -1,5 +1,6 @@
 package com.wilton.playground.league.shared.service;
 
+import com.wilton.playground.common.exception.SizeException;
 import com.wilton.playground.league.exception.EmptyNameException;
 import java.util.regex.Pattern;
 
@@ -19,5 +20,14 @@ public final class CommunityNames {
         if (name == null || SHOWS_NOTHING.matcher(name).matches()) {
             throw new EmptyNameException();
         }
+    }
+
+    public static String stripped(String name, int maxLength) {
+        requireText(name);
+        String stripped = name.strip();
+        if (stripped.length() > maxLength) {
+            throw new SizeException();
+        }
+        return stripped;
     }
 }

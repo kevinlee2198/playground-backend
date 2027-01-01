@@ -240,10 +240,11 @@ class DeleteSeasonIntegrationTest extends AbstractFollowIntegrationTest {
                     mockingDetails(permissionService).getInvocations().size());
         };
         Cost plain = cost.apply("id");
-        Cost withTheAction = cost.apply("id can(action: DELETE)");
+        Cost withTheActions = cost.apply(
+                "id delete: can(action: DELETE) update: can(action: UPDATE) addTeams: can(action: ADD_TEAMS)");
         return new Cost(
-                withTheAction.statements() - plain.statements(),
-                withTheAction.policyRequests() - plain.policyRequests());
+                withTheActions.statements() - plain.statements(),
+                withTheActions.policyRequests() - plain.policyRequests());
     }
 
     private String gameThatIs(GameIs state) {

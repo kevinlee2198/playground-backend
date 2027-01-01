@@ -358,7 +358,7 @@ A game has sides, `Game.sides`, and each side has athletes, `GameSide.athletes`.
 | --------- | --------------------------- | ---------------------------------------------------------------------- | ------------ |
 | Read      | Whoever may read the game   |                                                                        | `Game.sides` |
 | Add       | Game owner, editor or admin; a member of the game's group who plays in it, with nobody on it but people who play already | A team game, not cancelled or forfeited, with room for another team; for the member also not finalized | `addSide`    |
-| Remove    | Game owner, editor or admin | Game is not forfeited                                                  | `removeSide` |
+| Remove    | Game owner, editor or admin | The game was not forfeited; in a league also no score waits and no result is confirmed | `removeSide` |
 
 Nobody can add or remove a side, or add, move or remove an athlete, when the game's league or group is archived. Who may save the score is described under [Scores](#scores).
 
@@ -382,7 +382,7 @@ Nobody can add or remove a side, or add, move or remove an athlete, when the gam
 | Remove a guest                  | Whoever brought them        | As for removing oneself                                                | `removeAthletes` |
 | Remove somebody of a side, themselves included | The captain of the side's league team | The game is still ahead, or has begun and is not finalized or forfeited | `removeAthletes` |
 
-A league game has begun when its start time has passed, or when it was started, finalized or forfeited before that. A cancelled game never counts as begun. The athletes of a game that has begun cannot leave, so that nobody takes their statistics out of the season with them. A result that was reported and then disputed changes nothing about that. When an organizer moves the start of a game that is still `SCHEDULED` to a later time, it has not begun any more, and its athletes can leave again. The owner, editors and admins can still take anybody off, themselves included; for themselves not in a forfeited game, where another of them has to do it. So can a captain on their own side, until the game is finalized or forfeited.
+A league game has begun when its start time has passed, or when it was started, finalized or forfeited before that. A cancelled game never counts as begun. The athletes of a game that has begun cannot leave, so that nobody takes their statistics out of the season with them. A score that was sent and then objected to changes nothing about that. When an organizer moves the start of a game that is still `SCHEDULED` to a later time, it has not begun any more, and its athletes can leave again. The owner, editors and admins can still take anybody off, themselves included; for themselves not in a forfeited game, where another of them has to do it. So can a captain on their own side, until the game is finalized or forfeited.
 
 **Putting off a game that was played** is refused for every game: once it is over (`COMPLETE`), or with a result, a score or a number of anybody, it cannot get a later start that is still ahead. A game that nobody started and whose score is gone again, after an objection or because an admin reopened it, is upcoming again and can be put off. When a league game that should have started is put off, its line-up catches up with its teams: who left a team since the old start is out, who left the league since then is out also where they were given a place for one game only, and who joined is in, unless they have a place already. The same happens with a game that was forfeited before its start, when an admin reopens it while the start is still ahead; there it counts from the forfeit.
 
@@ -1157,7 +1157,7 @@ An invitation is a place in the game without an answer, which keeps who asked (`
 | `notAnsweredByMe: true` | Games still ahead that wait for the viewer's answer: they were invited, or are in the game's group  |
 | `myGames: true`         | Games the viewer runs or has a place in, without those where they said `OUT`                        |
 | `expectsMe: true`       | The viewer's next games: they play, wait for a place, or are asked; never one they only run. A game leaves a day after its start, a cancelled one at the end of its day |
-| `resultWaitsForMe: true` | Games of the last 14 days whose next step is the viewer's: to send a league game's score, to confirm it as the other captain, to settle it as the league's admin after a dispute or where no captain may confirm it, to send it as the league's admin where nobody on either roster has an account, or to end a game they run. It is narrower than what `can` allows: a scorekeeper, and an admin while a player can still send or a captain can still confirm, get no line |
+| `resultWaitsForMe: true` | Games of the last 14 days whose next step is the viewer's: to send a league game's score, to confirm it as the other captain, to settle it as the league's admin after an objection or where no captain may confirm it, to send it as the league's admin where nobody on either roster has an account, or to end a game they run. It is narrower than what `can` allows: a scorekeeper, and an admin while a player can still send or a captain can still confirm, get no line |
 
 ---
 

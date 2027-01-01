@@ -154,7 +154,8 @@ class TeamLinksIntegrationTest extends AbstractFollowIntegrationTest {
         void putsSomebodyInTheLeagueAndOnTheTeam_andAgainChangesNothing() {
             String token = sharedBy(captain);
             assertThat(page(graphQlTester, token))
-                    .hasToString("{community={name=Hoops}, team={name=Reds}, viewerTeam=null, canBeCaptain=false}");
+                    .hasToString("{community={name=Hoops}, team={name=Reds}, viewerIsIn=false, viewerTeam=null,"
+                            + " canBeCaptain=false}");
 
             for (int time = 0; time < 2; time++) {
                 assertThat(mutation(
@@ -183,8 +184,39 @@ class TeamLinksIntegrationTest extends AbstractFollowIntegrationTest {
         }
 
         @Test
+        void whoStandsOnTheTeam_isToldSo_notWhoIsOnlyInItsLeagueOrOnAnotherTeam() {
+            String token = sharedBy(captain);
+
+            assertThat(page(captain.tester(), token))
+                    .containsEntry("viewerIsIn", true)
+                    .containsEntry("viewerTeam", null);
+            assertThat(page(member.tester(), token))
+                    .containsEntry("viewerIsIn", false)
+                    .containsEntry("viewerTeam", null);
+
+            String onBlues = leagues.addPlayerToTeam(blues, memberIdOf(member));
+            assertThat(page(member.tester(), token))
+                    .containsEntry("viewerIsIn", false)
+                    .containsEntry("viewerTeam", Map.of("name", "Blues"));
+
+            leagues.addPlayerToTeam(reds, memberIdOf(member));
+            assertThat(page(member.tester(), token))
+                    .as("of somebody on both teams")
+                    .containsEntry("viewerIsIn", true)
+                    .containsEntry("viewerTeam", null);
+
+            leagues.removeTeamPlayer(onBlues);
+            assertThat(page(member.tester(), leagues.shareInviteLink("leagueId", leagueId)))
+                    .as("of the league")
+                    .containsEntry("viewerIsIn", true);
+        }
+
+        @Test
         void aPlayerOfATeamWithoutACaptain_mayBecomeIt() {
             leagues.addPlayerToTeam(blues, memberIdOf(member));
+            assertThat(page(member.tester(), leagues.shareInviteLink("teamId", blues)))
+                    .containsEntry("viewerIsIn", true)
+                    .containsEntry("canBeCaptain", true);
 
             assertThat(answer(member, joiningAsCaptain(leagues.shareInviteLink("teamId", blues))))
                     .isEqualTo(JOINED);
@@ -224,7 +256,8 @@ class TeamLinksIntegrationTest extends AbstractFollowIntegrationTest {
         void theLinkOfTheLeague_putsNobodyOnATeam() {
             String token = leagues.shareInviteLink("leagueId", leagueId);
             assertThat(page(person.tester(), token))
-                    .hasToString("{community={name=Hoops}, team=null, viewerTeam=null, canBeCaptain=false}");
+                    .hasToString("{community={name=Hoops}, team=null, viewerIsIn=false, viewerTeam=null,"
+                            + " canBeCaptain=false}");
 
             assertThat(mutation(
                             person,
@@ -458,7 +491,7 @@ class TeamLinksIntegrationTest extends AbstractFollowIntegrationTest {
         return part(
                 viewer.document("""
                         { inviteLink(token: "%s") {
-                          community { name } team { name } viewerTeam { name } canBeCaptain
+                          community { name } team { name } viewerIsIn viewerTeam { name } canBeCaptain
                         } }
                         """.formatted(token))
                         .execute()

@@ -157,15 +157,21 @@ class InviteLinkServiceImpl implements InviteLinkService {
 
     private InviteLinkDestination destination(Community community, Long teamId, Long viewerId) {
         if (teamId == null) {
-            return new InviteLinkDestination(community, null, null, false);
+            boolean isMember = viewerId != null
+                    && !membershipService
+                            .findActive(Set.of(community.getId()), viewerId)
+                            .isEmpty();
+            return new InviteLinkDestination(community, isMember, null, null, false);
         }
         LeagueTeam team = teamService.findAllByIds(Set.of(teamId)).getFirst();
-        LeagueTeam viewerTeam = viewerId == null
+        LeagueTeam playsFor = viewerId == null
                 ? null
-                : teamPlayerService.findTeamInTheWay(team, viewerId).orElse(null);
-        boolean canBeCaptain = viewerTeam == null
+                : teamPlayerService.findThisOrAnotherTeamOf(viewerId, team).orElse(null);
+        boolean isOnTheTeam = playsFor != null && playsFor.getId().equals(teamId);
+        LeagueTeam anotherTeam = isOnTheTeam ? null : playsFor;
+        boolean canBeCaptain = anotherTeam == null
                 && teamPlayerService.findCaptains(List.of(teamId)).isEmpty();
-        return new InviteLinkDestination(community, team, viewerTeam, canBeCaptain);
+        return new InviteLinkDestination(community, isOnTheTeam, team, anotherTeam, canBeCaptain);
     }
 
     @Override

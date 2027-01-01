@@ -54,6 +54,11 @@ type InviteLinkPage {
   sport: SportType
   """Whether everybody can see who is in it, as in a PUBLIC League. Otherwise only those who are in it can."""
   namesArePublic: Boolean!
+  """
+  Whether the viewer is in already, so that there is nothing to join: in the League or the Group, and for a team's link
+  on that team. Somebody who is in the League but not on the team is not in. False for who is not signed in.
+  """
+  viewerIsIn: Boolean!
   """The team that whoever joins is put on. Null for the link of a League or a Group."""
   team: InviteLinkTeam
   """
@@ -61,7 +66,10 @@ type InviteLinkPage {
   somebody on a second team.
   """
   viewerTeam: InviteLinkTeam
-  """Whether the team has no captain yet, so that who joins can be it. False for the link of a League or a Group."""
+  """
+  Whether the team has no captain yet, so that who joins can be it, and so can who is on it already. False for the link
+  of a League or a Group.
+  """
   canBeCaptain: Boolean!
 }
 

@@ -200,12 +200,7 @@ class DivisionServiceImpl implements DivisionService {
     }
 
     private static String accepted(String name) {
-        CommunityNames.requireText(name);
-        String stripped = name.strip();
-        if (stripped.length() > Division.MAX_NAME_LENGTH) {
-            throw new SizeException();
-        }
-        return stripped;
+        return CommunityNames.stripped(name, Division.MAX_NAME_LENGTH);
     }
 
     private static ResourceNotFoundException notFound(Long divisionId) {

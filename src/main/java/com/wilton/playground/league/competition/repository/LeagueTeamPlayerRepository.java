@@ -72,8 +72,10 @@ public interface LeagueTeamPlayerRepository extends JpaRepository<LeagueTeamPlay
             + " where p.teamId = :teamId and p.endedAt is null and p.person.userId is not null")
     Set<Long> findUserIdsOnTeam(@Param("teamId") Long teamId);
 
-    @Query("select p.person.userId from LeagueTeamPlayer p"
-            + " where p.teamId in :teamIds and p.captain and p.endedAt is null and p.person.userId is not null")
+    @Query("""
+            select p.person.userId from LeagueTeamPlayer p join LeagueTeam t on t.id = p.teamId
+            where p.teamId in :teamIds and p.captain and p.endedAt is null and t.archivedAt is null
+              and p.person.userId is not null""")
     Set<Long> findUserIdsOfCaptains(@Param("teamIds") Collection<Long> teamIds);
 
     @Query("""

@@ -216,7 +216,7 @@ class LeagueNotificationFanoutListenerTest {
             when(recipients.gameRosters(GAME_ID)).thenReturn(Set.of(2L, 3L));
             when(recipients.gameCaptains(GAME_ID)).thenReturn(Set.of(3L, 7L));
 
-            listener.on(new GameForfeitedEvent(GAME_ID, LEAGUE_ID, 1L));
+            listener.on(new GameForfeitedEvent(GAME_ID, 1L));
 
             Map<String, Object> tokens = Map.of("gameId", GAME_ID);
             assertPublished(NotificationTemplate.GAME_FORFEITED, Map.of(2L, tokens, 3L, tokens, 7L, tokens));
@@ -328,7 +328,7 @@ class LeagueNotificationFanoutListenerTest {
             when(recipients.gameRosters(GAME_ID)).thenReturn(Set.of(2L, 3L));
             when(recipients.gameCaptains(GAME_ID)).thenReturn(Set.of(1L, 3L, 7L));
 
-            listener.on(new GameResultConfirmedEvent(GAME_ID, LEAGUE_ID, 1L));
+            listener.on(new GameResultConfirmedEvent(GAME_ID, 1L));
 
             Map<String, Object> tokens = Map.of("gameId", GAME_ID, "confirmerId", 1L);
             assertPublished(NotificationTemplate.GAME_RESULT_CONFIRMED, Map.of(2L, tokens, 3L, tokens, 7L, tokens));
@@ -338,7 +338,7 @@ class LeagueNotificationFanoutListenerTest {
         void aResultThatNobodyConfirmed_namesNoConfirmer() {
             when(recipients.gameRosters(GAME_ID)).thenReturn(Set.of(2L));
 
-            listener.on(new GameResultConfirmedEvent(GAME_ID, LEAGUE_ID, null));
+            listener.on(new GameResultConfirmedEvent(GAME_ID, null));
 
             assertPublished(NotificationTemplate.GAME_RESULT_CONFIRMED, Map.of(2L, Map.of("gameId", GAME_ID)));
         }
@@ -373,7 +373,7 @@ class LeagueNotificationFanoutListenerTest {
             when(recipients.gameRosters(GAME_ID)).thenReturn(Set.of(2L));
             when(recipients.gameCaptains(GAME_ID)).thenReturn(Set.of(7L, 8L));
 
-            listener.on(new GameResultReopenedEvent(GAME_ID, LEAGUE_ID, 8L, "bad data", false));
+            listener.on(new GameResultReopenedEvent(GAME_ID, 8L, "bad data", false));
 
             assertPublished(
                     NotificationTemplate.GAME_RESULT_REOPENED,
@@ -385,7 +385,7 @@ class LeagueNotificationFanoutListenerTest {
             when(recipients.gameRosters(GAME_ID)).thenReturn(Set.of(2L));
             when(recipients.gameCaptains(GAME_ID)).thenReturn(Set.of(7L, 8L));
 
-            listener.on(new GameResultReopenedEvent(GAME_ID, LEAGUE_ID, 8L, "bad data", true));
+            listener.on(new GameResultReopenedEvent(GAME_ID, 8L, "bad data", true));
 
             Map<String, Object> tokens = Map.of("gameId", GAME_ID, "reopenedById", 8L, "reason", "bad data");
             assertPublished(NotificationTemplate.GAME_RESULT_REOPENED, Map.of(2L, tokens, 7L, tokens));

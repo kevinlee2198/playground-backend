@@ -144,20 +144,26 @@ class GameResultController {
 
     @BatchMapping(typeName = "Game", field = "result")
     public Map<GameGraphQLDto, GameResultGraphQLDto> result(List<GameGraphQLDto> games) {
-        Map<Long, GameResult> results = gameResults.resultsOf(idsOfThoseOver(games));
+        Map<Long, GameResult> results = gameResultReads.resultsOf(idsOfThoseOver(games));
         Map<GameGraphQLDto, GameResultGraphQLDto> out = new HashMap<>();
-        games.forEach(game -> out.put(game, isOver(game) ? resultOf(game, results.get(game.getId())) : null));
+        for (GameGraphQLDto game : games) {
+            GameResult result = results.getOrDefault(game.getId(), new GameResult(game.getId()));
+            out.put(game, isOver(game) ? resultOf(game, result) : null);
+        }
         return out;
     }
 
-    private static GameResultGraphQLDto resultOf(GameGraphQLDto game, GameResult row) {
-        boolean isStated = row != null && row.isStated();
-        if (row != null && row.isForfeit()) {
-            return new GameResultGraphQLDto(game.getId(), GameResultState.FORFEIT, isStated);
+    private static GameResultGraphQLDto resultOf(GameGraphQLDto game, GameResult result) {
+        return new GameResultGraphQLDto(game.getId(), stateOf(game, result), result.isStated());
+    }
+
+    private static GameResultState stateOf(GameGraphQLDto game, GameResult result) {
+        if (result.isForfeit()) {
+            return GameResultState.FORFEIT;
         }
-        boolean isFinal = game.getLeagueId() == null || row != null && row.isConfirmed();
-        return new GameResultGraphQLDto(
-                game.getId(), isFinal ? GameResultState.FINAL : GameResultState.NOT_CONFIRMED, isStated);
+        return game.getLeagueId() == null || result.isConfirmed()
+                ? GameResultState.FINAL
+                : GameResultState.NOT_CONFIRMED;
     }
 
     @BatchMapping(typeName = "GameResult", field = "waiting")
@@ -183,7 +189,7 @@ class GameResultController {
 
     @BatchMapping(typeName = "Game", field = "winnerSide")
     public Map<GameGraphQLDto, GameSideGraphQLDto> winnerSide(List<GameGraphQLDto> games) {
-        Map<Long, Long> winnerIds = gameResults.winnerSideIdsOf(idsOfThoseOver(games));
+        Map<Long, Long> winnerIds = gameResultReads.winnerSideIdsOf(idsOfThoseOver(games));
         Map<Long, GameSide> winners = gameSideService.getSidesByIds(winnerIds.values());
         Map<GameGraphQLDto, GameSideGraphQLDto> out = new HashMap<>();
         for (GameGraphQLDto game : games) {
