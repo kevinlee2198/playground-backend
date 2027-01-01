@@ -168,6 +168,27 @@ class ResultsThatWaitIntegrationTest extends AbstractGameRecordingIntegrationTes
             assertWaitsFor(Situation.NOTHING_SENT.waitsFor);
         }
 
+        @Test
+        void aBlockWithTheOwner_hidesItNeitherFromACaptainNamedLater_norFromAnotherAdmin() {
+            for (String name : List.of("laterCaptain", "otherAdmin")) {
+                Account person = account("waits-" + name);
+                leagues.addMember(leagueId, person.tester(), person.id());
+                people.put(name, person);
+            }
+            captains("laterCaptain", bluesId);
+            leagues.changeRole(leagueId, person("otherAdmin").id(), "ADMIN");
+            change("redsPlayer", report(3, 1));
+            change("bluesPlayer", LeagueTestFixtures.dispute(gameId));
+            change("redsPlayer", report(4, 1));
+            block(person("laterCaptain"), person("admin"));
+            block(person("otherAdmin"), person("admin"));
+
+            for (String name : List.of("laterCaptain", "otherAdmin")) {
+                assertThat(can(name, "CONFIRM_RESULT")).as(name).isTrue();
+            }
+            assertThat(peopleItWaitsFor()).contains("laterCaptain", "otherAdmin");
+        }
+
         @ParameterizedTest
         @CsvSource({"13, true", "15, false"})
         void aGameLeavesTwoWeeksAfterItsStart(int daysSinceTheStart, boolean isListed) {

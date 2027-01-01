@@ -865,7 +865,7 @@ This section documents the **exact behavior** for every query and nested field w
 
 **`games(filter, sort, ...)`** — Game list query
 
-- **Behavior:** **Games of a blocked owner are left out**, whoever blocked whom, except games the viewer plays in, waits for or has said they can't come to, and games of a group the viewer is a member of. An invitation alone is no exception. Games that only have blocked users as players still appear.
+- **Behavior:** **Games of a blocked owner are left out**, whoever blocked whom, except games the viewer plays in, waits for or has said they can't come to, and games of a group the viewer is a member of. An invitation alone is no exception. With `resultWaitsForMe` a block leaves out nothing, because the game still needs its next step from the viewer. Games that only have blocked users as players still appear.
 - The `userId` filter returns no games unless that user's game list is visible to the viewer (`User.gameHistoryVisible`).
 
 **`placeSearch(input)`** — Places by name or address

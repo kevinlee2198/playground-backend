@@ -209,7 +209,7 @@ final class GameQueryBuilder {
             parameters.putAll(conditional.parameters());
         }
 
-        if (hasBlockedUsers) {
+        if (hasBlockedUsers && resultWaits == null) {
             SqlFragment outsideBlocks =
                     outsideBlocks(request.getViewerUserId(), request.getViewerGroupIds(), blockedUserIds);
             whereClauses.add(outsideBlocks.sql());
