@@ -5,9 +5,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class LeagueTeamsIntegrationTest extends AbstractFollowIntegrationTest {
 
@@ -74,6 +77,88 @@ class LeagueTeamsIntegrationTest extends AbstractFollowIntegrationTest {
                     .containsExactly("Reds", "Blues");
             assertThat(answer(admin, "deleteLeagueTeam(teamId: %s)".formatted(reds)))
                     .isEqualTo(REFUSED);
+        }
+
+        @Test
+        void whileAScoreOfItsGamesWaits_isRefused_andPossibleOnceNoneDoes() {
+            String greens = leagues.createTeam(spring, "Greens");
+            String gameId = leagues.scheduleGameThatHasBegun(spring, reds, blues, "PUBLIC");
+            assertThat(teamsTheAdminMayDelete()).containsExactlyInAnyOrder("Reds", "Blues", "Greens");
+
+            change(captain, scoreOf(gameId));
+
+            assertThat(teamsTheAdminMayDelete()).containsExactly("Greens");
+            for (String team : List.of(reds, blues)) {
+                assertThat(answer(admin, delete(team))).isEqualTo(REFUSED);
+            }
+            assertThat(answer(admin, delete(greens))).isEqualTo("HardDeletedLeagueTeamResponse");
+
+            change(captain, LeagueTestFixtures.withdraw(gameId));
+            assertThat(teamsTheAdminMayDelete()).containsExactlyInAnyOrder("Reds", "Blues");
+            change(captain, scoreOf(gameId));
+            change(admin, confirmed(gameId));
+            assertThat(teamsTheAdminMayDelete()).containsExactlyInAnyOrder("Reds", "Blues");
+            assertThat(answer(admin, delete(blues))).isEqualTo("ArchivedLeagueTeamResponse");
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void atTheSameMomentAsAScore_isRefusedAfterIt_andBeforeItTheAdminsAreTold(boolean scoreFirst) throws Exception {
+            leagues.rosterAndCaptain(blues, memberIdOf(member), member.id());
+            String gameId = leagues.scheduleGameThatHasBegun(spring, reds, blues, "PUBLIC");
+            Callable<String> send = () -> answer(captain, scoreOf(gameId));
+            Callable<String> delete = () -> answer(admin, delete(blues));
+
+            try (GameRowLockGate gate =
+                    GameRowLockGate.holdingCommunity(transactionManager, jdbcTemplate, Long.valueOf(leagueId))) {
+                if (scoreFirst) {
+                    assertThat(gate.runInQueueOrder(send, delete)).containsExactly("ReportGameResultResponse", REFUSED);
+                } else {
+                    assertThat(gate.runInQueueOrder(delete, send))
+                            .containsExactly("ArchivedLeagueTeamResponse", "ReportGameResultResponse");
+                }
+            }
+
+            awaitEventPublicationsDrained();
+            assertThat(jdbcTemplate.queryForList(
+                            "select user_id from notification where template = 'GAME_RESULT_REPORTED'", Long.class))
+                    .containsExactly(scoreFirst ? member.id() : admin.id());
+        }
+
+        private String scoreOf(String gameId) {
+            return LeagueTestFixtures.report(
+                    gameId, leagues.sideId(gameId, "Reds"), 3, leagues.sideId(gameId, "Blues"), 1);
+        }
+
+        private String confirmed(String gameId) {
+            return LeagueTestFixtures.confirm(
+                    gameId, leagues.sideId(gameId, "Reds"), 3, leagues.sideId(gameId, "Blues"), 1);
+        }
+
+        private static String delete(String teamId) {
+            return "deleteLeagueTeam(teamId: %s)".formatted(teamId);
+        }
+
+        private static void change(Account caller, String call) {
+            assertThat(answer(caller, call)).endsWith("Response");
+        }
+
+        private List<String> teamsTheAdminMayDelete() {
+            return admin
+                    .tester()
+                    .document("""
+                            { league(idOrSlug: %s) { teams(seasonId: %s, first: 10) { edges { node {
+                              name can(action: DELETE)
+                            } } } } }
+                            """.formatted(leagueId, spring))
+                    .execute()
+                    .path("league.teams.edges[*].node")
+                    .entityList(MAP)
+                    .get()
+                    .stream()
+                    .filter(team -> (boolean) team.get("can"))
+                    .map(team -> (String) team.get("name"))
+                    .toList();
         }
     }
 

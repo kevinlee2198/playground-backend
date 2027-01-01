@@ -521,6 +521,7 @@ Only an admin of the league or of its organization plans its games. The rules ar
 
 Who may take such a name ("That's me") and give it back is under [Names without an Account](#names-without-an-account).
 
+- A team cannot be deleted while a score of one of its games waits.
 - A captain is a player of the team with an account. Whoever leaves the team, or the league, is no longer its captain. A captain who ends the captaincy stays on the team.
 - A captain adds nobody who is on another team of the season. An admin may.
 - The number on a shirt is shown to everybody who is shown the name. Members of the league get it also beside a person whose name they are not shown. The same holds in a game (`GameAthlete.number`).
