@@ -174,14 +174,14 @@ public class NotificationToNotificationGraphQLDto implements Converter<Notificat
                 GamesChangedNotificationGraphQLDto dto = new GamesChangedNotificationGraphQLDto();
                 setCommonFields(dto, source);
                 dto.setGroupId(longOrNull(source, "groupId"));
+                dto.setGameIds(gameIds(source));
+                dto.setNewSeriesId(longOrNull(source, "newSeriesId"));
                 dto.setSeasonId(longOrNull(source, "seasonId"));
                 dto.setChange(stringOrNull(source, "change"));
-                dto.setGameIds(gameIds(source));
                 String toDate = stringOrNull(source, "toDate");
                 dto.setToDate(toDate != null ? LocalDate.parse(toDate) : null);
                 dto.setReason(stringOrNull(source, "reason"));
                 dto.setActorId(longOrNull(source, "actorId"));
-                dto.setNewSeriesId(longOrNull(source, "newSeriesId"));
                 yield dto;
             }
             case YOUR_ANSWER_CHANGED -> {

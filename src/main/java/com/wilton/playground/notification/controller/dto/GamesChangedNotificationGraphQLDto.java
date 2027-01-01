@@ -5,13 +5,13 @@ import java.util.List;
 
 public class GamesChangedNotificationGraphQLDto extends NotificationGraphQLDto {
     private Long groupId;
+    private List<Long> gameIds;
+    private Long newSeriesId;
     private Long seasonId;
     private String change;
-    private List<Long> gameIds;
     private LocalDate toDate;
     private String reason;
     private Long actorId;
-    private Long newSeriesId;
 
     public Long getGroupId() {
         return groupId;
@@ -19,6 +19,22 @@ public class GamesChangedNotificationGraphQLDto extends NotificationGraphQLDto {
 
     public void setGroupId(Long groupId) {
         this.groupId = groupId;
+    }
+
+    public List<Long> getGameIds() {
+        return gameIds;
+    }
+
+    public void setGameIds(List<Long> gameIds) {
+        this.gameIds = gameIds;
+    }
+
+    public Long getNewSeriesId() {
+        return newSeriesId;
+    }
+
+    public void setNewSeriesId(Long newSeriesId) {
+        this.newSeriesId = newSeriesId;
     }
 
     public Long getSeasonId() {
@@ -35,14 +51,6 @@ public class GamesChangedNotificationGraphQLDto extends NotificationGraphQLDto {
 
     public void setChange(String change) {
         this.change = change;
-    }
-
-    public List<Long> getGameIds() {
-        return gameIds;
-    }
-
-    public void setGameIds(List<Long> gameIds) {
-        this.gameIds = gameIds;
     }
 
     public LocalDate getToDate() {
@@ -67,13 +75,5 @@ public class GamesChangedNotificationGraphQLDto extends NotificationGraphQLDto {
 
     public void setActorId(Long actorId) {
         this.actorId = actorId;
-    }
-
-    public Long getNewSeriesId() {
-        return newSeriesId;
-    }
-
-    public void setNewSeriesId(Long newSeriesId) {
-        this.newSeriesId = newSeriesId;
     }
 }

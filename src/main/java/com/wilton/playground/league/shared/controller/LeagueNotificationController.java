@@ -167,6 +167,18 @@ class LeagueNotificationController {
         return groups(notifications, GamesChangedNotificationGraphQLDto::getGroupId, principal);
     }
 
+    @BatchMapping(typeName = "GamesChangedNotification", field = "newSeries")
+    public Map<GamesChangedNotificationGraphQLDto, GameSeriesGraphQLDto> gamesChangedNewSeries(
+            List<GamesChangedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return aggregates(
+                notifications,
+                GamesChangedNotificationGraphQLDto::getNewSeriesId,
+                ids -> gameSeriesService.findReadableByIds(ids, principal).values(),
+                GameSeries::getId,
+                GameSeriesGraphQLDto.class);
+    }
+
     @BatchMapping(typeName = "GamesChangedNotification", field = "season")
     public Map<GamesChangedNotificationGraphQLDto, SeasonGraphQLDto> gamesChangedSeason(
             List<GamesChangedNotificationGraphQLDto> notifications,
@@ -181,18 +193,6 @@ class LeagueNotificationController {
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         return accountsIfAny(
                 notifications, GamesChangedNotificationGraphQLDto::getActorId, principal, blockedUserContext);
-    }
-
-    @BatchMapping(typeName = "GamesChangedNotification", field = "newSeries")
-    public Map<GamesChangedNotificationGraphQLDto, GameSeriesGraphQLDto> gamesChangedNewSeries(
-            List<GamesChangedNotificationGraphQLDto> notifications,
-            @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return aggregates(
-                notifications,
-                GamesChangedNotificationGraphQLDto::getNewSeriesId,
-                ids -> gameSeriesService.findReadableByIds(ids, principal).values(),
-                GameSeries::getId,
-                GameSeriesGraphQLDto.class);
     }
 
     @BatchMapping(typeName = "MemberRemovedNotification", field = "community")

@@ -170,15 +170,21 @@ type GamesChangedNotification implements Notification & Node {
   createdDate: DateTime!
   """The group. Null for games of a Season, and if no longer visible to you."""
   group: Group
-  """The Season. Null for games of a group, if it was deleted, and if you can no longer read its League."""
-  season: Season
-  """What was done to the games of a Season. Null for games of a group."""
-  change: GamesChange
   """
   The games that changed and that you are in, wait for or are asked about, the first made first; of a Season at most 20.
   Without those that were deleted or are no longer visible to you.
   """
   games: [Game!]!
+  """
+  The weekly game that took over, when the group's weekly game ended because it got other days. Null for everything else
+  that happens to games of a group, for games of a Season, and when it is not visible to you, as for somebody who was
+  only invited to one of the games.
+  """
+  newSeries: GameSeries
+  """The Season. Null for games of a group, if it was deleted, and if you can no longer read its League."""
+  season: Season
+  """What was done to the games of a Season. Null for games of a group."""
+  change: GamesChange
   """The day the games of a Season are on now, when they were MOVED or RESUMED."""
   toDate: Date
   """
@@ -188,11 +194,6 @@ type GamesChangedNotification implements Notification & Node {
   reason: String
   """Who changed the games of a Season. Null for games of a group. In a block, name and user are null."""
   by: Person
-  """
-  The weekly game that took over, when the group's weekly game ended because it got other days. Null for every other
-  change, and when it is not visible to you, as for somebody who was only invited to one of the games.
-  """
-  newSeries: GameSeries
 }
 
 """What an organizer did to several games of a Season."""
