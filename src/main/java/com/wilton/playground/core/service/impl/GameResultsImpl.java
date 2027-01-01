@@ -213,12 +213,7 @@ class GameResultsImpl implements GameResults {
     }
 
     private Game settleTheScore(Act act, GameChange change) {
-        Game game = act.game();
-        return settle(
-                act,
-                change,
-                new GameResultConfirmedEvent(game.getId(), game.getLeagueId(), act.actorId()),
-                "confirmed");
+        return settle(act, change, new GameResultConfirmedEvent(act.game().getId(), act.actorId()), "confirmed");
     }
 
     private Game settle(Act act, GameChange change, Object event, String what) {
@@ -272,7 +267,7 @@ class GameResultsImpl implements GameResults {
         Game back = takeAway(
                 act, act.changeOfTheScore(GameChangeAction.RESULT_REOPENED).withNote(reason), "reopened");
         eventPublisher.publishEvent(new GameResultReopenedEvent(
-                back.getId(), back.getLeagueId(), act.actorId(), reason, ComingGames.isComing(back, Instant.now())));
+                back.getId(), act.actorId(), reason, ComingGames.isComing(back, Instant.now())));
         if (settledAt != null) {
             lineUps.openAgain(act.locked(), settledAt);
         }
@@ -307,7 +302,7 @@ class GameResultsImpl implements GameResults {
         return settle(
                 act,
                 act.changeOfTheScore(GameChangeAction.GAME_FORFEITED).stating(winnerSideId),
-                new GameForfeitedEvent(game.getId(), game.getLeagueId(), act.actorId()),
+                new GameForfeitedEvent(game.getId(), act.actorId()),
                 "forfeited");
     }
 
