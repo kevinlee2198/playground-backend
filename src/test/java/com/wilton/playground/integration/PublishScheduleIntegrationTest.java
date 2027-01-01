@@ -231,6 +231,27 @@ class PublishScheduleIntegrationTest extends AbstractFollowIntegrationTest {
                             "SELECT p.user_id FROM game_athlete a JOIN person p ON p.id = a.person_id", Long.class))
                     .containsExactly(tess.id(), tess.id());
         }
+
+        @Test
+        void atACourtInAnotherZone_eachGameStartsAtTheClockTimeThere() {
+            String losAngeles = """
+                    place: { own: {
+                      name: "Court", address: { city: "Los Angeles", country: "US" }
+                      coordinates: { latitude: 34.05, longitude: -118.24 }
+                    } },""";
+
+            assertThat(answer(
+                            admin,
+                            publishSchedule(season, losAngeles, List.of(scheduleRow(reds, blues, firstEvening)))))
+                    .isEqualTo(PUBLISHED);
+
+            assertThat(jdbcTemplate.queryForMap("""
+                            SELECT time_zone,
+                                   to_char(start_date AT TIME ZONE 'America/Los_Angeles', 'YYYY-MM-DD"T"HH24:MI') AS start
+                            FROM game"""))
+                    .containsEntry("time_zone", "America/Los_Angeles")
+                    .containsEntry("start", firstEvening.toString());
+        }
     }
 
     @Nested
