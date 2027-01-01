@@ -104,7 +104,7 @@ class ChangingAnEveningIntegrationTest extends AbstractGameRecordingIntegrationT
         }
 
         @ParameterizedTest
-        @EnumSource(names = {"STARTED", "OVER"})
+        @EnumSource
         void oneThatHasStartedOrIsOver_refusesAll(Changed changed) {
             bringTo(changed, late);
             String before = statusOf(late);
@@ -260,7 +260,7 @@ class ChangingAnEveningIntegrationTest extends AbstractGameRecordingIntegrationT
         }
 
         @ParameterizedTest
-        @EnumSource(names = {"STARTED", "OVER"})
+        @EnumSource
         void oneThatHasStartedOrIsOver_refusesAll(Changed changed) {
             bringTo(changed, late);
             jdbcTemplate.update(

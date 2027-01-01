@@ -99,7 +99,7 @@ class OneMessageForAnEveningIntegrationTest extends AbstractGameRecordingIntegra
     void aScheduleTakenBack_isToldWithoutItsGames_toWhoHadOneThatWasOn() {
         List<String> games = anEveningOfTwoGames();
         does(red, sayIn(games.getFirst()));
-        does(admin, cancel(null, games.getLast()));
+        does(admin, cancel(null, List.of(games.getLast())));
         forgetWhatWasTold();
 
         does(admin, "takeBackSchedule(seasonId: %s)".formatted(season));
@@ -117,8 +117,8 @@ class OneMessageForAnEveningIntegrationTest extends AbstractGameRecordingIntegra
         does(green, sayCannot(games.getLast()));
         forgetWhatWasTold();
 
-        does(admin, cancel(" The gym is flooded ", games.toArray(String[]::new)));
-        does(admin, cancel("Another reason", games.toArray(String[]::new)));
+        does(admin, cancel(" The gym is flooded ", games));
+        does(admin, cancel("Another reason", games));
 
         assertThat(toldWith("GAMES_CHANGED")).containsExactlyElementsOf(ids(red, both));
         assertThat(toldWith("GAME_CANCELLED")).isEmpty();
@@ -135,7 +135,7 @@ class OneMessageForAnEveningIntegrationTest extends AbstractGameRecordingIntegra
         does(admin, "cancelGame(input: { gameId: %s, note: \"No referee\" })".formatted(games.getFirst()));
         forgetWhatWasTold();
 
-        does(admin, cancel("Storm", games.toArray(String[]::new)));
+        does(admin, cancel("Storm", games));
 
         assertThat(toldWith("GAMES_CHANGED")).containsExactlyElementsOf(ids(both, green));
         assertThat(onlyMessageOf(both)).containsEntry("games", withIds(games.subList(1, 2)));
@@ -147,7 +147,7 @@ class OneMessageForAnEveningIntegrationTest extends AbstractGameRecordingIntegra
         List<String> games = anEveningOfTwoGames();
         does(red, sayIn(games.getFirst()));
         does(green, sayCannot(games.getLast()));
-        does(admin, cancel(null, games.toArray(String[]::new)));
+        does(admin, cancel(null, games));
         jdbcTemplate.update("UPDATE game SET start_date ="
                 + " (start_date AT TIME ZONE time_zone - INTERVAL '8 days') AT TIME ZONE time_zone");
         Account joined = player("told-joined", whites);
@@ -170,7 +170,7 @@ class OneMessageForAnEveningIntegrationTest extends AbstractGameRecordingIntegra
     void anEveningOnAgainOnItsOwnDay_isToldForTheCancelledGameOnly_withoutWhoCannotCome() {
         List<String> games = anEveningOfTwoGames();
         does(green, sayCannot(games.getLast()));
-        does(admin, cancel(null, games.getLast()));
+        does(admin, cancel(null, List.of(games.getLast())));
         forgetWhatWasTold();
 
         does(admin, move(evening, games));
@@ -189,7 +189,7 @@ class OneMessageForAnEveningIntegrationTest extends AbstractGameRecordingIntegra
         block(red, admin);
         forgetWhatWasTold();
 
-        does(admin, cancel("The gym is flooded", games.toArray(String[]::new)));
+        does(admin, cancel("The gym is flooded", games));
 
         Map<String, Object> message = onlyMessageOf(red);
         assertThat(message).containsEntry("reason", "The gym is flooded");
@@ -234,7 +234,7 @@ class OneMessageForAnEveningIntegrationTest extends AbstractGameRecordingIntegra
         return jdbcTemplate.queryForList("SELECT cancel_note FROM game ORDER BY id", String.class);
     }
 
-    private static String cancel(String reason, String... games) {
+    private static String cancel(String reason, List<String> games) {
         return "cancelGames(input: { gameIds: [%s], reason: %s })"
                 .formatted(String.join(", ", games), reason == null ? "null" : "\"" + reason + "\"");
     }

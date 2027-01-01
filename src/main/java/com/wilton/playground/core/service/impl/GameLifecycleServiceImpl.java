@@ -153,8 +153,9 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
     public Game cancelGame(Long gameId, String note, PlaygroundPrincipal principal) {
         LockedGame locked = lock(gameId);
         Game game = locked.game();
-        if (!gameActions.requirePermissionAndAskIfPossible(
-                GameQuestion.ofGame(gameId, GameAction.CANCEL), locked, principal)) {
+        boolean isPossible = gameActions.requirePermissionAndAskIfPossible(
+                GameQuestion.ofGame(gameId, GameAction.CANCEL), locked, principal);
+        if (!isPossible) {
             if (game.getGameStatus() == GameStatus.CANCELLED) {
                 return game;
             }

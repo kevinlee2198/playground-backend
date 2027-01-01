@@ -30,12 +30,12 @@ class SeasonGamesNews {
     }
 
     void published(Long seasonId, List<Long> gameIds, Long actorId) {
-        tell(seasonId, GamesChange.PUBLISHED, theirGames(gameIds, Set.of()), actorId, null, null);
+        tell(seasonId, GamesChange.PUBLISHED, exceptWhoSaidNo(gameIds), actorId, null, null);
     }
 
     void willBeTakenBack(Long seasonId, List<Long> gameIds, Long actorId) {
         Map<Long, List<Long>> withoutGames = new HashMap<>();
-        theirGames(gameIds, Set.of()).keySet().forEach(userId -> withoutGames.put(userId, List.of()));
+        exceptWhoSaidNo(gameIds).keySet().forEach(userId -> withoutGames.put(userId, List.of()));
         tell(seasonId, GamesChange.TAKEN_BACK, withoutGames, actorId, null, null);
     }
 
@@ -45,13 +45,20 @@ class SeasonGamesNews {
         }
         List<Long> gameIds = games.stream().map(Game::getId).toList();
         String reason = games.getFirst().getCancelNote();
-        tell(seasonId, GamesChange.CANCELLED, theirGames(gameIds, Set.of()), actorId, reason, null);
+        tell(seasonId, GamesChange.CANCELLED, exceptWhoSaidNo(gameIds), actorId, reason, null);
     }
 
     void moved(Long seasonId, GamesMoved moved, LocalDate day, Long actorId) {
-        Set<Long> toAnotherDay = moved.toAnotherDay();
-        tell(seasonId, GamesChange.MOVED, theirGames(toAnotherDay, toAnotherDay), actorId, null, day);
-        tell(seasonId, GamesChange.RESUMED, theirGames(moved.onAgain(), Set.of()), actorId, null, day);
+        tell(seasonId, GamesChange.MOVED, alsoWhoSaidNo(moved.toAnotherDay()), actorId, null, day);
+        tell(seasonId, GamesChange.RESUMED, exceptWhoSaidNo(moved.onAgain()), actorId, null, day);
+    }
+
+    private Map<Long, List<Long>> exceptWhoSaidNo(Collection<Long> gameIds) {
+        return theirGames(gameIds, Set.of());
+    }
+
+    private Map<Long, List<Long>> alsoWhoSaidNo(Set<Long> gameIds) {
+        return theirGames(gameIds, gameIds);
     }
 
     private Map<Long, List<Long>> theirGames(Collection<Long> gameIds, Set<Long> gameIdsWithAnotherStart) {
