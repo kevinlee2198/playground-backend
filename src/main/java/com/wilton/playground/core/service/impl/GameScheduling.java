@@ -17,7 +17,6 @@ import com.wilton.playground.core.service.dto.GamesToSchedule.GameToSchedule;
 import com.wilton.playground.core.service.dto.GamesToSchedule.LineUp;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import com.wilton.playground.user.domain.Person;
-import com.wilton.playground.user.service.PersonService;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -38,7 +37,6 @@ class GameScheduling {
     private final GameAthleteRepository gameAthleteRepository;
     private final GameMetadataService gameMetadataService;
     private final PlaceTimeZones placeTimeZones;
-    private final PersonService personService;
     private final GameReminderMarks gameReminderMarks;
 
     @Autowired
@@ -49,7 +47,6 @@ class GameScheduling {
             GameAthleteRepository gameAthleteRepository,
             GameMetadataService gameMetadataService,
             PlaceTimeZones placeTimeZones,
-            PersonService personService,
             GameReminderMarks gameReminderMarks) {
         this.entityManager = entityManager;
         this.gameRepository = gameRepository;
@@ -57,7 +54,6 @@ class GameScheduling {
         this.gameAthleteRepository = gameAthleteRepository;
         this.gameMetadataService = gameMetadataService;
         this.placeTimeZones = placeTimeZones;
-        this.personService = personService;
         this.gameReminderMarks = gameReminderMarks;
     }
 
@@ -65,13 +61,6 @@ class GameScheduling {
 
     List<Long> schedule(GamesToSchedule schedule) {
         List<Game> games = gamesOf(schedule);
-        personService.lockForShare(schedule.games().stream()
-                .flatMap(game -> Stream.of(game.home(), game.away()))
-                .flatMap(lineUp -> lineUp.persons().stream())
-                .map(Person::getId)
-                .distinct()
-                .toList());
-
         List<GameSide> sides = new ArrayList<>();
         List<Player> players = new ArrayList<>();
         for (int i = 0; i < games.size(); i++) {

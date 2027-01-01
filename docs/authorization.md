@@ -492,7 +492,7 @@ When results are finalized, the game is closed to its athletes:
 
 ### League Schedule
 
-Only an admin of the league or of its organization plans its games. The rules are in `cerbos/policies/season.yaml`; a division has none of its own and asks for the same right on its season. Every row is refused once the league is archived. `Season.can` and `Division.can` answer from the right and from the state in this table.
+Only an admin of the league or of its organization plans its games. The rules are in `cerbos/policies/season.yaml`; a division has none of its own and asks for the same right on its season. Every row is refused once the league is archived. `Season.can` and `Division.can` answer from the right and from the state in this table for publishing and taking back; for cancelling and moving several games a page asks `League.can(action: UPDATE)`, which the same people have.
 
 | Operation | When | GraphQL |
 | --------- | ---- | ------- |
@@ -500,6 +500,8 @@ Only an admin of the league or of its organization plans its games. The rules ar
 | Publish a schedule for the whole season | It has at least two active teams, none of them in a division, and no coming game | `publishSchedule` |
 | Take back a division's coming games | Two of its teams have a coming game against each other | `takeBackSchedule` |
 | Take back the season's coming games | It has one, and no division has one between two of its own teams | `takeBackSchedule` |
+| Cancel several games of the season | None was started, is over or is cancelled | `cancelGames` |
+| Move the games of one evening to another day | None was started, is over, or has a score or a number. Cancelled ones are on again | `moveGames` |
 
 ### League Teams
 

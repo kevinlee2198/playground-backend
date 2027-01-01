@@ -132,7 +132,8 @@ class DivisionServiceImpl implements DivisionService {
         Set<Long> seasonIds =
                 divisions.values().stream().map(Division::getSeasonId).collect(Collectors.toSet());
         Map<Long, SeasonInLeague> seasons = leagueSeasons.findSeasons(seasonIds);
-        Map<Long, SeasonSchedule> schedules = seasonSchedules.findBySeasonIds(seasonIds);
+        boolean askedForASchedule = questions.stream().anyMatch(question -> question.action() != DivisionAction.DELETE);
+        Map<Long, SeasonSchedule> schedules = askedForASchedule ? seasonSchedules.findBySeasonIds(seasonIds) : Map.of();
 
         Map<DivisionQuestion, PermissionActionsOnResource> requests = new HashMap<>();
         for (DivisionQuestion question : questions) {

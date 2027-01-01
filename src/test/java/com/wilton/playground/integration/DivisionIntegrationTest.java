@@ -293,6 +293,14 @@ class DivisionIntegrationTest extends AbstractFollowIntegrationTest {
         assertThat(forSix.count()).as("%s", forSix).isEqualTo(forOne.count());
     }
 
+    @Test
+    void whetherADivisionCanGo_isAnsweredWithoutReadingTheSchedule() {
+        leagues.createDivision(seasonId, "Division 1");
+
+        assertThat(statementsOfReadingTheSeason().statements())
+                .noneMatch(statement -> statement.sql().contains("from game g"));
+    }
+
     private StatementCounter.Statements statementsOfReadingTheSeason() {
         return StatementCounter.preparedStatements(
                 () -> assertThat(seasonAsReadBy(admin.tester())).isNotNull());

@@ -42,6 +42,9 @@ public interface SeasonGameRepository extends Repository<Season, Long> {
             nativeQuery = true)
     List<Long> findGameIdsOfLeague(@Param("leagueId") Long leagueId);
 
+    @Query(value = "select distinct g.season_id from game g where g.id in (:gameIds)", nativeQuery = true)
+    List<Long> findSeasonIdsOfGames(@Param("gameIds") Collection<Long> gameIds);
+
     @Query(
             value = "select distinct g.season_id from game g left join game_result r on r.id = g.id "
                     + "where g.season_id in (:seasonIds) "
