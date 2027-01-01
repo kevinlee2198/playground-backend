@@ -60,6 +60,7 @@ class EmptySinglesPlaceIntegrationTest extends AbstractGameRecordingIntegrationT
         assertThat(accountsInOrder()).containsExactly(other.id(), rival.id());
         assertThat(kept()).isEqualTo(before);
         assertThat(rosters.statsIn("tennis_stats", gameId)).isEmpty();
+        awaitNotificationCount(other.tester(), 1);
     }
 
     @Test
@@ -120,10 +121,11 @@ class EmptySinglesPlaceIntegrationTest extends AbstractGameRecordingIntegrationT
             assertThat(gate.runInQueueOrder(
                             () -> mutationTypename(owner, addToTeam(gameId, empty, other.id())),
                             () -> mutationTypename(owner, addGuestToTeam(gameId, empty, "Dave"))))
-                    .containsExactlyInAnyOrder(ATHLETE_ADDED, "RefusedError");
+                    .containsExactly(ATHLETE_ADDED, "RefusedError");
         }
 
         assertThat(rosters.placesOn(empty)).hasSize(1);
+        assertThat(accountsInOrder()).containsExactly(other.id(), rival.id());
     }
 
     @Test
