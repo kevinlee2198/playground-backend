@@ -312,14 +312,14 @@ class LineUpFollowsTheTeamIntegrationTest extends AbstractGameRecordingIntegrati
                 gameId,
                 "... on GameChangedEvent { game { description sides { athletes { id } } } }")) {
             join(homeTeamId, player);
-            assertThat(mutationTypename(
-                            admin, "updateGame(input: { id: %s, description: \"Bring water\" })".formatted(gameId)))
-                    .isEqualTo("UpdateGameResponse");
-
             Map<String, Object> joined = map(feed.next().get("game"));
             assertThat(joined.get("description")).isNull();
             assertThat(listOf(listOf(joined.get("sides")).getFirst().get("athletes")))
                     .hasSize(1);
+
+            assertThat(mutationTypename(
+                            admin, "updateGame(input: { id: %s, description: \"Bring water\" })".formatted(gameId)))
+                    .isEqualTo("UpdateGameResponse");
             assertThat(map(feed.next().get("game")).get("description")).isEqualTo("Bring water");
         }
 
