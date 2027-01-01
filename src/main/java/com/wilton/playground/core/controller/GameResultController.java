@@ -174,7 +174,8 @@ class GameResultController {
             if (score != null) {
                 waiting.put(
                         result,
-                        new WaitingScoreGraphQLDto(GameSideGraphQLDto.of(score.sentBy()), null, score.isDisputed()));
+                        new WaitingScoreGraphQLDto(
+                                GameSideGraphQLDto.of(score.sentBy()), score.countsAt(), score.isDisputed()));
             }
         }
         return waiting;

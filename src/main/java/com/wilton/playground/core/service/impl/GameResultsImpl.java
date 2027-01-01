@@ -14,6 +14,7 @@ import com.wilton.playground.core.domain.GameChangeAction;
 import com.wilton.playground.core.domain.GameResult;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.domain.StatedResult;
+import com.wilton.playground.core.domain.UnansweredScores;
 import com.wilton.playground.core.domain.score.GameScoreResult.Winner;
 import com.wilton.playground.core.repository.AthletePlaceRow;
 import com.wilton.playground.core.repository.GameAthleteRepository;
@@ -198,6 +199,22 @@ class GameResultsImpl implements GameResults {
         return confirmWhatWaits(act);
     }
 
+    @Override
+    @Transactional
+    public boolean confirmUnanswered(Long gameId, Instant now) {
+        LockedGame locked = gameWriteGate.lockForWrite(gameId).orElse(null);
+        if (locked == null) {
+            return false;
+        }
+        Act act = actOn(locked, null);
+        Instant countsAt = UnansweredScores.countsAt(act.game(), act.result(), locked.isParentArchived());
+        if (countsAt == null || countsAt.isAfter(now)) {
+            return false;
+        }
+        confirmWhatWaits(act);
+        return true;
+    }
+
     private Game confirmWhatWaits(Act act) {
         return settle(act, act.change(GameChangeAction.RESULT_CONFIRMED).toScore(act.sides(), act.totals()));
     }
@@ -342,7 +359,7 @@ class GameResultsImpl implements GameResults {
     private Act begin(GameAction action, Long gameId, PlaygroundPrincipal principal) {
         LockedGame locked = lock(gameId);
         gameActions.require(Set.of(GameQuestion.ofGame(gameId, action)), locked, principal);
-        return actOn(locked, principal);
+        return actOn(locked, principal.id());
     }
 
     private Game unlessAlreadySo(
@@ -354,7 +371,7 @@ class GameResultsImpl implements GameResults {
         LockedGame locked = lock(gameId);
         boolean isPossible =
                 gameActions.requirePermissionAndAskIfPossible(GameQuestion.ofGame(gameId, action), locked, principal);
-        Act act = actOn(locked, principal);
+        Act act = actOn(locked, principal.id());
         if (isPossible) {
             return change.apply(act);
         }
@@ -370,7 +387,7 @@ class GameResultsImpl implements GameResults {
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
     }
 
-    private Act actOn(LockedGame locked, PlaygroundPrincipal principal) {
+    private Act actOn(LockedGame locked, Long actorId) {
         Game game = locked.game();
         GameResult result = gameResultWriter.lockedOrNew(game.getId());
         List<GameSide> sides = gameSideRepository.findWithLockByGame_IdOrderByIdAsc(game.getId()).stream()
@@ -378,7 +395,7 @@ class GameResultsImpl implements GameResults {
                 .toList();
         Map<Long, Integer> totals = gameScoreService.totalsOf(
                 game, sides.stream().map(GameSide::getId).toList());
-        return new Act(locked, result, sides, totals, principal.id());
+        return new Act(locked, result, sides, totals, actorId);
     }
 
     private Long sideOf(Act act, PlaygroundPrincipal principal) {

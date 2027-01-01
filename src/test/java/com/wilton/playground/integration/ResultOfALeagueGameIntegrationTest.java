@@ -629,7 +629,7 @@ class ResultOfALeagueGameIntegrationTest extends AbstractGameRecordingIntegratio
         assertThat(twenty.count()).as("%s\n%s", one, twenty).isEqualTo(one.count());
         assertThat(twenty.count() - without.count())
                 .as("%s\n%s", without, twenty)
-                .isEqualTo(4);
+                .isEqualTo(5);
     }
 
     private Map<String, Object> waiting() {
