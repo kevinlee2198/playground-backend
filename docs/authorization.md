@@ -205,7 +205,7 @@ When each operation is possible is in the table of actions below.
 | `RESUME` | Whoever may `UPDATE`, by the same policy action; the game is `CANCELLED` and its start is ahead | `resumeGame` |
 | `FINALIZE_RESULTS` | Owner, editor or admin; the game is `COMPLETE`, was not logged after it was played and its result is not confirmed yet. `false` in a league | `finalizeGameResults` |
 | `UNFINALIZE_RESULTS` | Owner, editor or admin; the game's result is confirmed. `false` in a league | `unfinalizeGameResults` |
-| `ENTER_RESULT` | Owner, editor or admin, in a group also whoever plays in the game, in a league also a scorekeeper; the game has begun and is not cancelled or forfeited, and a league's game is `IN_PROGRESS`. See [Scores](#scores) | `saveGameScore` |
+| `ENTER_RESULT` | Owner, editor or admin, in a group also whoever plays in the game, in a league also a scorekeeper; the game has begun and is not cancelled or forfeited, and a league's game is `IN_PROGRESS`. Whoever only plays in it no longer once it is finalized. See [Scores](#scores) | `saveGameScore` |
 | `RECORD_WITHOUT_SCORE` | As `ENTER_RESULT`. `false` in a league | `recordGameWithoutScore` |
 | `REPORT_RESULT` | In a league only: whoever is on the roster of either team, an admin or a scorekeeper; the game has begun and is not cancelled or forfeited. Once the result is confirmed, only an admin. For this and the next six see [League Game Results](#league-game-results) | `reportGameResult` |
 | `SETTLE_RESULT` | An admin, or a scorekeeper who has nothing to do with the game, until the result is confirmed; as `REPORT_RESULT`. Says whether a score the viewer sends counts at once | `reportGameResult` |
@@ -438,7 +438,7 @@ Until a game starts, a person answers it with `answerGame`: `IN` or `OUT`. A pla
 | A group | Those who run it, and everybody who plays in it |
 | A season of a league | The league's admins and scorekeepers, only while the game is `IN_PROGRESS`. After that the score is its result, see [League Game Results](#league-game-results) |
 
-In a game of no league the same people may say who won without a score, or that nobody counted (`recordGameWithoutScore`). The score that was entered goes, and a score entered later replaces what was said.
+In a game of no league the same people may say who won without a score, or that nobody counted (`recordGameWithoutScore`). The score that was entered goes, and a score entered later replaces what was said. Once the game is finalized, only those who run it enter either, and its players can again after it is unfinalized ([Results Finalization](#results-finalization)).
 
 ### Sport-Specific Statistics
 

@@ -75,6 +75,14 @@ public final class ResourceAttributeEnrichers {
         };
     }
 
+    public static ResourceAttributeEnricher withResultConfirmed(ResourceAttributeEnricher base, boolean confirmed) {
+        return () -> {
+            Map<String, PermissionAttribute> attrs = new HashMap<>(base.enrich());
+            attrs.put(RESULT_CONFIRMED, PermissionAttribute.boolValue(confirmed));
+            return attrs;
+        };
+    }
+
     /**
      * Enricher for the result of a league's game.
      *

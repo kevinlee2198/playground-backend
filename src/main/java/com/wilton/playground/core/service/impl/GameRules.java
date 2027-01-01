@@ -85,14 +85,10 @@ final class GameRules {
                     game(PlaygroundResourceAction.UPDATE),
                     UNFINALIZE,
                     when(GameState::isConfirmed).and(outsideALeague())),
-            rule(
-                    GameAction.ENTER_RESULT,
-                    amongAthletes(GAME_RESULT, PlaygroundResourceAction.ENTER),
-                    EDIT,
-                    when(GameState::takesAScore)),
+            rule(GameAction.ENTER_RESULT, GameRules::enterResult, EDIT, when(GameState::takesAScore)),
             rule(
                     GameAction.RECORD_WITHOUT_SCORE,
-                    amongAthletes(GAME_RESULT, PlaygroundResourceAction.ENTER),
+                    GameRules::enterResult,
                     EDIT,
                     when(GameState::takesAWinnerWithoutAScore)),
             rule(
@@ -368,6 +364,16 @@ final class GameRules {
 
     private static AthletePlaceRow athleteAskedAbout(GameQuestion question, GameState state) {
         return question instanceof OfAthlete ofAthlete ? state.athleteOnASide(ofAthlete.athleteId()) : null;
+    }
+
+    private static PermissionActionsOnResource enterResult(GameQuestion question, PolicyFacts facts, GameState state) {
+        return ask(
+                question,
+                GAME_RESULT,
+                PlaygroundResourceAction.ENTER,
+                ResourceAttributeEnrichers.withResultConfirmed(
+                        RosterResources.gameWithAthletes(facts.scope(), facts.ownership(), state.athleteUserIds()),
+                        state.isConfirmed()));
     }
 
     private static PolicyOf result(PlaygroundResourceAction action) {

@@ -343,6 +343,29 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
         assertThat(stageOf(gameId)).isEqualTo(FORFEITED);
     }
 
+    @Test
+    void aPlayerOfAClosedGame_entersAScoreAndAWinnerWithoutOne_onceItIsOpenedAgain() {
+        Scene scene = scene(row(SAVE_POINTS, GameAction.ENTER_RESULT, PLAYER, GROUP, CONFIRMED, REFUSED));
+        String gameId = scene.gameId();
+        Account player = scene.people().get(PLAYER);
+        Sides sides = sidesOf(gameId);
+        assertThat(offered(player, gameId, null, Set.of(GameAction.ENTER_RESULT)))
+                .isFalse();
+        assertThat(offered(player, gameId, null, Set.of(GameAction.RECORD_WITHOUT_SCORE)))
+                .isFalse();
+
+        change(scene.people().get(OWNER), UNFINALIZE.formatted(gameId));
+
+        assertThat(offered(player, gameId, null, Set.of(GameAction.ENTER_RESULT)))
+                .isTrue();
+        assertThat(offered(player, gameId, null, Set.of(GameAction.RECORD_WITHOUT_SCORE)))
+                .isTrue();
+        change(player, saveGameScore(sides, "{ points: 21 }", "{ points: 15 }"));
+        change(
+                player,
+                "recordGameWithoutScore(input: { gameId: %s, winnerSideId: %d })".formatted(gameId, sides.first()));
+    }
+
     private static Stream<Row> changingTheGame() {
         return Stream.of(
                 row(UPDATE, GameAction.UPDATE, OWNER, PICKUP, SCHEDULED, ALLOWED),
@@ -731,7 +754,12 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 row(SAVE_POINTS, GameAction.ENTER_RESULT, OWNER, PICKUP, IN_PROGRESS, ALLOWED),
                 row(SAVE_POINTS, GameAction.ENTER_RESULT, EDITOR, PICKUP, COMPLETE, ALLOWED),
                 row(SAVE_POINTS, GameAction.ENTER_RESULT, OWNER, PICKUP, SCHEDULED, ALLOWED),
+                row(SAVE_POINTS, GameAction.ENTER_RESULT, OWNER, PICKUP, CONFIRMED, ALLOWED),
                 row(SAVE_POINTS, GameAction.ENTER_RESULT, EDITOR, PICKUP, CONFIRMED, ALLOWED),
+                row(SAVE_POINTS, GameAction.ENTER_RESULT, PLAYER, PICKUP, CONFIRMED, REFUSED),
+                row(SAVE_POINTS, GameAction.ENTER_RESULT, OWNER, GROUP, CONFIRMED, ALLOWED),
+                row(SAVE_POINTS, GameAction.ENTER_RESULT, GROUP_ADMIN, GROUP, CONFIRMED, ALLOWED),
+                row(SAVE_POINTS, GameAction.ENTER_RESULT, PLAYER, GROUP, CONFIRMED, REFUSED),
                 row(SAVE_POINTS, GameAction.ENTER_RESULT, LEAGUE_ADMIN, LEAGUE, IN_PROGRESS, ALLOWED),
                 row(SAVE_POINTS, GameAction.ENTER_RESULT, GROUP_ADMIN, GROUP, IN_PROGRESS, ALLOWED),
                 row(SAVE_POINTS, GameAction.ENTER_RESULT, PLAYER, GROUP, COMPLETE, ALLOWED),
@@ -754,6 +782,11 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 row(STATE_THE_WINNER, GameAction.RECORD_WITHOUT_SCORE, EDITOR, PICKUP, SCHEDULED, ALLOWED),
                 row(STATE_THE_WINNER, GameAction.RECORD_WITHOUT_SCORE, OWNER, PICKUP, COMPLETE, ALLOWED),
                 row(STATE_THE_WINNER, GameAction.RECORD_WITHOUT_SCORE, PLAYER, GROUP, COMPLETE, ALLOWED),
+                row(STATE_THE_WINNER, GameAction.RECORD_WITHOUT_SCORE, OWNER, PICKUP, CONFIRMED, ALLOWED),
+                row(STATE_THE_WINNER, GameAction.RECORD_WITHOUT_SCORE, PLAYER, PICKUP, CONFIRMED, REFUSED),
+                row(STATE_THE_WINNER, GameAction.RECORD_WITHOUT_SCORE, OWNER, GROUP, CONFIRMED, ALLOWED),
+                row(STATE_THE_WINNER, GameAction.RECORD_WITHOUT_SCORE, GROUP_ADMIN, GROUP, CONFIRMED, ALLOWED),
+                row(STATE_THE_WINNER, GameAction.RECORD_WITHOUT_SCORE, PLAYER, GROUP, CONFIRMED, REFUSED),
                 row(STATE_THE_WINNER, GameAction.RECORD_WITHOUT_SCORE, PLAYER, PICKUP, COMPLETE, REFUSED),
                 row(STATE_THE_WINNER, GameAction.RECORD_WITHOUT_SCORE, OWNER, TOMORROW, SCHEDULED, REFUSED),
                 row(STATE_THE_WINNER, GameAction.RECORD_WITHOUT_SCORE, OWNER, PICKUP, CANCELLED, REFUSED),
