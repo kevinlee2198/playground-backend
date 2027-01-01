@@ -105,14 +105,10 @@ class GameMover {
     }
 
     void requireNotPlayed(List<LockedGame> locked) {
-        if (locked.stream().map(LockedGame::game).anyMatch(GameMover::wasStarted)) {
+        if (locked.stream().anyMatch(game -> game.game().getGameStatus() != GameStatus.SCHEDULED)) {
             throw new WrongStateException();
         }
         requireNothingRecorded(locked.stream().map(game -> game.game().getId()).collect(Collectors.toSet()));
-    }
-
-    private static boolean wasStarted(Game game) {
-        return game.getGameStatus() != GameStatus.SCHEDULED && game.getGameStatus() != GameStatus.CANCELLED;
     }
 
     void moveToDay(LockedGame locked, Long actorId, LocalDate day) {

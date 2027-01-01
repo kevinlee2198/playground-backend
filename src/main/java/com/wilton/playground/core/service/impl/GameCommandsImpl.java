@@ -216,12 +216,12 @@ class GameCommandsImpl implements GameCommands {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void moveToDay(List<LockedGame> lockedGames, Long actorId, LocalDate day) {
+        lockedGames.stream()
+                .map(LockedGame::game)
+                .filter(game -> game.getGameStatus() == GameStatus.CANCELLED)
+                .forEach(Game::resume);
         gameMover.requireNotPlayed(lockedGames);
         for (LockedGame locked : lockedGames) {
-            Game game = locked.game();
-            if (game.getGameStatus() == GameStatus.CANCELLED) {
-                game.resume();
-            }
             gameMover.moveToDay(locked, actorId, day);
             saveComing(locked);
         }

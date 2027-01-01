@@ -193,6 +193,22 @@ class ChangingAnEveningIntegrationTest extends AbstractGameRecordingIntegrationT
         }
 
         @Test
+        void aCancelledGameWhoseScoreWasObjectedTo_isOnAgain() {
+            Account red = player("evening-red", reds);
+            Account blue = player("evening-blue", blues);
+            rosters.letTheStartPass(late);
+            String score = LeagueTestFixtures.report(
+                    late, leagues.sideId(late, "Reds"), 50, leagues.sideId(late, "Blues"), 40);
+            assertThat(mutationTypename(red, score)).isEqualTo("ReportGameResultResponse");
+            assertThat(mutationTypename(blue, LeagueTestFixtures.dispute(late))).isEqualTo("DisputeGameResultResponse");
+            assertThat(mutationTypename(admin, cancel(late))).isEqualTo(CANCELLED);
+
+            assertThat(mutationTypename(admin, move(evening, late))).isEqualTo(MOVED);
+
+            assertThat(statusOf(late)).isEqualTo("SCHEDULED");
+        }
+
+        @Test
         void aGameOnAnotherEvening_refusesAll() {
             String nextEvening = gameAt(evening.plusDays(1).atTime(19, 0));
 
