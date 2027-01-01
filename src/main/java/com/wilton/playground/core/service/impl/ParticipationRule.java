@@ -21,7 +21,7 @@ record ParticipationRule(ParticipationType type, Integer maxTeamSize) {
     }
 
     boolean allowsTeamOf(long athletes) {
-        return maxTeamSize == null || athletes <= maxTeamSize;
+        return isSingles() ? athletes <= 1 : maxTeamSize == null || athletes <= maxTeamSize;
     }
 
     boolean givesASideEach(Integer places) {

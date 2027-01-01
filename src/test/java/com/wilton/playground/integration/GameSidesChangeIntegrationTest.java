@@ -330,7 +330,7 @@ class GameSidesChangeIntegrationTest extends AbstractGameRecordingIntegrationTes
         }
 
         @Test
-        void aSideIsNotNamed() {
+        void aSideWithSomebodyOnIt_takesNobodyElse() {
             done(organizer, addGuestToSingles(gameId, "Dave"), ATHLETE_ADDED);
             Long side = rosters.singlesSideOfTheGuest(Long.valueOf(gameId));
 

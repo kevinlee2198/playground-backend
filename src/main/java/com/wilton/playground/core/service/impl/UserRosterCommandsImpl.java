@@ -204,10 +204,9 @@ class UserRosterCommandsImpl implements UserRosterCommands {
     }
 
     private void requireSideIfNeeded(Long sideId, Game game) {
-        boolean fits = gameSides.ruleOf(game).isSingles()
-                ? sideId == null
-                : sideId != null || game.getLeagueId() == null && gameAnswers.isComing(game);
-        if (!fits) {
+        boolean mayBeOnNone =
+                gameSides.ruleOf(game).isSingles() || game.getLeagueId() == null && gameAnswers.isComing(game);
+        if (sideId == null && !mayBeOnNone) {
             throw new InvalidRequestException();
         }
     }
