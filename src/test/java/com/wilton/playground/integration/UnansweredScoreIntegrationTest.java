@@ -116,6 +116,21 @@ class UnansweredScoreIntegrationTest extends AbstractGameRecordingIntegrationTes
         assertThat(countsAt()).isEqualTo(sentAt().plus(SEVEN_DAYS)).isAfter(Instant.now());
     }
 
+    @Test
+    void inASeasonThatIsOver_itCountsInTheTableAllTheSame() {
+        change(redsCaptain, report(3, 1));
+        change(admin, "setSeasonStatus(input: { seasonId: %s, status: COMPLETED })".formatted(seasonId));
+        Instant counts = sentAt().plus(SEVEN_DAYS);
+        assertThat(countsAt()).isEqualTo(counts);
+        sentDaysAgo(7);
+
+        new UnansweredScoreJob(seasonService, gameResults).execute(null);
+
+        assertThat(map(game("result { state }").get("result"))).containsEntry("state", "FINAL");
+        assertThat(wins()).containsOnly(Map.entry("Reds", 1), Map.entry("Blues", 0));
+        assertThat(toldWith("GAME_RESULT_CONFIRMED")).containsExactlyInAnyOrder(redsCaptain.id(), bluesCaptain.id());
+    }
+
     @Nested
     class NeverByItself {
 

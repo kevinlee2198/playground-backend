@@ -152,7 +152,13 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
     }
 
     private Set<Long> withAComingGame(Set<Long> teamIds) {
-        return gameSideRepository.findLeagueTeamIdsWithAComingGame(teamIds, Instant.now());
+        return teamIds.isEmpty()
+                ? Set.of()
+                : gameSideRepository.findLeagueTeamIdsWithAComingGame(teamIds, Instant.now());
+    }
+
+    private Set<Long> withAWaitingScore(Set<Long> teamIds) {
+        return teamIds.isEmpty() ? Set.of() : gameSideRepository.findLeagueTeamIdsWithAWaitingScore(teamIds);
     }
 
     @Override
@@ -160,6 +166,9 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
     public DeleteLeagueTeamResult deleteTeam(Long teamId, PlaygroundPrincipal principal) {
         LeagueTeam team =
                 lockOpenTeam(teamId, PlaygroundResourceAction.DELETE, principal).team();
+        if (!withAWaitingScore(Set.of(teamId)).isEmpty()) {
+            throw new WrongStateException();
+        }
         if (gameSideRepository.countByLeagueTeamId(teamId) == 0) {
             teamRepository.delete(team);
             return new DeleteLeagueTeamResult.HardDeleted(teamId);
@@ -266,18 +275,19 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
             Set<LeagueTeamQuestion> questions) {
         Map<Long, TeamInLeague> teams = leagueSeasons.findTeams(
                 questions.stream().map(LeagueTeamQuestion::teamId).collect(Collectors.toSet()));
-        Set<Long> toMove = questions.stream()
-                .filter(question -> question.action() == LeagueTeamAction.MOVE)
-                .map(LeagueTeamQuestion::teamId)
-                .collect(Collectors.toSet());
-        Set<Long> withAComingGame = toMove.isEmpty() ? Set.of() : withAComingGame(toMove);
+        Set<Long> withAComingGame = withAComingGame(teamsAskedAbout(LeagueTeamAction.MOVE, questions));
+        Set<Long> withAWaitingScore = withAWaitingScore(teamsAskedAbout(LeagueTeamAction.DELETE, questions));
 
         Map<LeagueTeamQuestion, PermissionActionsOnResource> requests = new HashMap<>();
         for (LeagueTeamQuestion question : questions) {
             TeamInLeague team = teams.get(question.teamId());
-            boolean staysInItsDivision =
-                    question.action() == LeagueTeamAction.MOVE && withAComingGame.contains(question.teamId());
-            if (team == null || !team.isOpen() || staysInItsDivision) {
+            boolean isHeldByAGame =
+                    switch (question.action()) {
+                        case MOVE -> withAComingGame.contains(question.teamId());
+                        case DELETE -> withAWaitingScore.contains(question.teamId());
+                        case UPDATE, ADD_PLAYER, INVITE -> false;
+                    };
+            if (team == null || !team.isOpen() || isHeldByAGame) {
                 continue;
             }
             PlaygroundResourceAction action =
@@ -290,6 +300,13 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
             requests.put(question, new PermissionActionsOnResource(team.resource(), action));
         }
         return requests;
+    }
+
+    private static Set<Long> teamsAskedAbout(LeagueTeamAction action, Set<LeagueTeamQuestion> questions) {
+        return questions.stream()
+                .filter(question -> question.action() == action)
+                .map(LeagueTeamQuestion::teamId)
+                .collect(Collectors.toSet());
     }
 
     @Override

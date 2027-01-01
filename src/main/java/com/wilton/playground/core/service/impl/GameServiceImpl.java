@@ -387,7 +387,11 @@ class GameServiceImpl implements GameService {
         if (!Boolean.TRUE.equals(request.getResultWaitsForMe())) {
             return null;
         }
-        return ResultsThatWait.forTheViewer(gameAccessSql.runBy(principal).condition(), Instant.now());
+        return ResultsThatWait.forTheViewer(
+                gameAccessSql.runBy(principal).condition(),
+                communityAccessLookup.load(principal),
+                gameLeagueTeams.playsForLeagueTeamIds(principal),
+                Instant.now());
     }
 
     private KeysetConfig<GameSearchResult> buildKeysetConfig(

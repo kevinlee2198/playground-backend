@@ -74,7 +74,7 @@ class TheScorekeeperIntegrationTest extends AbstractGameRecordingIntegrationTest
 
         change(homePlayer, report());
         assertDoes("CONFIRM_RESULT", confirm());
-        assertMayNot(scorekeeper, "REPORT_RESULT", report());
+        assertMayNot(scorekeeper, "REPORT_RESULT", LeagueTestFixtures.report(gameId, homeSideId, 4, awaySideId, 1));
     }
 
     @Test

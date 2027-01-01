@@ -297,6 +297,32 @@ class WhoSettlesAResultIntegrationTest extends AbstractGameRecordingIntegrationT
         });
     }
 
+    @Test
+    void theScoreThatCounts_isASuccessAgainForWhoeverCouldHaveSentIt_andOnlyAdminsHaveTheButton() {
+        reportedBy(Person.REDS_CAPTAIN);
+        change(of(Person.BLUES_CAPTAIN), confirm());
+        Set<Person> senders = with(
+                ADMINS,
+                Person.SCOREKEEPER,
+                Person.SCOREKEEPER_WHO_PLAYS_FOR_THE_REDS,
+                Person.REDS_CAPTAIN,
+                Person.REDS_PLAYER,
+                Person.BLUES_CAPTAIN,
+                Person.BLUES_PLAYER,
+                Person.PLAYER_OF_BOTH);
+
+        SoftAssertions.assertSoftly(softly -> {
+            for (Person person : Person.values()) {
+                softly.assertThat(can(of(person), gameId, REPORT))
+                        .as("the button of %s", person)
+                        .isEqualTo(ADMINS.contains(person));
+                softly.assertThat(mutationTypename(of(person), report()).endsWith("Response"))
+                        .as("%s again", person)
+                        .isEqualTo(senders.contains(person));
+            }
+        });
+    }
+
     private void assertOnlySucceedsAgain(SoftAssertions softly, Set<Person> allowed, String action, String mutation) {
         for (Person person : Person.values()) {
             softly.assertThat(can(of(person), gameId, action))

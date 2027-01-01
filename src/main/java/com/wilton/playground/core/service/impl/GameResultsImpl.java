@@ -130,7 +130,12 @@ class GameResultsImpl implements GameResults {
     @Transactional
     public Game report(Long gameId, Map<Long, Integer> totalsBySideId, PlaygroundPrincipal principal) {
         gameActions.requireReporterBeforeTheLock(gameId, principal);
-        Act act = begin(GameAction.REPORT_RESULT, gameId, principal);
+        LockedGame locked = lock(gameId);
+        Act act = actOn(locked, principal.id());
+        if (act.isConfirmedWith(totalsBySideId) && !locked.isParentArchived()) {
+            return act.game();
+        }
+        gameActions.require(Set.of(GameQuestion.ofGame(gameId, GameAction.REPORT_RESULT)), locked, principal);
         if (!act.sideIds().equals(totalsBySideId.keySet())) {
             throw new InvalidRequestException();
         }
@@ -144,9 +149,6 @@ class GameResultsImpl implements GameResults {
     }
 
     private Game setTheResult(Act act, Map<Long, Integer> totals) {
-        if (act.isConfirmedWith(totals)) {
-            return act.game();
-        }
         gameScoreService.saveTotals(act.game(), totals);
         act.result().clearReport();
         return settleTheScore(

@@ -10,10 +10,43 @@ extend type Game {
   """
   winnerSide: GameSide
   """
+  What the score of this game waits for from the viewer, however long ago it was played. Null when it waits for nothing
+  from them, and for a visitor. GameFilterInput.resultWaitsForMe lists the games of the last 14 days that have one.
+  It is narrower than Game.can: an admin may also enter a score while the players still can, and confirm one while the
+  other captain still can, and so may a scorekeeper; whoever plays in a Group's game may enter its score. It does not
+  wait for them.
+  """
+  viewerScoreStep: ScoreStep
+  """
   What was done to the result, newest first. Null when it is not for the viewer: it is for the people of the game and
   the members of its League or Group. Ask it on the page of one game, not in a list.
   """
   changes(first: Int, after: String): GameChangeConnection
+}
+
+"""The one thing a person is asked to do next about the score of a game."""
+enum ScoreStep {
+  """
+  Send the score of a League's game, with reportGameResult. It then waits for the other team. For whoever is on the
+  roster of one of its teams, while no score waits.
+  """
+  SEND
+  """
+  Look at the score that waits, and confirm it with confirmGameResult, or object to it where the viewer may. For the
+  captain of the team that did not send it, and for the League's admins when no captain may confirm it.
+  """
+  CONFIRM
+  """
+  Settle a score the two teams did not agree on: confirm the one that waits, or enter the right one with
+  reportGameResult, which counts at once. For the League's admins, once a team objected or sent a different score.
+  """
+  DECIDE
+  """
+  Enter a score that counts without anybody confirming it. In a League with reportGameResult, for its admins who are on
+  the roster of one of the teams, and for all of them when nobody on the two rosters has an account. Elsewhere for
+  whoever runs the game, which has begun and was not ended.
+  """
+  ENTER
 }
 
 type GameResult {
@@ -105,6 +138,8 @@ extend type Mutation {
   SETTLE_RESULT it counts at once, also in place of a confirmed one. From anybody else it waits for the other team, in
   place of the score that waited: the same score again changes nothing, and the same score from the captain of the other
   team confirms it.
+  Once a score is confirmed, the same one again changes nothing, for everybody who could have sent it. A different one is
+  then refused, except from an admin.
   Sets already entered stay when the totals are the same, and are removed otherwise.
   Refused when the game is gone, has not begun, is cancelled or was forfeited, the caller may not report it, the totals
   are not of its two teams, or its League is archived. Not accepted when a total cannot be used.
