@@ -1,11 +1,14 @@
 package com.wilton.playground.core.service.impl;
 
+import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameResult;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.service.dto.GamesOfFilter;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -43,7 +46,27 @@ final class GameSpecifications {
             if (filter.leagueTeamId() != null) {
                 conditions.add(playedByOneOf(Set.of(filter.leagueTeamId())).toPredicate(root, query, cb));
             }
+            if (Boolean.TRUE.equals(filter.needsResult())) {
+                conditions.add(hasBegunWithoutAConfirmedResult(Instant.now()).toPredicate(root, query, cb));
+            }
             return cb.and(conditions);
+        };
+    }
+
+    private static Specification<Game> hasBegunWithoutAConfirmedResult(Instant now) {
+        return (root, query, cb) -> {
+            Subquery<Long> confirmed = query.subquery(Long.class);
+            Root<GameResult> result = confirmed.from(GameResult.class);
+            confirmed
+                    .select(result.get("id"))
+                    .where(cb.equal(result.get("id"), root.get("id")), cb.isNotNull(result.get("confirmedAt")));
+            return cb.and(
+                    cb.or(
+                            root.get("gameStatus").in(GameStatus.IN_PROGRESS, GameStatus.COMPLETE),
+                            cb.and(
+                                    cb.equal(root.get("gameStatus"), GameStatus.SCHEDULED),
+                                    cb.lessThanOrEqualTo(root.get("startDate"), now))),
+                    cb.not(cb.exists(confirmed)));
         };
     }
 

@@ -6,6 +6,7 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.ComingGames;
 import com.wilton.playground.core.domain.GameAudience;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -30,6 +31,13 @@ final class GameQueryBuilder {
 
     private static final String LAST_PLAYED_AT = "COALESCE(g.ended_at, g.started_at, g.start_date)";
 
+    private static final String NOT_OVER_OR_CANCELLED_TODAY =
+            "(g.game_status IN ('SCHEDULED', 'IN_PROGRESS') AND " + PLAYED_AT + " > :aDayAgo"
+                    + " OR g.game_status = 'CANCELLED' AND CAST(g.start_date AT TIME ZONE g.time_zone AS date)"
+                    + " >= CAST(CAST(:now AS timestamptz) AT TIME ZONE g.time_zone AS date))";
+
+    private static final String UNLESS_THEY_CANNOT_COME = " AND gp.answer IS DISTINCT FROM 'OUT'";
+
     private static final String UNLESS_THE_VIEWER_PLAYS_OR_ANSWERED =
             " AND NOT " + hasAPlace("viewerUserId", " AND (gp.plays OR gp.answer IS NOT NULL)");
 
@@ -49,6 +57,15 @@ final class GameQueryBuilder {
     private static String hasAPlace(String userIdParameter, String condition) {
         return "EXISTS (SELECT 1 FROM game_athlete gp JOIN person p ON p.id = gp.person_id"
                 + " WHERE gp.game_id = g.id AND p.user_id = :" + userIdParameter + condition + ")";
+    }
+
+    private static SqlFragment orAskedAsAMember(String inPerson, Set<Long> viewerGroupIds) {
+        if (CollectionUtils.isEmpty(viewerGroupIds)) {
+            return new SqlFragment(inPerson, Map.of());
+        }
+        return new SqlFragment(
+                "(" + inPerson + " OR (g.group_id IN (:viewerGroupIds) AND NOT " + hasAPlace("viewerUserId") + "))",
+                Map.of("viewerGroupIds", viewerGroupIds));
     }
 
     static SqlFragment ownerNotInABlock(
@@ -81,7 +98,11 @@ final class GameQueryBuilder {
     }
 
     public static Optional<Result> build(
-            QueryGameRequest request, SqlQueryPlanResult cerbosResult, SqlFragment nearby, Set<Long> blockedUserIds) {
+            QueryGameRequest request,
+            SqlQueryPlanResult cerbosResult,
+            SqlFragment nearby,
+            SqlFragment resultWaits,
+            Set<Long> blockedUserIds) {
 
         if (cerbosResult instanceof SqlQueryPlanResult.AlwaysDenied) {
             return Optional.empty();
@@ -95,7 +116,9 @@ final class GameQueryBuilder {
 
         boolean needsViewer = (Boolean.TRUE.equals(request.getOrganizedByMe())
                         || Boolean.TRUE.equals(request.getNotAnsweredByMe())
-                        || Boolean.TRUE.equals(request.getMyGames()))
+                        || Boolean.TRUE.equals(request.getMyGames())
+                        || Boolean.TRUE.equals(request.getExpectsMe())
+                        || resultWaits != null)
                 && request.getViewerUserId() != null;
         if (needsViewer) {
             parameters.put("viewerUserId", request.getViewerUserId());
@@ -140,22 +163,34 @@ final class GameQueryBuilder {
         if (Boolean.TRUE.equals(request.getNotAnsweredByMe()) && request.getViewerUserId() != null) {
             whereClauses.add(ComingGames.SQL);
             parameters.put("now", Instant.now());
-            String askedInPerson = hasAPlace("viewerUserId", " AND gp.answer IS NULL AND NOT gp.plays");
-            if (CollectionUtils.isEmpty(request.getViewerGroupIds())) {
-                whereClauses.add(askedInPerson);
-            } else {
-                whereClauses.add("(" + askedInPerson + " OR (g.group_id IN (:viewerGroupIds) AND NOT "
-                        + hasAPlace("viewerUserId") + "))");
-                parameters.put("viewerGroupIds", request.getViewerGroupIds());
-            }
+            SqlFragment notAnswered = orAskedAsAMember(
+                    hasAPlace("viewerUserId", " AND gp.answer IS NULL AND NOT gp.plays"), request.getViewerGroupIds());
+            whereClauses.add(notAnswered.sql());
+            parameters.putAll(notAnswered.parameters());
+        }
+
+        if (Boolean.TRUE.equals(request.getExpectsMe()) && request.getViewerUserId() != null) {
+            Instant now = Instant.now();
+            whereClauses.add(NOT_OVER_OR_CANCELLED_TODAY);
+            parameters.put("now", now);
+            parameters.put("aDayAgo", now.minus(Duration.ofDays(1)));
+            SqlFragment expected =
+                    orAskedAsAMember(hasAPlace("viewerUserId", UNLESS_THEY_CANNOT_COME), request.getViewerGroupIds());
+            whereClauses.add(expected.sql());
+            parameters.putAll(expected.parameters());
         }
 
         if (Boolean.TRUE.equals(request.getMyGames()) && request.getViewerUserId() != null) {
             whereClauses.add("("
-                    + hasAPlace("viewerUserId", " AND gp.answer IS DISTINCT FROM 'OUT'")
+                    + hasAPlace("viewerUserId", UNLESS_THEY_CANNOT_COME)
                     + " OR EXISTS (SELECT 1 FROM game_member gm"
                     + " WHERE gm.game_id = g.id AND gm.user_id = :viewerUserId)"
                     + ")");
+        }
+
+        if (resultWaits != null) {
+            whereClauses.add(resultWaits.sql());
+            parameters.putAll(resultWaits.parameters());
         }
 
         if (request.getVenueId() != null) {
@@ -174,18 +209,14 @@ final class GameQueryBuilder {
             parameters.putAll(conditional.parameters());
         }
 
-        if (hasBlockedUsers) {
+        if (hasBlockedUsers && resultWaits == null) {
             SqlFragment outsideBlocks =
                     outsideBlocks(request.getViewerUserId(), request.getViewerGroupIds(), blockedUserIds);
             whereClauses.add(outsideBlocks.sql());
             parameters.putAll(outsideBlocks.parameters());
         }
 
-        boolean personScoped = request.getViewerUserId() != null
-                && (Boolean.TRUE.equals(request.getOrganizedByMe())
-                        || request.getUserId() != null
-                        || Boolean.TRUE.equals(request.getNotAnsweredByMe())
-                        || Boolean.TRUE.equals(request.getMyGames()));
+        boolean personScoped = needsViewer || (request.getViewerUserId() != null && request.getUserId() != null);
         if (!personScoped) {
             whereClauses.add(request.getVenueId() == null ? FOR_EVERYBODY : PLANNED);
         }

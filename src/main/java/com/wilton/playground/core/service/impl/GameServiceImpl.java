@@ -322,6 +322,11 @@ class GameServiceImpl implements GameService {
             ScrollSubrange subrange,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext) {
+        if (principal == null
+                && (Boolean.TRUE.equals(request.getExpectsMe())
+                        || Boolean.TRUE.equals(request.getResultWaitsForMe()))) {
+            return KeysetWindows.empty();
+        }
         Long userId = request.getUserId();
         if (userId != null
                 && !userPreferencesService
@@ -342,8 +347,8 @@ class GameServiceImpl implements GameService {
         Set<Long> blockedUserIds =
                 BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds();
 
-        Optional<GameQueryBuilder.Result> queryResultOpt =
-                GameQueryBuilder.build(request, cerbosResult, nearby(request, principal), blockedUserIds);
+        Optional<GameQueryBuilder.Result> queryResultOpt = GameQueryBuilder.build(
+                request, cerbosResult, nearby(request, principal), resultWaits(request, principal), blockedUserIds);
         if (queryResultOpt.isEmpty()) {
             return KeysetWindows.empty();
         }
@@ -376,6 +381,13 @@ class GameServiceImpl implements GameService {
                 request.getNearLocation(),
                 gameAccessSql.wholePlaceReadableBy(principal).condition(),
                 Instant.now());
+    }
+
+    private SqlFragment resultWaits(QueryGameRequest request, PlaygroundPrincipal principal) {
+        if (!Boolean.TRUE.equals(request.getResultWaitsForMe())) {
+            return null;
+        }
+        return ResultsThatWait.forTheViewer(gameAccessSql.runBy(principal).condition(), Instant.now());
     }
 
     private KeysetConfig<GameSearchResult> buildKeysetConfig(

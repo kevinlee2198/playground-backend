@@ -816,6 +816,26 @@ input GameFilterInput {
   """
   myGames: Boolean
   """
+  When true, only the current viewer's next games: those they play in, wait for a place in, or were asked about and have
+  not answered, the games of their Groups among them. Not a game they said they can't come to, and not one they only run.
+  Sort by START_DATE, ASC, for the next one first.
+  - A game that is SCHEDULED or IN_PROGRESS, until a day after its start.
+  - A game that is CANCELLED, until the end of its day in the game's time zone.
+  A visitor gets no games.
+  """
+  expectsMe: Boolean
+  """
+  When true, only games that started in the last 14 days and whose next step is the current viewer's. Sort by START_DATE,
+  DESC, for the newest first. Not a cancelled game, and not one of an archived League or Group.
+  - In a League, no score was sent, and the viewer is on the roster of one of the teams.
+  - In a League, a team sent a score, and the viewer may confirm it as the other team's captain.
+  - In a League the viewer runs, a score was disputed, a team sent one that no captain may confirm, or none was sent and
+    nobody on the rosters of the two teams has an account.
+  - Elsewhere, the viewer runs the game, and it has begun and was not ended.
+  Somebody who could act too, while another person's turn is next, does not get the game here. A visitor gets no games.
+  """
+  resultWaitsForMe: Boolean
+  """
   Filter games by proximity to a geographic point.
   Only games with coordinates within the specified radius are returned.
   Games without coordinates are excluded when this filter is active, and so are games whose coordinates you may not see

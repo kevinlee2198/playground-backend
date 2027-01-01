@@ -135,6 +135,10 @@ class GameAccessSql {
         return allowed(principal, "read_whole_place", ATTRIBUTES);
     }
 
+    SqlQueryPlanResult runBy(PlaygroundPrincipal principal) {
+        return allowed(principal, "update", ATTRIBUTES);
+    }
+
     Set<Long> findWholePlaceReadable(Set<Long> gameIds, PlaygroundPrincipal principal) {
         return findAllowed(gameIds, wholePlaceReadableBy(principal).condition());
     }

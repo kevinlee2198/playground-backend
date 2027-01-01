@@ -5,7 +5,12 @@ import java.time.Instant;
 import java.util.List;
 
 public record GamesOfFilter(
-        List<GameStatus> statuses, Instant startAfter, Instant startBefore, Long leagueTeamId, Long divisionId) {
+        List<GameStatus> statuses,
+        Instant startAfter,
+        Instant startBefore,
+        Long leagueTeamId,
+        Long divisionId,
+        Boolean needsResult) {
 
-    public static final GamesOfFilter NONE = new GamesOfFilter(null, null, null, null, null);
+    public static final GamesOfFilter NONE = new GamesOfFilter(null, null, null, null, null, null);
 }

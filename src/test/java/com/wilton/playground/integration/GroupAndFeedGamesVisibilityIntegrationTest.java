@@ -20,8 +20,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
@@ -409,11 +409,11 @@ class GroupAndFeedGamesVisibilityIntegrationTest extends AbstractGameRecordingIn
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"leagueTeamId", "divisionId"})
-    void whatOnlyALeagueHas_isNoFilterForAGroupsGames(String filter) {
+    @CsvSource({"leagueTeamId, 1", "divisionId, 1", "needsResult, true", "needsResult, false"})
+    void whatOnlyALeagueHas_isNoFilterForAGroupsGames(String filter, String value) {
         String asked = "query { group(id: %s) { games(first: 10, filter: { %s }) { edges { node { id } } } } }";
 
-        assertThat(errorClassifications(owner, asked.formatted(groupId, filter + ": 1")))
+        assertThat(errorClassifications(owner, asked.formatted(groupId, filter + ": " + value)))
                 .containsExactly("BAD_REQUEST");
         assertThat(field(body(owner, asked.formatted(groupId, filter + ": null")), "group"))
                 .containsKey("games");
