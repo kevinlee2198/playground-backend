@@ -215,6 +215,7 @@ When each operation is possible is in the table of actions below.
 | `WITHDRAW_RESULT` | Whoever sent the score, and the captain of the team it was sent for; a score waits | `withdrawGameResult` |
 | `REOPEN_RESULT` | An admin of the league; a score waits or is confirmed, or the game was forfeited | `reopenGameResult` |
 | `FORFEIT` | An admin of the league; no result is confirmed, and the game is not cancelled or forfeited. Also before the start | `forfeitGame` |
+| `REPORT_CANNOT_PLAY` | The captain of either team, an admin only when they are one; the game is still ahead and not cancelled. `false` in a game of no league. See [Reporting an Issue with a Game](#reporting-an-issue-with-a-game) | `reportGameIssue` with `TEAM_CANNOT_PLAY` |
 | `MANAGE_EDITORS` | Owner, or an admin of the game's group while nobody owns the game; any status. `false` in a league | `addGameEditor`, `removeGameEditor`, `transferGameOwnership` |
 | `INVITE` | Owner, editor or admin of its group; not a league game; the game is `SCHEDULED` or `IN_PROGRESS` | `sendGameInvitations`, `withdrawGameInvitations` |
 | `ADD_PARTICIPANTS` | Owner, editor or admin; the game is not cancelled or forfeited. Stays `true` when the game is full | `addAthlete`, `moveAthlete` and `removeAthletes`, for other people and guests; `removeSide` |
@@ -550,6 +551,19 @@ A scorekeeper "has nothing to do with the game" when they are on the roster of n
 | A note in the history | Whoever wrote it, the captains of both teams, and the admins. Nobody reads the note of somebody they are in a block with, except the reason of a reopening | `GameChange.note` |
 
 In the history somebody in a block with the viewer has no name and no account. The reason of a reopening explains an official act and tells the captains what to do next, so a block with the admin does not hide it, neither in the history nor in `GameResultReopenedNotification`; the admin has no name and no account in both. An admin who has no place in the game is named like anybody else.
+
+### Reporting an Issue with a Game
+
+`reportGameIssue` sends a message about a game and changes nothing in it. Nobody gets their own.
+
+| Kind | Who Can Send It | Who Is Told |
+| ---- | --------------- | ----------- |
+| `TEAM_CANNOT_PLAY` | Whoever `Game.can(REPORT_CANNOT_PLAY)` is `true` for | The admins of the league and of its organization, and the captain of the other team |
+| Every other kind | Whoever can read the game | The game's owner and editors, and the admins of its league or group, without those of an organization |
+
+- A person sends at most three in 24 hours, of all kinds together. A refused one does not count.
+- The same `requestId` again is a success and tells nobody a second time, even when the game has begun or is cancelled by then, or the limit is reached.
+- `GameIssueReportedNotification.team` names the team that cannot play, also across a block. The reporter and their `note` are not shown across one, whatever the kind.
 
 ---
 
@@ -963,7 +977,7 @@ This section documents the **exact behavior** for every query and nested field w
 
 **`notifications`** — User notifications
 
-- **Behavior:** **Unaffected** — all notifications are returned. `followUser` and `sendGameInvitations` leave out or refuse blocked users, so they create no notification in a block. People in a block can still share a game or a league. A notice about a game, a team, a league, a group or an organization then says what happened and not who did it: a `Person` has no name and no account, and a `User` is null. An invitation to a game, a new follower, a follow request and an approved one still show the person when the block came after the notice.
+- **Behavior:** **Unaffected** — all notifications are returned. `followUser` and `sendGameInvitations` leave out or refuse blocked users, so they create no notification in a block. People in a block can still share a game or a league. A notice about a game, a team, a league, a group or an organization then says what happened and not who did it: a `Person` has no name and no account, and a `User` is null. The note of an objection to a score or of an issue with a game is null too. An invitation to a game, a new follower, a follow request and an approved one still show the person when the block came after the notice.
 
 **`chatEvents` subscription** — Chat event stream
 

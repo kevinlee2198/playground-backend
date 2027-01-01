@@ -513,6 +513,7 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
             assertThat(id(issue, "game")).isEqualTo(s.gameId().toString());
             assertThat(issue.get("concernType")).isEqualTo("INCORRECT_SCORE");
             assertNamesNobody(issue, "reporter");
+            assertThat(issue.get("note")).isNull();
         });
     }
 
@@ -762,15 +763,7 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
     }
 
     private static void reportIssue(HttpGraphQlTester tester, Long gameId) {
-        tester.document("""
-                        mutation { reportGameIssue(input: {
-                          gameId: "%d", concernType: INCORRECT_SCORE, note: "Final was 90-80"
-                        }) { __typename } }
-                        """.formatted(gameId))
-                .execute()
-                .path("reportGameIssue.__typename")
-                .entity(String.class)
-                .isEqualTo("ReportGameIssueResponse");
+        MemberTestFixtures.does(tester, LeagueTestFixtures.reportIssue(gameId, "INCORRECT_SCORE", "Final was 90-80"));
     }
 
     private void confirm(HttpGraphQlTester tester, Long gameId) {

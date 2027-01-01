@@ -39,13 +39,6 @@ extend type Group {
   calendarFeed: CalendarFeed
 }
 
-"""The caller did this too often just now."""
-type RateLimitError implements Error {
-  message: String!
-  """How many seconds to wait before it works again, at least 1."""
-  retryAfterSeconds: Int!
-}
-
 """
 The target `LeagueTeam` does not exist (or is not readable under the
 caller's visibility).

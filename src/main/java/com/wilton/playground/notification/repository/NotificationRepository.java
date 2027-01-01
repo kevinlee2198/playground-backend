@@ -24,6 +24,8 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 
     List<Notification> findByCauseIdIn(Collection<UUID> causeIds);
 
+    boolean existsByCauseId(UUID causeId);
+
     @Modifying
     @Query("UPDATE Notification n SET n.isRead = true, "
             + "n.lastModifiedDate = instant, n.lastModifiedBy = :userId "

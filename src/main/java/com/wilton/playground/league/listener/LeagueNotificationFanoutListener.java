@@ -11,6 +11,7 @@ import com.wilton.playground.league.competition.event.SeasonStatusChangedEvent;
 import com.wilton.playground.league.competition.event.TeamPlayerChanged;
 import com.wilton.playground.league.competition.event.TeamPlayerChanged.Change;
 import com.wilton.playground.league.competition.event.TeamsCopiedEvent;
+import com.wilton.playground.league.shared.domain.GameIssueConcernType;
 import com.wilton.playground.league.shared.event.GameIssueReportedEvent;
 import com.wilton.playground.league.shared.event.InvitationSentEvent;
 import com.wilton.playground.league.shared.event.MembershipChanged;
@@ -209,16 +210,13 @@ class LeagueNotificationFanoutListener {
 
     @ApplicationModuleListener
     public void on(GameIssueReportedEvent event) {
-        Set<Long> recipientIds = new HashSet<>(recipients.gameManagers(event.gameId()));
-        if (event.leagueId() != null) {
-            recipientIds.addAll(recipients.communityAdmins(event.leagueId()));
-        } else if (event.groupId() != null) {
-            recipientIds.addAll(recipients.communityAdmins(event.groupId()));
-        }
         Map<String, Object> tokens = new HashMap<>();
         tokens.put("gameId", event.gameId());
         tokens.put("reporterId", event.reporterUserId());
         tokens.put("concernType", event.concernType().name());
+        if (event.leagueTeamId() != null) {
+            tokens.put("leagueTeamId", event.leagueTeamId());
+        }
         if (event.note() != null) {
             tokens.put("note", event.note());
         }
@@ -227,9 +225,24 @@ class LeagueNotificationFanoutListener {
                 requests(
                         event.eventId(),
                         NotificationTemplate.GAME_ISSUE_REPORTED,
-                        recipientIds,
+                        whoHearsOf(event),
                         event.reporterUserId(),
                         tokens));
+    }
+
+    private Set<Long> whoHearsOf(GameIssueReportedEvent event) {
+        if (event.concernType() == GameIssueConcernType.TEAM_CANNOT_PLAY) {
+            Set<Long> recipientIds = new HashSet<>(recipients.whoeverRuns(event.leagueId()));
+            recipientIds.addAll(recipients.gameCaptains(event.gameId()));
+            return recipientIds;
+        }
+        Set<Long> recipientIds = new HashSet<>(recipients.gameManagers(event.gameId()));
+        if (event.leagueId() != null) {
+            recipientIds.addAll(recipients.communityAdmins(event.leagueId()));
+        } else if (event.groupId() != null) {
+            recipientIds.addAll(recipients.communityAdmins(event.groupId()));
+        }
+        return recipientIds;
     }
 
     @ApplicationModuleListener

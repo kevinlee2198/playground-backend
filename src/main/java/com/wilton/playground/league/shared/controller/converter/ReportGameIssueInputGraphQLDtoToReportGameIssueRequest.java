@@ -9,6 +9,6 @@ public class ReportGameIssueInputGraphQLDtoToReportGameIssueRequest
 
     @Override
     public ReportGameIssueRequest convert(ReportGameIssueInputGraphQLDto source) {
-        return new ReportGameIssueRequest(source.gameId(), source.concernType(), source.note());
+        return new ReportGameIssueRequest(source.requestId(), source.gameId(), source.concernType(), source.note());
     }
 }

@@ -59,7 +59,8 @@ class GameRulesTest {
             GameAction.DISPUTE_RESULT,
             GameAction.WITHDRAW_RESULT,
             GameAction.REOPEN_RESULT,
-            GameAction.FORFEIT);
+            GameAction.FORFEIT,
+            GameAction.REPORT_CANNOT_PLAY);
     private static final Set<GameStatus> OPEN_TO_JOIN = EnumSet.of(GameStatus.IN_PROGRESS, GameStatus.COMPLETE);
 
     private static final Map<GameAction, Set<GameStatus>> POSSIBLE_WHEN = Map.ofEntries(
@@ -82,6 +83,7 @@ class GameRulesTest {
             entry(GameAction.WITHDRAW_RESULT, EVERY_STATUS),
             entry(GameAction.REOPEN_RESULT, EVERY_STATUS),
             entry(GameAction.FORFEIT, EnumSet.complementOf(EnumSet.of(GameStatus.CANCELLED))),
+            entry(GameAction.REPORT_CANNOT_PLAY, EnumSet.of(GameStatus.SCHEDULED)),
             entry(GameAction.MANAGE_EDITORS, EVERY_STATUS),
             entry(GameAction.INVITE, EnumSet.of(GameStatus.SCHEDULED, GameStatus.IN_PROGRESS)),
             entry(GameAction.ADD_PARTICIPANTS, NOT_CALLED_OFF),
@@ -190,11 +192,13 @@ class GameRulesTest {
             GameState ahead = ofALeague(teamGame(GameStatus.SCHEDULED, false, null, Map.of()));
             GameState cancelled = ofALeague(teamGame(GameStatus.CANCELLED, false, null, Map.of()));
 
-            assertThat(possibleResultActions(ahead)).containsOnly(GameAction.FORFEIT);
+            assertThat(possibleResultActions(ahead)).containsOnly(GameAction.FORFEIT, GameAction.REPORT_CANNOT_PLAY);
+            assertThat(possibleResultActions(hasStarted(ahead))).doesNotContain(GameAction.REPORT_CANNOT_PLAY);
             assertThat(possibleResultActions(cancelled)).isEmpty();
             assertThat(possibleResultActions(begun))
                     .containsOnly(GameAction.REPORT_RESULT, GameAction.SETTLE_RESULT, GameAction.FORFEIT);
-            assertThat(possibleResultActions(withResult(begun, reported()))).isEqualTo(LEAGUE_RESULT_ACTIONS);
+            assertThat(possibleResultActions(withResult(begun, reported())))
+                    .isEqualTo(EnumSet.range(GameAction.REPORT_RESULT, GameAction.FORFEIT));
             assertThat(possibleResultActions(withResult(begun, confirmed())))
                     .containsOnly(GameAction.REPORT_RESULT, GameAction.SETTLE_RESULT, GameAction.REOPEN_RESULT);
             assertThat(possibleResultActions(withResult(begun, forfeited()))).containsOnly(GameAction.REOPEN_RESULT);
@@ -613,6 +617,8 @@ class GameRulesTest {
                     Arguments.of(GameAction.DISPUTE_RESULT, "game_result", PlaygroundResourceAction.DISPUTE),
                     Arguments.of(GameAction.REOPEN_RESULT, "game_result", PlaygroundResourceAction.REOPEN),
                     Arguments.of(GameAction.FORFEIT, "game_result", PlaygroundResourceAction.FORFEIT),
+                    Arguments.of(
+                            GameAction.REPORT_CANNOT_PLAY, "game_result", PlaygroundResourceAction.REPORT_CANNOT_PLAY),
                     Arguments.of(GameAction.MANAGE_EDITORS, "game", PlaygroundResourceAction.MANAGE_EDITORS),
                     Arguments.of(GameAction.INVITE, "game", PlaygroundResourceAction.SEND_INVITATION),
                     Arguments.of(GameAction.ADD_PARTICIPANTS, "game_side", PlaygroundResourceAction.CREATE),
@@ -1039,7 +1045,7 @@ class GameRulesTest {
 
     private static GameState withWhatTheActionNeeds(GameAction action, GameState state) {
         return switch (action) {
-            case REPORT_RESULT, SETTLE_RESULT, FORFEIT -> ofALeague(state);
+            case REPORT_RESULT, SETTLE_RESULT, FORFEIT, REPORT_CANNOT_PLAY -> ofALeague(state);
             case CONFIRM_RESULT, DISPUTE_RESULT, WITHDRAW_RESULT -> withResult(ofALeague(state), reported());
             case REOPEN_RESULT -> withResult(ofALeague(state), confirmed());
             case UNFINALIZE_RESULTS -> withResult(state, confirmed());

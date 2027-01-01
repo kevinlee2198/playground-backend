@@ -50,8 +50,3 @@ type RateLimitedError implements Error {
   """Finds the server's log line."""
   reference: String!
 }
-
-type GameNotFoundError implements Error {
-  message: String!
-  gameId: ID!
-}

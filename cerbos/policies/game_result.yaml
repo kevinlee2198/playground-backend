@@ -122,6 +122,15 @@ resourcePolicy:
               - expr: "!V.reported_it"
 
     - actions:
+        - report_cannot_play
+      effect: EFFECT_ALLOW
+      roles:
+        - user
+      condition:
+        match:
+          expr: V.captains_a_side
+
+    - actions:
         - dispute
       effect: EFFECT_ALLOW
       roles:

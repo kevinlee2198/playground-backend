@@ -415,8 +415,7 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(answer(
                         member,
-                        "reportGameIssue(input: { gameId: \"%d\", concernType: INCORRECT_SCORE })"
-                                .formatted(competition.gameId()),
+                        LeagueTestFixtures.reportIssue(competition.gameId(), "INCORRECT_SCORE", "Final was 90-80"),
                         "reportGameIssue"))
                 .containsEntry("__typename", "ReportGameIssueResponse");
     }

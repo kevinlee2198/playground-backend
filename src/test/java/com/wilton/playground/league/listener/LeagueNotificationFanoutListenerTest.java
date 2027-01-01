@@ -240,8 +240,7 @@ class LeagueNotificationFanoutListenerTest {
             when(recipients.communityAdmins(LEAGUE_ID)).thenReturn(Set.of(1L, 42L));
             when(recipients.gameManagers(GAME_ID)).thenReturn(Set.of(1L, 5L));
 
-            listener.on(new GameIssueReportedEvent(
-                    GAME_ID, LEAGUE_ID, null, 42L, GameIssueConcernType.INCORRECT_SCORE, "21-19"));
+            listener.on(issue(LEAGUE_ID, null, GameIssueConcernType.INCORRECT_SCORE, null, "21-19"));
 
             Map<String, Object> tokens =
                     Map.of("gameId", GAME_ID, "reporterId", 42L, "concernType", "INCORRECT_SCORE", "note", "21-19");
@@ -253,7 +252,7 @@ class LeagueNotificationFanoutListenerTest {
             when(recipients.communityAdmins(GROUP_ID)).thenReturn(Set.of(4L));
             when(recipients.gameManagers(GAME_ID)).thenReturn(Set.of());
 
-            listener.on(new GameIssueReportedEvent(GAME_ID, null, GROUP_ID, 42L, GameIssueConcernType.CONDUCT, null));
+            listener.on(issue(null, GROUP_ID, GameIssueConcernType.CONDUCT, null, null));
 
             assertPublished(
                     NotificationTemplate.GAME_ISSUE_REPORTED,
@@ -264,12 +263,31 @@ class LeagueNotificationFanoutListenerTest {
         void issueOnStandaloneGame_notifiesOnlyGameManagers() {
             when(recipients.gameManagers(GAME_ID)).thenReturn(Set.of(5L));
 
-            listener.on(new GameIssueReportedEvent(GAME_ID, null, null, 42L, GameIssueConcernType.OTHER, null));
+            listener.on(issue(null, null, GameIssueConcernType.OTHER, null, null));
 
             assertPublished(
                     NotificationTemplate.GAME_ISSUE_REPORTED,
                     Map.of(5L, Map.of("gameId", GAME_ID, "reporterId", 42L, "concernType", "OTHER")));
             verify(recipients, never()).communityAdmins(any());
+        }
+
+        @Test
+        void aTeamThatCannotPlay_isToldToWhoeverRunsTheLeagueAndTheOtherCaptain_notToTheGamesEditors() {
+            when(recipients.whoeverRuns(LEAGUE_ID)).thenReturn(Set.of(1L, 2L));
+            when(recipients.gameCaptains(GAME_ID)).thenReturn(Set.of(2L, 3L, 42L));
+            when(recipients.gameManagers(GAME_ID)).thenReturn(Set.of(5L));
+
+            listener.on(issue(LEAGUE_ID, null, GameIssueConcernType.TEAM_CANNOT_PLAY, 60L, null));
+
+            Map<String, Object> tokens = Map.of(
+                    "gameId", GAME_ID, "reporterId", 42L, "concernType", "TEAM_CANNOT_PLAY", "leagueTeamId", 60L);
+            assertPublished(NotificationTemplate.GAME_ISSUE_REPORTED, Map.of(1L, tokens, 2L, tokens, 3L, tokens));
+        }
+
+        private static GameIssueReportedEvent issue(
+                Long leagueId, Long groupId, GameIssueConcernType concernType, Long leagueTeamId, String note) {
+            return new GameIssueReportedEvent(
+                    UUID.randomUUID(), GAME_ID, leagueId, groupId, 42L, concernType, leagueTeamId, note);
         }
 
         @Test

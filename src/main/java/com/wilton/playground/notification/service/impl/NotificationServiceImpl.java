@@ -9,6 +9,7 @@ import com.wilton.playground.notification.service.NotificationService;
 import com.wilton.playground.notification.service.dto.event.NotificationEvent;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Window;
 import org.springframework.stereotype.Service;
@@ -51,5 +52,11 @@ class NotificationServiceImpl implements NotificationService {
         if (notificationRepository.readUpTo(principal.id(), upTo) > 0) {
             notificationEventPublisher.publishAfterCommit(new NotificationEvent(principal.id(), null));
         }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean hasToldAnybodyOf(UUID causeId) {
+        return notificationRepository.existsByCauseId(causeId);
     }
 }

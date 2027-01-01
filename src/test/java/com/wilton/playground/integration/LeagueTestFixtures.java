@@ -16,6 +16,15 @@ final class LeagueTestFixtures {
         this.admin = admin;
     }
 
+    static String reportIssue(Object gameId, String concernType, String note) {
+        return reportIssue(UUID.randomUUID(), gameId, concernType, note);
+    }
+
+    static String reportIssue(UUID requestId, Object gameId, String concernType, String note) {
+        return "reportGameIssue(input: { requestId: \"%s\", gameId: %s, concernType: %s, note: \"%s\" })"
+                .formatted(requestId, gameId, concernType, note);
+    }
+
     static LocalDateTime newYorkClockTime(Instant moment) {
         return TimeZones.clockTimeOf(moment, "America/New_York");
     }

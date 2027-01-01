@@ -10,15 +10,5 @@ public record GameIssueReportedEvent(
         Long groupId,
         Long reporterUserId,
         GameIssueConcernType concernType,
-        String note) {
-
-    public GameIssueReportedEvent(
-            Long gameId,
-            Long leagueId,
-            Long groupId,
-            Long reporterUserId,
-            GameIssueConcernType concernType,
-            String note) {
-        this(UUID.randomUUID(), gameId, leagueId, groupId, reporterUserId, concernType, note);
-    }
-}
+        Long leagueTeamId,
+        String note) {}

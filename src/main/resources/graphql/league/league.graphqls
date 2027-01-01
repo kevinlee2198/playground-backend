@@ -306,8 +306,8 @@ extend type Mutation {
   editing, deleting, starting, ending, cancelling, finalizing and reopening
   them, score and stat edits, roster changes and new game invitations. Adding
   and removing game media and answering a game invitation stay open.
-  reportGameIssue, changeMemberRole, removeMember and leaveCommunity stay open;
-  leaving or being removed still takes that person off their teams and clears
+  reportGameIssue (but for TEAM_CANNOT_PLAY), changeMemberRole, removeMember and
+  leaveCommunity stay open; leaving or being removed still takes that person off their teams and clears
   their captaincies.
   """
   archiveLeague(leagueId: ID!): ArchiveLeagueResult!

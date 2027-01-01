@@ -221,6 +221,7 @@ public class NotificationToNotificationGraphQLDto implements Converter<Notificat
                 dto.setGameId(longOrNull(source, "gameId"));
                 dto.setReporterId(longOrNull(source, "reporterId"));
                 dto.setConcernType(stringOrNull(source, "concernType"));
+                dto.setLeagueTeamId(longOrNull(source, "leagueTeamId"));
                 dto.setNote(stringOrNull(source, "note"));
                 yield dto;
             }

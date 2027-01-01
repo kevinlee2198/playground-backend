@@ -137,7 +137,8 @@ class HiddenLooksMissingIntegrationTest extends AbstractGameRecordingIntegration
                 "{ resolveUrl(input: { gameId: %1$s, url: \"" + url + "\" }) { __typename ... on Error { message } } }",
                 change("requestUpload(input: { mimeType: \"image/png\", size: 1024,"
                         + " context: { gameMedia: { gameId: %1$s } } })"),
-                change("reportGameIssue(input: { gameId: %1$s, concernType: OTHER })"),
+                change(LeagueTestFixtures.reportIssue(game, "OTHER", "Late")),
+                change(LeagueTestFixtures.reportIssue(game, "TEAM_CANNOT_PLAY", "Late")),
                 change("reportGameResult(input: { gameId: %1$s, totals: [{ sideId: %2$s, total: 1 }] })"),
                 change("confirmGameResult(input: { gameId: %1$s, totals: [{ sideId: %2$s, total: 1 }] })"),
                 change(LeagueTestFixtures.dispute(game)),

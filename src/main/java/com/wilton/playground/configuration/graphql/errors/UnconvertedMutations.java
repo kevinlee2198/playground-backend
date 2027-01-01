@@ -11,7 +11,6 @@ final class UnconvertedMutations {
             "createScheduledGames",
             "endGameSeries",
             "removeGameSeriesSkipDate",
-            "reportGameIssue",
             "updateGameSeries");
 
     private UnconvertedMutations() {}
