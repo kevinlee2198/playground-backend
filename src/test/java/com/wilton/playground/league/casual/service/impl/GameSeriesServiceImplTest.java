@@ -338,20 +338,38 @@ class GameSeriesServiceImplTest {
             when(gameSeriesRepository.findGroupIdById(OLD_SERIES_ID)).thenReturn(Optional.of(GROUP_ID));
             when(gameSeriesRepository.findByIdForUpdate(OLD_SERIES_ID)).thenReturn(Optional.of(old));
 
-            GameSeries result = service.createGameSeries(onThursdaysInsteadOf(OLD_SERIES_ID, lastDay), principal());
+            GameSeries result = service.createGameSeries(
+                    onThursdaysInsteadOf(OLD_SERIES_ID, lastDay, lastDay.plusDays(1)), principal());
 
             assertThat(result.getSkipDates()).containsExactly(aWeekLater, twoYearsLater);
             assertThat(old.getSkipDates()).containsExactly(lastDay.minusWeeks(1), lastDay, aWeekLater, twoYearsLater);
         }
 
-        private static CreateGameSeriesRequest onThursdaysInsteadOf(Long seriesId, LocalDate lastDay) {
+        @Test
+        void startingBeforeTheOldOneEnds_takesItsSkippedDatesFromTheFirstDayOn() {
+            LocalDate firstDay = LocalDate.of(2026, 5, 14);
+            LocalDate lastDay = firstDay.plusWeeks(2);
+            GameSeries old = series();
+            old.setId(OLD_SERIES_ID);
+            old.setSkipDates(new LocalDate[] {firstDay.minusDays(1), firstDay, lastDay, lastDay.plusWeeks(1)});
+            when(gameSeriesRepository.findGroupIdById(OLD_SERIES_ID)).thenReturn(Optional.of(GROUP_ID));
+            when(gameSeriesRepository.findByIdForUpdate(OLD_SERIES_ID)).thenReturn(Optional.of(old));
+
+            GameSeries result =
+                    service.createGameSeries(onThursdaysInsteadOf(OLD_SERIES_ID, lastDay, firstDay), principal());
+
+            assertThat(result.getSkipDates()).containsExactly(firstDay, lastDay, lastDay.plusWeeks(1));
+        }
+
+        private static CreateGameSeriesRequest onThursdaysInsteadOf(
+                Long seriesId, LocalDate lastDay, LocalDate firstDay) {
             return new CreateGameSeriesRequest(
                     REQUEST_ID,
                     GROUP_ID,
                     "Thursday Run",
                     1,
                     List.of(DayOfWeek.THURSDAY),
-                    lastDay.plusDays(1),
+                    firstDay,
                     null,
                     LocalTime.of(19, 0),
                     90,

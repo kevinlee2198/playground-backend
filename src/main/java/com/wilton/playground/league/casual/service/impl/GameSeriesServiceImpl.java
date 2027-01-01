@@ -270,7 +270,7 @@ class GameSeriesServiceImpl implements GameSeriesService {
         if (request.replaces() != null) {
             GameSeries ended = endFor(saved, request.replaces(), principal);
             saved.setSkipDates(Arrays.stream(ended.getSkipDates())
-                    .filter(date -> date.isAfter(ended.getLastDay()))
+                    .filter(date -> date.isAfter(ended.getLastDay()) || !date.isBefore(saved.getFirstDay()))
                     .toArray(LocalDate[]::new));
         }
         seriesGames.makeAhead(saved.getId());
