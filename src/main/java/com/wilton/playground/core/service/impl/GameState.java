@@ -31,7 +31,7 @@ record GameState(
     private static final int GUESTS_OF_ONE_PERSON = 2;
 
     boolean hasASettledLeagueResult() {
-        return inLeague && result.isConfirmed();
+        return inLeague && isConfirmed();
     }
 
     boolean isConfirmed() {
@@ -51,7 +51,7 @@ record GameState(
     }
 
     boolean takesAReport() {
-        return hasBeenPlayed() && inLeague && !result.isForfeit();
+        return hasBeenPlayed() && inLeague && !isForfeited();
     }
 
     boolean hasAWaitingResult() {
@@ -63,7 +63,7 @@ record GameState(
     }
 
     boolean canBeForfeited() {
-        return inLeague && status != GameStatus.CANCELLED && !result.isConfirmed();
+        return inLeague && status != GameStatus.CANCELLED && !isConfirmed();
     }
 
     private boolean hasBeenPlayed() {
