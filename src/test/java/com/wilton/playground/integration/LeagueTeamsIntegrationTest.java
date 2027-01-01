@@ -111,10 +111,15 @@ class LeagueTeamsIntegrationTest extends AbstractFollowIntegrationTest {
 
             try (GameRowLockGate gate =
                     GameRowLockGate.holdingCommunity(transactionManager, jdbcTemplate, Long.valueOf(leagueId))) {
+                Runnable bothWaitForTheLeague = () -> {
+                    gate.awaitWaiterOn("from community where id = $1 for share");
+                    gate.awaitWaiterOn("from community where id = $1 for no key update");
+                };
                 if (scoreFirst) {
-                    assertThat(gate.runInQueueOrder(send, delete)).containsExactly("ReportGameResultResponse", REFUSED);
+                    assertThat(gate.runInQueueOrder(send, delete, bothWaitForTheLeague))
+                            .containsExactly("ReportGameResultResponse", REFUSED);
                 } else {
-                    assertThat(gate.runInQueueOrder(delete, send))
+                    assertThat(gate.runInQueueOrder(delete, send, bothWaitForTheLeague))
                             .containsExactly("ArchivedLeagueTeamResponse", "ReportGameResultResponse");
                 }
             }
