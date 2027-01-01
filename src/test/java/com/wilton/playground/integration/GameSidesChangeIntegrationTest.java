@@ -330,12 +330,21 @@ class GameSidesChangeIntegrationTest extends AbstractGameRecordingIntegrationTes
         }
 
         @Test
-        void aSideIsNotNamed() {
+        void aSideWithSomebodyOnIt_takesNobodyElse() {
             done(organizer, addGuestToSingles(gameId, "Dave"), ATHLETE_ADDED);
             Long side = rosters.singlesSideOfTheGuest(Long.valueOf(gameId));
 
             assertNothingChanges(organizer, addGuestToTeam(gameId, side, "Cy"), "RefusedError");
             assertNothingChanges(athlete, addToTeam(gameId, side, athlete.id()), "RefusedError");
+        }
+
+        @Test
+        void aTeam_isRefused_whoeverIsOnIt() {
+            done(athlete, addToSingles(gameId, athlete.id()), ATHLETE_ADDED);
+
+            assertNothingChanges(organizer, addSide(gameId, "Aces", other.id()), "RefusedError");
+            assertNothingChanges(organizer, addSide(gameId, "Aces", other.id(), stranger.id()), "RefusedError");
+            assertNothingChanges(organizer, addSide(gameId, "Aces", athlete.id()), "RefusedError");
         }
 
         @Test
