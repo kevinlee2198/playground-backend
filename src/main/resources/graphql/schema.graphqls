@@ -627,15 +627,15 @@ type Mutation {
   """
   endGame(input: EndGameInput!): EndGameResult!
   """
-  Close a game that is over for its participants: they can then no longer change statistics or rosters. The people who run
-  the Game (see GameAction) can still change what they could before. Its status stays COMPLETE;
+  Close a game that is over for its participants: they can then no longer change the score, statistics or rosters. The
+  people who run the Game (see GameAction) can still change what they could before. Its status stays COMPLETE;
   can(action: UNFINALIZE_RESULTS) tells them that it is closed.
   Refused when the game is not COMPLETE or is closed already, its result was entered after it was played, it belongs to a
   League, the caller may not finalize it, or its Group is archived.
   """
   finalizeGameResults(input: FinalizeGameResultsInput!): FinalizeGameResultsResult!
   """
-  Open a game again that finalizeGameResults closed, so that participants can change statistics and rosters.
+  Open a game again that finalizeGameResults closed, so that participants can change the score, statistics and rosters.
   Refused when the game is not closed, it belongs to a League, the caller may not reopen it, or its Group is archived.
   """
   unfinalizeGameResults(input: UnfinalizeGameResultsInput!): UnfinalizeGameResultsResult!

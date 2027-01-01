@@ -641,7 +641,8 @@ enum GameAction {
   UNFINALIZE_RESULTS
   """
   Enter the score, with saveGameScore, from the start on. For whoever may UPDATE the game, in a Group for everybody who
-  plays in it, and in a League for its admins and scorekeepers, there only while the game is being played.
+  plays in it until finalizeGameResults closes the game for them, and in a League for its admins and scorekeepers, there
+  only while the game is being played.
   """
   ENTER_RESULT
   """Say who won without a score, with recordGameWithoutScore. For whoever may ENTER_RESULT, never in a League's game."""
@@ -1272,8 +1273,8 @@ type EndGameResponse {
 }
 
 """
-Close a game that is over for its participants, who can then no longer change statistics or rosters. The people who run
-the Game (see GameAction) can still change what they could before, and can undo this with unfinalizeGameResults.
+Close a game that is over for its participants, who can then no longer change the score, statistics or rosters. The people
+who run the Game (see GameAction) can still change what they could before, and can undo this with unfinalizeGameResults.
 """
 input FinalizeGameResultsInput {
   id: ID!
@@ -1284,7 +1285,7 @@ type FinalizeGameResultsResponse {
 }
 
 """
-Open a closed game again, so that participants can change statistics and rosters.
+Open a closed game again, so that participants can change the score, statistics and rosters.
 """
 input UnfinalizeGameResultsInput {
   id: ID!
