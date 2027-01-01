@@ -34,6 +34,7 @@ import com.wilton.playground.league.shared.domain.GameIssueConcernType;
 import com.wilton.playground.league.shared.event.GameIssueReportedEvent;
 import com.wilton.playground.league.shared.security.LeagueRateLimiter;
 import com.wilton.playground.league.shared.service.dto.ReportGameIssueRequest;
+import com.wilton.playground.notification.service.NotificationService;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -69,6 +70,9 @@ class GameIssueReportServiceImplTest {
     private GameLeagueTeams gameLeagueTeams;
 
     @Mock
+    private NotificationService notificationService;
+
+    @Mock
     private LeagueRateLimiter rateLimiter;
 
     @Mock
@@ -82,7 +86,14 @@ class GameIssueReportServiceImplTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new GameIssueReportServiceImpl(
-                gameService, gameWriteGate, gameActions, gameSideService, gameLeagueTeams, rateLimiter, eventPublisher);
+                gameService,
+                gameWriteGate,
+                gameActions,
+                gameSideService,
+                gameLeagueTeams,
+                notificationService,
+                rateLimiter,
+                eventPublisher);
     }
 
     @Nested

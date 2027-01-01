@@ -13,7 +13,7 @@ enum GameIssueConcernType {
 }
 
 input ReportGameIssueInput {
-  """Made by the app when the form opens. Sending it again tells nobody twice."""
+  """Made by the app when the form opens. What arrived is sent again with success and tells nobody twice."""
   requestId: ID!
   gameId: ID!
   concernType: GameIssueConcernType!

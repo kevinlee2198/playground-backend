@@ -18,6 +18,7 @@ import com.wilton.playground.league.shared.event.GameIssueReportedEvent;
 import com.wilton.playground.league.shared.security.LeagueRateLimiter;
 import com.wilton.playground.league.shared.service.GameIssueReportService;
 import com.wilton.playground.league.shared.service.dto.ReportGameIssueRequest;
+import com.wilton.playground.notification.service.NotificationService;
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
 import java.util.UUID;
@@ -39,6 +40,7 @@ class GameIssueReportServiceImpl implements GameIssueReportService {
     private final GameActions gameActions;
     private final GameSideService gameSideService;
     private final GameLeagueTeams gameLeagueTeams;
+    private final NotificationService notificationService;
     private final LeagueRateLimiter rateLimiter;
     private final ApplicationEventPublisher eventPublisher;
 
@@ -49,6 +51,7 @@ class GameIssueReportServiceImpl implements GameIssueReportService {
             GameActions gameActions,
             GameSideService gameSideService,
             GameLeagueTeams gameLeagueTeams,
+            NotificationService notificationService,
             LeagueRateLimiter rateLimiter,
             ApplicationEventPublisher eventPublisher) {
         this.gameService = gameService;
@@ -56,6 +59,7 @@ class GameIssueReportServiceImpl implements GameIssueReportService {
         this.gameActions = gameActions;
         this.gameSideService = gameSideService;
         this.gameLeagueTeams = gameLeagueTeams;
+        this.notificationService = notificationService;
         this.rateLimiter = rateLimiter;
         this.eventPublisher = eventPublisher;
     }
@@ -66,13 +70,17 @@ class GameIssueReportServiceImpl implements GameIssueReportService {
         if (request.note() != null && request.note().length() > MAX_NOTE_LENGTH) {
             throw new SizeException();
         }
+        UUID eventId = eventIdOf(request, principal);
+        if (notificationService.hasToldAnybodyOf(eventId)) {
+            return;
+        }
         boolean cannotPlay = request.concernType() == GameIssueConcernType.TEAM_CANNOT_PLAY;
         Game game = cannotPlay
                 ? lockGameOfTheCaptain(request.gameId(), principal)
                 : gameService.getGameStrict(request.gameId(), principal);
         rateLimiter.tryConsumeOrThrow("reportGameIssue:" + principal.id(), 1);
         eventPublisher.publishEvent(new GameIssueReportedEvent(
-                eventIdOf(request, principal),
+                eventId,
                 game.getId(),
                 game.getLeagueId(),
                 game.getGroupId(),

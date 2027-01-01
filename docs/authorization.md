@@ -561,7 +561,7 @@ In the history somebody in a block with the viewer has no name and no account. T
 | Every other kind | Whoever can read the game | The game's owner and editors, and the admins of its league or group, without those of an organization |
 
 - A person sends at most three in 24 hours, of all kinds together. A refused one does not count.
-- The same `requestId` again tells nobody a second time.
+- The same `requestId` again is a success and tells nobody a second time, even when the game has begun or is cancelled by then, or the limit is reached.
 - `GameIssueReportedNotification.team` names the team that cannot play, also across a block. The reporter and their `note` are not shown across one, whatever the kind.
 
 ---

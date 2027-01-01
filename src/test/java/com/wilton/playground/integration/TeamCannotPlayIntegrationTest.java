@@ -197,6 +197,21 @@ class TeamCannotPlayIntegrationTest extends AbstractGameRecordingIntegrationTest
         }
 
         @Test
+        void whatArrived_isSentAgainWithSuccess_afterTheThirdOfTheDay_andOnceTheGameIsOff() {
+            String third = LeagueTestFixtures.reportIssue(UUID.randomUUID(), gameId, "TEAM_CANNOT_PLAY", NOTE);
+            for (String call : List.of(cannotPlay(), cannotPlay(), third)) {
+                assertThat(mutationTypename(redsCaptain, call)).isEqualTo(SENT);
+            }
+            List<Long> told = toldWith("GAME_ISSUE_REPORTED");
+
+            assertThat(mutationTypename(redsCaptain, third)).isEqualTo(SENT);
+            MemberTestFixtures.does(admin.tester(), cancel(gameId));
+            assertThat(mutationTypename(redsCaptain, third)).isEqualTo(SENT);
+
+            assertThat(toldWith("GAME_ISSUE_REPORTED")).isEqualTo(told);
+        }
+
+        @Test
         void aNoteThatIsTooLong_isNotAccepted() {
             assertThat(mutationTypename(
                             redsCaptain, LeagueTestFixtures.reportIssue(gameId, "TEAM_CANNOT_PLAY", "x".repeat(1001))))
