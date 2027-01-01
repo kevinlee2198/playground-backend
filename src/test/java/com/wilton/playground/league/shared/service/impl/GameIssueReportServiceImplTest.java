@@ -148,7 +148,7 @@ class GameIssueReportServiceImplTest {
         }
 
         @Test
-        void theSameRequestAgain_isTheSameEvent_andThatOfAnotherPersonIsNot() {
+        void theSameRequestAgain_isTheSameEvent_andThatOfAnotherPersonOrOfAnotherKindIsNot() {
             when(gameService.getGameStrict(any(), any())).thenReturn(game(7L, null));
             ReportGameIssueRequest request =
                     new ReportGameIssueRequest(REQUEST_ID, GAME_ID, GameIssueConcernType.OTHER, null);
@@ -156,6 +156,7 @@ class GameIssueReportServiceImplTest {
             service.reportGameIssue(request, principal);
             service.reportGameIssue(request, principal);
             service.reportGameIssue(request, TestConstants.principal(43L));
+            report(GameIssueConcernType.CONDUCT, null);
 
             ArgumentCaptor<GameIssueReportedEvent> published = ArgumentCaptor.captor();
             verify(eventPublisher, atLeastOnce()).publishEvent(published.capture());
@@ -164,6 +165,7 @@ class GameIssueReportServiceImplTest {
                     .toList();
             assertThat(ids.get(1)).isEqualTo(ids.get(0));
             assertThat(ids.get(2)).isNotEqualTo(ids.get(0));
+            assertThat(ids.get(3)).isNotEqualTo(ids.get(0));
         }
     }
 

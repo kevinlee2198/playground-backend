@@ -107,7 +107,7 @@ class GameIssueReportServiceImpl implements GameIssueReportService {
     }
 
     private static UUID eventIdOf(ReportGameIssueRequest request, PlaygroundPrincipal principal) {
-        String sent = principal.id() + ":" + request.gameId() + ":" + request.requestId();
+        String sent = principal.id() + ":" + request.gameId() + ":" + request.concernType() + ":" + request.requestId();
         return UUID.nameUUIDFromBytes(sent.getBytes(StandardCharsets.UTF_8));
     }
 }
