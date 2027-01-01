@@ -166,14 +166,27 @@ class GameSeriesServiceImpl implements GameSeriesService {
         if (!permissionContext.isAllowed(principal, resource(groupId, null), PlaygroundResourceAction.LIST)) {
             return Window.from(List.of(), _ -> ScrollPosition.keyset(), false);
         }
-        Specification<GameSeries> wanted = onlyRunning
-                ? seriesTimeZones.runningInGroup(groupId, clock.instant())
-                : (root, query, cb) -> cb.equal(root.get("groupId"), groupId);
+        Specification<GameSeries> ofTheGroup = (root, query, cb) -> cb.equal(root.get("groupId"), groupId);
         return gameSeriesRepository.findBy(
-                wanted,
+                onlyRunning ? ofTheGroup.and(running(groupId)) : ofTheGroup,
                 query -> query.sortBy(scrollable.sort())
                         .limit(scrollable.limit().max())
                         .scroll(scrollable.position()));
+    }
+
+    private Specification<GameSeries> running(Long groupId) {
+        Instant now = clock.instant();
+        LocalDate earliestToday = SeriesDates.earliestTodayAnywhere(now);
+        Set<Long> endedSinceThen =
+                gameSeriesRepository
+                        .findByGroupIdAndLastDayBetween(groupId, earliestToday, earliestToday.plusDays(1))
+                        .stream()
+                        .filter(series -> seriesTimeZones.hasEnded(series, now))
+                        .map(GameSeries::getId)
+                        .collect(Collectors.toSet());
+        return (root, query, cb) -> cb.and(
+                cb.or(cb.isNull(root.get("lastDay")), cb.greaterThanOrEqualTo(root.get("lastDay"), earliestToday)),
+                cb.not(root.get("id").in(endedSinceThen)));
     }
 
     @Override

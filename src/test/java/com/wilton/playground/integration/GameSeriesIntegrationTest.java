@@ -34,6 +34,7 @@ class GameSeriesIntegrationTest extends AbstractGameRecordingIntegrationTest {
     private static final String LOS_ANGELES = "America/Los_Angeles";
     private static final String FURTHEST_EAST = "Pacific/Kiritimati";
     private static final String FURTHEST_WEST = "Pacific/Pago_Pago";
+    private static final String OLD_NAME_OF_KOLKATA = "Asia/Calcutta";
     private static final String RHYTHM = "everyWeeks days firstDay lastDay startTime durationMinutes places";
 
     @Autowired
@@ -399,6 +400,21 @@ class GameSeriesIntegrationTest extends AbstractGameRecordingIntegrationTest {
         Map<String, Object> all = seriesOfTheGroup("first: 10");
         assertThat(idsIn(all, _ -> true)).hasSize(5);
         assertThat(idsIn(all, series -> (boolean) series.get("can"))).isEqualTo(running);
+    }
+
+    @Test
+    void theRunningOnes_areFound_alsoWhereTheGroupsTimeZoneHasAnOldName() {
+        assertThat(mutationTypename(
+                        admin,
+                        "updateGroup(input: { groupId: %s, timezone: \"%s\" })"
+                                .formatted(groupId, OLD_NAME_OF_KOLKATA)))
+                .isEqualTo("UpdateGroupResponse");
+        LocalDate todayThere = LocalDate.now(ZoneId.of(OLD_NAME_OF_KOLKATA));
+        String endsToday = seriesEndingOn(todayThere, null);
+        seriesEndingOn(todayThere.minusDays(1), null);
+
+        assertThat(idsIn(seriesOfTheGroup("first: 10, onlyRunning: true"), _ -> true))
+                .containsExactly(endsToday);
     }
 
     @Test

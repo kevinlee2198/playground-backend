@@ -16,6 +16,8 @@ public interface GameSeriesRepository extends JpaRepository<GameSeries, Long>, J
 
     List<GameSeries> findByGroupIdOrderByIdAsc(Long groupId);
 
+    List<GameSeries> findByGroupIdAndLastDayBetween(Long groupId, LocalDate from, LocalDate to);
+
     Optional<GameSeries> findByIdAndGroupId(Long id, Long groupId);
 
     Optional<GameSeries> findByGroupIdAndRequestId(Long groupId, UUID requestId);
