@@ -94,7 +94,13 @@ class OneMessageForManyGamesIntegrationTest extends AbstractSeriesIntegrationTes
         assertThat(toldWith("GAME_CANCELLED")).isEmpty();
         assertThat(List.of(ann, ben, cat))
                 .allSatisfy(person -> assertThat(gamesTheyAreToldOf(person)).isEqualTo(cancelled));
-        assertThat(messagesOf(ann).getFirst()).containsEntry("newSeries", null);
+        assertThat(messagesOf(ann).getFirst())
+                .containsEntry("newSeries", null)
+                .containsEntry("season", null)
+                .containsEntry("change", null)
+                .containsEntry("toDate", null)
+                .containsEntry("reason", null)
+                .containsEntry("by", null);
     }
 
     @Test

@@ -204,7 +204,7 @@ When each operation is possible is in the table of actions below.
 | `DELETE` | Owner or admin; any status, but not a game made by a weekly series while it is planned or cancelled, nor a league's game once its result is final or it was forfeited. A planned game of a series is cancelled instead. If a started one is deleted, its date gets a new game without the answers when the series next makes its games, every night or when the series is changed, if the series' start on that date is still ahead then | `deleteGame` |
 | `START` | Owner, editor or admin, a member of its group who plays in it, or a scorekeeper of its league; the game is `SCHEDULED` | `startGame` |
 | `END` | Whoever may `START`; the game is `IN_PROGRESS` | `endGame` |
-| `CANCEL` | Whoever may `UPDATE`, by the same policy action; the game is `SCHEDULED` | `cancelGame` |
+| `CANCEL` | Whoever may `UPDATE`, by the same policy action; the game is `SCHEDULED`. Cancelling it again is a success that changes nothing and tells nobody | `cancelGame` |
 | `RESUME` | Whoever may `UPDATE`, by the same policy action; the game is `CANCELLED` and its start is ahead | `resumeGame` |
 | `FINALIZE_RESULTS` | Owner, editor or admin; the game is `COMPLETE`, was not logged after it was played and its result is not confirmed yet. `false` in a league | `finalizeGameResults` |
 | `UNFINALIZE_RESULTS` | Owner, editor or admin; the game's result is confirmed. `false` in a league | `unfinalizeGameResults` |
@@ -500,7 +500,7 @@ Only an admin of the league or of its organization plans its games. The rules ar
 | Publish a schedule for the whole season | It has at least two active teams, none of them in a division, and no coming game | `publishSchedule` |
 | Take back a division's coming games | Two of its teams have a coming game against each other | `takeBackSchedule` |
 | Take back the season's coming games | It has one, and no division has one between two of its own teams | `takeBackSchedule` |
-| Cancel several games of the season | None was started, is over or is cancelled | `cancelGames` |
+| Cancel several games of the season | None was started or is over. Cancelled ones stay as they are | `cancelGames` |
 | Move the games of one evening to another day | None was started, is over, or has a score or a number. Cancelled ones are on again | `moveGames` |
 
 ### League Teams
@@ -1265,7 +1265,7 @@ The backend uses two error channels:
 
 1. **Result unions (domain errors):** Every mutation returns a union type (e.g., `CreateDirectMessageResult = CreateDirectMessageResponse | RefusedError`). Domain errors like "not found", "invalid state", or "blocked" are returned as typed error objects in the response `data`, not in the GraphQL `errors` array. Clients should use `... on Error { message }` as a catch-all or match specific error types.
 
-2. **GraphQL errors array (infrastructure errors):** Authentication failures (`UNAUTHORIZED`) and authorization failures (`FORBIDDEN`) from Spring Security's `@PreAuthorize` checks are returned in the standard GraphQL `errors` array, with one exception: a converted mutation (one that is not in `UnconvertedMutations`) answers `RefusedError` in the result union when a signed-in caller may not do it. A caller who is not signed in still gets `UNAUTHORIZED` in the `errors` array. These indicate the user lacks the role or permission to call the mutation at all.
+2. **GraphQL errors array (infrastructure errors):** Authentication failures (`UNAUTHORIZED`) and authorization failures (`FORBIDDEN`) from Spring Security's `@PreAuthorize` checks are returned in the standard GraphQL `errors` array, with one exception: a mutation answers `RefusedError` in the result union when a signed-in caller may not do it. A caller who is not signed in still gets `UNAUTHORIZED` in the `errors` array. These indicate the user lacks the role or permission to call the mutation at all.
 
 The frontend should:
 

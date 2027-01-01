@@ -146,6 +146,21 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void aCancelledGame_isASuccessForWhoMayCancelIt_andRefusedForOthers() {
+        String gameId = createTennisGame(owner, "PUBLIC");
+        cancel(owner, gameId).path("cancelGame.__typename").entity(String.class).isEqualTo("CancelGameResponse");
+
+        cancel(owner, gameId)
+                .path("cancelGame.game.gameStatus")
+                .entity(String.class)
+                .isEqualTo("CANCELLED");
+        cancel(stranger, gameId)
+                .path("cancelGame.__typename")
+                .entity(String.class)
+                .isEqualTo("RefusedError");
+    }
+
+    @Test
     void stranger_onReadablePublicGame_isRefused() {
         String gameId = createTennisGame(owner, "PUBLIC");
 

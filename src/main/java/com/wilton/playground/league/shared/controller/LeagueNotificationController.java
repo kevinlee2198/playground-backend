@@ -179,6 +179,22 @@ class LeagueNotificationController {
                 GameSeriesGraphQLDto.class);
     }
 
+    @BatchMapping(typeName = "GamesChangedNotification", field = "season")
+    public Map<GamesChangedNotificationGraphQLDto, SeasonGraphQLDto> gamesChangedSeason(
+            List<GamesChangedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return seasons(notifications, GamesChangedNotificationGraphQLDto::getSeasonId, principal);
+    }
+
+    @BatchMapping(typeName = "GamesChangedNotification", field = "by")
+    public Map<GamesChangedNotificationGraphQLDto, PersonGraphQLDto> gamesChangedBy(
+            List<GamesChangedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        return accountsIfAny(
+                notifications, GamesChangedNotificationGraphQLDto::getActorId, principal, blockedUserContext);
+    }
+
     @BatchMapping(typeName = "MemberRemovedNotification", field = "community")
     public Map<MemberRemovedNotificationGraphQLDto, CommunityGraphQLDto> memberRemovedCommunity(
             List<MemberRemovedNotificationGraphQLDto> notifications,
@@ -237,12 +253,7 @@ class LeagueNotificationController {
     public Map<SeasonStatusChangedNotificationGraphQLDto, SeasonGraphQLDto> seasonStatusChangedSeason(
             List<SeasonStatusChangedNotificationGraphQLDto> notifications,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return aggregates(
-                notifications,
-                SeasonStatusChangedNotificationGraphQLDto::getSeasonId,
-                ids -> readableSeasons(ids, principal),
-                Season::getId,
-                SeasonGraphQLDto.class);
+        return seasons(notifications, SeasonStatusChangedNotificationGraphQLDto::getSeasonId, principal);
     }
 
     @BatchMapping(typeName = "GameScheduledNotification", field = "game")
@@ -447,6 +458,12 @@ class LeagueNotificationController {
                 ids -> groupService.findReadableByIds(ids, principal).values(),
                 Group::getId,
                 GroupGraphQLDto.class);
+    }
+
+    private <T> Map<T, SeasonGraphQLDto> seasons(
+            List<T> notifications, Function<T, Long> seasonId, PlaygroundPrincipal principal) {
+        return aggregates(
+                notifications, seasonId, ids -> readableSeasons(ids, principal), Season::getId, SeasonGraphQLDto.class);
     }
 
     private <T> Map<T, OrganizationGraphQLDto> organizations(List<T> notifications, Function<T, Long> organizationId) {

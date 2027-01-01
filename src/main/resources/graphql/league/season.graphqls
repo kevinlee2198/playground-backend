@@ -166,11 +166,6 @@ type DeleteSeasonResponse implements DeleteResponse {
   id: ID!
 }
 
-type SeasonNotFoundError implements Error {
-  message: String!
-  seasonId: ID
-}
-
 union CreateSeasonResult = CreateSeasonResponse | InputError | RefusedError
 
 union UpdateSeasonResult = UpdateSeasonResponse | InputError | RefusedError

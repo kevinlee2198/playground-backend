@@ -648,7 +648,8 @@ type Mutation {
   answer they gave.
   Everybody who is in, waits or is asked and has not answered, except who cancelled it, is told with a
   GameCancelledNotification.
-  Refused when the game is not SCHEDULED, the caller does not run it, or its League or Group is archived.
+  A game that is cancelled already stays as it is, with its own note, and nobody is told again.
+  Refused when the game was started or is over, the caller does not run it, or its League or Group is archived.
   """
   cancelGame(input: CancelGameInput!): CancelGameResult!
   """

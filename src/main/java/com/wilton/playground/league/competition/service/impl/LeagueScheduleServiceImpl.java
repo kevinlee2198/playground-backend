@@ -12,6 +12,7 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
+import com.wilton.playground.core.service.dto.GamesMoved;
 import com.wilton.playground.core.service.dto.GamesToSchedule;
 import com.wilton.playground.core.service.dto.GamesToSchedule.GameToSchedule;
 import com.wilton.playground.core.service.dto.GamesToSchedule.LineUp;
@@ -69,6 +70,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
     private final GameWriteGate gameWriteGate;
     private final LeaguePermissionContext permissionContext;
     private final OwnerArchiveGate ownerArchiveGate;
+    private final SeasonGamesNews seasonGamesNews;
 
     @Autowired
     LeagueScheduleServiceImpl(
@@ -83,7 +85,8 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
             GameCommands gameCommands,
             GameWriteGate gameWriteGate,
             LeaguePermissionContext permissionContext,
-            OwnerArchiveGate ownerArchiveGate) {
+            OwnerArchiveGate ownerArchiveGate,
+            SeasonGamesNews seasonGamesNews) {
         this.scheduledGameCreator = scheduledGameCreator;
         this.seasonSchedules = seasonSchedules;
         this.leagueRepository = leagueRepository;
@@ -96,6 +99,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
         this.gameWriteGate = gameWriteGate;
         this.permissionContext = permissionContext;
         this.ownerArchiveGate = ownerArchiveGate;
+        this.seasonGamesNews = seasonGamesNews;
     }
 
     @Override
@@ -127,6 +131,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
                                 lineUps.get(game.homeTeamId()),
                                 lineUps.get(game.awayTeamId())))
                         .toList()));
+        seasonGamesNews.published(seasonId, gameIds, principal.id());
         log.info("Season {} got a schedule of {} game(s)", seasonId, gameIds.size());
         return locked.season();
     }
@@ -142,9 +147,15 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
 
         List<LockedGame> games = gameCommands.lockOpenToTheRoster(
                 seasonGameRepository.findIdsOfGamesAhead(seasonId, divisionId, Instant.now()));
-        if (games.stream().noneMatch(game -> game.game().getGameStatus() == GameStatus.SCHEDULED)) {
+        List<Long> plannedIds = games.stream()
+                .map(LockedGame::game)
+                .filter(game -> game.getGameStatus() == GameStatus.SCHEDULED)
+                .map(Game::getId)
+                .toList();
+        if (plannedIds.isEmpty()) {
             throw new WrongStateException();
         }
+        seasonGamesNews.willBeTakenBack(seasonId, plannedIds, principal.id());
         gameCommands.deleteGames(games);
         log.info("Season {} had {} game(s) taken back", seasonId, games.size());
         return locked.season();
@@ -155,11 +166,10 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
     public Season cancelGames(List<Long> gameIds, String reason, PlaygroundPrincipal principal) {
         Counts.requireOneTo(MAX_GAMES_TO_CANCEL, gameIds.size());
         GamesOfASeason locked = lockGames(gameIds, principal);
-        gameCommands.cancel(locked.games(), reason);
-        log.info(
-                "Season {} had {} game(s) cancelled",
-                locked.season().getId(),
-                locked.games().size());
+        Long seasonId = locked.season().getId();
+        List<Game> cancelled = gameCommands.cancel(locked.games(), reason);
+        seasonGamesNews.cancelled(seasonId, cancelled, principal.id());
+        log.info("Season {} had {} game(s) cancelled", seasonId, cancelled.size());
         return locked.season();
     }
 
@@ -171,11 +181,14 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
         if (locked.games().stream().map(game -> dayOf(game.game())).distinct().count() > 1) {
             throw new WrongStateException();
         }
-        gameCommands.moveToDay(locked.games(), principal.id(), toDate);
+        Long seasonId = locked.season().getId();
+        GamesMoved moved = gameCommands.moveToDay(locked.games(), principal.id(), toDate);
+        seasonGamesNews.moved(seasonId, moved, toDate, principal.id());
         log.info(
-                "Season {} had {} game(s) moved to another day",
-                locked.season().getId(),
-                locked.games().size());
+                "Season {} had {} game(s) moved to another day, and {} on again on their own",
+                seasonId,
+                moved.toAnotherDay().size(),
+                moved.onAgain().size());
         return locked.season();
     }
 

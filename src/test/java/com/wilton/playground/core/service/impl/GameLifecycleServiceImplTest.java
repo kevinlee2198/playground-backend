@@ -477,12 +477,43 @@ class GameLifecycleServiceImplTest {
 
             lifecycleService.cancelGame(1L, null, TestConstants.principal(1L));
 
-            verifyRequiredAfterTheLocks(GameAction.CANCEL, game);
+            InOrder order = inOrder(gameWriteGate, gameActions);
+            order.verify(gameWriteGate).lockForWrite(1L);
+            order.verify(gameActions)
+                    .requirePermissionAndAskIfPossible(
+                            eq(GameQuestion.ofGame(1L, GameAction.CANCEL)),
+                            lockOf(game),
+                            eq(TestConstants.principal(1L)));
+        }
+
+        @Test
+        void aCancelledGame_keepsItsNote_andNobodyHearsOfIt() {
+            Game game = createGame(1L, 1L, GameStatus.SCHEDULED);
+            game.cancel("rain");
+            when(gameWriteGate.lockForWrite(1L)).thenReturn(Optional.of(locked(game)));
+
+            Game result = lifecycleService.cancelGame(1L, "snow", TestConstants.principal(1L));
+
+            assertThat(result.getCancelNote()).isEqualTo("rain");
+            verify(gameRepository, never()).save(any());
+            verifyNoInteractions(applicationEventPublisher, gameEventPublisher);
+        }
+
+        @Test
+        void aGameThatIsNeitherPlannedNorCancelled_isRefused() {
+            when(gameWriteGate.lockForWrite(1L))
+                    .thenReturn(Optional.of(locked(createGame(1L, 1L, GameStatus.IN_PROGRESS))));
+
+            assertThatThrownBy(() -> lifecycleService.cancelGame(1L, null, TestConstants.principal(1L)))
+                    .isInstanceOf(WrongStateException.class);
         }
 
         @Test
         void cancel_readOnly_throwsGameReadOnly_nothingSavedNothingPublished() {
             Game game = readOnlyLeagueGame(1L, GameStatus.SCHEDULED);
+            doThrow(new GameReadOnlyException())
+                    .when(gameActions)
+                    .requirePermissionAndAskIfPossible(any(), any(), any());
 
             assertReadOnly(() -> lifecycleService.cancelGame(1L, "rain", TestConstants.principal(1L)));
             assertThat(game.getGameStatus()).isEqualTo(GameStatus.SCHEDULED);
@@ -493,6 +524,8 @@ class GameLifecycleServiceImplTest {
         private Game scheduledGame() {
             Game game = createGame(1L, 1L, GameStatus.SCHEDULED);
             when(gameWriteGate.lockForWrite(1L)).thenReturn(Optional.of(locked(game)));
+            when(gameActions.requirePermissionAndAskIfPossible(any(), any(), any()))
+                    .thenReturn(true);
             when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
             return game;
         }

@@ -7,6 +7,7 @@ import com.wilton.playground.core.service.dto.event.GameResultReopenedEvent;
 import com.wilton.playground.core.service.dto.event.GameResultReportedEvent;
 import com.wilton.playground.league.competition.event.GameScheduledEvent;
 import com.wilton.playground.league.competition.event.LeagueArchivedEvent;
+import com.wilton.playground.league.competition.event.SeasonGamesChangedEvent;
 import com.wilton.playground.league.competition.event.SeasonStatusChangedEvent;
 import com.wilton.playground.league.competition.event.TeamPlayerChanged;
 import com.wilton.playground.league.competition.event.TeamPlayerChanged.Change;
@@ -182,6 +183,26 @@ class LeagueNotificationFanoutListener {
                                 "seasonId", event.seasonId(),
                                 "previousStatus", event.previousStatus().name(),
                                 "newStatus", event.newStatus().name())));
+    }
+
+    @ApplicationModuleListener
+    public void on(SeasonGamesChangedEvent event) {
+        Map<String, Object> shared = withActor("seasonId", event.seasonId(), event.changedById());
+        shared.put("change", event.change().name());
+        if (event.reason() != null) {
+            shared.put("reason", event.reason());
+        }
+        if (event.toDate() != null) {
+            shared.put("toDate", event.toDate().toString());
+        }
+        List<CreateNotificationRequest> requests = new ArrayList<>();
+        event.gameIdsByUserId().forEach((userId, gameIds) -> {
+            Map<String, Object> tokens = new HashMap<>(shared);
+            tokens.put("gameIds", gameIds);
+            requests.add(
+                    new CreateNotificationRequest(event.eventId(), NotificationTemplate.GAMES_CHANGED, userId, tokens));
+        });
+        publish("games of season " + event.seasonId(), requests);
     }
 
     @ApplicationModuleListener

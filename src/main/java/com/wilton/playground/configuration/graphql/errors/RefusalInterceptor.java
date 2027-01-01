@@ -25,7 +25,7 @@ class RefusalInterceptor implements MethodInterceptor {
     @Override
     public Object invoke(MethodInvocation invocation) throws Throwable {
         Method handler = invocation.getMethod();
-        if (handler.getReturnType() != Object.class || UnconvertedMutations.NAMES.contains(handler.getName())) {
+        if (handler.getReturnType() != Object.class) {
             return invocation.proceed();
         }
         try {

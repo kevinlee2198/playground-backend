@@ -101,7 +101,10 @@ abstract class AbstractSeriesIntegrationTest extends AbstractGameRecordingIntegr
                 .tester()
                 .document("""
                         query { notifications(first: 50) { edges { node {
-                          __typename ... on GamesChangedNotification { group { id } games { id } newSeries { id } }
+                          __typename ... on GamesChangedNotification {
+                            group { id } games { id } newSeries { id }
+                            season { id } change toDate reason by { name }
+                          }
                         } } } }""")
                 .execute()
                 .path("notifications.edges[*].node")

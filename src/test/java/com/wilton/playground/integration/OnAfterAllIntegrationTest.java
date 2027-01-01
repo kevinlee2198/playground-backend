@@ -121,7 +121,7 @@ class OnAfterAllIntegrationTest extends AbstractSeriesIntegrationTest {
                 () -> mutationTypename(admin, cancel(gameId, "Rain")),
                 () -> mutationTypename(other, cancel(gameId, "Snow")));
 
-        assertThat(answers).containsExactly("CancelGameResponse", "RefusedError");
+        assertThat(answers).containsExactly("CancelGameResponse", "CancelGameResponse");
         assertThat(statusAndNote(gameId)).isEqualTo(statusAndNote("CANCELLED", "Rain"));
         assertThat(toldWith("GAME_CANCELLED")).containsExactlyElementsOf(ids(ann, ben, cat, other));
     }

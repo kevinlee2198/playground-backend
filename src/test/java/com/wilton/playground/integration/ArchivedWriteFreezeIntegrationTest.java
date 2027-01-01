@@ -100,7 +100,7 @@ class ArchivedWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         String archivedAnswer = createScheduledGame(stranger, archivedSeasonId);
         String activeAnswer = createScheduledGame(stranger, activeSeasonId);
 
-        assertThat(activeAnswer).isEqualTo("SeasonNotFoundError");
+        assertThat(activeAnswer).isEqualTo(REFUSED);
         assertThat(archivedAnswer).isEqualTo(activeAnswer);
     }
 
