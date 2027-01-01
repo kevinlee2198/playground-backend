@@ -217,6 +217,42 @@ class ThatsMeIntegrationTest extends AbstractGameRecordingIntegrationTest {
             assertThat(onTeam(homeTeamId)).containsExactlyInAnyOrder("captain", "me");
         }
 
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void iTakeTheName_whileItIsGivenBack(boolean iAmFirst) throws Exception {
+            Callable<String> take = () -> claim(me, sam);
+            Callable<String> giveBack = () -> release(admin, sam);
+
+            List<String> answers = iAmFirst ? inQueue(leagueId, take, giveBack) : inQueue(leagueId, giveBack, take);
+
+            assertThat(answers)
+                    .containsExactlyElementsOf(iAmFirst ? List.of(CLAIMED, RELEASED) : List.of(RELEASED, CLAIMED));
+            assertThat(onTeam(homeTeamId))
+                    .containsExactlyInAnyOrderElementsOf(
+                            iAmFirst ? List.of("captain", "me", "Sam") : List.of("captain", "me"));
+        }
+
+        @ParameterizedTest
+        @CsvSource({"true, true", "true, false", "false, true", "false, false"})
+        void iTakeTheName_whileAnOrganizerRemovesOneOfUs(boolean itIsSam, boolean iAmFirst) throws Exception {
+            String removal = MemberTestFixtures.remove(itIsSam ? sam : memberId(me));
+            Callable<String> take = () -> claim(me, sam);
+            Callable<String> remove = () -> mutationTypename(admin, removal);
+
+            List<String> answers = iAmFirst ? inQueue(leagueId, take, remove) : inQueue(leagueId, remove, take);
+
+            assertThat(answers)
+                    .containsExactlyElementsOf(
+                            iAmFirst
+                                    ? List.of(CLAIMED, itIsSam ? REFUSED : "RemoveMemberResponse")
+                                    : List.of("RemoveMemberResponse", REFUSED));
+            assertThat(onTeam(homeTeamId))
+                    .containsExactlyInAnyOrderElementsOf(
+                            itIsSam == iAmFirst
+                                    ? iAmFirst ? List.of("captain", "me") : List.of("captain", "Sam")
+                                    : List.of("captain"));
+        }
+
         @Test
         void takingItTwice_andGivingItBackTwice_changesNothingMore() {
             assertThat(claim(me, sam)).isEqualTo(CLAIMED);
@@ -685,6 +721,30 @@ class ThatsMeIntegrationTest extends AbstractGameRecordingIntegrationTest {
             assertThat(rosters.accountOrNullOnEachSinglesSide(Long.valueOf(gameId)))
                     .containsExactlyElementsOf(
                             iPlay ? List.of(me.id(), somebodyElse.id()) : List.of(somebodyElse.id()));
+        }
+
+        @Test
+        void aPlayedGameTakenOutOfTheGroup_isSeenOnlyWhileIHaveTheName() {
+            String gameId = gameWithSam(4);
+            rosters.letTheStartPass(gameId);
+            jdbcTemplate.update("update game set group_id = null where id = ?", Long.valueOf(gameId));
+            assertThat(gameIds(me, "myGames: true")).isEmpty();
+            assertThat(sees(me, gameId)).isFalse();
+
+            assertThat(claim(me, sam)).isEqualTo(CLAIMED);
+            assertThat(sees(me, gameId)).isTrue();
+
+            assertThat(release(admin, sam)).isEqualTo(RELEASED);
+            assertThat(sees(me, gameId)).isFalse();
+        }
+
+        private static boolean sees(Account viewer, String gameId) {
+            return viewer.tester()
+                    .document("{ game(id: %s) { id } }".formatted(gameId))
+                    .execute()
+                    .returnResponse()
+                    .getErrors()
+                    .isEmpty();
         }
 
         @Test
