@@ -249,14 +249,33 @@ class GroupAndFeedGamesVisibilityIntegrationTest extends AbstractGameRecordingIn
         }
 
         @Test
-        void aFollowerInABlockWithTheOwner_opensTheOwnersGames_butDoesNotGetThemInTheFeed() {
+        void aFollowerInABlockWithTheOwner_opensTheOwnersGames_butGetsOnlyThoseOfTheirGroupInTheFeed() {
             Account reader = account("game-reads-reader");
             followUser(reader.tester(), followed.id());
             involve(reader, FeedViewer.GROUP_MEMBER);
             block(owner, reader);
 
             assertThat(opened(reader.tester(), games)).isEqualTo(FeedViewer.GROUP_MEMBER.opens);
-            assertThat(namesOf(feed(reader), games)).containsExactly(FeedGame.LOGGED_WITH_A_LINK);
+            assertThat(namesOf(feed(reader), games))
+                    .containsExactlyInAnyOrder(FeedGame.LOGGED_WITH_A_LINK, FeedGame.PRIVATE_IN_A_GROUP);
+        }
+
+        @Test
+        void aGameAddedToAGroup_bySomebodyInABlockWithAMember_isInTheMembersFeed() {
+            Account reader = account("game-reads-reader");
+            followUser(reader.tester(), followed.id());
+            involve(reader, FeedViewer.GROUP_MEMBER);
+            block(owner, reader);
+            String added = loggedGameId(logGameRaw(
+                    owner,
+                    input(
+                            TENNIS_SINGLES,
+                            yesterdayInChicago(),
+                            side(owner, me(), null),
+                            side(owner, player(followed), null),
+                            "groupId: " + groupId)));
+
+            assertThat(feed(reader)).contains(added);
         }
 
         @Test

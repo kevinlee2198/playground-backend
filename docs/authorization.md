@@ -847,20 +847,20 @@ This section documents the **exact behavior** for every query and nested field w
 
 **`games(filter, sort, ...)`** — Game list query
 
-- **Behavior:** **Games of a blocked owner are left out**, whoever blocked whom, except games the viewer plays in. Games that only have blocked users as players still appear.
+- **Behavior:** **Games of a blocked owner are left out**, whoever blocked whom, except games the viewer plays in, waits for or has said they can't come to, and games of a group the viewer is a member of. An invitation alone is no exception. Games that only have blocked users as players still appear.
 - The `userId` filter returns no games unless that user's game list is visible to the viewer (`User.gameHistoryVisible`).
 
 **`placeSearch(input)`** — Places by name or address
 
-- **Behavior:** **Games of a blocked owner do not count for a venue**, as in `games(...)`. It is not offered by its name when every game there has a blocked owner, whoever blocked whom, unless the viewer plays in one of them. The map may still find the place itself.
+- **Behavior:** **Games of a blocked owner do not count for a venue**, as in `games(...)`. It is not offered by its name when every game there has a blocked owner, whoever blocked whom, unless one of them is an exception named there. The map may still find the place itself.
 
 **`Venue.sports`** — What is played at a venue
 
-- **Behavior:** **Counts only games that `games(...)` shows the viewer.** A sport is not listed when every game of it there has a blocked owner, whoever blocked whom, unless the viewer plays in one of them. `venue(id)` itself is always visible.
+- **Behavior:** **Counts only games that `games(...)` shows the viewer.** A sport is not listed when every game of it there has a blocked owner, whoever blocked whom, unless one of them is an exception named there. `venue(id)` itself is always visible.
 
 **`followingActivityFeed`** — Activity feed
 
-- **Behavior:** **Games of a blocked owner are left out**, and so are games whose result a blocked user entered after they were played, except games the viewer plays in. `game(id)` still opens the ones left out for whoever may read them. Games that only have blocked users as players still appear.
+- **Behavior:** **Games of a blocked owner are left out**, and so are games whose result a blocked user entered after they were played, except games the viewer plays in and games of a group the viewer is a member of. `game(id)` still opens the ones left out for whoever may read them. Games that only have blocked users as players still appear.
 
 **`Season.games`, `Group.games` and the calendar feeds** — The games of one season, league or group
 
@@ -1002,10 +1002,10 @@ The `id` belongs to this place in this one game and is not an account id. Whoeve
 | `user(id)` / `user(username)`   | **Hidden** — `NOT_FOUND` for blocked users, the same as for a missing one. **Partial** — returns partial User with restricted fields nulled for PRIVATE profiles when viewer is not a follower (see [Profile Visibility](#profile-visibility)) |
 | `searchUsers`                   | **Hidden** — blocked users excluded from results. **Partial** — PRIVATE profile users appear with restricted fields nulled (see [Profile Visibility](#profile-visibility))                                         |
 | `game(id)`                      | **Unaffected** — always returns the game                                                                                                                                                                           |
-| `games(...)`                    | **Hidden** — games of a blocked owner left out, unless the viewer plays in them                                                                                                                                    |
-| `placeSearch(input)`            | **Hidden** — a venue is not offered by its name when all its games have a blocked owner, unless the viewer plays in one                                                                                             |
-| `Venue.sports`                  | **Hidden** — a sport is not listed when all its games at the venue have a blocked owner, unless the viewer plays in one                                                                                             |
-| `followingActivityFeed`         | **Hidden** — games left out when their owner, or whoever entered the result afterwards, is blocked, unless the viewer plays in them                                                                                 |
+| `games(...)`                    | **Hidden** — games of a blocked owner left out, unless the viewer plays in them, waits for them, has said they can't come or is a member of their group                                                            |
+| `placeSearch(input)`            | **Hidden** — a venue is not offered by its name when all its games have a blocked owner, with the exceptions of `games(...)`                                                                                        |
+| `Venue.sports`                  | **Hidden** — a sport is not listed when all its games at the venue have a blocked owner, with the exceptions of `games(...)`                                                                                        |
+| `followingActivityFeed`         | **Hidden** — games left out when their owner, or whoever entered the result afterwards, is blocked, unless the viewer plays in them or is a member of their group                                                   |
 | `GameSide.athletes`             | **Anonymized** — a blocked athlete stays in the list, last, without a name and an account                                                                                                                          |
 | `Game.media`                    | **Hidden** — blocked users' media excluded                                                                                                                                                                         |
 | Statistics queries (all sports) | **Anonymized** — every row stays, a blocked athlete's without a name and an account; a `userIds` filter finds nothing for them                                                                                     |
