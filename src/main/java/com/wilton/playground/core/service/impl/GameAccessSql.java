@@ -12,6 +12,7 @@ import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.core.domain.GameAudience;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.security.GameVisibilityAttributeMaps;
+import com.wilton.playground.core.service.GameCommunityAccessLookup;
 import dev.cerbos.sdk.PlanResourcesResult;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
@@ -90,15 +91,18 @@ class GameAccessSql {
 
     private final PermissionService permissionService;
     private final GamePermissionPrincipals gamePermissionPrincipals;
+    private final GameCommunityAccessLookup communityAccessLookup;
     private final EntityManager entityManager;
 
     @Autowired
     GameAccessSql(
             PermissionService permissionService,
             GamePermissionPrincipals gamePermissionPrincipals,
+            GameCommunityAccessLookup communityAccessLookup,
             EntityManager entityManager) {
         this.permissionService = permissionService;
         this.gamePermissionPrincipals = gamePermissionPrincipals;
+        this.communityAccessLookup = communityAccessLookup;
         this.entityManager = entityManager;
     }
 
@@ -110,6 +114,9 @@ class GameAccessSql {
         SqlFragment readable = readableBy(principal).condition();
         SqlFragment outsideBlocks = GameQueryBuilder.outsideBlocks(
                 principal == null ? null : principal.id(),
+                principal == null
+                        ? Set.of()
+                        : communityAccessLookup.load(principal).memberGroupIds(),
                 BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds());
         Map<String, Object> parameters = new HashMap<>(readable.parameters());
         parameters.putAll(outsideBlocks.parameters());
