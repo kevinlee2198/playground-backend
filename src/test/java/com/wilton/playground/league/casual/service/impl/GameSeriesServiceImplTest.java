@@ -189,7 +189,8 @@ class GameSeriesServiceImplTest {
                 90,
                 12,
                 REC_CENTER,
-                BASKETBALL_DEFAULTS);
+                BASKETBALL_DEFAULTS,
+                null);
     }
 
     private static CreateGameSeriesRequest validCreateRequest() {

@@ -26,5 +26,6 @@ public record CreateGameSeriesInputGraphQLDto(
         Integer places,
         @Valid PlaceInputGraphQLDto place,
         @Size(max = 50) String court,
-        GameSportInputGraphQLDto gameDefaults)
+        GameSportInputGraphQLDto gameDefaults,
+        ReplacedGameSeriesInputGraphQLDto replaces)
         implements HasPlaceInput {}

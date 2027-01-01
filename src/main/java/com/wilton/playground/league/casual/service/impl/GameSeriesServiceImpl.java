@@ -22,10 +22,12 @@ import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.casual.service.GameSeriesService;
 import com.wilton.playground.league.casual.service.SeriesGames;
 import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
+import com.wilton.playground.league.casual.service.dto.ReplacedGameSeries;
 import com.wilton.playground.league.casual.service.dto.SeriesDate;
 import com.wilton.playground.league.casual.service.dto.UpdateGameSeriesRequest;
 import com.wilton.playground.league.exception.DateHasItsGameException;
 import com.wilton.playground.league.exception.GameSeriesEndedException;
+import com.wilton.playground.league.exception.GameSeriesNotFoundException;
 import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.InsufficientGroupRoleException;
 import com.wilton.playground.league.shared.domain.OwnerType;
@@ -248,6 +250,9 @@ class GameSeriesServiceImpl implements GameSeriesService {
                 || (request.lastDay() != null && request.lastDay().isBefore(request.firstDay()))) {
             throw new InputNotAcceptedException();
         }
+        if (request.replaces() != null) {
+            endInGroup(groupId, request.replaces(), principal);
+        }
 
         GameSeries series = new GameSeries();
         series.setRequestId(request.requestId());
@@ -267,6 +272,15 @@ class GameSeriesServiceImpl implements GameSeriesService {
         log.debug("GameSeries {} created in group {}", saved.getId(), groupId);
         seriesGames.makeAhead(saved.getId());
         return saved;
+    }
+
+    private void endInGroup(Long groupId, ReplacedGameSeries replaced, PlaygroundPrincipal principal) {
+        Long seriesId = replaced.seriesId();
+        gameSeriesRepository
+                .findGroupIdById(seriesId)
+                .filter(groupId::equals)
+                .orElseThrow(() -> new GameSeriesNotFoundException(seriesId));
+        endGameSeries(seriesId, replaced.lastDay(), principal);
     }
 
     @Override

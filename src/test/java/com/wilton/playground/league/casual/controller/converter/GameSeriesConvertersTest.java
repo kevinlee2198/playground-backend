@@ -58,7 +58,8 @@ class GameSeriesConvertersTest {
                             90,
                             12,
                             new Place("Rec Center", null, null, "Court 3"),
-                            BASKETBALL));
+                            BASKETBALL,
+                            null));
         }
 
         @Test
@@ -81,7 +82,8 @@ class GameSeriesConvertersTest {
                             12,
                             place,
                             court,
-                            BASKETBALL_INPUT));
+                            BASKETBALL_INPUT,
+                            null));
         }
     }
 
