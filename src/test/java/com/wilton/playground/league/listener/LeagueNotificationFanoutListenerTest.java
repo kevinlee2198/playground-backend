@@ -280,7 +280,7 @@ class LeagueNotificationFanoutListenerTest {
             listener.on(new GameResultReportedEvent(GAME_ID, LEAGUE_ID, 7L, SIDE_ID, false));
 
             assertPublished(
-                    NotificationTemplate.GAME_RESULT_REPORTED, Map.of(8L,Map.of("gameId", GAME_ID, "reporterId", 7L)));
+                    NotificationTemplate.GAME_RESULT_REPORTED, Map.of(8L, Map.of("gameId", GAME_ID, "reporterId", 7L)));
         }
 
         @Test
