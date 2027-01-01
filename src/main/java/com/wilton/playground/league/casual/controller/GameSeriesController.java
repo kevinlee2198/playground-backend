@@ -185,6 +185,19 @@ class GameSeriesController {
         return result;
     }
 
+    @BatchMapping(typeName = "GameSeries", field = "timeZone")
+    public Map<GameSeriesGraphQLDto, String> seriesTimeZone(List<GameSeriesGraphQLDto> sources) {
+        Map<GameSeriesGraphQLDto, GroupGraphQLDto> groupsOfThoseWithoutTheirOwn = seriesGroup(sources.stream()
+                .filter(series -> series.getPlaceTimeZone() == null)
+                .toList());
+        Map<GameSeriesGraphQLDto, String> result = new HashMap<>();
+        for (GameSeriesGraphQLDto series : sources) {
+            GroupGraphQLDto group = groupsOfThoseWithoutTheirOwn.get(series);
+            result.put(series, group == null ? series.getPlaceTimeZone() : group.getTimezone());
+        }
+        return result;
+    }
+
     @BatchMapping(typeName = "GameSeries", field = "place")
     public Map<GameSeriesGraphQLDto, PlaceGraphQLDto> seriesPlace(List<GameSeriesGraphQLDto> sources) {
         Map<Place, PlaceDetails> details = venues.detailsOf(

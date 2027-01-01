@@ -15,9 +15,11 @@ type GameSeries implements Node {
   """No game is after this day, a date in the series' time zone. Null while no end is set."""
   lastDay: Date
   """
-  Clock time in the series' time zone: the one at its place, or the group's when the place has no coordinates. It stays
-  the same when the clocks change and when the series' time zone does.
+  IANA time zone in which the series counts its days, e.g. "America/New_York": the one at its place, or the group's when
+  there is no place or it has no coordinates.
   """
+  timeZone: String!
+  """Clock time in timeZone. It stays the same when the clocks change and when timeZone does."""
   startTime: LocalTime!
   durationMinutes: PositiveInt!
   """How many people can be in each game. Null for no limit."""
@@ -121,7 +123,11 @@ input CreateGameSeriesInput {
   court: String
   """The series' sport, and the settings of its games. The sport cannot be changed later."""
   gameDefaults: GameSportInput!
-  """The series of the same Group that this one takes over from. Omit for a series beside the others."""
+  """
+  The series of the same Group that this one takes over from. Omit for a series beside the others. Its skipDates after
+  its last day, and those from this one's firstDay on, are skipped in this one too, also where this one has no game
+  anyway.
+  """
   replaces: ReplacedGameSeriesInput
 }
 

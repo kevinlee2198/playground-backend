@@ -21,6 +21,7 @@ public class GameSeriesToGameSeriesGraphQLDto implements Converter<GameSeries, G
         destination.setDurationMinutes(source.getDurationMinutes());
         destination.setPlaces(source.getPlaces());
         destination.setPlace(source.getPlace());
+        destination.setPlaceTimeZone(source.getTimeZone());
         destination.setSportType(source.getSportType());
         destination.setGameDefaults(source.getGameDefaults());
         destination.setSkipDates(List.of(source.getSkipDates()));
