@@ -51,14 +51,16 @@ extend type Mutation {
   disputeGameResult(input: DisputeGameResultInput!): DisputeGameResultResult!
   """
   Takes back the score that waits (GameAction.WITHDRAW_RESULT). When it is gone already, this changes nothing.
-  Refused when the result is confirmed or a forfeit, the caller may not take it back, or its League is archived.
+  Refused when the result is confirmed or a forfeit, the game is being played or cancelled or has a score that nobody
+  sent, the caller may not take it back, or its League is archived.
   """
   withdrawGameResult(input: WithdrawGameResultInput!): WithdrawGameResultResult!
   """
   Takes a waiting or confirmed score, or a forfeit, away (GameAction.REOPEN_RESULT), so that the game can get a new
   result. Both captains are told the reason, and while the game is still ahead everybody who plays in it too.
   When the game has no result and no score, this changes nothing and nobody is told.
-  Refused when the game is being played or cancelled, the caller may not reopen it, or its League is archived.
+  Refused when the game is being played or cancelled or has a score that nobody sent, the caller may not reopen it, or
+  its League is archived.
   """
   reopenGameResult(input: ReopenGameResultInput!): ReopenGameResultResult!
   """

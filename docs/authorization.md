@@ -533,7 +533,7 @@ A scorekeeper "has nothing to do with the game" when they are on the roster of n
 - Another score from the other team is an objection too: it takes the place of the one that waited, and waits itself. The same score from the captain of the other team confirms it.
 - After an objection the admins are told about the next score as well.
 - Once a result is confirmed, only an admin changes it: they send the right score, or reopen the result.
-- **Already so is a success.** Confirming the score that counts already, reopening a game without a result or a score, and the same forfeit again change nothing and tell nobody, for whoever may do it. So does taking back when nothing waits any more, for whoever may send a score. `Game.can` says `false` for all of these. Another score or another forfeit than the one that counts is refused.
+- **Already so is a success.** Confirming the score that counts already, reopening a game without a result or a score, and the same forfeit again change nothing and tell nobody, for whoever may do it. So does taking back when nothing waits any more, for whoever may send a score. Taking back and reopening are refused while the game is being played, when it is cancelled, and when it ended with a score that nobody sent. `Game.can` says `false` for all of these. Another score or another forfeit than the one that counts is refused.
 - A forfeit is told to everybody in the line-up and to both captains. When it is reopened while the game is still ahead, the same people are told; any other reopening is told to the captains only.
 - One person sends or objects at most ten times a day in one game.
 
