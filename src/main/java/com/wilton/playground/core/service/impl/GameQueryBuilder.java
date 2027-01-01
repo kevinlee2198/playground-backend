@@ -59,12 +59,12 @@ final class GameQueryBuilder {
                 + " WHERE gp.game_id = g.id AND p.user_id = :" + userIdParameter + condition + ")";
     }
 
-    private static SqlFragment orAskedAsAMember(String hasAPlace, Set<Long> viewerGroupIds) {
+    private static SqlFragment orAskedAsAMember(String inPerson, Set<Long> viewerGroupIds) {
         if (CollectionUtils.isEmpty(viewerGroupIds)) {
-            return new SqlFragment(hasAPlace, Map.of());
+            return new SqlFragment(inPerson, Map.of());
         }
         return new SqlFragment(
-                "(" + hasAPlace + " OR (g.group_id IN (:viewerGroupIds) AND NOT " + hasAPlace("viewerUserId") + "))",
+                "(" + inPerson + " OR (g.group_id IN (:viewerGroupIds) AND NOT " + hasAPlace("viewerUserId") + "))",
                 Map.of("viewerGroupIds", viewerGroupIds));
     }
 
@@ -216,13 +216,7 @@ final class GameQueryBuilder {
             parameters.putAll(outsideBlocks.parameters());
         }
 
-        boolean personScoped = request.getViewerUserId() != null
-                && (Boolean.TRUE.equals(request.getOrganizedByMe())
-                        || request.getUserId() != null
-                        || Boolean.TRUE.equals(request.getNotAnsweredByMe())
-                        || Boolean.TRUE.equals(request.getMyGames())
-                        || Boolean.TRUE.equals(request.getExpectsMe())
-                        || resultWaits != null);
+        boolean personScoped = needsViewer || (request.getViewerUserId() != null && request.getUserId() != null);
         if (!personScoped) {
             whereClauses.add(request.getVenueId() == null ? FOR_EVERYBODY : PLANNED);
         }

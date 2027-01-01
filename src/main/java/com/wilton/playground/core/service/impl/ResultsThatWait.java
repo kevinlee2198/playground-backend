@@ -8,8 +8,10 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * The games {@code g} whose result waits for the person {@code :viewerUserId}. It reads the facts that the policy of
- * {@code game_result} decides on, so a change of who may send or confirm a score changes this too.
+ * The games {@code g} whose result waits for the person {@code :viewerUserId}. Who on a roster may send or confirm a
+ * score repeats the rules {@code report} and {@code confirm} of {@code game_result.yaml}, because
+ * {@code SqlQueryPlanAdapter} does not translate their {@code exists} over the teams.
+ * {@code ResultsThatWaitIntegrationTest} compares the two.
  */
 final class ResultsThatWait {
 
@@ -48,10 +50,11 @@ final class ResultsThatWait {
         String runs = "(" + runByThem.sql() + ")";
         String elsewhere = "g.season_id IS NULL AND g.game_status <> 'COMPLETE' AND " + runs;
         String toSend = NOTHING_SENT + " AND " + VIEWER_IS_ON_A_ROSTER;
+        String toConfirm = "r.reported_at IS NOT NULL AND (" + VIEWER_MAY_CONFIRM_AS_A_CAPTAIN + " OR " + runs + " AND "
+                + NO_CAPTAIN_MAY_CONFIRM + ")";
+        String toSettle = "r.objected_at IS NOT NULL AND " + runs;
         String toConfirmOrSettle = "EXISTS (SELECT 1 FROM game_result r WHERE r.id = g.id AND r.confirmed_at IS NULL"
-                + " AND (r.reported_at IS NOT NULL AND (" + VIEWER_MAY_CONFIRM_AS_A_CAPTAIN
-                + " OR " + runs + " AND " + NO_CAPTAIN_MAY_CONFIRM + ")"
-                + " OR r.objected_at IS NOT NULL AND " + runs + "))";
+                + " AND (" + toConfirm + " OR " + toSettle + "))";
         Map<String, Object> parameters = new HashMap<>(runByThem.parameters());
         parameters.put("now", now);
         parameters.put("resultsSince", now.minus(REMINDED_FOR));
