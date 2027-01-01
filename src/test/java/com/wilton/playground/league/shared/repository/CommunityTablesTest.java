@@ -81,6 +81,25 @@ class CommunityTablesTest extends AbstractDataJpaTest {
                 "insert into season (league_id, name) values (%d, '%s')".formatted(leagueId, name));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"LEAGUE", "GROUP"})
+    void theNameOfALeagueAndAGroup_hasAtMostSixtyCharacters_andThatOfAnOrganizationMayHaveMore(String kind) {
+        String insert = "insert into community (kind, name, created_by_id) values ('%s', repeat('x', %d), %d)";
+        jdbc.update(insert.formatted(kind, 60, creatorId));
+        jdbc.update(insert.formatted("ORGANIZATION", 61, creatorId));
+
+        assertRefused("community_name_length", insert.formatted(kind, 61, creatorId));
+    }
+
+    @Test
+    void theNameOfASeason_hasAtMostSixtyCharacters() {
+        Long leagueId = new CommunityRows(jdbc).league(organizationId, creatorId, "Hoops");
+        String insert = "insert into season (league_id, name) values (%d, repeat('x', %d))";
+        jdbc.update(insert.formatted(leagueId, 60));
+
+        assertRefused("season_name_length", insert.formatted(leagueId, 61));
+    }
+
     @Test
     void theIdOfAGroup_isNeitherALeagueNorAnOrganization_alsoOnceTheGroupIsLoaded() {
         assertThat(leagueRepository.findById(groupId)).isEmpty();
