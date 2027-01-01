@@ -11,12 +11,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * What the score of a game {@code g} waits for from the person {@code :viewerUserId}. Who on a roster may send or
- * confirm a score repeats the rules {@code report} and {@code confirm} of {@code game_result.yaml}, because
- * {@code SqlQueryPlanAdapter} does not translate their {@code exists} over the teams.
- * {@code ResultsThatWaitIntegrationTest} compares the two.
- */
 final class ResultsThatWait {
 
     private static final Duration REMINDED_FOR = Duration.ofDays(14);
