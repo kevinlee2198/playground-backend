@@ -817,7 +817,8 @@ input GameFilterInput {
   DESC, for the newest first. Not a cancelled game, and not one of an archived League or Group.
   - In a League, no score was sent, and the viewer is on the roster of one of the teams.
   - In a League, a team sent a score, and the viewer may confirm it as the other team's captain.
-  - In a League the viewer runs, a score was disputed, or a team sent one that no captain may confirm.
+  - In a League the viewer runs, a score was disputed, a team sent one that no captain may confirm, or none was sent and
+    nobody on the rosters of the two teams has an account.
   - Elsewhere, the viewer runs the game, and it has begun and was not ended.
   Somebody who could act too, while another person's turn is next, does not get the game here. A visitor gets no games.
   """

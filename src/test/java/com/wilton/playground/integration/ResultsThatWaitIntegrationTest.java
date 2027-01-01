@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.graphql.test.tester.GraphQlTester;
 
 class ResultsThatWaitIntegrationTest extends AbstractGameRecordingIntegrationTest {
@@ -226,12 +227,12 @@ class ResultsThatWaitIntegrationTest extends AbstractGameRecordingIntegrationTes
 
         @Test
         void twenty_costAsManyReadsAsOne() {
-            long forOne = readsOfTheList(1);
+            long forOne = readsOfTheList("redsPlayer", 1);
             for (int more = 0; more < 19; more++) {
                 aGameThatHasBegun();
             }
 
-            assertThat(readsOfTheList(20)).isEqualTo(forOne);
+            assertThat(readsOfTheList("redsPlayer", 20)).isEqualTo(forOne);
         }
 
         @Test
@@ -272,6 +273,79 @@ class ResultsThatWaitIntegrationTest extends AbstractGameRecordingIntegrationTes
                     .containsExactly(gameId);
         }
 
+        @Nested
+        class WhenNobodyOfEitherTeamHasAnAccount {
+
+            private String greensId;
+            private String greysId;
+
+            @BeforeEach
+            void aGameOfTwoTeamsOfTypedNames() {
+                greensId = aTeamOfTypedNames("Greens");
+                greysId = aTeamOfTypedNames("Greys");
+                gameId = aGameOfTheirs();
+            }
+
+            @ParameterizedTest
+            @ValueSource(strings = {"REGULAR", "FRIENDLY"})
+            void itWaitsForEveryAdmin(String kind) {
+                change("admin", "updateGame(input: { id: %s, kind: %s })".formatted(gameId, kind));
+
+                assertWaitsFor("admin, adminOfTheReds");
+            }
+
+            @Test
+            void aStandInWithAnAccount_cannotSendIt_soItStillWaitsForTheAdmins() {
+                change(
+                        "admin",
+                        addToTeam(
+                                gameId,
+                                leagues.sideId(gameId, "Greens"),
+                                person("stranger").id()));
+
+                assertWaitsFor("admin, adminOfTheReds");
+            }
+
+            @Test
+            void onePlayerWithAnAccount_isAskedInsteadOfTheAdmins() {
+                playsFor("redsPlayer", greysId);
+
+                assertWaitsFor("redsPlayer");
+            }
+
+            @Test
+            void twoWeeksLater_orInAnArchivedLeague_itWaitsForNobody() {
+                rosters.startIn(gameId, Duration.ofDays(-15));
+                assertThat(peopleItWaitsFor()).isEmpty();
+
+                rosters.startIn(gameId, Duration.ofDays(-13));
+                assertThat(peopleItWaitsFor()).containsExactly("admin", "adminOfTheReds");
+
+                jdbcTemplate.update("UPDATE community SET archived_at = now() WHERE id = ?", Long.valueOf(leagueId));
+                assertWaitsFor("");
+            }
+
+            @Test
+            void twenty_costAnAdminAsManyReadsAsOne() {
+                long forOne = readsOfTheList("admin", 1);
+                for (int more = 0; more < 19; more++) {
+                    aGameOfTheirs();
+                }
+
+                assertThat(readsOfTheList("admin", 20)).isEqualTo(forOne);
+            }
+
+            private String aTeamOfTypedNames(String name) {
+                String teamId = leagues.createTeam(seasonId, name);
+                leagues.addPlayerToTeam(teamId, leagues.addTypedName(leagueId, "Typed for " + name));
+                return teamId;
+            }
+
+            private String aGameOfTheirs() {
+                return leagues.scheduleGameThatHasBegun(seasonId, greensId, greysId, "PUBLIC");
+            }
+        }
+
         private void assertWaitsFor(String names) {
             List<String> expected = names.isEmpty() ? List.of() : List.of(names.split(", "));
             assertThat(peopleItWaitsFor()).containsExactlyInAnyOrderElementsOf(expected);
@@ -295,6 +369,8 @@ class ResultsThatWaitIntegrationTest extends AbstractGameRecordingIntegrationTes
             List<String> admins = List.of("admin", "adminOfTheReds");
             boolean aCaptainMayConfirm =
                     List.of("redsCaptain", "bluesCaptain").stream().anyMatch(name -> can(name, "CONFIRM_RESULT"));
+            boolean aPlayerMaySend =
+                    people.keySet().stream().anyMatch(name -> isOnATeam(name) && can(name, "REPORT_RESULT"));
             return people.keySet().stream()
                     .filter(name -> {
                         if (admins.contains(name) && (isDisputed || isSent)) {
@@ -304,18 +380,29 @@ class ResultsThatWaitIntegrationTest extends AbstractGameRecordingIntegrationTes
                         if (isSent) {
                             return !name.equals("scorekeeper") && can(name, "CONFIRM_RESULT");
                         }
-                        return !List.of("admin", "scorekeeper").contains(name) && can(name, "REPORT_RESULT");
+                        return can(name, "REPORT_RESULT")
+                                && (isOnATeam(name) || admins.contains(name) && !aPlayerMaySend);
                     })
                     .toList();
+        }
+
+        private boolean isOnATeam(String name) {
+            return jdbcTemplate.queryForObject(
+                    "SELECT EXISTS (SELECT 1 FROM league_team_player tp JOIN person p ON p.id = tp.person_id"
+                            + " JOIN game_side s ON s.league_team_id = tp.team_id"
+                            + " WHERE s.game_id = ? AND p.user_id = ? AND tp.ended_at IS NULL)",
+                    Boolean.class,
+                    Long.valueOf(gameId),
+                    person(name).id());
         }
 
         private boolean can(String name, String action) {
             return ResultsThatWaitIntegrationTest.can(person(name), gameId, action);
         }
 
-        private long readsOfTheList(int expected) {
+        private long readsOfTheList(String name, int expected) {
             return StatementCounter.preparedStatements(
-                            () -> assertThat(waitingFor(person("redsPlayer"))).hasSize(expected))
+                            () -> assertThat(waitingFor(person(name))).hasSize(expected))
                     .count();
         }
 

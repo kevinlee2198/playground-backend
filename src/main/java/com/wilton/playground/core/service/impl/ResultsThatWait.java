@@ -33,6 +33,8 @@ final class ResultsThatWait {
 
     private static final String VIEWER_IS_ON_A_ROSTER = onARosterOfTheGame(VIEWER);
 
+    private static final String NO_PLAYER_MAY_SEND = "NOT " + onARosterOfTheGame("");
+
     private static final String MAY_CONFIRM = " AND m.captain AND m.user_id IS DISTINCT FROM r.reported_by_id"
             + " AND NOT EXISTS (SELECT 1 FROM game_side rs JOIN " + ROSTERS + " o ON o.team_id = rs.league_team_id"
             + " WHERE rs.id = r.reported_side_id AND o.user_id = m.user_id)";
@@ -49,7 +51,8 @@ final class ResultsThatWait {
     static SqlFragment forTheViewer(SqlFragment runByThem, Instant now) {
         String runs = "(" + runByThem.sql() + ")";
         String elsewhere = "g.season_id IS NULL AND g.game_status <> 'COMPLETE' AND " + runs;
-        String toSend = NOTHING_SENT + " AND " + VIEWER_IS_ON_A_ROSTER;
+        String toSend =
+                NOTHING_SENT + " AND (" + VIEWER_IS_ON_A_ROSTER + " OR " + runs + " AND " + NO_PLAYER_MAY_SEND + ")";
         String toConfirm = "r.reported_at IS NOT NULL AND (" + VIEWER_MAY_CONFIRM_AS_A_CAPTAIN + " OR " + runs + " AND "
                 + NO_CAPTAIN_MAY_CONFIRM + ")";
         String toSettle = "r.objected_at IS NOT NULL AND " + runs;
