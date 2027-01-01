@@ -133,7 +133,7 @@ public interface LeagueTeamPlayerRepository extends JpaRepository<LeagueTeamPlay
               and t.id = p.teamId
               and s.id = t.seasonId
               and (person.userId in :userIds or person.id in :personIds)
-            order by p.joinedAt, p.id
+            order by case when p.endedAt is null then 1 else 0 end, p.joinedAt, p.id
             """)
     List<NumberOnSideRow> findNumbersOldestFirst(
             @Param("sideIds") Collection<Long> sideIds,

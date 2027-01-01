@@ -145,6 +145,27 @@ class ThatsMeIntegrationTest extends AbstractGameRecordingIntegrationTest {
         }
 
         @Test
+        void onTheTeamAlready_myOwnShirtNumberIsShownInItsGames() {
+            leagues.addPlayerToTeam(homeTeamId, memberId(me));
+            jdbcTemplate.update("update league_team_player set number = '7' where id = ?", Long.valueOf(placeOf(me)));
+            leagues.removeTeamPlayer(samsPlace);
+            samsPlace = leagues.addPlayerToTeam(homeTeamId, sam);
+            jdbcTemplate.update("update league_team_player set number = '12' where id = ?", Long.valueOf(samsPlace));
+            Sides coming = game();
+
+            assertThat(claim(me, sam)).isEqualTo(CLAIMED);
+
+            assertThat(onTeam(homeTeamId)).containsExactlyInAnyOrder("captain", "me 7");
+            assertThat(admin.tester()
+                            .document("{ game(id: %s) { sides { athletes { number } } } }".formatted(coming.gameId()))
+                            .execute()
+                            .path("game.sides[0].athletes[*].number")
+                            .entityList(String.class)
+                            .get())
+                    .containsExactly(null, "7");
+        }
+
+        @Test
         void onAnotherTeamOfTheSeason_iGetThePlayedGamesOnly() {
             Sides played = playedWithNumbers();
             String thirdTeamId = leagues.createTeam(seasonId, "Third");
