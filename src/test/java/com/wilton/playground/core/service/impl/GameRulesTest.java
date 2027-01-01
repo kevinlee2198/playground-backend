@@ -206,7 +206,14 @@ class GameRulesTest {
             assertThat(possibleResultActions(begun))
                     .containsOnly(GameAction.REPORT_RESULT, GameAction.SETTLE_RESULT, GameAction.FORFEIT);
             assertThat(possibleResultActions(withResult(begun, reported())))
-                    .isEqualTo(EnumSet.range(GameAction.REPORT_RESULT, GameAction.FORFEIT));
+                    .containsOnly(
+                            GameAction.REPORT_RESULT,
+                            GameAction.SETTLE_RESULT,
+                            GameAction.CONFIRM_RESULT,
+                            GameAction.DISPUTE_RESULT,
+                            GameAction.WITHDRAW_RESULT,
+                            GameAction.REOPEN_RESULT,
+                            GameAction.FORFEIT);
             assertThat(possibleResultActions(withResult(begun, confirmed())))
                     .containsOnly(GameAction.REPORT_RESULT, GameAction.SETTLE_RESULT, GameAction.REOPEN_RESULT);
             assertThat(possibleResultActions(withResult(begun, forfeited()))).containsOnly(GameAction.REOPEN_RESULT);
