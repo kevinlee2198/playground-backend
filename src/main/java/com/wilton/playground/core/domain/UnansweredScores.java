@@ -21,7 +21,6 @@ public final class UnansweredScores {
         return now.minus(TIME_TO_ANSWER);
     }
 
-    /** Null when the score counts only once somebody confirms it, and when none waits. */
     public static Instant countsAt(Game game, GameResult result, boolean isArchived) {
         boolean countsByItself =
                 result.isWaiting() && !result.wasObjectedTo() && game.getOrigin() != GameOrigin.LOGGED && !isArchived;
