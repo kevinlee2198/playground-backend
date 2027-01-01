@@ -68,6 +68,16 @@ enum SeasonAction {
   its Games was started, forfeited or got a score or a result, and once the League is archived.
   """
   DELETE
+  """
+  Change this Season's name and dates, and add and rename its Divisions, for the same admins. Still true once the Season
+  is over. False once the League is archived.
+  """
+  UPDATE
+  """
+  Make teams in this Season or copy them from another one, for the same admins. False once the Season is over or the
+  League is archived.
+  """
+  ADD_TEAMS
 }
 
 type StandingRow {

@@ -4,7 +4,6 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
-import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.GameCommands;
@@ -19,10 +18,12 @@ import com.wilton.playground.league.competition.event.SeasonStatusChangedEvent;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.SeasonGameRepository;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
+import com.wilton.playground.league.competition.service.SeasonAction;
 import com.wilton.playground.league.competition.service.SeasonQuestion;
 import com.wilton.playground.league.competition.service.SeasonService;
 import com.wilton.playground.league.competition.service.dto.CreateSeasonRequest;
 import com.wilton.playground.league.competition.service.dto.UpdateSeasonRequest;
+import com.wilton.playground.league.competition.service.impl.LeagueSeasons.SeasonInLeague;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.InvalidDateRangeException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
@@ -326,39 +327,64 @@ class SeasonServiceImpl implements SeasonService {
     @Override
     @Transactional(readOnly = true)
     public Map<SeasonQuestion, Boolean> can(Set<SeasonQuestion> questions, PlaygroundPrincipal principal) {
-        Map<Long, PermissionResource> deletable = principal == null
-                ? Map.of()
-                : deletableNow(questions.stream().map(SeasonQuestion::seasonId).collect(Collectors.toSet()));
-        Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> answers = permissionContext.isAllowedMany(
-                principal,
-                deletable.values().stream()
-                        .map(season -> new PermissionActionsOnResource(season, PlaygroundResourceAction.DELETE))
-                        .toList());
-        return questions.stream().collect(Collectors.toMap(Function.identity(), question -> switch (question.action()) {
-            case DELETE -> {
-                PermissionResource season = deletable.get(question.seasonId());
-                yield season != null
-                        && answers.getOrDefault(season, Map.of()).getOrDefault(PlaygroundResourceAction.DELETE, false);
-            }
-        }));
+        return permissionContext.answer(questions, this::requestsForThePossible, principal);
     }
 
-    private Map<Long, PermissionResource> deletableNow(Set<Long> seasonIds) {
-        List<Season> seasons = seasonRepository.findAllById(seasonIds);
-        Set<Long> withAPlayedGame = seasonGameRepository.findSeasonIdsWithAPlayedGame(seasonIds);
-        Map<Long, League> openLeagues =
-                leagueRepository
-                        .findAllById(seasons.stream().map(Season::getLeagueId).collect(Collectors.toSet()))
+    private Map<SeasonQuestion, PermissionActionsOnResource> requestsForThePossible(Set<SeasonQuestion> questions) {
+        Map<Long, Season> seasons =
+                seasonRepository
+                        .findAllById(
+                                questions.stream().map(SeasonQuestion::seasonId).collect(Collectors.toSet()))
                         .stream()
-                        .filter(league -> !league.isArchived())
+                        .collect(Collectors.toMap(Season::getId, Function.identity()));
+        Map<Long, League> leagues =
+                leagueRepository
+                        .findAllById(seasons.values().stream()
+                                .map(Season::getLeagueId)
+                                .collect(Collectors.toSet()))
+                        .stream()
                         .collect(Collectors.toMap(League::getId, Function.identity()));
-        return seasons.stream()
-                .filter(season ->
-                        openLeagues.containsKey(season.getLeagueId()) && !withAPlayedGame.contains(season.getId()))
-                .collect(Collectors.toMap(
-                        Season::getId,
-                        season -> LeaguePermissionContext.seasonResource(
-                                season.getId(), openLeagues.get(season.getLeagueId()))));
+        Set<Long> toDelete = questions.stream()
+                .filter(question -> question.action() == SeasonAction.DELETE)
+                .map(SeasonQuestion::seasonId)
+                .collect(Collectors.toSet());
+        Set<Long> withAPlayedGame =
+                toDelete.isEmpty() ? Set.of() : seasonGameRepository.findSeasonIdsWithAPlayedGame(toDelete);
+
+        Map<SeasonQuestion, PermissionActionsOnResource> requests = new HashMap<>();
+        for (SeasonQuestion question : questions) {
+            Season season = seasons.get(question.seasonId());
+            if (season == null) {
+                continue;
+            }
+            League league = leagues.get(season.getLeagueId());
+            boolean possibleNow =
+                    switch (question.action()) {
+                        case DELETE -> !league.isArchived() && !withAPlayedGame.contains(season.getId());
+                        case UPDATE -> !league.isArchived();
+                        case ADD_TEAMS -> new SeasonInLeague(season, league).isOpen();
+                    };
+            if (possibleNow) {
+                requests.put(question, requestFor(question.action(), season, league));
+            }
+        }
+        return requests;
+    }
+
+    private static PermissionActionsOnResource requestFor(SeasonAction action, Season season, League league) {
+        return switch (action) {
+            case DELETE ->
+                new PermissionActionsOnResource(
+                        LeaguePermissionContext.seasonResource(season.getId(), league),
+                        PlaygroundResourceAction.DELETE);
+            case UPDATE ->
+                new PermissionActionsOnResource(
+                        LeaguePermissionContext.seasonResource(season.getId(), league),
+                        PlaygroundResourceAction.UPDATE);
+            case ADD_TEAMS ->
+                new PermissionActionsOnResource(
+                        LeaguePermissionContext.teamResource(null, league), PlaygroundResourceAction.CREATE);
+        };
     }
 
     @Override
