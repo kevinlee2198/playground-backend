@@ -85,14 +85,6 @@ class PersonServiceImpl implements PersonService {
                 ids, addedByUserId, PersonSource.ORGANIZER);
     }
 
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void lockForShare(Collection<Long> ids) {
-        if (!ids.isEmpty()) {
-            personRepository.findWithShareLockByIdInOrderByIdAsc(ids);
-        }
-    }
-
     private static String accepted(String name) {
         if (!StringUtils.hasText(name)) {
             throw new InputNotAcceptedException();

@@ -16,6 +16,7 @@ import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.exception.MapSearchFailedException;
 import com.wilton.playground.core.service.MapSearch;
 import com.wilton.playground.core.service.dto.MapPlace;
+import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -32,6 +33,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -245,6 +247,20 @@ class MapPickIntegrationTest extends AbstractVenueIntegrationTest {
                 .execute()
                 .errors()
                 .satisfy(errors -> assertThat(errors).isNotEmpty());
+
+        assertThat(mockingDetails(mapSearch).getInvocations()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 401})
+    void aScheduleOfNoneOrTooMany_neverCausesARequestToTheMap(int games) {
+        String row = LeagueTestFixtures.scheduleRow(1, 2, LocalDateTime.of(2030, 1, 8, 19, 0));
+
+        assertThat(mutation(
+                        owner,
+                        LeagueTestFixtures.publishSchedule(1, pick(ID) + ",", Collections.nCopies(games, row)),
+                        ""))
+                .containsEntry("__typename", "InputError");
 
         assertThat(mockingDetails(mapSearch).getInvocations()).isEmpty();
     }
