@@ -151,12 +151,11 @@ class GameResultsImpl implements GameResults {
     }
 
     private Game setTheResult(Act act, Map<Long, Integer> totals) {
-        GameResult result = act.result();
-        if (result.isConfirmed() && act.totals().equals(totals)) {
+        if (act.isConfirmedWith(totals)) {
             return act.game();
         }
         gameScoreService.saveTotals(act.game(), totals);
-        result.clearReport();
+        act.result().clearReport();
         return settle(act, act.changeOfTheScore(GameChangeAction.SCORE_SET).toScore(act.sides(), totals));
     }
 
@@ -185,12 +184,18 @@ class GameResultsImpl implements GameResults {
     @Transactional
     public Game confirm(Long gameId, Map<Long, Integer> totalsSeen, PlaygroundPrincipal principal) {
         return unlessAlreadySo(
-                GameAction.CONFIRM_RESULT, gameId, principal, act -> act.isConfirmedWith(totalsSeen), act -> {
-                    if (!act.totals().equals(totalsSeen)) {
-                        throw new WrongStateException();
-                    }
-                    return confirmWhatWaits(act);
-                });
+                GameAction.CONFIRM_RESULT,
+                gameId,
+                principal,
+                act -> act.isConfirmedWith(totalsSeen),
+                act -> confirm(act, totalsSeen));
+    }
+
+    private Game confirm(Act act, Map<Long, Integer> totalsSeen) {
+        if (!act.totals().equals(totalsSeen)) {
+            throw new WrongStateException();
+        }
+        return confirmWhatWaits(act);
     }
 
     private Game confirmWhatWaits(Act act) {
