@@ -73,6 +73,20 @@ class SeasonTablesIntegrationTest extends AbstractFollowIntegrationTest {
     }
 
     @Test
+    void aTeamThatLeft_staysInItsDivisionsTable_andStandsInNoneOnceTheDivisionIsDeleted() {
+        String monday = leagues.createDivision(seasonId, "Monday");
+        String tuesday = leagues.createDivision(seasonId, "Tuesday");
+        String blues = teamIn(tuesday, "Blues");
+        play(teamIn(monday, "Reds"), 7, blues, 3);
+
+        MemberTestFixtures.does(admin.tester(), "deleteLeagueTeam(teamId: %s)".formatted(blues));
+        assertThat(tables()).containsExactly("Monday: [1 Reds 1-0-0 7:3]", "Tuesday: [1 Blues 0-1-0 3:7]");
+
+        MemberTestFixtures.does(admin.tester(), "deleteDivision(divisionId: %s)".formatted(tuesday));
+        assertThat(tables()).containsExactly("Monday: [1 Reds 1-0-0 7:3]", "none: [1 Blues 0-1-0 3:7]");
+    }
+
+    @Test
     void equalTeamsOfDifferentDivisions_doNotTouchEachOthersRank() {
         String monday = leagues.createDivision(seasonId, "Monday");
         String tuesday = leagues.createDivision(seasonId, "Tuesday");
