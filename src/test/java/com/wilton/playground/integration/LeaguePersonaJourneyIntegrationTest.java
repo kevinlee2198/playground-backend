@@ -96,21 +96,21 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo("ReportGameResultResponse");
         rick.document("""
-                        query { league(idOrSlug: "%s") { currentSeason { id standings {
+                        query { league(idOrSlug: "%s") { currentSeason { id tables { rows {
                           team { name } wins losses gamesPlayed
-                        } } } }
+                        } } } } }
                         """.formatted(leagueId))
                 .execute()
                 .path("league.currentSeason.id")
                 .entity(String.class)
                 .isEqualTo(season2)
-                .path("league.currentSeason.standings")
+                .path("league.currentSeason.tables[0].rows")
                 .entityList(Object.class)
                 .hasSize(2)
-                .path("league.currentSeason.standings[?(@.team.name == 'Reds')].wins")
+                .path("league.currentSeason.tables[0].rows[?(@.team.name == 'Reds')].wins")
                 .entityList(Integer.class)
                 .containsExactly(1)
-                .path("league.currentSeason.standings[?(@.team.name == 'Blues')].losses")
+                .path("league.currentSeason.tables[0].rows[?(@.team.name == 'Blues')].losses")
                 .entityList(Integer.class)
                 .containsExactly(1);
 

@@ -50,13 +50,15 @@ type Season implements Node {
     sort: GameSort = SCHEDULED_AT_ASC
   ): GameConnection!
   """
-  Only REGULAR games count; a play-off or a friendly has its result but no place in the table.
-  Every non-archived team (0-0 included) plus archived teams with ≥1 counting game.
-  Order: winPct DESC (nulls last), wins DESC, losses ASC, then team.name ASC (case-insensitive), team.id ASC (display only; not a rank key).
-  Only confirmed results count. Wins and ties are read from the score, so an admin's correction shows up immediately (N1); a forfeit is a win and a loss, or two losses when both teams forfeited. No head-to-head or point differential in v1.
-  Bounded by the number of LeagueTeams in the season, so not paginated.
+  One for each Division, in the order of `divisions`; then one without a Division when teams stand in none. Exactly
+  one, without a Division, in a Season without Divisions.
+
+  Only confirmed results of REGULAR games count, PRIVATE games included for every viewer; a play-off or a friendly has
+  its result but no place in a table. A game counts for each of its two teams in that team's own table, also when they
+  stand in two Divisions, so a team that changes its Division takes its record along. Wins and ties are read from the
+  score, so a correction shows at once. A forfeit is a win and a loss, or two losses when both teams forfeited.
   """
-  standings: [StandingRow!]!
+  tables: [SeasonTable!]!
   """Whether the viewer may do this right now."""
   can(action: SeasonAction!): Boolean!
 }
@@ -91,8 +93,36 @@ enum SeasonAction {
   ADD_TEAMS
 }
 
+"""The teams of one Division, or those that stand in none, in their order."""
+type SeasonTable {
+  """Null for the teams that stand in no Division."""
+  division: Division
+  """
+  Every team that is not archived, also before its first game, and an archived team once a game of it counts. Empty for
+  a Division without teams.
+
+  Ordered by these steps, each worked out among the teams of this table:
+  1. `points` where the sport uses them, otherwise `winPct`, where a team without a game stands last.
+  2. Teams equal in 1: the games between them, by the same rule, only when each of them has met each other one equally
+     often.
+  3. Still equal: the difference of `scoreFor` and `scoreAgainst`.
+  4. Still equal: they share a rank and stand by name.
+  When a step separates some of the equal teams, those still equal start again at 2.
+  """
+  rows: [StandingRow!]!
+}
+
+"""What put a team above one that is equal to it in points or win percentage."""
+enum AheadBy {
+  """The games between the teams that were equal."""
+  HEAD_TO_HEAD
+  """The difference of `scoreFor` and `scoreAgainst`: a set difference in a sport with sets."""
+  SCORE_DIFFERENCE
+}
+
+"""A team's record in its table."""
 type StandingRow {
-  """Standard competition rank (1,2,2,4). Teams share a rank iff (winPct, wins, losses) are equal."""
+  """Its place in this table. Teams that no step separates share one, and the next place is left out (1, 2, 2, 4)."""
   rank: Int!
   team: LeagueTeam!
   wins: Int!
@@ -102,6 +132,20 @@ type StandingRow {
   gamesPlayed: Int!
   """(wins + half of the ties) / gamesPlayed. Null when gamesPlayed = 0 (render a dash)."""
   winPct: Float
+  """3 for a win and 1 for a tie in soccer. Null in a sport whose table goes by `winPct`."""
+  points: Int
+  """
+  The team's totals in all games that count: sets won in a sport with sets, otherwise points, runs or goals. A forfeit
+  adds nothing.
+  """
+  scoreFor: Int!
+  """The totals of its opponents in the same games."""
+  scoreAgainst: Int!
+  """
+  Why this team stands above the next row although both are equal in `points` or `winPct`. Null when they are not equal,
+  when they share a rank, and in the last row.
+  """
+  aheadBy: AheadBy
 }
 
 type SeasonEdge implements Edge {

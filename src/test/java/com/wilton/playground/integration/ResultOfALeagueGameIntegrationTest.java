@@ -688,10 +688,10 @@ class ResultOfALeagueGameIntegrationTest extends AbstractGameRecordingIntegratio
     private List<String> standings() {
         List<Map<String, Object>> rows = admin.tester()
                 .document("""
-                        { league(idOrSlug: %s) { season(id: %s) { standings { team { name } wins losses ties } } } }
+                        { league(idOrSlug: %s) { season(id: %s) { tables { rows { team { name } wins losses ties } } } } }
                         """.formatted(leagueId, seasonId))
                 .execute()
-                .path("league.season.standings")
+                .path("league.season.tables[0].rows")
                 .entityList(MAP)
                 .get();
         return rows.stream()

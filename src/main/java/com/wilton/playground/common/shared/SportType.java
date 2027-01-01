@@ -18,4 +18,11 @@ public enum SportType {
     public ScoreKind scoreKind() {
         return scoreKind;
     }
+
+    public Integer tablePoints(int wins, int ties) {
+        return switch (this) {
+            case SOCCER -> 3 * wins + ties;
+            case BASEBALL, BASKETBALL, FOOTBALL, TENNIS, PICKLEBALL, VOLLEYBALL -> null;
+        };
+    }
 }

@@ -1,26 +1,34 @@
 package com.wilton.playground.league.competition.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.core.domain.score.GameScoreResult.NotEntered;
-import com.wilton.playground.core.domain.score.GameScoreResult.Tie;
-import com.wilton.playground.core.domain.score.GameScoreResult.Winner;
+import com.wilton.playground.common.shared.ScoreKind;
+import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.core.domain.score.PointsScore;
+import com.wilton.playground.core.domain.score.SideScore;
 import com.wilton.playground.core.service.GameScoreService;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
+import com.wilton.playground.league.competition.repository.DivisionRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.competition.repository.SeasonGameRepository;
+import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.competition.repository.StandingsRawRow;
+import com.wilton.playground.league.competition.service.dto.SeasonTable;
 import com.wilton.playground.league.competition.service.dto.StandingRow;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
@@ -28,25 +36,12 @@ import org.mockito.MockitoAnnotations;
 class StandingsServiceImplTest {
 
     private static final Long SEASON_ID = 1L;
+    private static final Long REDS = 1000L;
+    private static final Long BLUES = 2000L;
+    private static final Long ARCHIVED = 3000L;
 
-    private static final Long GAME_1 = 10L;
-    private static final Long GAME_2 = 20L;
-    private static final Long GAME_3 = 30L;
-
-    private static final Long SIDE_A = 100L;
-    private static final Long SIDE_B = 200L;
-    private static final Long SIDE_C = 300L;
-    private static final Long SIDE_D = 400L;
-    private static final Long SIDE_E = 500L;
-    private static final Long SIDE_F = 600L;
-
-    private static final Long TEAM_A = 1000L;
-    private static final Long TEAM_B = 2000L;
-    private static final Long TEAM_C = 3000L;
-    private static final Long TEAM_D = 4000L;
-
-    private static final boolean PLAYED = false;
-    private static final boolean FORFEIT = true;
+    @Mock
+    private SeasonRepository seasonRepository;
 
     @Mock
     private SeasonGameRepository seasonGameRepository;
@@ -57,355 +52,153 @@ class StandingsServiceImplTest {
     @Mock
     private LeagueTeamRepository leagueTeamRepository;
 
+    @Mock
+    private DivisionRepository divisionRepository;
+
+    private final List<StandingsRawRow> sides = new ArrayList<>();
+    private final Map<Long, SideScore> scores = new HashMap<>();
+
     private StandingsServiceImpl service;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        service = new StandingsServiceImpl(seasonGameRepository, gameScoreService, leagueTeamRepository);
+        service = new StandingsServiceImpl(
+                seasonRepository, seasonGameRepository, gameScoreService, leagueTeamRepository, divisionRepository);
+        when(seasonRepository.findSportTypeById(SEASON_ID)).thenReturn(Optional.of(SportType.BASKETBALL));
+        when(seasonGameRepository.findStandingsRawRows(SEASON_ID)).thenReturn(sides);
+        when(gameScoreService.scoresOf(any(ScoreKind.class), anyCollection())).thenReturn(scores);
     }
 
-    private StandingsRawRow row(Long gameId, boolean forfeit, Long sideId, Long leagueTeamId, Long forfeitWinnerId) {
-        StandingsRawRow row = mock(StandingsRawRow.class);
-        when(row.getGameId()).thenReturn(gameId);
-        when(row.getForfeit()).thenReturn(forfeit);
-        when(row.getSideId()).thenReturn(sideId);
-        when(row.getLeagueTeamId()).thenReturn(leagueTeamId);
-        when(row.getStatedWinnerSideId()).thenReturn(forfeitWinnerId);
-        return row;
+    @Test
+    void beforeTheFirstGame_everyTeamStandsThereWithZeros() {
+        activeTeams(team(REDS, "Reds"), team(BLUES, "Blues"));
+
+        assertThat(rows())
+                .containsExactly(
+                        new StandingRow(BLUES, 1, 0, 0, 0, 0, null, null, 0, 0, null),
+                        new StandingRow(REDS, 1, 0, 0, 0, 0, null, null, 0, 0, null));
+        verify(leagueTeamRepository, never()).findByIdIn(anyCollection());
     }
 
-    private LeagueTeam team(Long id, String name) {
+    @Test
+    void confirmedScores_giveWinsTiesAndTotals() {
+        activeTeams(team(REDS, "Reds"), team(BLUES, "Blues"));
+        played(1L, REDS, 72, BLUES, 65);
+        played(2L, BLUES, 50, REDS, 50);
+
+        assertThat(rows())
+                .containsExactly(
+                        new StandingRow(REDS, 1, 1, 0, 1, 2, 0.75, null, 122, 115, null),
+                        new StandingRow(BLUES, 2, 0, 1, 1, 2, 0.25, null, 115, 122, null));
+    }
+
+    @Test
+    void aForfeit_isAWinAndALoss_andAddsNothingToTheTotals() {
+        activeTeams(team(REDS, "Reds"), team(BLUES, "Blues"));
+        forfeited(1L, REDS, BLUES, 10L);
+
+        assertThat(rows())
+                .containsExactly(
+                        new StandingRow(REDS, 1, 1, 0, 0, 1, 1.0, null, 0, 0, null),
+                        new StandingRow(BLUES, 2, 0, 1, 0, 1, 0.0, null, 0, 0, null));
+        verify(gameScoreService).scoresOf(ScoreKind.POINTS, List.of());
+    }
+
+    @Test
+    void aForfeitOfBothTeams_isALossForEach() {
+        activeTeams(team(REDS, "Reds"), team(BLUES, "Blues"));
+        forfeited(1L, REDS, BLUES, null);
+
+        assertThat(rows())
+                .containsExactly(
+                        new StandingRow(BLUES, 1, 0, 1, 0, 1, 0.0, null, 0, 0, null),
+                        new StandingRow(REDS, 1, 0, 1, 0, 1, 0.0, null, 0, 0, null));
+    }
+
+    @Test
+    void aGameWithoutAScoreOnBothSides_isLeftOut() {
+        activeTeams(team(REDS, "Reds"), team(BLUES, "Blues"));
+        played(1L, REDS, 3, BLUES, 1);
+        scores.remove(11L);
+
+        assertThat(rows()).extracting(StandingRow::gamesPlayed).containsExactly(0, 0);
+    }
+
+    @Test
+    void anArchivedTeam_standsThereOnlyWithAGameThatCounts() {
+        activeTeams(team(REDS, "Reds"));
+        when(leagueTeamRepository.findByIdIn(Set.of(ARCHIVED))).thenReturn(List.of(team(ARCHIVED, "Archived")));
+        assertThat(rows()).extracting(StandingRow::teamId).containsExactly(REDS);
+
+        played(1L, REDS, 1, ARCHIVED, 2);
+
+        assertThat(rows()).extracting(StandingRow::teamId).containsExactly(ARCHIVED, REDS);
+    }
+
+    @Test
+    void aSideWithoutATeam_hasNoRow_andItsOpponentKeepsTheGame() {
+        activeTeams(team(BLUES, "Blues"));
+        played(1L, null, 1, BLUES, 2);
+
+        assertThat(rows()).containsExactly(new StandingRow(BLUES, 1, 1, 0, 0, 1, 1.0, null, 2, 1, null));
+    }
+
+    @Test
+    void aGameWithOneSide_isLeftOut() {
+        activeTeams(team(REDS, "Reds"));
+        played(1L, REDS, 1, BLUES, 0);
+        sides.removeLast();
+
+        assertThat(rows()).extracting(StandingRow::gamesPlayed).containsExactly(0);
+    }
+
+    private List<StandingRow> rows() {
+        List<SeasonTable> tables = service.tablesOfSeason(SEASON_ID);
+        assertThat(tables).hasSize(1);
+        return tables.getFirst().rows();
+    }
+
+    private void activeTeams(LeagueTeam... teams) {
+        when(leagueTeamRepository.findBySeasonIdAndArchivedAtIsNull(SEASON_ID)).thenReturn(Arrays.asList(teams));
+    }
+
+    private void played(Long gameId, Long homeTeamId, int home, Long awayTeamId, int away) {
+        sides(gameId, false, homeTeamId, awayTeamId, null);
+        scores.put(gameId * 10, points(home));
+        scores.put(gameId * 10 + 1, points(away));
+    }
+
+    private void forfeited(Long gameId, Long homeTeamId, Long awayTeamId, Long winnerSideId) {
+        sides(gameId, true, homeTeamId, awayTeamId, winnerSideId);
+    }
+
+    private void sides(Long gameId, boolean forfeit, Long homeTeamId, Long awayTeamId, Long winnerSideId) {
+        sides.add(side(gameId, forfeit, gameId * 10, homeTeamId, winnerSideId));
+        sides.add(side(gameId, forfeit, gameId * 10 + 1, awayTeamId, winnerSideId));
+    }
+
+    private static StandingsRawRow side(
+            Long gameId, boolean forfeit, Long sideId, Long leagueTeamId, Long winnerSideId) {
+        StandingsRawRow side = mock(StandingsRawRow.class);
+        when(side.getGameId()).thenReturn(gameId);
+        when(side.getForfeit()).thenReturn(forfeit);
+        when(side.getSideId()).thenReturn(sideId);
+        when(side.getLeagueTeamId()).thenReturn(leagueTeamId);
+        when(side.getStatedWinnerSideId()).thenReturn(winnerSideId);
+        return side;
+    }
+
+    private static SideScore points(int total) {
+        PointsScore score = (PointsScore) SideScore.of(ScoreKind.POINTS, null);
+        score.setPoints(total);
+        return score;
+    }
+
+    private static LeagueTeam team(Long id, String name) {
         LeagueTeam team = new LeagueTeam();
         team.setId(id);
         team.setName(name);
         return team;
-    }
-
-    private void seedActiveTeams(LeagueTeam... teams) {
-        when(leagueTeamRepository.findBySeasonIdAndArchivedAtIsNull(SEASON_ID)).thenReturn(List.of(teams));
-    }
-
-    private static StandingRow unranked(Long teamId, String name, int wins, int losses) {
-        return unranked(teamId, name, wins, losses, 0);
-    }
-
-    private static StandingRow unranked(Long teamId, String name, int wins, int losses, int ties) {
-        int played = wins + losses + ties;
-        return new StandingRow(
-                teamId, name, 0, wins, losses, ties, played, played == 0 ? null : (wins + ties / 2.0) / played);
-    }
-
-    private static StandingRow byTeam(List<StandingRow> rows, Long teamId) {
-        return rows.stream().filter(r -> r.teamId().equals(teamId)).findFirst().orElseThrow();
-    }
-
-    @Nested
-    class StandingsForSeason {
-
-        @Test
-        void noRawRows_returnsSeededZeroRows() {
-            seedActiveTeams(team(TEAM_A, "Reds"), team(TEAM_B, "Blues"));
-            when(seasonGameRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of());
-
-            List<StandingRow> result = service.standingsForSeason(SEASON_ID);
-
-            assertThat(result).hasSize(2);
-            assertThat(result).allSatisfy(r -> {
-                assertThat(r.gamesPlayed()).isZero();
-                assertThat(r.winPct()).isNull();
-                assertThat(r.rank()).isEqualTo(1);
-            });
-        }
-
-        @Test
-        void zeroGameTeams_present_withNullWinPct() {
-            seedActiveTeams(team(TEAM_A, "Reds"), team(TEAM_B, "Blues"), team(TEAM_C, "Greens"));
-            StandingsRawRow rowA = row(GAME_1, PLAYED, SIDE_A, TEAM_A, null);
-            StandingsRawRow rowB = row(GAME_1, PLAYED, SIDE_B, TEAM_B, null);
-            when(seasonGameRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA, rowB));
-            when(gameScoreService.resultsOf(Set.of(GAME_1))).thenReturn(Map.of(GAME_1, new Winner(SIDE_A)));
-
-            List<StandingRow> result = service.standingsForSeason(SEASON_ID);
-
-            assertThat(result).extracting(StandingRow::teamId).containsExactly(TEAM_A, TEAM_B, TEAM_C);
-            StandingRow idle = byTeam(result, TEAM_C);
-            assertThat(idle.gamesPlayed()).isZero();
-            assertThat(idle.winPct()).isNull();
-            assertThat(idle.rank()).isEqualTo(3);
-            assertThat(byTeam(result, TEAM_B).winPct()).isEqualTo(0.0);
-        }
-
-        @Test
-        void forfeitGame_winnerTeamGetsWin_loserGetsLoss() {
-            seedActiveTeams(team(TEAM_A, "Reds"), team(TEAM_B, "Blues"));
-            StandingsRawRow rowA = row(GAME_1, FORFEIT, SIDE_A, TEAM_A, SIDE_A);
-            StandingsRawRow rowB = row(GAME_1, FORFEIT, SIDE_B, TEAM_B, SIDE_A);
-            when(seasonGameRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA, rowB));
-
-            List<StandingRow> result = service.standingsForSeason(SEASON_ID);
-
-            verify(gameScoreService, never()).resultsOf(anyCollection());
-            assertThat(result).hasSize(2);
-            StandingRow winnerRow = byTeam(result, TEAM_A);
-            StandingRow loserRow = byTeam(result, TEAM_B);
-            assertThat(winnerRow.wins()).isEqualTo(1);
-            assertThat(winnerRow.losses()).isEqualTo(0);
-            assertThat(loserRow.wins()).isEqualTo(0);
-            assertThat(loserRow.losses()).isEqualTo(1);
-        }
-
-        @Test
-        void confirmedScoreGame_countsTheWinnerOfItsScore() {
-            seedActiveTeams(team(TEAM_A, "Reds"), team(TEAM_B, "Blues"));
-            StandingsRawRow rowA = row(GAME_1, PLAYED, SIDE_A, TEAM_A, null);
-            StandingsRawRow rowB = row(GAME_1, PLAYED, SIDE_B, TEAM_B, null);
-            when(seasonGameRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA, rowB));
-            when(gameScoreService.resultsOf(Set.of(GAME_1))).thenReturn(Map.of(GAME_1, new Winner(SIDE_A)));
-
-            List<StandingRow> result = service.standingsForSeason(SEASON_ID);
-
-            assertThat(byTeam(result, TEAM_A).wins()).isEqualTo(1);
-            assertThat(byTeam(result, TEAM_A).losses()).isEqualTo(0);
-            assertThat(byTeam(result, TEAM_B).wins()).isEqualTo(0);
-            assertThat(byTeam(result, TEAM_B).losses()).isEqualTo(1);
-        }
-
-        @Test
-        void aTie_countsForBothTeams_asHalfAWin() {
-            seedActiveTeams(team(TEAM_A, "Reds"), team(TEAM_B, "Blues"));
-            StandingsRawRow rowA = row(GAME_1, PLAYED, SIDE_A, TEAM_A, null);
-            StandingsRawRow rowB = row(GAME_1, PLAYED, SIDE_B, TEAM_B, null);
-            when(seasonGameRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA, rowB));
-            when(gameScoreService.resultsOf(Set.of(GAME_1))).thenReturn(Map.of(GAME_1, new Tie()));
-
-            List<StandingRow> result = service.standingsForSeason(SEASON_ID);
-
-            assertThat(result)
-                    .containsExactly(
-                            new StandingRow(TEAM_B, "Blues", 1, 0, 0, 1, 1, 0.5),
-                            new StandingRow(TEAM_A, "Reds", 1, 0, 0, 1, 1, 0.5));
-        }
-
-        @Test
-        void winAndTie_isThreeQuarters() {
-            seedActiveTeams(team(TEAM_A, "Reds"), team(TEAM_B, "Blues"));
-            StandingsRawRow rowA1 = row(GAME_1, PLAYED, SIDE_A, TEAM_A, null);
-            StandingsRawRow rowB1 = row(GAME_1, PLAYED, SIDE_B, TEAM_B, null);
-            StandingsRawRow rowA2 = row(GAME_2, PLAYED, SIDE_C, TEAM_A, null);
-            StandingsRawRow rowB2 = row(GAME_2, PLAYED, SIDE_D, TEAM_B, null);
-            when(seasonGameRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA1, rowB1, rowA2, rowB2));
-            when(gameScoreService.resultsOf(Set.of(GAME_1, GAME_2)))
-                    .thenReturn(Map.of(GAME_1, new Winner(SIDE_A), GAME_2, new Tie()));
-
-            List<StandingRow> result = service.standingsForSeason(SEASON_ID);
-
-            assertThat(result)
-                    .containsExactly(
-                            new StandingRow(TEAM_A, "Reds", 1, 1, 0, 1, 2, 0.75),
-                            new StandingRow(TEAM_B, "Blues", 2, 0, 1, 1, 2, 0.25));
-        }
-
-        @Test
-        void confirmedWithoutAScore_excluded() {
-            seedActiveTeams(team(TEAM_A, "Reds"), team(TEAM_B, "Blues"));
-            StandingsRawRow rowA = row(GAME_1, PLAYED, SIDE_A, TEAM_A, null);
-            StandingsRawRow rowB = row(GAME_1, PLAYED, SIDE_B, TEAM_B, null);
-            when(seasonGameRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA, rowB));
-            when(gameScoreService.resultsOf(Set.of(GAME_1))).thenReturn(Map.of(GAME_1, new NotEntered()));
-
-            List<StandingRow> result = service.standingsForSeason(SEASON_ID);
-
-            assertThat(result).hasSize(2);
-            assertThat(result).allSatisfy(r -> {
-                assertThat(r.gamesPlayed()).isZero();
-                assertThat(r.wins()).isZero();
-                assertThat(r.losses()).isZero();
-                assertThat(r.ties()).isZero();
-                assertThat(r.winPct()).isNull();
-            });
-        }
-
-        @Test
-        void gameDeletedBeforeItsScoreIsRead_excluded() {
-            seedActiveTeams(team(TEAM_A, "Reds"), team(TEAM_B, "Blues"));
-            StandingsRawRow rowA = row(GAME_1, PLAYED, SIDE_A, TEAM_A, null);
-            StandingsRawRow rowB = row(GAME_1, PLAYED, SIDE_B, TEAM_B, null);
-            when(seasonGameRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA, rowB));
-            when(gameScoreService.resultsOf(Set.of(GAME_1))).thenReturn(Map.of());
-
-            List<StandingRow> result = service.standingsForSeason(SEASON_ID);
-
-            assertThat(result).extracting(StandingRow::gamesPlayed).containsExactly(0, 0);
-        }
-
-        @Test
-        void aForfeitOfBothTeams_isALossForEach() {
-            seedActiveTeams(team(TEAM_A, "Reds"), team(TEAM_B, "Blues"));
-            StandingsRawRow rowA = row(GAME_1, FORFEIT, SIDE_A, TEAM_A, null);
-            StandingsRawRow rowB = row(GAME_1, FORFEIT, SIDE_B, TEAM_B, null);
-            when(seasonGameRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA, rowB));
-
-            List<StandingRow> result = service.standingsForSeason(SEASON_ID);
-
-            verify(gameScoreService, never()).resultsOf(anyCollection());
-            assertThat(result).extracting(StandingRow::losses).containsExactly(1, 1);
-            assertThat(result).extracting(StandingRow::gamesPlayed).containsExactly(1, 1);
-        }
-
-        @Test
-        void archivedTeamWithGames_present_archivedTeamWithoutGames_absent() {
-            seedActiveTeams(team(TEAM_A, "Reds"));
-            StandingsRawRow rowA = row(GAME_1, PLAYED, SIDE_A, TEAM_A, null);
-            StandingsRawRow rowD = row(GAME_1, PLAYED, SIDE_D, TEAM_D, null);
-            when(seasonGameRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA, rowD));
-            when(gameScoreService.resultsOf(Set.of(GAME_1))).thenReturn(Map.of(GAME_1, new Winner(SIDE_D)));
-            when(leagueTeamRepository.findByIdIn(Set.of(TEAM_D))).thenReturn(List.of(team(TEAM_D, "Archived")));
-
-            List<StandingRow> result = service.standingsForSeason(SEASON_ID);
-
-            assertThat(result).extracting(StandingRow::teamId).containsExactly(TEAM_D, TEAM_A);
-            assertThat(byTeam(result, TEAM_D).wins()).isEqualTo(1);
-            assertThat(byTeam(result, TEAM_A).losses()).isEqualTo(1);
-        }
-
-        @Test
-        void noArchivedTeamsPlayed_doesNotLoadExtraTeams() {
-            seedActiveTeams(team(TEAM_A, "Reds"), team(TEAM_B, "Blues"));
-            when(seasonGameRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of());
-
-            service.standingsForSeason(SEASON_ID);
-
-            verify(leagueTeamRepository, never()).findByIdIn(anyCollection());
-        }
-
-        @Test
-        void mixedForfeitedAndConfirmed_standingsReflectBoth() {
-            seedActiveTeams(team(TEAM_A, "Reds"), team(TEAM_B, "Blues"));
-            StandingsRawRow rowA1 = row(GAME_1, FORFEIT, SIDE_A, TEAM_A, SIDE_A);
-            StandingsRawRow rowB1 = row(GAME_1, FORFEIT, SIDE_B, TEAM_B, SIDE_A);
-            StandingsRawRow rowA2 = row(GAME_2, PLAYED, SIDE_C, TEAM_A, null);
-            StandingsRawRow rowB2 = row(GAME_2, PLAYED, SIDE_D, TEAM_B, null);
-            when(seasonGameRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA1, rowB1, rowA2, rowB2));
-            when(gameScoreService.resultsOf(Set.of(GAME_2))).thenReturn(Map.of(GAME_2, new Winner(SIDE_D)));
-
-            List<StandingRow> result = service.standingsForSeason(SEASON_ID);
-
-            assertThat(byTeam(result, TEAM_A).wins()).isEqualTo(1);
-            assertThat(byTeam(result, TEAM_A).losses()).isEqualTo(1);
-            assertThat(byTeam(result, TEAM_B).wins()).isEqualTo(1);
-            assertThat(byTeam(result, TEAM_B).losses()).isEqualTo(1);
-        }
-
-        @Test
-        void skipsRowsWithoutALeagueTeam() {
-            seedActiveTeams(team(TEAM_B, "Blues"));
-            StandingsRawRow rowA = row(GAME_1, PLAYED, SIDE_A, null, null);
-            StandingsRawRow rowB = row(GAME_1, PLAYED, SIDE_B, TEAM_B, null);
-            when(seasonGameRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA, rowB));
-            when(gameScoreService.resultsOf(Set.of(GAME_1))).thenReturn(Map.of(GAME_1, new Winner(SIDE_B)));
-
-            List<StandingRow> result = service.standingsForSeason(SEASON_ID);
-
-            assertThat(result).hasSize(1);
-            assertThat(result.getFirst().teamId()).isEqualTo(TEAM_B);
-            assertThat(result.getFirst().wins()).isEqualTo(1);
-        }
-
-        @Test
-        void skipsGamesWithWrongRowCount() {
-            seedActiveTeams(team(TEAM_A, "Reds"));
-            StandingsRawRow rowA = row(GAME_1, PLAYED, SIDE_A, TEAM_A, null);
-            when(seasonGameRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA));
-            when(gameScoreService.resultsOf(Set.of(GAME_1))).thenReturn(Map.of(GAME_1, new Winner(SIDE_A)));
-
-            List<StandingRow> result = service.standingsForSeason(SEASON_ID);
-
-            assertThat(result).hasSize(1);
-            assertThat(result.getFirst().gamesPlayed()).isZero();
-        }
-
-        @Test
-        void threeWayCycle_allShareRankOne() {
-            seedActiveTeams(team(TEAM_A, "Reds"), team(TEAM_B, "Blues"), team(TEAM_C, "Greens"));
-            StandingsRawRow g1a = row(GAME_1, PLAYED, SIDE_A, TEAM_A, null);
-            StandingsRawRow g1b = row(GAME_1, PLAYED, SIDE_B, TEAM_B, null);
-            StandingsRawRow g2a = row(GAME_2, PLAYED, SIDE_C, TEAM_B, null);
-            StandingsRawRow g2b = row(GAME_2, PLAYED, SIDE_D, TEAM_C, null);
-            StandingsRawRow g3a = row(GAME_3, PLAYED, SIDE_E, TEAM_C, null);
-            StandingsRawRow g3b = row(GAME_3, PLAYED, SIDE_F, TEAM_A, null);
-            when(seasonGameRepository.findStandingsRawRows(SEASON_ID))
-                    .thenReturn(List.of(g1a, g1b, g2a, g2b, g3a, g3b));
-            when(gameScoreService.resultsOf(Set.of(GAME_1, GAME_2, GAME_3)))
-                    .thenReturn(
-                            Map.of(GAME_1, new Winner(SIDE_A), GAME_2, new Winner(SIDE_C), GAME_3, new Winner(SIDE_E)));
-
-            List<StandingRow> result = service.standingsForSeason(SEASON_ID);
-
-            assertThat(result).extracting(StandingRow::rank).containsExactly(1, 1, 1);
-            assertThat(result).extracting(StandingRow::winPct).containsOnly(0.5);
-            assertThat(result).extracting(StandingRow::teamName).containsExactly("Blues", "Greens", "Reds");
-        }
-    }
-
-    @Nested
-    class Rank {
-
-        @Test
-        void rank_sharesTiesAndSkips_1_2_2_4() {
-            List<StandingRow> ranked = StandingsServiceImpl.rank(List.of(
-                    unranked(4L, "D", 0, 3),
-                    unranked(2L, "B", 2, 1),
-                    unranked(1L, "A", 3, 0),
-                    unranked(3L, "C", 2, 1)));
-
-            assertThat(ranked).extracting(StandingRow::teamId).containsExactly(1L, 2L, 3L, 4L);
-            assertThat(ranked).extracting(StandingRow::rank).containsExactly(1, 2, 2, 4);
-        }
-
-        @Test
-        void rank_tieBreakDisplayOrder_nameCaseInsensitiveThenId() {
-            List<StandingRow> ranked = StandingsServiceImpl.rank(
-                    List.of(unranked(2L, "Bravo", 1, 1), unranked(9L, "alpha", 1, 1), unranked(3L, "alpha", 1, 1)));
-
-            assertThat(ranked).extracting(StandingRow::teamId).containsExactly(3L, 9L, 2L);
-            assertThat(ranked).extracting(StandingRow::rank).containsExactly(1, 1, 1);
-        }
-
-        @Test
-        void rank_sameWinPctDifferentRecord_doesNotShareRank() {
-            List<StandingRow> ranked =
-                    StandingsServiceImpl.rank(List.of(unranked(1L, "A", 1, 1), unranked(2L, "B", 2, 2)));
-
-            assertThat(ranked).extracting(StandingRow::teamId).containsExactly(2L, 1L);
-            assertThat(ranked).extracting(StandingRow::rank).containsExactly(1, 2);
-        }
-
-        @Test
-        void fewerLosses_comesFirst_atTheSamePercentageAndWins() {
-            List<StandingRow> ranked =
-                    StandingsServiceImpl.rank(List.of(unranked(1L, "A", 0, 2, 2), unranked(2L, "B", 0, 1, 1)));
-
-            assertThat(ranked).extracting(StandingRow::teamId).containsExactly(2L, 1L);
-            assertThat(ranked).extracting(StandingRow::rank).containsExactly(1, 2);
-        }
-
-        @Test
-        void tiesAlone_doNotBreakASharedRank() {
-            List<StandingRow> ranked =
-                    StandingsServiceImpl.rank(List.of(unranked(1L, "A", 1, 1), unranked(2L, "B", 1, 1, 5)));
-
-            assertThat(ranked).extracting(StandingRow::rank).containsExactly(1, 1);
-            assertThat(ranked).extracting(StandingRow::ties).containsExactly(0, 5);
-        }
-
-        @Test
-        void rank_zeroGameTeams_sortLastAndShareRank() {
-            List<StandingRow> ranked = StandingsServiceImpl.rank(
-                    List.of(unranked(1L, "A", 0, 0), unranked(2L, "B", 0, 1), unranked(3L, "C", 0, 0)));
-
-            assertThat(ranked).extracting(StandingRow::teamId).containsExactly(2L, 1L, 3L);
-            assertThat(ranked).extracting(StandingRow::rank).containsExactly(1, 2, 2);
-        }
     }
 }

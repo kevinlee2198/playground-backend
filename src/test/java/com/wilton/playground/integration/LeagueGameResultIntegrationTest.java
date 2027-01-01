@@ -121,12 +121,12 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
     private List<String> standings() {
         return owner
                 .document("""
-                        query { league(idOrSlug: "%s") { currentSeason { standings {
+                        query { league(idOrSlug: "%s") { currentSeason { tables { rows {
                           rank team { name } wins losses ties gamesPlayed winPct
-                        } } } }
+                        } } } } }
                         """.formatted(leagueId))
                 .execute()
-                .path("league.currentSeason.standings")
+                .path("league.currentSeason.tables[0].rows")
                 .entityList(Map.class)
                 .get()
                 .stream()
