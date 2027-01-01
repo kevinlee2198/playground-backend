@@ -108,6 +108,36 @@ class NextGamesIntegrationTest extends AbstractGameRecordingIntegrationTest {
         }
 
         @Test
+        void aMemberWhoSaidNothing_hasItAmongAllTheirGames_untilItIsOver_andForGoodOnceTheyCame() {
+            assertThat(listed(player.tester(), "myGames: true")).containsExactly(gameId);
+            assertThat(listed(other.tester(), "myGames: true")).isEmpty();
+
+            rosters.startIn(gameId, Duration.ofHours(-25));
+            assertThat(listed(player.tester(), "myGames: true")).isEmpty();
+            rosters.startIn(gameId, IN_TWO_DAYS);
+
+            change(player, sayCannot(gameId));
+            assertThat(listed(player.tester(), "myGames: true")).isEmpty();
+            change(player, sayIn(gameId));
+            hasStatus(gameId, "COMPLETE");
+            rosters.startIn(gameId, Duration.ofDays(-30));
+            assertThat(listed(player.tester(), "myGames: true")).containsExactly(gameId);
+        }
+
+        @Test
+        void allTheirGames_arePagedWithTheOnesTheySaidNothingTo() {
+            String comesTo = aGameOf(player);
+            rosters.startIn(gameId, Duration.ofDays(1));
+
+            Map<String, Object> first = page(player.tester(), "myGames: true", "first: 1");
+            Object cursor = map(first.get("pageInfo")).get("endCursor");
+
+            assertThat(idsIn(first)).containsExactly(gameId);
+            assertThat(idsIn(page(player.tester(), "myGames: true", "first: 1, after: \"%s\"".formatted(cursor))))
+                    .containsExactly(comesTo);
+        }
+
+        @Test
         void whoeverLeftTheGroup_hasItNoMore() {
             change(player, MemberTestFixtures.leave("groupId", groupId));
 

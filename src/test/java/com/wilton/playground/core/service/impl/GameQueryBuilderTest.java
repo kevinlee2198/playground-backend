@@ -281,8 +281,26 @@ class GameQueryBuilderTest {
             assertThat(result.sql())
                     .contains(
                             "EXISTS (SELECT 1 FROM game_member gm WHERE gm.game_id = g.id AND gm.user_id = :viewerUserId)");
-            assertThat(result.parameters()).containsEntry("viewerUserId", 789L);
+            assertThat(result.parameters()).containsEntry("viewerUserId", 789L).doesNotContainKey("viewerGroupIds");
             assertThat(result.sql()).containsSubsequence("(", " OR ", ")");
+        }
+
+        @Test
+        void myGames_ofAMember_hasTheGroupsGamesTheyHaveNotAnswered() {
+            QueryGameRequest request = emptyRequest();
+            request.setMyGames(true);
+            request.setViewerUserId(789L);
+            request.setViewerGroupIds(Set.of(7L));
+
+            GameQueryBuilder.Result result = GameQueryBuilder.build(
+                            request, new SqlQueryPlanResult.AlwaysAllowed(), nearby(request), null, Set.of())
+                    .orElseThrow();
+
+            assertThat(result.sql())
+                    .contains("g.group_id IN (:viewerGroupIds) AND NOT EXISTS (SELECT 1 FROM game_athlete gp");
+            assertThat(result.parameters())
+                    .containsEntry("viewerGroupIds", Set.of(7L))
+                    .containsKeys("now", "aDayAgo");
         }
     }
 
