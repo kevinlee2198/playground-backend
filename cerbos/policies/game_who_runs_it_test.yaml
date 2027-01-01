@@ -55,6 +55,7 @@ principals:
     roles: [user]
     attr:
       <<: *nobody
+      groupMemberIds: ["11"]
   adminOfAnotherGroup:
     id: "7"
     roles: [user]
