@@ -358,7 +358,7 @@ A game has sides, `Game.sides`, and each side has athletes, `GameSide.athletes`.
 | --------- | --------------------------- | ---------------------------------------------------------------------- | ------------ |
 | Read      | Whoever may read the game   |                                                                        | `Game.sides` |
 | Add       | Game owner, editor or admin; a member of the game's group who plays in it, with nobody on it but people who play already | A team game, not cancelled or forfeited, with room for another team; for the member also not finalized | `addSide`    |
-| Remove    | Game owner, editor or admin | Game is not forfeited                                                  | `removeSide` |
+| Remove    | Game owner, editor or admin | The game was not forfeited; in a league also no score waits and no result is confirmed | `removeSide` |
 
 Nobody can add or remove a side, or add, move or remove an athlete, when the game's league or group is archived. Who may save the score is described under [Scores](#scores).
 
