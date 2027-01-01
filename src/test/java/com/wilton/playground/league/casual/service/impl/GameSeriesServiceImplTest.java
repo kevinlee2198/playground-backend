@@ -71,6 +71,7 @@ import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.graphql.data.ArgumentValue;
 
 class GameSeriesServiceImplTest {
@@ -537,11 +538,10 @@ class GameSeriesServiceImplTest {
         @Test
         void member_getsTheRepositoryWindow() {
             Window<GameSeries> window = Window.from(List.of(series()), _ -> ScrollPosition.keyset(), false);
-            when(gameSeriesRepository.findByGroupId(
-                            GROUP_ID, scrollable.position(), scrollable.limit(), scrollable.sort()))
-                    .thenReturn(window);
+            when(gameSeriesRepository.findBy(any(Specification.class), any())).thenReturn(window);
 
-            assertThat(service.findForGroup(GROUP_ID, scrollable, principal())).isSameAs(window);
+            assertThat(service.findForGroup(GROUP_ID, false, scrollable, principal()))
+                    .isSameAs(window);
             verify(permissionContext).isAllowed(any(), any(), eq(PlaygroundResourceAction.LIST));
         }
 
@@ -549,8 +549,9 @@ class GameSeriesServiceImplTest {
         void nonMember_getsEmptyWindowWithoutQuerying() {
             callerIsNonMember();
 
-            assertThat(service.findForGroup(GROUP_ID, scrollable, principal())).isEmpty();
-            verify(gameSeriesRepository, never()).findByGroupId(any(), any(), any(), any());
+            assertThat(service.findForGroup(GROUP_ID, false, scrollable, principal()))
+                    .isEmpty();
+            verifyNoInteractions(gameSeriesRepository);
         }
     }
 

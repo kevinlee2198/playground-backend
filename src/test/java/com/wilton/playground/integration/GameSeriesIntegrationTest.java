@@ -11,6 +11,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -19,6 +20,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -30,6 +32,8 @@ class GameSeriesIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static final String NEW_YORK = "America/New_York";
     private static final String LOS_ANGELES = "America/Los_Angeles";
+    private static final String FURTHEST_EAST = "Pacific/Kiritimati";
+    private static final String FURTHEST_WEST = "Pacific/Pago_Pago";
     private static final String RHYTHM = "everyWeeks days firstDay lastDay startTime durationMinutes places";
 
     @Autowired
@@ -360,6 +364,33 @@ class GameSeriesIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     @Test
+    void theRunningOnes_areThoseThatCanStillBeChanged_eachByTheDayWhereItIsPlayed_andEveryPageIsFull() {
+        LocalDate aDayThatIsOverInTheFarEast = LocalDate.now(ZoneId.of(FURTHEST_WEST));
+        String withoutAnEnd = groups.createGameSeries(groupId);
+        seriesEndingOn(aDayThatIsOverInTheFarEast, FURTHEST_EAST);
+        String endsToday = seriesEndingOn(today, null);
+        String endsTodayInTheFarWest = seriesEndingOn(aDayThatIsOverInTheFarEast, FURTHEST_WEST);
+        seriesEndingOn(today.minusDays(1), null);
+
+        List<String> running = new ArrayList<>();
+        String cursor = null;
+        for (boolean more = true; more; ) {
+            Map<String, Object> page = seriesOfTheGroup(
+                    "first: 1, onlyRunning: true, after: %s".formatted(cursor == null ? null : "\"" + cursor + "\""));
+            assertThat(idsIn(page, _ -> true)).hasSize(1);
+            running.addAll(idsIn(page, _ -> true));
+            Map<String, Object> pageInfo = map(page.get("pageInfo"));
+            cursor = (String) pageInfo.get("endCursor");
+            more = (boolean) pageInfo.get("hasNextPage");
+        }
+
+        assertThat(running).containsExactly(endsTodayInTheFarWest, endsToday, withoutAnEnd);
+        Map<String, Object> all = seriesOfTheGroup("first: 10");
+        assertThat(idsIn(all, _ -> true)).hasSize(5);
+        assertThat(idsIn(all, series -> (boolean) series.get("can"))).isEqualTo(running);
+    }
+
+    @Test
     void update_defaultsOfTheSeriesSport_replaceTheOldOnes_andThoseOfAnotherSportAreRefused() {
         String seriesId = groups.createGameSeries(groupId);
 
@@ -448,6 +479,39 @@ class GameSeriesIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 .path("group.series")
                 .entity(MAP)
                 .get();
+    }
+
+    private String seriesEndingOn(LocalDate lastDay, String timeZone) {
+        String seriesId = groups.createGameSeries(groupId);
+        jdbcTemplate.update(
+                "UPDATE game_series SET first_day = ?, last_day = ?, time_zone = ? WHERE id = ?",
+                lastDay.minusDays(7),
+                lastDay,
+                timeZone,
+                Long.valueOf(seriesId));
+        return seriesId;
+    }
+
+    private Map<String, Object> seriesOfTheGroup(String arguments) {
+        return admin.tester()
+                .document("""
+                        query { group(id: %s) { gameSeries(%s) {
+                          edges { node { id can(action: UPDATE) } } pageInfo { endCursor hasNextPage }
+                        } } }
+                        """.formatted(groupId, arguments))
+                .execute()
+                .path("group.gameSeries")
+                .entity(MAP)
+                .get();
+    }
+
+    private static List<String> idsIn(Map<String, Object> page, Predicate<Map<String, Object>> which) {
+        return ((List<?>) page.get("edges"))
+                .stream()
+                        .map(edge -> map(map(edge).get("node")))
+                        .filter(which)
+                        .map(series -> (String) series.get("id"))
+                        .toList();
     }
 
     private void archiveTheGroup() {

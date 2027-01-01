@@ -6,9 +6,13 @@ import com.wilton.playground.core.service.PlaceTimeZones;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.exception.GroupNotFoundException;
+import jakarta.persistence.criteria.Expression;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import org.hibernate.query.criteria.HibernateCriteriaBuilder;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -32,17 +36,32 @@ class SeriesTimeZones {
         return series.getLastDay() != null && series.getLastDay().isBefore(todayAt(series, now));
     }
 
+    Specification<GameSeries> runningInGroup(Long groupId, Instant now) {
+        String groupZone = zoneOfGroup(groupId);
+        return (root, query, cb) -> {
+            Expression<String> zone = cb.coalesce(root.get("timeZone"), groupZone);
+            HibernateCriteriaBuilder casting = (HibernateCriteriaBuilder) cb;
+            Expression<Instant> moment = casting.cast(casting.literal(now), Instant.class);
+            Expression<LocalDateTime> clockTime = cb.function("timezone", LocalDateTime.class, zone, moment);
+            Expression<LocalDate> today = cb.function("date", LocalDate.class, clockTime);
+            return cb.and(
+                    cb.equal(root.get("groupId"), groupId),
+                    cb.or(cb.isNull(root.get("lastDay")), cb.greaterThanOrEqualTo(root.get("lastDay"), today)));
+        };
+    }
+
     LocalDate todayAt(GameSeries series, Instant now) {
         return TimeZones.clockTimeOf(now, zoneOf(series)).toLocalDate();
     }
 
     String zoneOf(GameSeries series) {
-        if (series.getTimeZone() != null) {
-            return series.getTimeZone();
-        }
+        return series.getTimeZone() != null ? series.getTimeZone() : zoneOfGroup(series.getGroupId());
+    }
+
+    private String zoneOfGroup(Long groupId) {
         return groupRepository
-                .findById(series.getGroupId())
-                .orElseThrow(() -> new GroupNotFoundException(series.getGroupId()))
+                .findById(groupId)
+                .orElseThrow(() -> new GroupNotFoundException(groupId))
                 .getTimezone();
     }
 }

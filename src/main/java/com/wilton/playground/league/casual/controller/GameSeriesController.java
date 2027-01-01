@@ -145,6 +145,7 @@ class GameSeriesController {
     @SchemaMapping(typeName = "Group", field = "gameSeries")
     public Window<GameSeriesGraphQLDto> groupGameSeries(
             GroupGraphQLDto source,
+            @Argument boolean onlyRunning,
             ScrollSubrange subrange,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
         Scrollable scrollable = new Scrollable(
@@ -152,7 +153,7 @@ class GameSeriesController {
                 GraphQLScrollUtil.defaultLimit(subrange),
                 GraphQLScrollUtil.NEWEST_FIRST);
         return gameSeriesService
-                .findForGroup(source.getId(), scrollable, principal)
+                .findForGroup(source.getId(), onlyRunning, scrollable, principal)
                 .map(this::toDto);
     }
 

@@ -53,6 +53,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -160,12 +161,19 @@ class GameSeriesServiceImpl implements GameSeriesService {
 
     @Override
     @Transactional(readOnly = true)
-    public Window<GameSeries> findForGroup(Long groupId, Scrollable scrollable, PlaygroundPrincipal principal) {
+    public Window<GameSeries> findForGroup(
+            Long groupId, boolean onlyRunning, Scrollable scrollable, PlaygroundPrincipal principal) {
         if (!permissionContext.isAllowed(principal, resource(groupId, null), PlaygroundResourceAction.LIST)) {
             return Window.from(List.of(), _ -> ScrollPosition.keyset(), false);
         }
-        return gameSeriesRepository.findByGroupId(
-                groupId, scrollable.position(), scrollable.limit(), scrollable.sort());
+        Specification<GameSeries> wanted = onlyRunning
+                ? seriesTimeZones.runningInGroup(groupId, clock.instant())
+                : (root, query, cb) -> cb.equal(root.get("groupId"), groupId);
+        return gameSeriesRepository.findBy(
+                wanted,
+                query -> query.sortBy(scrollable.sort())
+                        .limit(scrollable.limit().max())
+                        .scroll(scrollable.position()));
     }
 
     @Override

@@ -76,8 +76,10 @@ type GameSeriesConnection implements Connection {
 }
 
 extend type Group {
-  """Game series in this group, newest first, ended ones included."""
+  """Game series in this group, newest first."""
   gameSeries(
+    """Leave out the series whose last day has passed in their time zone. Otherwise they are in the list too."""
+    onlyRunning: Boolean! = false
     first: Int
     after: String
     last: Int
