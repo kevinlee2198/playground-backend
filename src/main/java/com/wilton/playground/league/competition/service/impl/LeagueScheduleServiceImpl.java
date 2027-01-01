@@ -54,8 +54,8 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
 
     private static final Logger log = LoggerFactory.getLogger(LeagueScheduleServiceImpl.class);
 
-    private static final int MAX_GAMES_OF_A_SCHEDULE = 400;
-    private static final int MAX_GAMES_OF_AN_EVENING = 100;
+    private static final int MAX_GAMES_TO_CANCEL = 100;
+    private static final int MAX_GAMES_TO_MOVE = 100;
 
     private final ScheduledGameCreator scheduledGameCreator;
     private final SeasonSchedules seasonSchedules;
@@ -106,7 +106,6 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
     @Override
     @Transactional
     public Season publishSchedule(PublishScheduleRequest request, PlaygroundPrincipal principal) {
-        requireSize(request.games(), MAX_GAMES_OF_A_SCHEDULE);
         Long seasonId = request.seasonId();
         SeasonInLeague locked = lockFor(PlaygroundResourceAction.PUBLISH_SCHEDULE, seasonId, principal);
         requireInSeason(request.divisionId(), seasonId);
@@ -154,7 +153,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
     @Override
     @Transactional
     public Season cancelGames(List<Long> gameIds, String reason, PlaygroundPrincipal principal) {
-        GamesOfASeason locked = lockGames(gameIds, principal);
+        GamesOfASeason locked = lockGames(gameIds, MAX_GAMES_TO_CANCEL, principal);
         gameCommands.cancel(locked.games(), reason);
         log.info(
                 "Season {} had {} game(s) cancelled",
@@ -166,7 +165,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
     @Override
     @Transactional
     public Season moveGames(List<Long> gameIds, LocalDate toDate, PlaygroundPrincipal principal) {
-        GamesOfASeason locked = lockGames(gameIds, principal);
+        GamesOfASeason locked = lockGames(gameIds, MAX_GAMES_TO_MOVE, principal);
         if (locked.games().stream().map(game -> dayOf(game.game())).distinct().count() > 1) {
             throw new WrongStateException();
         }
@@ -184,8 +183,13 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
 
     private record GamesOfASeason(Season season, List<LockedGame> games) {}
 
-    private GamesOfASeason lockGames(List<Long> gameIds, PlaygroundPrincipal principal) {
-        requireSize(gameIds, MAX_GAMES_OF_AN_EVENING);
+    private GamesOfASeason lockGames(List<Long> gameIds, int most, PlaygroundPrincipal principal) {
+        if (gameIds.isEmpty()) {
+            throw new InputNotAcceptedException();
+        }
+        if (gameIds.size() > most) {
+            throw new SizeException();
+        }
         Set<Long> ids = Set.copyOf(gameIds);
         List<Long> seasonIds = seasonGameRepository.findSeasonIdsOfGames(ids);
         if (seasonIds.size() != 1 || seasonIds.getFirst() == null) {
@@ -262,14 +266,5 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
         return team.getArchivedAt() == null
                 && team.getSeasonId().equals(request.seasonId())
                 && Objects.equals(team.getDivisionId(), request.divisionId());
-    }
-
-    private static void requireSize(List<?> games, int most) {
-        if (games.isEmpty()) {
-            throw new InputNotAcceptedException();
-        }
-        if (games.size() > most) {
-            throw new SizeException();
-        }
     }
 }
