@@ -364,6 +364,17 @@ class GameSeriesIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     @Test
+    void aName_staysWhenItIsLeftOut_andIsTakenAwayWithNull() {
+        String seriesId = groups.createSeries(weekly("name: \"Tuesday Run\""));
+
+        update(seriesId, "durationMinutes: 60");
+        assertThat(seriesOf(seriesId, "name")).containsEntry("name", "Tuesday Run");
+
+        update(seriesId, "name: null");
+        assertThat(seriesOf(seriesId, "name")).containsEntry("name", null);
+    }
+
+    @Test
     void theRunningOnes_areThoseThatCanStillBeChanged_eachByTheDayWhereItIsPlayed_andEveryPageIsFull() {
         LocalDate aDayThatIsOverInTheFarEast = LocalDate.now(ZoneId.of(FURTHEST_WEST));
         String withoutAnEnd = groups.createGameSeries(groupId);

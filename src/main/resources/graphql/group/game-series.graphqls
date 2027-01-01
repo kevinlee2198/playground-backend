@@ -128,6 +128,7 @@ Omitted fields are unchanged. Other days are a new series: end this one on a las
 """
 input UpdateGameSeriesInput {
   seriesId: ID!
+  """Omit to leave it unchanged. Null takes the name away."""
   name: String
   """Clock time as typed, in the series' time zone."""
   startTime: LocalTime

@@ -287,9 +287,7 @@ class GameSeriesServiceImpl implements GameSeriesService {
         if (request.durationMinutes() != null) {
             series.setDurationMinutes(request.durationMinutes());
         }
-        if (request.name() != null) {
-            series.setName(request.name());
-        }
+        callIfNotOmitted(request.name(), series::setName);
         callIfNotOmitted(request.places(), series::setPlaces);
         callIfNotOmitted(request.place(), place -> seriesTimeZones.setPlace(series, place));
         callIfNotOmitted(request.court(), court -> series.setPlace(Place.atCourt(series.getPlace(), court)));

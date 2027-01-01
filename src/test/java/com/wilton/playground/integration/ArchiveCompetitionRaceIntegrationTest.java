@@ -1002,7 +1002,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     private static UpdateGameSeriesRequest movedTo(String place, GroupSeries series) {
         return new UpdateGameSeriesRequest(
                 series.seriesId(),
-                null,
+                ArgumentValue.omitted(),
                 null,
                 null,
                 ArgumentValue.omitted(),

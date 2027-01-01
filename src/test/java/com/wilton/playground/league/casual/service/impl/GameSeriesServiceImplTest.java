@@ -199,7 +199,7 @@ class GameSeriesServiceImplTest {
     private static UpdateGameSeriesRequest update(String name, GameMetadataRequest defaults) {
         return new UpdateGameSeriesRequest(
                 SERIES_ID,
-                name,
+                name == null ? ArgumentValue.omitted() : ArgumentValue.ofNullable(name),
                 null,
                 null,
                 ArgumentValue.omitted(),
@@ -211,7 +211,7 @@ class GameSeriesServiceImplTest {
     private static UpdateGameSeriesRequest placeUpdate(Place place, String court) {
         return new UpdateGameSeriesRequest(
                 SERIES_ID,
-                null,
+                ArgumentValue.omitted(),
                 null,
                 null,
                 ArgumentValue.omitted(),
@@ -355,7 +355,7 @@ class GameSeriesServiceImplTest {
             GameSeries result = service.updateGameSeries(
                     new UpdateGameSeriesRequest(
                             SERIES_ID,
-                            null,
+                            ArgumentValue.omitted(),
                             LocalTime.of(20, 30),
                             60,
                             ArgumentValue.ofNullable(null),
