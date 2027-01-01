@@ -309,6 +309,21 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
     }
 
     @Test
+    void whoAddedSomebody_isNotNamedToThemInABlock() {
+        String gameId = loggerOnTeam1();
+        assertThat(mutationTypename(owner, addUserCall(teams(gameId).get("Rivals"), friend)))
+                .isEqualTo(ADDED);
+        assertAddedAndNotified(gameId, owner);
+
+        block(owner, friend);
+
+        assertThat(addedNotifications(friend)).singleElement().satisfies(notification -> {
+            assertThat(map(notification.get("game"))).containsEntry("id", gameId);
+            assertThat(notification).containsEntry("addedBy", null);
+        });
+    }
+
+    @Test
     void owner_addsAnotherAccountToSingles_isAdded_andNotified() {
         String gameId = logTennisSingles(owner, me(), guest("Dave"), false);
         removeSide(guestRowOf(gameId));
