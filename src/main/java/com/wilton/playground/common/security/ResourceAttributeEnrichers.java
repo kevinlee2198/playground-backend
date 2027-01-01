@@ -348,7 +348,6 @@ public final class ResourceAttributeEnrichers {
      * @param participantUserIds user IDs of all participants in the game
      * @param gameStatus         the game's status name (e.g. "SCHEDULED", "IN_PROGRESS", "COMPLETE")
      * @param resultConfirmed    whether the game's result is confirmed, a forfeit included
-     * @param resultForfeited    whether the game's result is a forfeit
      * @param statEntryMode      the game's stat entry mode name (e.g. "OPEN", "SELF_REPORT", "MANAGER_ONLY")
      * @param targetUserId       the user ID of the user whose stats are being acted on, or null if unknown
      */
