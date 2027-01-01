@@ -206,18 +206,18 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
         }
         Set<Long> withSomebody = gamesWithSomebody(
                 later.stream().map(locked -> locked.game().getId()).toList());
-        List<Game> cancelled = new ArrayList<>();
+        List<LockedGame> toCancel = new ArrayList<>();
         List<LockedGame> empty = new ArrayList<>();
         for (LockedGame locked : later) {
             if (withSomebody.contains(locked.game().getId())) {
-                cancel(locked.game());
-                cancelled.add(locked.game());
+                toCancel.add(locked);
             } else {
                 empty.add(locked);
             }
         }
+        gameCommands.cancel(toCancel, null);
         gameCommands.deleteGames(empty);
-        tellOnce(cancelled, Set.of(), actorId);
+        tellOnce(toCancel.stream().map(LockedGame::game).toList(), Set.of(), actorId);
     }
 
     private Set<Long> gamesWithSomebody(List<Long> gameIds) {
@@ -231,12 +231,6 @@ class SeriesGameCommandsImpl implements SeriesGameCommands {
         return athlete.isPlays()
                 || athlete.getAnswer() == GameAnswer.WAITING
                 || athlete.getAnswer() == null && athlete.getInvitedById() != null;
-    }
-
-    private void cancel(Game game) {
-        game.cancel(null);
-        gameRepository.save(game);
-        gameEventPublisher.pushGameChanged(game.getId());
     }
 
     @Override

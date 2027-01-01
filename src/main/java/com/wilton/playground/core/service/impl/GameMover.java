@@ -78,7 +78,8 @@ class GameMover {
                     "localStart");
         });
         if (isPutOff(oldStart, game.getStartDate())) {
-            putOff(locked, oldStart, wasComing);
+            requireNothingRecorded(Set.of(game.getId()));
+            catchUpIfComingAgain(locked, oldStart, wasComing);
         }
         if (movement.isNews()) {
             applicationEventPublisher.publishEvent(new GameMovedEvent(game.getId(), actorId, movement.previousStart()));
@@ -88,11 +89,6 @@ class GameMover {
 
     private static boolean isPutOff(Instant oldStart, Instant newStart) {
         return newStart.isAfter(oldStart) && newStart.isAfter(Instant.now());
-    }
-
-    private void putOff(LockedGame locked, Instant oldStart, boolean wasComing) {
-        requireNothingRecorded(Set.of(locked.game().getId()));
-        catchUpIfComingAgain(locked, oldStart, wasComing);
     }
 
     private void requireNothingRecorded(Set<Long> gameIds) {

@@ -215,14 +215,15 @@ class GameCommandsImpl implements GameCommands {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void moveToDay(List<LockedGame> locked, Long actorId, LocalDate day) {
-        gameMover.requireNotPlayed(locked);
-        for (LockedGame game : locked) {
-            if (game.game().getGameStatus() == GameStatus.CANCELLED) {
-                game.game().resume();
+    public void moveToDay(List<LockedGame> lockedGames, Long actorId, LocalDate day) {
+        gameMover.requireNotPlayed(lockedGames);
+        for (LockedGame locked : lockedGames) {
+            Game game = locked.game();
+            if (game.getGameStatus() == GameStatus.CANCELLED) {
+                game.resume();
             }
-            gameMover.moveToDay(game, actorId, day);
-            saveComing(game);
+            gameMover.moveToDay(locked, actorId, day);
+            saveComing(locked);
         }
     }
 
