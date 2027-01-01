@@ -154,13 +154,13 @@ class SeasonServiceImpl implements SeasonService {
             return replayed.get();
         }
 
-        CommunityNames.requireText(request.name());
+        String name = CommunityNames.stripped(request.name(), Season.MAX_NAME_LENGTH);
         validateDates(request.startDate(), request.endDate());
         ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
 
         Season season = new Season();
         season.setLeagueId(league.getId());
-        season.setName(request.name());
+        season.setName(name);
         season.setStartDate(request.startDate());
         season.setEndDate(request.endDate());
         season.setStatus(SeasonStatus.ACTIVE);
@@ -215,8 +215,7 @@ class SeasonServiceImpl implements SeasonService {
                 request.endDate() != null ? request.endDate() : season.getEndDate());
 
         if (request.name() != null) {
-            CommunityNames.requireText(request.name());
-            season.setName(request.name());
+            season.setName(CommunityNames.stripped(request.name(), Season.MAX_NAME_LENGTH));
         }
         if (request.startDate() != null) {
             season.setStartDate(request.startDate());

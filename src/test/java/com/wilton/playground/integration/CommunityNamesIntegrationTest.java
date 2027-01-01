@@ -2,6 +2,8 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -10,6 +12,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
 class CommunityNamesIntegrationTest extends AbstractIntegrationTest {
+
+    private static final String LONGEST = "x".repeat(60);
 
     private HttpGraphQlTester founder;
     private String organizationId;
@@ -40,9 +44,48 @@ class CommunityNamesIntegrationTest extends AbstractIntegrationTest {
         String leagueId = new LeagueTestFixtures(founder).createLeague(organizationId, "Hoops", "PUBLIC");
         String groupId = new GroupTestFixtures(founder).createGroup("Hoops");
 
-        assertInputError(rename("Organization", organizationId), "updateOrganization");
-        assertInputError(rename("League", leagueId), "updateLeague");
-        assertInputError(rename("Group", groupId), "updateGroup");
+        assertInputError(rename("Organization", organizationId, " "), "updateOrganization");
+        assertInputError(rename("League", leagueId, " "), "updateLeague");
+        assertInputError(rename("Group", groupId, " "), "updateGroup");
+    }
+
+    @Test
+    void theNameOfALeague_aGroupAndASeason_hasAtMostSixtyCharacters_whenCreatingAndWhenEditing() {
+        LeagueTestFixtures leagues = new LeagueTestFixtures(founder);
+        String leagueId = leagues.createLeague(organizationId, "Hoops", "PUBLIC");
+        Map<String, String> ids = Map.of(
+                "League",
+                leagueId,
+                "Season",
+                leagues.createSeason(leagueId),
+                "Group",
+                new GroupTestFixtures(founder).createGroup("Hoops"));
+
+        ids.forEach((kind, id) -> {
+            String field = kind.toLowerCase();
+            assertInputError(create(kind, LONGEST + "x", leagueId), "create" + kind);
+            assertInputError(rename(kind, id, LONGEST + "x"), "update" + kind);
+
+            create(kind, " " + LONGEST + " ", leagueId)
+                    .path("create%s.%s.name".formatted(kind, field))
+                    .entity(String.class)
+                    .isEqualTo(LONGEST);
+            rename(kind, id, " " + LONGEST + " ")
+                    .path("update%s.%s.name".formatted(kind, field))
+                    .entity(String.class)
+                    .isEqualTo(LONGEST);
+        });
+    }
+
+    @Test
+    void theNameOfALeaguesFirstSeason_followsTheSameRule() {
+        for (String refused : List.of("\\u200B", LONGEST + "x")) {
+            assertInputError(createLeagueStartingWith(refused), "createLeague");
+        }
+        createLeagueStartingWith(" " + LONGEST + " ")
+                .path("createLeague.league.currentSeason.name")
+                .entity(String.class)
+                .isEqualTo(LONGEST);
     }
 
     @Test
@@ -51,50 +94,50 @@ class CommunityNamesIntegrationTest extends AbstractIntegrationTest {
         String leagueId = leagues.createLeague(organizationId, "Hoops", "PUBLIC");
         String seasonId = leagues.createSeason(leagueId);
 
-        assertInputError(
-                founder.document("""
-                        mutation { createSeason(input: { requestId: "%s", leagueId: "%s", name: "\\u200B" }) {
-                          __typename
-                        } }
-                        """.formatted(UUID.randomUUID(), leagueId)).execute(), "createSeason");
-        assertInputError(rename("Season", seasonId), "updateSeason");
-        assertInputError(
-                founder.document("""
-                        mutation { createLeague(input: {
-                          requestId: "%s", organizationId: "%s", name: "Runners", timezone: "UTC",
-                          firstSeasonName: "\\u200B", gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
-                        }) { __typename } }
-                        """.formatted(UUID.randomUUID(), organizationId))
-                        .execute(),
-                "createLeague");
+        assertInputError(create("Season", "\\u200B", leagueId), "createSeason");
+        assertInputError(rename("Season", seasonId, " "), "updateSeason");
     }
 
     @Test
     void aTeamsName_hasAtMostSixtyCharacters_whenCreatingAndWhenEditing() {
         LeagueTestFixtures leagues = new LeagueTestFixtures(founder);
         String seasonId = leagues.createSeason(leagues.createLeague(organizationId, "Hoops", "PUBLIC"));
-        String longest = "x".repeat(60);
         String teamId = leagues.createTeam(seasonId, "Reds");
         String rename = "updateLeagueTeam(input: { teamId: %s, name: \"%s\" })";
 
         assertThat(MemberTestFixtures.answer(
-                        founder, LeagueTestFixtures.createTeamCall(seasonId, longest + "x", UUID.randomUUID())))
+                        founder, LeagueTestFixtures.createTeamCall(seasonId, LONGEST + "x", UUID.randomUUID())))
                 .isEqualTo("InputError");
-        assertThat(MemberTestFixtures.answer(founder, rename.formatted(teamId, longest + "x")))
+        assertThat(MemberTestFixtures.answer(founder, rename.formatted(teamId, LONGEST + "x")))
                 .isEqualTo("InputError");
 
         MemberTestFixtures.does(
-                founder, LeagueTestFixtures.createTeamCall(seasonId, " " + longest + " ", UUID.randomUUID()));
-        MemberTestFixtures.does(founder, rename.formatted(teamId, longest));
+                founder, LeagueTestFixtures.createTeamCall(seasonId, " " + LONGEST + " ", UUID.randomUUID()));
+        MemberTestFixtures.does(founder, rename.formatted(teamId, LONGEST));
+    }
+
+    private HttpGraphQlTester.Response createLeagueStartingWith(String seasonName) {
+        return founder.document("""
+                        mutation { createLeague(input: {
+                          requestId: "%s", organizationId: "%s", name: "Runners", timezone: "UTC",
+                          firstSeasonName: "%s", gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
+                        }) { __typename ... on CreateLeagueResponse { league { currentSeason { name } } } } }
+                        """.formatted(UUID.randomUUID(), organizationId, seasonName))
+                .execute();
     }
 
     private HttpGraphQlTester.Response create(String kind, String name) {
+        return create(kind, name, null);
+    }
+
+    private HttpGraphQlTester.Response create(String kind, String name, String leagueId) {
         String rest =
                 switch (kind) {
                     case "League" -> """
                             , organizationId: "%s", timezone: "UTC", visibility: PUBLIC, firstSeasonName: "Season 1"
                             gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
                             """.formatted(organizationId);
+                    case "Season" -> ", leagueId: \"%s\"".formatted(leagueId);
                     case "Group" -> ", timezone: \"UTC\"";
                     default -> "";
                 };
@@ -107,10 +150,14 @@ class CommunityNamesIntegrationTest extends AbstractIntegrationTest {
                 .execute();
     }
 
-    private HttpGraphQlTester.Response rename(String kind, String id) {
+    private HttpGraphQlTester.Response rename(String kind, String id, String name) {
         return founder.document("""
-                        mutation { update%s(input: { %sId: "%s", name: " " }) { __typename } }
-                        """.formatted(kind, kind.toLowerCase(), id)).execute();
+                        mutation { update%1$s(input: { %2$sId: "%3$s", name: "%4$s" }) {
+                          __typename
+                          ... on Update%1$sResponse { %2$s { name } }
+                        } }
+                        """.formatted(kind, kind.toLowerCase(), id, name))
+                .execute();
     }
 
     private static void assertInputError(HttpGraphQlTester.Response response, String mutation) {

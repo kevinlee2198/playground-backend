@@ -126,6 +126,7 @@ input CreateSeasonInput {
   """
   requestId: ID!
   leagueId: ID!
+  """1 to 60 characters. Spaces around it are left out."""
   name: String!
   startDate: Date
   endDate: Date
@@ -133,6 +134,7 @@ input CreateSeasonInput {
 
 input UpdateSeasonInput {
   seasonId: ID!
+  """1 to 60 characters. Spaces around it are left out."""
   name: String
   startDate: Date
   endDate: Date
@@ -175,13 +177,13 @@ union DeleteSeasonResult = DeleteSeasonResponse | RefusedError
 extend type Mutation {
   """
   Creates an ACTIVE Season in a League. League admins only.
-  Refused once the League is archived. An empty name and an endDate before the startDate must be fixed.
+  Refused once the League is archived. An empty or too long name and an endDate before the startDate must be fixed.
   """
   createSeason(input: CreateSeasonInput!): CreateSeasonResult!
   """
   Changes a Season's name and dates. League admins only. A field that is left out or null stays as it is. When two
   people edit different fields at once, both changes are kept; of the same field the last one is.
-  Refused once the League is archived. An empty name and an endDate before the startDate must be fixed.
+  Refused once the League is archived. An empty or too long name and an endDate before the startDate must be fixed.
   """
   updateSeason(input: UpdateSeasonInput!): UpdateSeasonResult!
   """

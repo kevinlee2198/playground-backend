@@ -16,6 +16,8 @@ import jakarta.validation.constraints.NotNull;
 @DiscriminatorValue("GROUP")
 public class Group extends Community {
 
+    public static final int MAX_NAME_LENGTH = 60;
+
     @Column(name = "sport_type")
     @Enumerated(EnumType.STRING)
     private SportType sportType;

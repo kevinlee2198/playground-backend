@@ -21,6 +21,7 @@ import org.hibernate.type.SqlTypes;
 public class League extends Community {
 
     public static final String KIND = "LEAGUE";
+    public static final int MAX_NAME_LENGTH = 60;
 
     @Column(name = "organization_id")
     private Long organizationId;
