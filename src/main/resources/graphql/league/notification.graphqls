@@ -41,6 +41,25 @@ type MemberRemovedNotification implements Notification & Node {
 }
 
 """
+A member said "That's me" and took a name without an account (see claimMember). You are captain of a team the name was
+on, or you run the League or Group and no captain could be told: the name was on no team, or on one without a captain.
+"""
+type NameTakenNotification implements Notification & Node {
+  id: ID!
+  isRead: Boolean!
+  createdDate: DateTime!
+  """Where. Null if it no longer exists."""
+  community: CommunityPreview
+  """
+  The name that was taken, as it is now, for releaseMember. Null if you can no longer see the members, or the name is
+  gone.
+  """
+  member: Member
+  """Who took it. In a block, name and user are null."""
+  by: Person!
+}
+
+"""
 Somebody came onto a LeagueTeam. You are the player, and somebody else put you there; or you run the team, as its
 captain or as an admin of the League while it has none. Admins also hear who became its first captain by its link.
 Copying teams into another Season tells each account on them once.

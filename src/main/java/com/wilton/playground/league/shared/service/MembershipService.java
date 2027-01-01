@@ -64,5 +64,8 @@ public interface MembershipService {
     List<Membership> findNamesToGiveBack(
             Collection<Long> communityIds, Collection<Long> userIds, PlaygroundPrincipal principal);
 
+    /** These typed names, taken or given back, by id. Without those whose list of members the viewer may not read. */
+    Map<Long, Membership> findReadableNames(Collection<Long> membershipIds, PlaygroundPrincipal principal);
+
     record MemberFilter(String nameContains, Long withoutTeamInSeasonId) {}
 }

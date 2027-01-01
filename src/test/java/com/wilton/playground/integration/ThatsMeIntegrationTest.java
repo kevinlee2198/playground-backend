@@ -304,6 +304,76 @@ class ThatsMeIntegrationTest extends AbstractGameRecordingIntegrationTest {
             assertThat(typedNamesShownTo(admin)).containsExactly((Object) null);
         }
 
+        @Test
+        void theCaptainOfTheName_isToldOnce_andNobodyElse() {
+            assertThat(claim(account("thats-me-stranger"), sam)).isEqualTo(REFUSED);
+            assertThat(toldWith("NAME_TAKEN")).isEmpty();
+
+            assertThat(claim(me, sam)).isEqualTo(CLAIMED);
+            assertThat(claim(me, sam)).isEqualTo(CLAIMED);
+
+            assertThat(toldWith("NAME_TAKEN")).containsExactly(captain.id());
+            Map<String, Object> notice = nameTaken(captain);
+            assertThat(notice.get("community")).hasToString("{name=That's Me League}");
+            assertThat(notice.get("member")).isEqualTo(Map.of("id", sam, "typedName", "Sam", "release", true));
+            assertThat(userIdOf(notice.get("by"))).isEqualTo(me.id().toString());
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void withoutACaptain_theOrganizersAreTold(boolean onATeam) {
+            String kim = leagues.addTypedName(leagueId, "Kim");
+            if (onATeam) {
+                leagues.addPlayerToTeam(awayTeamId, kim);
+            }
+
+            assertThat(claim(me, kim)).isEqualTo(CLAIMED);
+
+            assertThat(toldWith("NAME_TAKEN")).containsExactly(admin.id());
+        }
+
+        @Test
+        void aCaptainWhoTakesTheNameThemselves_tellsNobody() {
+            assertThat(claim(captain, sam)).isEqualTo(CLAIMED);
+
+            assertThat(toldWith("NAME_TAKEN")).isEmpty();
+        }
+
+        @Test
+        void whoIsTold_seesNoNameInABlock_norTheMemberOnceOutOfTheLeague() {
+            assertThat(claim(me, sam)).isEqualTo(CLAIMED);
+            block(captain, me);
+
+            Map<String, Object> inABlock = nameTaken(captain);
+            assertThat(inABlock.get("by")).hasToString("{name=null, user=null}");
+            assertThat(map(inABlock.get("member")).get("typedName")).isNull();
+
+            does(captain, MemberTestFixtures.leave("leagueId", leagueId));
+
+            assertThat(nameTaken(captain).get("member")).isNull();
+        }
+
+        private Map<String, Object> nameTaken(Account viewer) {
+            awaitEventPublicationsDrained();
+            return viewer.tester()
+                    .document("""
+                            { notifications(first: 20) { edges { node { ... on NameTakenNotification {
+                              community { name } member { id typedName release: can(action: RELEASE) }
+                              by { name user { id } }
+                            } } } } }
+                            """)
+                    .execute()
+                    .path("notifications.edges[?(@.node.by)].node")
+                    .entityList(MAP)
+                    .hasSize(1)
+                    .get()
+                    .getFirst();
+        }
+
+        private static Object userIdOf(Object person) {
+            return map(map(person).get("user")).get("id");
+        }
+
         private List<Object> typedNamesShownTo(Account viewer) {
             return members(viewer).stream()
                     .flatMap(member -> listOf(member.get("takenNames")).stream())
@@ -594,6 +664,13 @@ class ThatsMeIntegrationTest extends AbstractGameRecordingIntegrationTest {
             assertThat(rosters.accountOrNullOnEachSinglesSide(Long.valueOf(gameId)))
                     .containsExactlyElementsOf(
                             iPlay ? List.of(me.id(), somebodyElse.id()) : List.of(somebodyElse.id()));
+        }
+
+        @Test
+        void whoeverRunsTheGroup_isTold() {
+            assertThat(claim(me, sam)).isEqualTo(CLAIMED);
+
+            assertThat(toldWith("NAME_TAKEN")).containsExactly(admin.id());
         }
 
         @ParameterizedTest

@@ -25,6 +25,7 @@ import com.wilton.playground.league.shared.domain.Membership;
 import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.service.MembershipService;
 import com.wilton.playground.league.shared.service.MembershipService.MemberFilter;
+import com.wilton.playground.notification.controller.dto.NameTakenNotificationGraphQLDto;
 import com.wilton.playground.user.controller.dto.PersonGraphQLDto;
 import com.wilton.playground.user.service.PersonDisplay;
 import graphql.schema.DataFetchingEnvironment;
@@ -151,6 +152,23 @@ class MemberController {
                                     && name.getUserId().equals(member.userId()))
                             .map(MemberGraphQLDto::of)
                             .toList());
+        }
+        return result;
+    }
+
+    @BatchMapping(typeName = "NameTakenNotification", field = "member")
+    public Map<NameTakenNotificationGraphQLDto, MemberGraphQLDto> nameThatWasTaken(
+            List<NameTakenNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        Map<Long, Membership> names = membershipService.findReadableNames(
+                notifications.stream()
+                        .map(NameTakenNotificationGraphQLDto::getMemberId)
+                        .collect(Collectors.toSet()),
+                principal);
+        Map<NameTakenNotificationGraphQLDto, MemberGraphQLDto> result = new HashMap<>();
+        for (NameTakenNotificationGraphQLDto notification : notifications) {
+            Membership name = names.get(notification.getMemberId());
+            result.put(notification, name == null ? null : MemberGraphQLDto.of(name));
         }
         return result;
     }

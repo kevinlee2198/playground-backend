@@ -24,6 +24,7 @@ import com.wilton.playground.notification.controller.dto.InvitationReceivedNotif
 import com.wilton.playground.notification.controller.dto.LeagueArchivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.MemberJoinedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.MemberRemovedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.NameTakenNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NewFollowerNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.PlaceFreeNotificationGraphQLDto;
@@ -112,6 +113,14 @@ public class NotificationToNotificationGraphQLDto implements Converter<Notificat
                 MemberRemovedNotificationGraphQLDto dto = new MemberRemovedNotificationGraphQLDto();
                 setCommonFields(dto, source);
                 dto.setCommunityId(longOrNull(source, "communityId"));
+                dto.setActorId(longOrNull(source, "actorId"));
+                yield dto;
+            }
+            case NAME_TAKEN -> {
+                NameTakenNotificationGraphQLDto dto = new NameTakenNotificationGraphQLDto();
+                setCommonFields(dto, source);
+                dto.setCommunityId(longOrNull(source, "communityId"));
+                dto.setMemberId(longOrNull(source, "memberId"));
                 dto.setActorId(longOrNull(source, "actorId"));
                 yield dto;
             }

@@ -20,6 +20,7 @@ import com.wilton.playground.league.shared.domain.Membership;
 import com.wilton.playground.league.shared.domain.MembershipEndReason;
 import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.event.MembershipChanged;
+import com.wilton.playground.league.shared.event.NameTaken;
 import com.wilton.playground.league.shared.repository.InvitationRepository;
 import com.wilton.playground.league.shared.repository.MembershipRepository;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
@@ -229,14 +230,15 @@ class MembershipServiceImpl implements MembershipService {
         Person typedName = membership.getPerson();
         Person account = personService.getOwnPersons(List.of(principal.id())).getFirst();
         Instant now = Instant.now();
-        if (community.getKind() == CommunityKind.LEAGUE) {
-            teamPlaces.passToAccount(community.getId(), typedName, account, now);
-        }
+        Set<Long> teamIds = community.getKind() == CommunityKind.LEAGUE
+                ? teamPlaces.passToAccount(community.getId(), typedName, account, now)
+                : Set.of();
         gameCommands.sameAccount(typedName, account);
         personService.giveTypedName(typedName, principal.id());
         membership.end(now, MembershipEndReason.CLAIMED);
         Membership saved = membershipRepository.save(membership);
         forgetOwnRoles(principal.id(), principal);
+        eventPublisher.publishEvent(new NameTaken(community.getId(), membershipId, teamIds, principal.id()));
         log.debug("User {} took the name of member {}", principal.id(), membershipId);
         return saved;
     }
@@ -292,6 +294,17 @@ class MembershipServiceImpl implements MembershipService {
 
     private static MemberQuestion toRelease(Membership takenName) {
         return new MemberQuestion(takenName.getId(), MemberAction.RELEASE);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, Membership> findReadableNames(Collection<Long> membershipIds, PlaygroundPrincipal principal) {
+        List<Membership> names = membershipRepository.findActiveAndTakenNames(membershipIds);
+        Set<Long> readable =
+                findReadableLists(names.stream().map(Membership::getCommunityId).toList(), principal);
+        return names.stream()
+                .filter(name -> readable.contains(name.getCommunityId()))
+                .collect(Collectors.toMap(Membership::getId, Function.identity()));
     }
 
     @Override

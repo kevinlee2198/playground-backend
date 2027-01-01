@@ -206,8 +206,9 @@ extend type Mutation {
   statistics are the viewer's then. So are its teams of a Season that is not over, unless the viewer is on another team
   of that Season, and its coming games. Where the viewer is in a coming or a cancelled game already, they keep one
   place: their own if they said IN or OUT or play in it, otherwise the one of the name. The name leaves the list of
-  members. Refused when somebody else has it, when both were in the same game that was played, and once the League or
-  Group is archived. Taking it again changes nothing.
+  members. The captain of the name's team is told with a NameTakenNotification, or whoever runs the League or Group when
+  there is no captain. Refused when somebody else has it, when both were in the same game that was played, and once the
+  League or Group is archived. Taking it again changes nothing, and nobody is told.
   """
   claimMember(memberId: ID!): ClaimMemberResult!
   """

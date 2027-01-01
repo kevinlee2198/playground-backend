@@ -14,6 +14,7 @@ import com.wilton.playground.league.competition.event.TeamsCopiedEvent;
 import com.wilton.playground.league.shared.event.GameIssueReportedEvent;
 import com.wilton.playground.league.shared.event.InvitationSentEvent;
 import com.wilton.playground.league.shared.event.MembershipChanged;
+import com.wilton.playground.league.shared.event.NameTaken;
 import com.wilton.playground.league.shared.service.NotificationRecipients;
 import com.wilton.playground.notification.domain.NotificationTemplate;
 import com.wilton.playground.notification.service.NotificationPublisher;
@@ -96,6 +97,23 @@ class LeagueNotificationFanoutListener {
                         Set.of(event.userId()),
                         event.actorUserId(),
                         withActor("communityId", event.communityId(), event.actorUserId())));
+    }
+
+    @ApplicationModuleListener
+    public void on(NameTaken event) {
+        Set<Long> recipientIds = new HashSet<>();
+        for (Long teamId : event.teamIds()) {
+            recipientIds.addAll(recipients.whoeverRunsTeam(teamId, event.communityId()));
+        }
+        if (event.teamIds().isEmpty()) {
+            recipientIds.addAll(recipients.whoeverRuns(event.communityId()));
+        }
+        Map<String, Object> tokens = withActor("communityId", event.communityId(), event.takenByUserId());
+        tokens.put("memberId", event.memberId());
+        publish(
+                "name of member " + event.memberId(),
+                requests(
+                        event.eventId(), NotificationTemplate.NAME_TAKEN, recipientIds, event.takenByUserId(), tokens));
     }
 
     @ApplicationModuleListener

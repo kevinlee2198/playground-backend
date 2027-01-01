@@ -34,6 +34,7 @@ import com.wilton.playground.notification.controller.dto.MemberJoinedChatMessage
 import com.wilton.playground.notification.controller.dto.MemberJoinedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.MemberLeftChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.MemberRemovedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.NameTakenNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NewFollowerNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.PlaceFreeNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ReportDecidedNotificationGraphQLDto;
@@ -251,6 +252,8 @@ class GraphQLConfig {
                                     env.getSchema().getObjectType("MemberJoinedNotification");
                                 case MemberRemovedNotificationGraphQLDto ignored ->
                                     env.getSchema().getObjectType("MemberRemovedNotification");
+                                case NameTakenNotificationGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("NameTakenNotification");
                                 case TeamPlayerJoinedNotificationGraphQLDto ignored ->
                                     env.getSchema().getObjectType("TeamPlayerJoinedNotification");
                                 case TeamPlayerLeftNotificationGraphQLDto ignored ->

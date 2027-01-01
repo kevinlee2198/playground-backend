@@ -59,6 +59,10 @@ public interface MembershipRepository extends JpaRepository<Membership, Long>, J
     @Query("select m from Membership m join fetch m.person p where m.id in :ids and " + TAKEN_NAME)
     List<Membership> findTakenNames(@Param("ids") Collection<Long> ids);
 
+    @Query("select m from Membership m join fetch m.person p where m.id in :ids and (m.endedAt is null or " + TAKEN_NAME
+            + ")")
+    List<Membership> findActiveAndTakenNames(@Param("ids") Collection<Long> ids);
+
     @Query("select m from Membership m join fetch m.person p"
             + " where m.communityId in :communityIds and p.userId in :userIds and " + TAKEN_NAME + " order by m.id")
     List<Membership> findTakenNames(

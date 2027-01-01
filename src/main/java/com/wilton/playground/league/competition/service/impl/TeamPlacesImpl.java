@@ -77,7 +77,7 @@ class TeamPlacesImpl implements TeamPlaces {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void passToAccount(Long leagueId, Person typedName, Person account, Instant now) {
+    public Set<Long> passToAccount(Long leagueId, Person typedName, Person account, Instant now) {
         List<LeagueTeamPlayer> places = playerRepository.findActiveInLeague(typedName.getId(), leagueId);
         Map<Long, TeamInLeague> teams = teamsOf(places);
         List<LeagueTeamPlayer> openPlaces = places.stream()
@@ -101,6 +101,7 @@ class TeamPlacesImpl implements TeamPlaces {
                 gameCommands.left(teamId, typedName, ownTeamIds);
             }
         }
+        return openPlaces.stream().map(LeagueTeamPlayer::getTeamId).collect(Collectors.toSet());
     }
 
     @Override
