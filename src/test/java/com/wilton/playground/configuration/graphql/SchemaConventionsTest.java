@@ -159,6 +159,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             text("Community.name", TextTreatment.INTERFACE),
             text("Game.shareToken", TextTreatment.SERVER_VALUE),
             text("Game.timeZone", TextTreatment.SERVER_VALUE),
+            text("GameSeries.timeZone", TextTreatment.SERVER_VALUE),
             text("League.timezone", TextTreatment.SERVER_VALUE),
             text("Group.timezone", TextTreatment.SERVER_VALUE),
             text("Report.note", TextTreatment.STAFF_ONLY),
