@@ -40,6 +40,7 @@ This document describes every authorization rule enforced by the backend. Use it
 - [Reports](#reports)
 - [Game Invitations](#game-invitations)
 - [Invitations to a League, a Group or an Organization](#invitations-to-a-league-a-group-or-an-organization)
+- [Names without an Account](#names-without-an-account)
 - [Subscriptions](#subscriptions)
   - [Game Events](#game-events)
   - [Chat Events](#chat-events)
@@ -501,6 +502,8 @@ When results are finalized (`gameStatus == FINALIZED`), the game is closed to it
 | Share the team's link, see it, or end it | The team's captain, or an admin | `shareInviteLink`, `LeagueTeam.inviteLink`, `revokeInviteLink` |
 | Join by the team's link, also as its captain while it has none | Any authenticated user who has the link and is on no other team of the season | `joinByLink` |
 | Change the name of a member without an account | The captain of a team they are on, or an admin | `renameMember` |
+
+Who may take such a name ("That's me") and give it back is under [Names without an Account](#names-without-an-account).
 
 - A captain is a player of the team with an account. Whoever leaves the team, or the league, is no longer its captain. A captain who ends the captaincy stays on the team.
 - A captain adds nobody who is on another team of the season. An admin may.
@@ -1147,6 +1150,25 @@ An administrator of an organization is one of each of its leagues too. An organi
 
 ---
 
+## Names without an Account
+
+A league or a group has members who were only typed in by name. Whoever it is takes the name over once they have an account. "Admin" is an admin of the group, or of the league or its organization. The rules are in `cerbos/policies/membership.yaml`.
+
+| Operation | Who Can Do It | GraphQL |
+| --------- | ------------- | ------- |
+| Take a name ("That's me") | Every member with an account | `claimMember` |
+| Give a name back that an account took | That account, an admin, and in a league the captain of a team the name was on | `releaseMember` |
+| See the name that was typed, also after it was taken | Whoever sees the members, except in a block with the account that took it | `Member.typedName` |
+| See which names a member took | Whoever may give them back | `Member.takenNames` |
+
+- Nobody has to agree first. The captain of the name's team is told (`NameTakenNotification`), or the admins when it is on no team or its team has no captain, and can give the name back.
+- Taking a name is refused when somebody else has it, or when the name and the account are both in a game that was played. The person is told this like any other refusal.
+- The games played under the name are the account's from then on, and the name's again once it is given back. A private game that was taken out of the group and still has the name in it is among them: the account sees it as long as it has the name.
+- Giving a name back does not undo what the account did meanwhile. It stays on the teams and in the coming games it came into by the name, until somebody takes it off. A game it took itself off stays without the name, and the name's numbers in it are gone. On a team of a season that is over, the name is back in its place, also after the account has left the league or was taken out of it, unless the account still has a place of its own on that team.
+- Both are refused once the league or the group is archived. A season that is over does not stop them.
+
+---
+
 ## Subscriptions
 
 ### Game Events
@@ -1197,6 +1219,7 @@ Every event of `notificationEvents`, the first included, has the number of unrea
 | `FollowRequestReceivedNotification`  | Someone sends you a follow request (private profile) |
 | `FollowRequestApprovedNotification`  | Someone approves your follow request                 |
 | `ReportDecidedNotification`          | The staff decided something you reported             |
+| `NameTakenNotification`              | Somebody took a name of your team, or of the league or group you run |
 
 ---
 

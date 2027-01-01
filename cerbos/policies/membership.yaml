@@ -15,6 +15,7 @@ resourcePolicy:
     - actions:
         - read
         - list
+        - claim
       effect: EFFECT_ALLOW
       derivedRoles:
         - community_member
@@ -29,6 +30,7 @@ resourcePolicy:
 
     - actions:
         - update
+        - release
       effect: EFFECT_ALLOW
       derivedRoles:
         - community_admin
@@ -36,6 +38,7 @@ resourcePolicy:
 
     - actions:
         - leave
+        - release
       effect: EFFECT_ALLOW
       roles:
         - user

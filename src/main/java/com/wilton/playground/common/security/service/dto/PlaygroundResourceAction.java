@@ -52,7 +52,9 @@ public enum PlaygroundResourceAction {
     READ_NOTES,
     ADD_SKIP_DATE,
     REMOVE_SKIP_DATE,
-    ALWAYS_IN;
+    ALWAYS_IN,
+    CLAIM,
+    RELEASE;
 
     public static PlaygroundResourceAction fromStringIgnoreCase(String enumName) {
         return EnumUtil.valueOfIgnoreCase(PlaygroundResourceAction.class, enumName);

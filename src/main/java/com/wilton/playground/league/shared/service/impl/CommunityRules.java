@@ -24,7 +24,13 @@ final class CommunityRules {
                     Set.of(PlaygroundResourceAction.CHANGE_ROLE),
                     member -> member.kind() != CommunityKind.ORGANIZATION
                             && member.hasAccount()
-                            && !member.theOnlyAdmin()));
+                            && !member.theOnlyAdmin()),
+            MemberAction.CLAIM,
+            new MemberRule(
+                    Set.of(PlaygroundResourceAction.CLAIM),
+                    member -> !member.hasAccount() && member.canBeTheViewer() && !member.inAnArchived()),
+            MemberAction.RELEASE,
+            new MemberRule(Set.of(PlaygroundResourceAction.RELEASE), member -> !member.inAnArchived()));
 
     private CommunityRules() {}
 
@@ -60,7 +66,12 @@ final class CommunityRules {
 
     record CommunityState(boolean archived, boolean viewerIsIn, boolean viewerIsTheOnlyAdmin) {}
 
-    record MemberState(CommunityKind kind, boolean inAnArchived, boolean hasAccount, boolean theOnlyAdmin) {}
+    record MemberState(
+            CommunityKind kind,
+            boolean inAnArchived,
+            boolean hasAccount,
+            boolean theOnlyAdmin,
+            boolean canBeTheViewer) {}
 
     static CommunityRule ruleFor(CommunityAction action) {
         return switch (action) {

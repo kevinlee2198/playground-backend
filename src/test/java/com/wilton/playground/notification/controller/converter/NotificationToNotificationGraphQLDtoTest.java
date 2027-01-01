@@ -23,6 +23,7 @@ import com.wilton.playground.notification.controller.dto.InvitationReceivedNotif
 import com.wilton.playground.notification.controller.dto.LeagueArchivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.MemberJoinedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.MemberRemovedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.NameTakenNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.PlaceFreeNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ReportDecidedNotificationGraphQLDto;
@@ -71,6 +72,15 @@ class NotificationToNotificationGraphQLDtoTest {
                     convert(NotificationTemplate.MEMBER_JOINED, Map.of("communityId", 9, "userId", 42));
             assertThat(dto.getCommunityId()).isEqualTo(9L);
             assertThat(dto.getUserId()).isEqualTo(42L);
+        }
+
+        @Test
+        void nameTaken() {
+            var dto = (NameTakenNotificationGraphQLDto)
+                    convert(NotificationTemplate.NAME_TAKEN, Map.of("communityId", 9, "memberId", 7, "actorId", 42));
+            assertThat(dto.getCommunityId()).isEqualTo(9L);
+            assertThat(dto.getMemberId()).isEqualTo(7L);
+            assertThat(dto.getActorId()).isEqualTo(42L);
         }
 
         @Test

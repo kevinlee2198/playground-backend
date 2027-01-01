@@ -66,6 +66,20 @@ class PersonServiceImpl implements PersonService {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
+    public void giveTypedName(Person typedName, Long userId) {
+        typedName.setUserId(userId);
+        personRepository.save(typedName);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void takeTypedNameBack(Person typedName) {
+        typedName.setUserId(null);
+        personRepository.save(typedName);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
     public List<Person> lockOwnGuests(Collection<Long> ids, Long addedByUserId) {
         return personRepository.findWithShareLockByIdInAndAddedByUserIdAndSourceOrderByIdAsc(
                 ids, addedByUserId, PersonSource.ORGANIZER);

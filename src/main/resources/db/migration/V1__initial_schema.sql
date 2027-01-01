@@ -1449,12 +1449,13 @@ CREATE TABLE membership (
     created_by         BIGINT,
     last_modified_by   BIGINT,
     CONSTRAINT membership_role_known CHECK (role IN ('ADMIN', 'SCOREKEEPER', 'MEMBER')),
-    CONSTRAINT membership_end_reason_known CHECK (end_reason IN ('REMOVED')),
+    CONSTRAINT membership_end_reason_known CHECK (end_reason IN ('REMOVED', 'CLAIMED')),
     CONSTRAINT membership_reason_only_with_an_end CHECK (end_reason IS NULL OR ended_at IS NOT NULL)
 );
 CREATE UNIQUE INDEX membership_active_uidx ON membership(community_id, person_id) WHERE ended_at IS NULL;
 CREATE UNIQUE INDEX membership_request_uidx ON membership(community_id, request_id) WHERE request_id IS NOT NULL;
 CREATE INDEX membership_active_person_idx ON membership(person_id) WHERE ended_at IS NULL;
+CREATE INDEX membership_claimed_person_idx ON membership(person_id) WHERE end_reason = 'CLAIMED';
 CREATE INDEX membership_list_idx
     ON membership(community_id, (CASE WHEN role = 'ADMIN' THEN 0 ELSE 1 END), joined_at, id) WHERE ended_at IS NULL;
 
@@ -1548,7 +1549,7 @@ CREATE TABLE league_team_player (
     created_by         BIGINT,
     last_modified_by   BIGINT,
     CONSTRAINT league_team_player_number_digits CHECK (number ~ '^[0-9]{1,3}$'),
-    CONSTRAINT league_team_player_end_reason_known CHECK (end_reason IN ('REMOVED')),
+    CONSTRAINT league_team_player_end_reason_known CHECK (end_reason IN ('REMOVED', 'CLAIMED')),
     CONSTRAINT league_team_player_reason_only_with_an_end CHECK (end_reason IS NULL OR ended_at IS NOT NULL)
 );
 CREATE UNIQUE INDEX league_team_player_active_uidx
@@ -1556,6 +1557,7 @@ CREATE UNIQUE INDEX league_team_player_active_uidx
 CREATE UNIQUE INDEX league_team_player_captain_uidx
     ON league_team_player(team_id) WHERE ended_at IS NULL AND captain;
 CREATE INDEX league_team_player_active_person_idx ON league_team_player(person_id) WHERE ended_at IS NULL;
+CREATE INDEX league_team_player_claimed_person_idx ON league_team_player(person_id) WHERE end_reason = 'CLAIMED';
 CREATE INDEX league_team_player_team_person_idx ON league_team_player(team_id, person_id, id);
 
 CREATE TABLE casual_group (

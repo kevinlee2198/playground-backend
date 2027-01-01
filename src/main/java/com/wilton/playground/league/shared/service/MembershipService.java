@@ -29,6 +29,10 @@ public interface MembershipService {
 
     Membership remove(Long membershipId, PlaygroundPrincipal principal);
 
+    Membership claim(Long membershipId, PlaygroundPrincipal principal);
+
+    Membership release(Long membershipId, PlaygroundPrincipal principal);
+
     Membership leave(CommunityKind kind, Long communityId, PlaygroundPrincipal principal);
 
     /**
@@ -52,6 +56,11 @@ public interface MembershipService {
     List<Membership> findActive(Collection<Long> communityIds, Collection<Long> personIds);
 
     Map<Long, Membership> findActive(Collection<Long> communityIds, Long userId);
+
+    List<Membership> findNamesToGiveBack(
+            Collection<Long> communityIds, Collection<Long> userIds, PlaygroundPrincipal principal);
+
+    Map<Long, Membership> findReadableNames(Collection<Long> membershipIds, PlaygroundPrincipal principal);
 
     record MemberFilter(String nameContains, Long withoutTeamInSeasonId) {}
 }

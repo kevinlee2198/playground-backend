@@ -119,6 +119,8 @@ class LeagueReadAccessIntegrationTest extends AbstractIntegrationTest {
                         seasonId),
                 entry("renameMember(memberId: %s, name: \"Bob\")", memberId),
                 entry("removeMember(memberId: %s)", memberId),
+                entry("claimMember(memberId: %s)", memberId),
+                entry("releaseMember(memberId: %s)", memberId),
                 entry(
                         "addTeamPlayer(teamId: %s, player: { name: \"Bob\" }, requestId: \"5f0c0e0a-0000-4000-8000-000000000002\")",
                         teamId),
