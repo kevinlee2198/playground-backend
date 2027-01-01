@@ -2,10 +2,14 @@ package com.wilton.playground.core.service.impl;
 
 import com.wilton.playground.common.security.queryplan.SqlFragment;
 import com.wilton.playground.core.domain.ComingGames;
+import com.wilton.playground.core.service.GameCommunityAccessLookup.CommunityAccess;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The games {@code g} whose result waits for the person {@code :viewerUserId}. Who on a roster may send or confirm a
@@ -17,8 +21,12 @@ final class ResultsThatWait {
 
     private static final Duration REMINDED_FOR = Duration.ofDays(14);
 
-    private static final String BEGUN_LATELY = "g.game_status IN ('SCHEDULED', 'IN_PROGRESS', 'COMPLETE') AND NOT ("
-            + ComingGames.SQL + ") AND " + GameQueryBuilder.PLAYED_AT + " >= :resultsSince";
+    private static final String LATELY = GameQueryBuilder.PLAYED_AT + " >= :resultsSince";
+
+    private static final String BEGUN_LATELY =
+            "g.game_status IN ('SCHEDULED', 'IN_PROGRESS', 'COMPLETE') AND NOT (" + ComingGames.SQL + ") AND " + LATELY;
+
+    private static final String PLAYED_LATELY = "SELECT g.id FROM game g WHERE " + LATELY;
 
     private static final String NOT_ARCHIVED =
             "NOT EXISTS (SELECT 1 FROM community c WHERE c.archived_at IS NOT NULL AND (c.id = g.group_id"
@@ -48,7 +56,36 @@ final class ResultsThatWait {
 
     private ResultsThatWait() {}
 
-    static SqlFragment forTheViewer(SqlFragment runByThem, Instant now) {
+    static SqlFragment forTheViewer(SqlFragment runByThem, CommunityAccess runs, Set<Long> teamIds, Instant now) {
+        SqlFragment waits = waitsForTheViewer(runByThem, now);
+        SqlFragment theirs = gamesOf(runs, teamIds);
+        Map<String, Object> parameters = new HashMap<>(waits.parameters());
+        parameters.putAll(theirs.parameters());
+        return new SqlFragment("g.id IN (" + theirs.sql() + ") AND " + waits.sql(), parameters);
+    }
+
+    // Changes no answer: without it PostgreSQL asks the rest of every game of the last two weeks, whoever plays in it.
+    private static SqlFragment gamesOf(CommunityAccess runs, Set<Long> teamIds) {
+        Map<String, Object> parameters = new HashMap<>();
+        List<String> games = new ArrayList<>();
+        games.add("SELECT gm.game_id FROM game_member gm WHERE gm.user_id = :viewerUserId");
+        if (!teamIds.isEmpty()) {
+            games.add("SELECT s.game_id FROM game_side s WHERE s.league_team_id IN (:viewerTeamIds)");
+            parameters.put("viewerTeamIds", teamIds);
+        }
+        if (!runs.adminLeagueIds().isEmpty()) {
+            games.add(PLAYED_LATELY + " AND g.season_id IN"
+                    + " (SELECT s.id FROM season s WHERE s.league_id IN (:leagueIdsTheViewerRuns))");
+            parameters.put("leagueIdsTheViewerRuns", runs.adminLeagueIds());
+        }
+        if (!runs.adminGroupIds().isEmpty()) {
+            games.add(PLAYED_LATELY + " AND g.group_id IN (:groupIdsTheViewerRuns)");
+            parameters.put("groupIdsTheViewerRuns", runs.adminGroupIds());
+        }
+        return new SqlFragment(String.join(" UNION ALL ", games), parameters);
+    }
+
+    private static SqlFragment waitsForTheViewer(SqlFragment runByThem, Instant now) {
         String runs = "(" + runByThem.sql() + ")";
         String elsewhere = "g.season_id IS NULL AND g.game_status <> 'COMPLETE' AND " + runs;
         String toSend =

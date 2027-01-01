@@ -163,6 +163,48 @@ class ResultsThatWaitIntegrationTest extends AbstractGameRecordingIntegrationTes
         }
 
         @Test
+        void thePlayersOfADeletedTeam_areNotAsked_andTheAdminsAnswerInItsPlace() {
+            change("admin", "deleteLeagueTeam(teamId: %s)".formatted(bluesId));
+            assertWaitsFor("adminOfTheReds, redsCaptain, redsPlayer");
+
+            change("redsPlayer", report(3, 1));
+            assertWaitsFor("admin, adminOfTheReds");
+        }
+
+        @Test
+        void whoeverOnlyOwnsALeaguesGameByName_isNotAsked() {
+            GameRolesByHand.makeOwner(jdbcTemplate, gameId, person("stranger").id());
+
+            assertWaitsFor(Situation.NOTHING_SENT.waitsFor);
+        }
+
+        @Test
+        void aGameStartedLongAfterItsTime_staysForTwoWeeksFromItsRealStart() {
+            change("admin", "startGame(input: { id: %s })".formatted(gameId));
+            rosters.startIn(gameId, Duration.ofDays(-30));
+            assertWaitsFor(Situation.NOTHING_SENT.waitsFor);
+
+            jdbcTemplate.update(
+                    "UPDATE game SET started_at = now() - INTERVAL '15 days' WHERE id = ?", Long.valueOf(gameId));
+            assertThat(peopleItWaitsFor()).isEmpty();
+        }
+
+        @Test
+        void whoeverPlaysForSeveralTeams_andRunsSomethingElsewhere_hasAllOfIt_eachGameOnce() {
+            Account player = person("redsPlayer");
+            playsFor("redsPlayer", bluesId);
+            String otherSeasonId = leagues.createSeason(leagueId, "Another Season");
+            String greensId = leagues.createTeam(otherSeasonId, "Greens");
+            playsFor("redsPlayer", greensId);
+            String inTheOtherSeason = leagues.scheduleGameThatHasBegun(
+                    otherSeasonId, greensId, leagues.createTeam(otherSeasonId, "Greys"), "PUBLIC");
+            String ofTheirOwn = createdGame(player, createGame(BASKETBALL, "PUBLIC", Duration.ofDays(1), null));
+            rosters.letTheStartPass(ofTheirOwn);
+
+            assertThat(waitingFor(player)).containsExactlyInAnyOrder(gameId, inTheOtherSeason, ofTheirOwn);
+        }
+
+        @Test
         void aBlockWithTheOwner_hidesItFromNobodyInTheLineUp() {
             block(person("bluesCaptain"), person("admin"));
 
@@ -493,6 +535,16 @@ class ResultsThatWaitIntegrationTest extends AbstractGameRecordingIntegrationTes
                 assertThat(can(organizer, gameId, "UPDATE")).isTrue();
             }
             assertThat(can(player, gameId, "UPDATE")).isFalse();
+        }
+
+        @Test
+        void anEditor_isAskedLikeTheOwner() {
+            String gameId = createdGame(organizer, createGame(BASKETBALL, "PUBLIC", Duration.ofDays(1), null));
+            rosters.letTheStartPass(gameId);
+            GameRolesByHand.makeEditor(jdbcTemplate, gameId, player.id());
+
+            assertThat(waitingFor(player)).containsExactly(gameId);
+            assertThat(can(player, gameId, "UPDATE")).isTrue();
         }
 
         @Test
