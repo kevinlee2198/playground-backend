@@ -7,6 +7,7 @@ import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.GameStatus;
+import com.wilton.playground.core.domain.ComingGames;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameChange;
 import com.wilton.playground.core.domain.GameChangeAction;
@@ -221,10 +222,10 @@ class GameResultsImpl implements GameResults {
         Instant settledAt = act.result().getConfirmedAt();
         act.result().clearConfirmation();
         act.result().clearStated();
-        eventPublisher.publishEvent(
-                new GameResultReopenedEvent(gameId, act.game().getLeagueId(), act.actorId(), reason));
         Game back = takeAway(
                 act, act.changeOfTheScore(GameChangeAction.RESULT_REOPENED).withNote(reason), "reopened");
+        eventPublisher.publishEvent(new GameResultReopenedEvent(
+                gameId, back.getLeagueId(), act.actorId(), reason, ComingGames.isComing(back, Instant.now())));
         if (settledAt != null) {
             lineUps.openAgain(act.locked(), settledAt);
         }

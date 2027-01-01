@@ -352,13 +352,25 @@ class LeagueNotificationFanoutListenerTest {
 
         @Test
         void aReopenedResult_goesToBothCaptains_minusActor() {
+            when(recipients.gameRosters(GAME_ID)).thenReturn(Set.of(2L));
             when(recipients.gameCaptains(GAME_ID)).thenReturn(Set.of(7L, 8L));
 
-            listener.on(new GameResultReopenedEvent(GAME_ID, LEAGUE_ID, 8L, "bad data"));
+            listener.on(new GameResultReopenedEvent(GAME_ID, LEAGUE_ID, 8L, "bad data", false));
 
             assertPublished(
                     NotificationTemplate.GAME_RESULT_REOPENED,
                     Map.of(7L, Map.of("gameId", GAME_ID, "reopenedById", 8L, "reason", "bad data")));
+        }
+
+        @Test
+        void aResultReopenedWhileTheGameIsAhead_goesToTheRostersToo() {
+            when(recipients.gameRosters(GAME_ID)).thenReturn(Set.of(2L));
+            when(recipients.gameCaptains(GAME_ID)).thenReturn(Set.of(7L, 8L));
+
+            listener.on(new GameResultReopenedEvent(GAME_ID, LEAGUE_ID, 8L, "bad data", true));
+
+            Map<String, Object> tokens = Map.of("gameId", GAME_ID, "reopenedById", 8L, "reason", "bad data");
+            assertPublished(NotificationTemplate.GAME_RESULT_REOPENED, Map.of(2L, tokens, 7L, tokens));
         }
     }
 

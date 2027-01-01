@@ -179,14 +179,12 @@ class LeagueNotificationFanoutListener {
 
     @ApplicationModuleListener
     public void on(GameForfeitedEvent event) {
-        Set<Long> recipientIds = new HashSet<>(recipients.gameRosters(event.gameId()));
-        recipientIds.addAll(recipients.gameCaptains(event.gameId()));
         publish(
                 "game " + event.gameId(),
                 requests(
                         event.eventId(),
                         NotificationTemplate.GAME_FORFEITED,
-                        recipientIds,
+                        rostersAndCaptains(event.gameId()),
                         event.forfeitedById(),
                         Map.of("gameId", event.gameId())));
     }
@@ -235,8 +233,6 @@ class LeagueNotificationFanoutListener {
 
     @ApplicationModuleListener
     public void on(GameResultConfirmedEvent event) {
-        Set<Long> recipientIds = new HashSet<>(recipients.gameRosters(event.gameId()));
-        recipientIds.addAll(recipients.gameCaptains(event.gameId()));
         Map<String, Object> tokens = event.confirmedById() == null
                 ? Map.of("gameId", event.gameId())
                 : Map.of("gameId", event.gameId(), "confirmerId", event.confirmedById());
@@ -245,7 +241,7 @@ class LeagueNotificationFanoutListener {
                 requests(
                         event.eventId(),
                         NotificationTemplate.GAME_RESULT_CONFIRMED,
-                        recipientIds,
+                        rostersAndCaptains(event.gameId()),
                         event.confirmedById(),
                         tokens));
     }
@@ -283,7 +279,9 @@ class LeagueNotificationFanoutListener {
                 requests(
                         event.eventId(),
                         NotificationTemplate.GAME_RESULT_REOPENED,
-                        recipients.gameCaptains(event.gameId()),
+                        event.stillAhead()
+                                ? rostersAndCaptains(event.gameId())
+                                : recipients.gameCaptains(event.gameId()),
                         event.reopenedById(),
                         Map.of(
                                 "gameId",
@@ -292,6 +290,12 @@ class LeagueNotificationFanoutListener {
                                 event.reopenedById(),
                                 "reason",
                                 event.reason())));
+    }
+
+    private Set<Long> rostersAndCaptains(Long gameId) {
+        Set<Long> userIds = new HashSet<>(recipients.gameRosters(gameId));
+        userIds.addAll(recipients.gameCaptains(gameId));
+        return userIds;
     }
 
     private static Map<String, Object> withActor(String aggregateKey, Long aggregateId, Long actorUserId) {

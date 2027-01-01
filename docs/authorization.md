@@ -533,6 +533,7 @@ A scorekeeper "has nothing to do with the game" when they are on the roster of n
 - Another score from the other team is an objection too: it takes the place of the one that waited, and waits itself. The same score from the captain of the other team confirms it.
 - After an objection the admins are told about the next score as well.
 - Once a result is confirmed, only an admin changes it: they send the right score, or reopen the result.
+- A forfeit is told to everybody in the line-up and to both captains. When it is reopened while the game is still ahead, the same people are told; any other reopening is told to the captains only.
 - One person sends or objects at most ten times a day in one game.
 
 ---

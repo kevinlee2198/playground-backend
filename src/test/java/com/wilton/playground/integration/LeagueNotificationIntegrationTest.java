@@ -421,6 +421,39 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void aForfeitTakenBack_isToldToThePlayersWhileTheGameIsAhead_andLaterOnlyToTheCaptains() {
+        DisputeScenario s = disputeScenario("n-on-again");
+        LeagueTestFixtures leagues = new LeagueTestFixtures(s.admin());
+        HttpGraphQlTester player = provisionedTester("n-on-again-player");
+        Long playerId = getCurrentUserId(player);
+        String leagueId = s.leagueId().toString();
+        leagues.addMember(leagueId, player, playerId);
+        leagues.addPlayerToTeam(s.rickTeamId().toString(), leagues.memberId(leagueId, playerId));
+        String season = s.seasonId().toString();
+        String ahead = leagues.scheduleGame(
+                season, s.rickTeamId().toString(), s.mortyTeamId().toString(), "PUBLIC");
+        String begun = leagues.scheduleGameThatHasBegun(
+                season, s.rickTeamId().toString(), s.mortyTeamId().toString(), "PUBLIC");
+
+        for (String gameId : List.of(ahead, begun)) {
+            MemberTestFixtures.does(s.admin(), LeagueTestFixtures.forfeit(gameId, leagues.sideId(gameId, "Reds")));
+            MemberTestFixtures.does(s.admin(), LeagueTestFixtures.reopen(gameId));
+        }
+        awaitNoIncompletePublications();
+
+        assertThat(typenames(notifications(player)))
+                .filteredOn("GameForfeitedNotification"::equals)
+                .hasSize(2);
+        assertThat(id(single(notifications(player), "GameResultReopenedNotification"), "game"))
+                .isEqualTo(ahead);
+        for (HttpGraphQlTester captain : List.of(s.rick(), s.morty())) {
+            assertThat(typenames(notifications(captain)))
+                    .filteredOn("GameResultReopenedNotification"::equals)
+                    .hasSize(2);
+        }
+    }
+
+    @Test
     void theOnlyOtherCaptainAlsoPlaysForTheReportingTeam_theAdminsAreToldInstead() {
         DisputeScenario s = disputeScenario("n-both-teams");
         LeagueTestFixtures leagues = new LeagueTestFixtures(s.admin());

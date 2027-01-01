@@ -55,7 +55,7 @@ extend type Mutation {
   withdrawGameResult(input: WithdrawGameResultInput!): WithdrawGameResultResult!
   """
   Takes a waiting or confirmed score, or a forfeit, away (GameAction.REOPEN_RESULT), so that the game can get a new
-  result. Both captains are told the reason.
+  result. Both captains are told the reason, and while the game is still ahead everybody who plays in it too.
   Refused when the game has no result, the caller may not reopen it, or its League is archived.
   """
   reopenGameResult(input: ReopenGameResultInput!): ReopenGameResultResult!
@@ -104,7 +104,7 @@ input WithdrawGameResultInput {
 
 input ReopenGameResultInput {
   gameId: ID!
-  """1 to 1000 characters. Shown to both captains."""
+  """1 to 1000 characters. Shown to both captains, and while the game is still ahead to everybody who plays in it."""
   reason: String!
 }
 
