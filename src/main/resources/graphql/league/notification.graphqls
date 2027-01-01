@@ -249,7 +249,10 @@ type AthleteCannotComeNotification implements Notification & Node {
   user: User
 }
 
-"""#15 — Someone reported an issue with a game you administer or manage."""
+"""
+#15 — Someone reported an issue with a game you administer or manage, or the other team of a game you captain for cannot
+play.
+"""
 type GameIssueReportedNotification implements Notification & Node {
   id: ID!
   isRead: Boolean!
@@ -259,6 +262,12 @@ type GameIssueReportedNotification implements Notification & Node {
   """In a block, name and user are null."""
   reporter: Person!
   concernType: GameIssueConcernType!
+  """
+  The team that cannot play, for TEAM_CANNOT_PLAY. Null for every other kind, and when the team is gone or its League is
+  not visible to you.
+  """
+  team: LeagueTeam
+  """What the reporter wrote. Null when they wrote nothing, and when one of you has blocked the other."""
   note: String
 }
 

@@ -175,7 +175,10 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             text("ReportPerson.displayName", TextTreatment.STAFF_ONLY),
             text("ReportPerson.firstName", TextTreatment.STAFF_ONLY),
             text("ReportPerson.lastName", TextTreatment.STAFF_ONLY),
-            shownText("GameIssueReportedNotification.note"),
+            text(
+                    "GameIssueReportedNotification.note",
+                    TextTreatment.NULL_WHEN_HIDDEN,
+                    "LeagueNotificationIntegrationTest#whoReportedAnIssue_isNotNamedToAnAdminInABlock"),
             shownText("GameResultReopenedNotification.reason"),
             shownText("TextChatMessage.content"),
             shownText("MediaChatMessage.caption"),
@@ -440,9 +443,8 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             "LinkMedia", () -> gameMediaOfType(MediaType.LINK));
 
     static final Map<String, String> DENIAL_HANDLED_MUTATIONS = Map.of(
-            "reportGameIssue", "not-found: only a game read check, collapsed by GameIssueReportServiceImpl",
             "createScheduledGames",
-                    "typed per row: each CreateScheduledGameResult row carries InsufficientLeagueRoleError");
+            "typed per row: each CreateScheduledGameResult row carries InsufficientLeagueRoleError");
 
     private static final List<String> LEAGUE_GROUP_INVITE_SCHEMA_DIRECTORIES = List.of("league", "group", "invite");
 

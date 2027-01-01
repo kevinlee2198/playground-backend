@@ -123,6 +123,11 @@ final class GameRules {
                     RESULT,
                     when(GameState::hasAResultToReopen)),
             rule(GameAction.FORFEIT, result(PlaygroundResourceAction.FORFEIT), RESULT, when(GameState::canBeForfeited)),
+            rule(
+                    GameAction.REPORT_CANNOT_PLAY,
+                    result(PlaygroundResourceAction.REPORT_CANNOT_PLAY),
+                    RESULT,
+                    coming().and(when(GameState::inLeague))),
             rule(GameAction.MANAGE_EDITORS, game(PlaygroundResourceAction.MANAGE_EDITORS), EDITORS, always()),
             rule(
                     GameAction.INVITE,

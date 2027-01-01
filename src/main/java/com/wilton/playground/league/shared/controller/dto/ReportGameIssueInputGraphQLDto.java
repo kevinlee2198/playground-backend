@@ -1,9 +1,8 @@
 package com.wilton.playground.league.shared.controller.dto;
 
 import com.wilton.playground.league.shared.domain.GameIssueConcernType;
-import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.NotNull;
+import java.util.UUID;
 
 public record ReportGameIssueInputGraphQLDto(
-        Long gameId,
-        GameIssueConcernType concernType,
-        @Size(max = 1000) String note) {}
+        @NotNull UUID requestId, Long gameId, GameIssueConcernType concernType, String note) {}

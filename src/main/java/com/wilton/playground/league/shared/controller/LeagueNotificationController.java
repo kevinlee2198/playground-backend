@@ -10,13 +10,16 @@ import com.wilton.playground.league.casual.controller.dto.GroupGraphQLDto;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.competition.controller.dto.LeagueGraphQLDto;
+import com.wilton.playground.league.competition.controller.dto.LeagueTeamGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.OrganizationGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.SeasonGraphQLDto;
 import com.wilton.playground.league.competition.domain.League;
+import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.Organization;
 import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.competition.service.LeagueService;
+import com.wilton.playground.league.competition.service.LeagueTeamService;
 import com.wilton.playground.league.competition.service.OrganizationService;
 import com.wilton.playground.league.shared.controller.dto.CommunityGraphQLDto;
 import com.wilton.playground.league.shared.controller.dto.CommunityPreviewGraphQLDto;
@@ -60,6 +63,7 @@ class LeagueNotificationController {
     private final GameService gameService;
     private final GameGraphQLDtoFactory gameGraphQLDtoFactory;
     private final LeagueService leagueService;
+    private final LeagueTeamService leagueTeamService;
     private final GroupService groupService;
     private final OrganizationService organizationService;
     private final SeasonRepository seasonRepository;
@@ -73,6 +77,7 @@ class LeagueNotificationController {
             GameService gameService,
             GameGraphQLDtoFactory gameGraphQLDtoFactory,
             LeagueService leagueService,
+            LeagueTeamService leagueTeamService,
             GroupService groupService,
             OrganizationService organizationService,
             SeasonRepository seasonRepository,
@@ -83,6 +88,7 @@ class LeagueNotificationController {
         this.gameService = gameService;
         this.gameGraphQLDtoFactory = gameGraphQLDtoFactory;
         this.leagueService = leagueService;
+        this.leagueTeamService = leagueTeamService;
         this.groupService = groupService;
         this.organizationService = organizationService;
         this.seasonRepository = seasonRepository;
@@ -251,6 +257,29 @@ class LeagueNotificationController {
                 notifications, GameIssueReportedNotificationGraphQLDto::getReporterId, principal, blockedUserContext);
     }
 
+    @BatchMapping(typeName = "GameIssueReportedNotification", field = "team")
+    public Map<GameIssueReportedNotificationGraphQLDto, LeagueTeamGraphQLDto> gameIssueTeam(
+            List<GameIssueReportedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return aggregates(
+                notifications,
+                GameIssueReportedNotificationGraphQLDto::getLeagueTeamId,
+                ids -> readableTeams(ids, principal),
+                LeagueTeam::getId,
+                LeagueTeamGraphQLDto.class);
+    }
+
+    @BatchMapping(typeName = "GameIssueReportedNotification", field = "note")
+    public Map<GameIssueReportedNotificationGraphQLDto, String> gameIssueNote(
+            List<GameIssueReportedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        return notesOutsideABlock(
+                notifications,
+                GameIssueReportedNotificationGraphQLDto::getReporterId,
+                GameIssueReportedNotificationGraphQLDto::getNote,
+                blockedUserContext);
+    }
+
     @BatchMapping(typeName = "GameResultReportedNotification", field = "game")
     public Map<GameResultReportedNotificationGraphQLDto, GameGraphQLDto> gameResultReportedGame(
             List<GameResultReportedNotificationGraphQLDto> notifications,
@@ -309,14 +338,11 @@ class LeagueNotificationController {
     public Map<GameResultDisputedNotificationGraphQLDto, String> gameResultDisputedNote(
             List<GameResultDisputedNotificationGraphQLDto> notifications,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        BlockedUserContext blocked = BlockedUserContext.orEmpty(blockedUserContext);
-        Map<GameResultDisputedNotificationGraphQLDto, String> result = new HashMap<>();
-        for (GameResultDisputedNotificationGraphQLDto notification : notifications) {
-            boolean withheld =
-                    notification.getDisputedById() != null && blocked.isBlocked(notification.getDisputedById());
-            result.put(notification, withheld ? null : notification.getNote());
-        }
-        return result;
+        return notesOutsideABlock(
+                notifications,
+                GameResultDisputedNotificationGraphQLDto::getDisputedById,
+                GameResultDisputedNotificationGraphQLDto::getNote,
+                blockedUserContext);
     }
 
     @BatchMapping(typeName = "GameResultReopenedNotification", field = "game")
@@ -347,6 +373,30 @@ class LeagueNotificationController {
                 .filter(notification -> userId.apply(notification) != null)
                 .toList();
         return personResolver.accounts(byAPerson, userId, principal, blockedUserContext);
+    }
+
+    private static <T> Map<T, String> notesOutsideABlock(
+            List<T> notifications,
+            Function<T, Long> writerId,
+            Function<T, String> note,
+            BlockedUserContext blockedUserContext) {
+        BlockedUserContext blocked = BlockedUserContext.orEmpty(blockedUserContext);
+        Map<T, String> result = new HashMap<>();
+        for (T notification : notifications) {
+            Long writer = writerId.apply(notification);
+            boolean withheld = writer != null && blocked.isBlocked(writer);
+            result.put(notification, withheld ? null : note.apply(notification));
+        }
+        return result;
+    }
+
+    private List<LeagueTeam> readableTeams(Set<Long> teamIds, PlaygroundPrincipal principal) {
+        Map<Long, Long> leagueIdByTeamId = leagueTeamService.findLeagueIdByTeamId(teamIds);
+        Set<Long> readableLeagueIds =
+                leagueService.readableLeagueIds(new HashSet<>(leagueIdByTeamId.values()), principal);
+        return leagueTeamService.findAllByIds(teamIds).stream()
+                .filter(team -> readableLeagueIds.contains(leagueIdByTeamId.get(team.getId())))
+                .toList();
     }
 
     private <T> Map<T, GameGraphQLDto> games(

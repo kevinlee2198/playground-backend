@@ -4,13 +4,20 @@ enum GameIssueConcernType {
   INCORRECT_SCHEDULE
   INCORRECT_ROSTER
   CONDUCT
+  """
+  The sender's team cannot play a coming game of its League, see GameAction.REPORT_CANNOT_PLAY. It is a message: the
+  game, its places and everybody's answers stay as they are.
+  """
+  TEAM_CANNOT_PLAY
   OTHER
 }
 
 input ReportGameIssueInput {
+  """Made by the app when the form opens. Sending it again tells nobody twice."""
+  requestId: ID!
   gameId: ID!
   concernType: GameIssueConcernType!
-  """Optional free-text detail, at most 1000 characters."""
+  """Optional free-text detail, at most 1000 characters. Not shown across a block."""
   note: String
 }
 
@@ -18,15 +25,13 @@ type ReportGameIssueResponse {
   gameId: ID!
 }
 
-union ReportGameIssueResult =
-    ReportGameIssueResponse
-  | GameNotFoundError
-  | RateLimitError
+union ReportGameIssueResult = ReportGameIssueResponse | RefusedError | InputError | RateLimitedError
 
 extend type Mutation {
   """
-  Report a problem with a game the viewer can read. Rate-limited to 3 reports
-  per 24h per viewer. A game the viewer cannot read returns GameNotFoundError.
+  Report a problem with a game the viewer can read. At most 3 reports of any kind in 24 hours for each viewer.
+  TEAM_CANNOT_PLAY goes to the admins of the League and its Organization and to the captain of the other team. Every
+  other kind goes to the admins of the game's League or Group and to the game's owner and editors.
   """
   reportGameIssue(input: ReportGameIssueInput!): ReportGameIssueResult!
 }

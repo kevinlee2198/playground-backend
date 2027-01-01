@@ -4,6 +4,7 @@ public class GameIssueReportedNotificationGraphQLDto extends NotificationGraphQL
     private Long gameId;
     private Long reporterId;
     private String concernType;
+    private Long leagueTeamId;
     private String note;
 
     public Long getGameId() {
@@ -28,6 +29,14 @@ public class GameIssueReportedNotificationGraphQLDto extends NotificationGraphQL
 
     public void setConcernType(String concernType) {
         this.concernType = concernType;
+    }
+
+    public Long getLeagueTeamId() {
+        return leagueTeamId;
+    }
+
+    public void setLeagueTeamId(Long leagueTeamId) {
+        this.leagueTeamId = leagueTeamId;
     }
 
     public String getNote() {

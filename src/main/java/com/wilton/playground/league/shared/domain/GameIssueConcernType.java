@@ -5,5 +5,6 @@ public enum GameIssueConcernType {
     INCORRECT_SCHEDULE,
     INCORRECT_ROSTER,
     CONDUCT,
+    TEAM_CANNOT_PLAY,
     OTHER
 }

@@ -47,6 +47,7 @@ public enum PlaygroundResourceAction {
     DECIDE,
     REOPEN,
     FORFEIT,
+    REPORT_CANNOT_PLAY,
     SEE_WAITING,
     SEE_CHANGES,
     READ_NOTES,

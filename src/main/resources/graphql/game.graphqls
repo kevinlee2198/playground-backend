@@ -675,6 +675,11 @@ enum GameAction {
   """
   FORFEIT
   """
+  Say that the viewer's team cannot play, with reportGameIssue and TEAM_CANNOT_PLAY. For the captain of one of the
+  game's teams, before the start. Always false in a game of no League.
+  """
+  REPORT_CANNOT_PLAY
+  """
   Name editors and pass the ownership on. For the owner, and for a Group's admins while the game has no owner. For nobody
   in a League's game.
   """

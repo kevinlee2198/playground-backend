@@ -255,6 +255,15 @@ class NotificationToNotificationGraphQLDtoTest {
             assertThat(dto.getReporterId()).isEqualTo(42L);
             assertThat(dto.getConcernType()).isEqualTo("INCORRECT_SCORE");
             assertThat(dto.getNote()).isEqualTo("21-19");
+            assertThat(dto.getLeagueTeamId()).isNull();
+        }
+
+        @Test
+        void gameIssueReported_aboutATeamThatCannotPlay_namesTheTeam() {
+            var dto = (GameIssueReportedNotificationGraphQLDto) convert(
+                    NotificationTemplate.GAME_ISSUE_REPORTED,
+                    Map.of("gameId", 200, "reporterId", 42, "concernType", "TEAM_CANNOT_PLAY", "leagueTeamId", 60));
+            assertThat(dto.getLeagueTeamId()).isEqualTo(60L);
         }
 
         @Test

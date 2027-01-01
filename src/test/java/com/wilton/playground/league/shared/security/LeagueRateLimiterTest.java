@@ -3,7 +3,7 @@ package com.wilton.playground.league.shared.security;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.wilton.playground.league.exception.RateLimitException;
+import com.wilton.playground.common.exception.RateLimitedException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -20,7 +20,7 @@ class LeagueRateLimiterTest {
         rateLimiter.tryConsumeOrThrow(key, 3);
 
         assertThatThrownBy(() -> rateLimiter.tryConsumeOrThrow(key, 1))
-                .isInstanceOf(RateLimitException.class)
+                .isInstanceOf(RateLimitedException.class)
                 .hasMessage("Rate limit exceeded for reportGameIssue");
 
         assertThat(output.getAll())

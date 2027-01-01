@@ -1,6 +1,6 @@
 package com.wilton.playground.league.shared.security;
 
-import com.wilton.playground.league.exception.RateLimitException;
+import com.wilton.playground.common.exception.RateLimitedException;
 import io.github.bucket4j.Bandwidth;
 import io.github.bucket4j.Bucket;
 import io.github.bucket4j.EstimationProbe;
@@ -31,7 +31,7 @@ public class LeagueRateLimiter {
         EstimationProbe probe = bucket.estimateAbilityToConsume(tokens);
         long retryAfterNanos = probe.getNanosToWaitForRefill();
         log.warn("Rate limit exhausted for {} (retry after {}ns)", kind.key(), retryAfterNanos);
-        throw new RateLimitException("Rate limit exceeded for " + kind.key(), retryAfterNanos);
+        throw new RateLimitedException("Rate limit exceeded for " + kind.key());
     }
 
     private static BucketKind resolveKind(String bucketKey) {

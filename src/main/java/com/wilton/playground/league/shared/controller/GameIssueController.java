@@ -1,12 +1,8 @@
 package com.wilton.playground.league.shared.controller;
 
-import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
-import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.league.exception.RateLimitException;
 import com.wilton.playground.league.shared.controller.dto.ReportGameIssueInputGraphQLDto;
 import com.wilton.playground.league.shared.controller.dto.ReportGameIssueResponseGraphQLDto;
-import com.wilton.playground.league.shared.controller.dto.error.RateLimitError;
 import com.wilton.playground.league.shared.service.GameIssueReportService;
 import com.wilton.playground.league.shared.service.dto.ReportGameIssueRequest;
 import jakarta.validation.Valid;
@@ -35,14 +31,8 @@ class GameIssueController {
     public Object reportGameIssue(
             @Argument @Valid ReportGameIssueInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            ReportGameIssueRequest request = conversionService.convert(input, ReportGameIssueRequest.class);
-            gameIssueReportService.reportGameIssue(request, principal);
-            return new ReportGameIssueResponseGraphQLDto(input.gameId());
-        } catch (ResourceNotFoundException e) {
-            return new GameNotFoundError("Game not found", input.gameId());
-        } catch (RateLimitException e) {
-            return RateLimitError.from(e);
-        }
+        gameIssueReportService.reportGameIssue(
+                conversionService.convert(input, ReportGameIssueRequest.class), principal);
+        return new ReportGameIssueResponseGraphQLDto(input.gameId());
     }
 }

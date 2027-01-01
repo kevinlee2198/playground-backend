@@ -485,6 +485,31 @@ tests:
         resource: sentByTheReds
         actions: { reopen: EFFECT_ALLOW, forfeit: EFFECT_ALLOW }
 
+  - name: only a captain of a team of the game says that it cannot play, an admin does not say it for them
+    input:
+      principals: *everybody
+      resources: [notSent]
+      actions: [report_cannot_play]
+    expected:
+      - principal: redsCaptain
+        resource: notSent
+        actions: { report_cannot_play: EFFECT_ALLOW }
+      - principal: bluesCaptain
+        resource: notSent
+        actions: { report_cannot_play: EFFECT_ALLOW }
+      - principal: captainOfBoth
+        resource: notSent
+        actions: { report_cannot_play: EFFECT_ALLOW }
+      - principal: bluesCaptainWhoPlaysForTheReds
+        resource: notSent
+        actions: { report_cannot_play: EFFECT_ALLOW }
+      - principal: adminWhoCaptainsTheBlues
+        resource: notSent
+        actions: { report_cannot_play: EFFECT_ALLOW }
+      - principal: scorekeeperWhoCaptainsTheBlues
+        resource: notSent
+        actions: { report_cannot_play: EFFECT_ALLOW }
+
   - name: whoever sent it never confirms it, whatever team they lead now, unless they are an admin
     input:
       principals: [bluesCaptain, admin, scorekeeper]
