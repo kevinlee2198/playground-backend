@@ -198,7 +198,7 @@ class SeriesGamesIntegrationTest extends AbstractSeriesIntegrationTest {
     }
 
     @Test
-    void theComingGames_costTheSameForOneSeriesAndForMany() {
+    void theComingGamesAndTheTimeZone_costTheSameForOneSeriesAndForMany() {
         weekly("places: 4");
         long forOne = statementsOfTheGroupsSeries(1);
         for (int more = 0; more < 3; more++) {
@@ -211,7 +211,9 @@ class SeriesGamesIntegrationTest extends AbstractSeriesIntegrationTest {
     private long statementsOfTheGroupsSeries(int series) {
         return StatementCounter.preparedStatements(() -> admin.tester()
                         .document("""
-                                query { group(id: %s) { gameSeries(first: 10) { edges { node { comingGames { id } } } } } }
+                                query { group(id: %s) { gameSeries(first: 10) { edges { node {
+                                  timeZone comingGames { id }
+                                } } } } }
                                 """.formatted(groupId))
                         .execute()
                         .path("group.gameSeries.edges[*].node.comingGames[*].id")

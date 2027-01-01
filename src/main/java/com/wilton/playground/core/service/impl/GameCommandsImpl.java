@@ -13,6 +13,7 @@ import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
+import com.wilton.playground.core.service.dto.GamesMoved;
 import com.wilton.playground.core.service.dto.GamesToSchedule;
 import com.wilton.playground.core.service.dto.event.GameResumedEvent;
 import com.wilton.playground.core.service.impl.GameMover.Movement;
@@ -24,6 +25,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import org.slf4j.Logger;
@@ -203,8 +205,13 @@ class GameCommandsImpl implements GameCommands {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void cancel(List<LockedGame> locked, String reason) {
-        locked.forEach(game -> cancel(game.game(), reason));
+    public List<Game> cancel(List<LockedGame> locked, String reason) {
+        List<Game> notYetCancelled = locked.stream()
+                .map(LockedGame::game)
+                .filter(game -> game.getGameStatus() != GameStatus.CANCELLED)
+                .toList();
+        notYetCancelled.forEach(game -> cancel(game, reason));
+        return notYetCancelled;
     }
 
     private void cancel(Game game, String reason) {
@@ -215,18 +222,25 @@ class GameCommandsImpl implements GameCommands {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void moveToDay(List<LockedGame> lockedGames, Long actorId, LocalDate day) {
+    public GamesMoved moveToDay(List<LockedGame> lockedGames, Long actorId, LocalDate day) {
         List<LockedGame> cancelled = lockedGames.stream()
                 .filter(locked -> locked.game().getGameStatus() == GameStatus.CANCELLED)
                 .toList();
         cancelled.forEach(locked -> locked.game().resume());
         gameMover.requireNotPlayed(lockedGames);
+        Set<Long> toAnotherDay = new HashSet<>();
+        Set<Long> onAgain = new HashSet<>();
         for (LockedGame locked : lockedGames) {
-            Movement movement = gameMover.moveToDay(locked, actorId, day);
-            if (movement.isAChange() || cancelled.contains(locked)) {
+            Long gameId = locked.game().getId();
+            if (gameMover.moveToDay(locked, actorId, day).isAChange()) {
+                toAnotherDay.add(gameId);
+                saveComing(locked);
+            } else if (cancelled.contains(locked)) {
+                onAgain.add(gameId);
                 saveComing(locked);
             }
         }
+        return new GamesMoved(toAnotherDay, onAgain);
     }
 
     @Override

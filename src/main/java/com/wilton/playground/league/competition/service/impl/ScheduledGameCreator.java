@@ -1,5 +1,7 @@
 package com.wilton.playground.league.competition.service.impl;
 
+import com.wilton.playground.common.exception.InputNotAcceptedException;
+import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.core.domain.Game;
@@ -22,8 +24,6 @@ import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.competition.service.LeagueTeamPlayerService;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGameRequest;
-import com.wilton.playground.league.exception.ArchivedLeagueTeamException;
-import com.wilton.playground.league.exception.InvalidScheduleInputException;
 import com.wilton.playground.league.exception.LeagueTeamNotFoundException;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
 import com.wilton.playground.league.shared.domain.OwnerType;
@@ -83,7 +83,7 @@ class ScheduledGameCreator {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Game create(CreateScheduledGameRequest request, PlaygroundPrincipal principal) {
         if (request.homeTeamId().equals(request.awayTeamId())) {
-            throw new InvalidScheduleInputException("Home and away teams must differ");
+            throw new InputNotAcceptedException();
         }
 
         Long seasonId = request.seasonId();
@@ -102,7 +102,7 @@ class ScheduledGameCreator {
             throw new IllegalStateException("League " + league.getId() + " has no gameDefaults to schedule with");
         }
         if (defaults.getParticipationType() != ParticipationType.TEAM) {
-            throw new InvalidScheduleInputException("Scheduled league games need a team format");
+            throw new WrongStateException();
         }
 
         LeagueTeam homeTeam = requireTeam(request.homeTeamId(), seasonId);
@@ -137,11 +137,8 @@ class ScheduledGameCreator {
 
     private LeagueTeam requireTeam(Long teamId, Long seasonId) {
         LeagueTeam team = teamRepository.findById(teamId).orElseThrow(() -> new LeagueTeamNotFoundException(teamId));
-        if (team.getArchivedAt() != null) {
-            throw new ArchivedLeagueTeamException(teamId);
-        }
-        if (!team.getSeasonId().equals(seasonId)) {
-            throw new InvalidScheduleInputException("Team " + teamId + " does not belong to season " + seasonId);
+        if (team.getArchivedAt() != null || !team.getSeasonId().equals(seasonId)) {
+            throw new WrongStateException();
         }
         return team;
     }

@@ -39,21 +39,6 @@ extend type Group {
   calendarFeed: CalendarFeed
 }
 
-"""
-The target `LeagueTeam` does not exist (or is not readable under the
-caller's visibility).
-"""
-type LeagueTeamNotFoundError implements Error {
-  message: String!
-  teamId: ID!
-}
-
-"""The team is archived, so no new Game can be scheduled for it."""
-type ArchivedLeagueTeamError implements Error {
-  message: String!
-  teamId: ID!
-}
-
 """Which games of a Season or a Group. A game is listed when it matches every field that is given."""
 input GamesOfInput {
   """

@@ -160,25 +160,53 @@ type GameResumedNotification implements Notification & Node {
 }
 
 """
-Several games of a group changed at once, and you hear of it once: its weekly game moved to another time or place or got
-a last day, or the group was archived. What is planned now is in the games themselves.
+Several games of a group or a Season changed at once, and you hear of it once. In a group its weekly game moved to
+another time or place or got a last day, or the group was archived. In a Season an organizer did what `change` says.
+What is planned now is in the games themselves.
 """
 type GamesChangedNotification implements Notification & Node {
   id: ID!
   isRead: Boolean!
   createdDate: DateTime!
-  """The group. Null if no longer visible to you."""
+  """The group. Null for games of a Season, and if no longer visible to you."""
   group: Group
   """
-  The games that changed and that you are in, wait for or are asked about, the first made first. Without those that were
-  deleted or are no longer visible to you.
+  The games that changed and that you are in, wait for or are asked about, the first made first; of a Season at most 20.
+  Without those that were deleted or are no longer visible to you.
   """
   games: [Game!]!
   """
-  The weekly game that took over, when the group's weekly game ended because it got other days. Null for every other
-  change, and when it is not visible to you, as for somebody who was only invited to one of the games.
+  The weekly game that took over, when the group's weekly game ended because it got other days. Null for everything else
+  that happens to games of a group, for games of a Season, and when it is not visible to you, as for somebody who was
+  only invited to one of the games.
   """
   newSeries: GameSeries
+  """The Season. Null for games of a group, if it was deleted, and if you can no longer read its League."""
+  season: Season
+  """What was done to the games of a Season. Null for games of a group."""
+  change: GamesChange
+  """The day the games of a Season are on now, when they were MOVED or RESUMED."""
+  toDate: Date
+  """
+  Why the games of a Season were cancelled, if the organizer said so. Shown to you also when you and the organizer have
+  blocked each other in either direction.
+  """
+  reason: String
+  """Who changed the games of a Season. Null for games of a group. In a block, name and user are null."""
+  by: Person
+}
+
+"""What an organizer did to several games of a Season."""
+enum GamesChange {
+  """The games were scheduled."""
+  PUBLISHED
+  """The games are gone, so there are none to show."""
+  TAKEN_BACK
+  CANCELLED
+  """The games are on another day. Those that were cancelled are on again."""
+  MOVED
+  """The games were cancelled and are on after all, on the day they had."""
+  RESUMED
 }
 
 """#11 — A league game you play in, or captain for, was forfeited."""

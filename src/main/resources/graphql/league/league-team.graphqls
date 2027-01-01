@@ -24,7 +24,9 @@ type LeagueTeam implements Node {
 enum LeagueTeamAction {
   """Change its name and color, for the admins of its League and of that League's Organization."""
   UPDATE
-  """Delete it, for the same admins."""
+  """
+  Delete it, for the same admins. False while a score of one of its Games waits: confirm it, or enter another one, first.
+  """
   DELETE
   """
   Put it into another Division or into none, for the same admins. False while it has a coming Game that is not
@@ -130,7 +132,7 @@ extend type Mutation {
   updateLeagueTeam(input: UpdateLeagueTeamInput!): UpdateLeagueTeamResult!
   """
   Deletes a team for good when it has no Game; otherwise archives it. League admins only.
-  Refused once the team or the League is archived or the Season is over.
+  Refused once the team or the League is archived or the Season is over, and while a score of one of its Games waits.
   """
   deleteLeagueTeam(teamId: ID!): DeleteLeagueTeamResult!
   """

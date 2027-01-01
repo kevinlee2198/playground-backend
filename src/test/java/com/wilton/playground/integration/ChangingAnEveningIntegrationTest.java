@@ -89,9 +89,23 @@ class ChangingAnEveningIntegrationTest extends AbstractGameRecordingIntegrationT
             assertThat(statusOf(early)).isEqualTo("CANCELLED");
         }
 
+        @Test
+        void twoOrganizersCancelAtOnce_bothSucceed_andThePlayersAreToldOnce() throws Exception {
+            Account other = member("evening-organizer");
+            leagues.changeRole(leagueId, other.id(), "ADMIN");
+            Account red = player("evening-red", reds);
+
+            assertThat(whileTheSeasonIsHeld(
+                            () -> mutationTypename(admin, cancel(early, late)),
+                            () -> mutationTypename(other, cancel(early, late))))
+                    .containsExactly(CANCELLED, CANCELLED);
+
+            assertThat(toldWith("GAMES_CHANGED")).containsExactly(red.id());
+        }
+
         @ParameterizedTest
         @EnumSource
-        void oneThatIsNotPlannedAnyMore_refusesAll(Changed changed) {
+        void oneThatHasStartedOrIsOver_refusesAll(Changed changed) {
             bringTo(changed, late);
             String before = statusOf(late);
 
@@ -193,6 +207,17 @@ class ChangingAnEveningIntegrationTest extends AbstractGameRecordingIntegrationT
         }
 
         @Test
+        void onAgainOnItsOwnDay_isNotAskedAboutASecondTime() {
+            jdbcTemplate.update(
+                    "INSERT INTO game_reminder_sent (game_id, kind) VALUES (?, 'QUESTION')", Long.valueOf(early));
+            assertThat(mutationTypename(admin, cancel(early))).isEqualTo(CANCELLED);
+
+            assertThat(mutationTypename(admin, move(evening, early))).isEqualTo(MOVED);
+
+            assertThat(remindersOf(early)).containsExactly("QUESTION");
+        }
+
+        @Test
         void aPlannedEveningOnItsOwnDay_changesNothing() {
             LocalDateTime inTwoDays = LocalDateTime.now(NEW_YORK).plusDays(2);
             String game = gameAt(inTwoDays);
@@ -232,7 +257,7 @@ class ChangingAnEveningIntegrationTest extends AbstractGameRecordingIntegrationT
         }
 
         @ParameterizedTest
-        @EnumSource(names = {"STARTED", "OVER"})
+        @EnumSource
         void oneThatHasStartedOrIsOver_refusesAll(Changed changed) {
             bringTo(changed, late);
             jdbcTemplate.update(
@@ -372,8 +397,7 @@ class ChangingAnEveningIntegrationTest extends AbstractGameRecordingIntegrationT
 
     private enum Changed {
         STARTED,
-        OVER,
-        CANCELLED
+        OVER
     }
 
     private void bringTo(Changed changed, String game) {
@@ -384,7 +408,6 @@ class ChangingAnEveningIntegrationTest extends AbstractGameRecordingIntegrationT
                         yield start(game);
                     }
                     case OVER -> LeagueTestFixtures.forfeit(game, leagues.sideId(game, "Reds"));
-                    case CANCELLED -> "cancelGame(input: { gameId: %s })".formatted(game);
                 };
         assertThat(mutationTypename(admin, act)).endsWith("Response");
     }

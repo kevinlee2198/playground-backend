@@ -204,7 +204,7 @@ When each operation is possible is in the table of actions below.
 | `DELETE` | Owner or admin; any status, but not a game made by a weekly series while it is planned or cancelled, nor a league's game once its result is final or it was forfeited. A planned game of a series is cancelled instead. If a started one is deleted, its date gets a new game without the answers when the series next makes its games, every night or when the series is changed, if the series' start on that date is still ahead then | `deleteGame` |
 | `START` | Owner, editor or admin, a member of its group who plays in it, or a scorekeeper of its league; the game is `SCHEDULED` | `startGame` |
 | `END` | Whoever may `START`; the game is `IN_PROGRESS` | `endGame` |
-| `CANCEL` | Whoever may `UPDATE`, by the same policy action; the game is `SCHEDULED` | `cancelGame` |
+| `CANCEL` | Whoever may `UPDATE`, by the same policy action; the game is `SCHEDULED`. Cancelling it again is a success that changes nothing and tells nobody | `cancelGame` |
 | `RESUME` | Whoever may `UPDATE`, by the same policy action; the game is `CANCELLED` and its start is ahead | `resumeGame` |
 | `FINALIZE_RESULTS` | Owner, editor or admin; the game is `COMPLETE`, was not logged after it was played and its result is not confirmed yet. `false` in a league | `finalizeGameResults` |
 | `UNFINALIZE_RESULTS` | Owner, editor or admin; the game's result is confirmed. `false` in a league | `unfinalizeGameResults` |
@@ -500,7 +500,7 @@ Only an admin of the league or of its organization plans its games. The rules ar
 | Publish a schedule for the whole season | It has at least two active teams, none of them in a division, and no coming game | `publishSchedule` |
 | Take back a division's coming games | Two of its teams have a coming game against each other | `takeBackSchedule` |
 | Take back the season's coming games | It has one, and no division has one between two of its own teams | `takeBackSchedule` |
-| Cancel several games of the season | None was started, is over or is cancelled | `cancelGames` |
+| Cancel several games of the season | None was started or is over. Cancelled ones stay as they are | `cancelGames` |
 | Move the games of one evening to another day | None was started, is over, or has a score or a number. Cancelled ones are on again | `moveGames` |
 
 ### League Teams
@@ -524,6 +524,7 @@ Only an admin of the league or of its organization plans its games. The rules ar
 
 Who may take such a name ("That's me") and give it back is under [Names without an Account](#names-without-an-account).
 
+- A team cannot be deleted while a score of one of its games waits.
 - A captain is a player of the team with an account. Whoever leaves the team, or the league, is no longer its captain. A captain who ends the captaincy stays on the team.
 - A captain adds nobody who is on another team of the season. An admin may.
 - The number on a shirt is shown to everybody who is shown the name. Members of the league get it also beside a person whose name they are not shown. The same holds in a game (`GameAthlete.number`).
@@ -556,7 +557,7 @@ A scorekeeper "has nothing to do with the game" when they are on the roster of n
 - After an objection the admins are told about the next score as well.
 - **A score nobody answers** is confirmed by the app, and both teams are told, as after any confirmation, but nobody is named. Seven days count from when the waiting score was sent, so another score of the same team starts them again. `WaitingScore.countsAt` says when; the app looks once an hour. In an archived league no score counts by itself. Nor does any in a game whose result was objected to once, not even after the score was taken back or the result reopened: otherwise an objection could be cleared away and waited out.
 - Once a result is confirmed, only an admin changes it: they send the right score, or reopen the result.
-- **Already so is a success.** Confirming the score that counts already, reopening a game without a result or a score, and the same forfeit again change nothing and tell nobody, for whoever may do it. So does taking back when nothing waits any more, for whoever may send a score. Taking back and reopening are refused while the game is being played, when it is cancelled, and when it ended with a score that nobody sent. `Game.can` says `false` for all of these. Another score or another forfeit than the one that counts is refused.
+- **Already so is a success.** Sending or confirming the score that counts already, reopening a game without a result or a score, and the same forfeit again change nothing and tell nobody, for whoever may do it. So does taking back when nothing waits any more, for whoever may send a score. Taking back and reopening are refused while the game is being played, when it is cancelled, and when it ended with a score that nobody sent. `Game.can` says `false` for all of these. Another score or another forfeit than the one that counts is refused.
 - A forfeit is told to everybody in the line-up and to both captains. When it is reopened while the game is still ahead, the same people are told; any other reopening is told to the captains only.
 - One person sends or objects at most ten times a day in one game.
 
@@ -1156,9 +1157,9 @@ An invitation is a place in the game without an answer, which keeps who asked (`
 | Filter                  | Description                                                                                         |
 | ----------------------- | --------------------------------------------------------------------------------------------------- |
 | `notAnsweredByMe: true` | Games still ahead that wait for the viewer's answer: they were invited, or are in the game's group  |
-| `myGames: true`         | Games the viewer runs or has a place in, without those where they said `OUT`                        |
+| `myGames: true`         | Games the viewer runs or has a place in, without those where they said `OUT`, and the games of their groups they have not answered, for as long as `expectsMe` has them |
 | `expectsMe: true`       | The viewer's next games: they play, wait for a place, or are asked; never one they only run. A game leaves a day after its start, a cancelled one at the end of its day |
-| `resultWaitsForMe: true` | Games of the last 14 days whose next step is the viewer's: to send a league game's score, to confirm it as the other captain, to settle it as the league's admin after an objection or where no captain may confirm it, to send it as the league's admin where nobody on either roster has an account, or to end a game they run. It is narrower than what `can` allows: a scorekeeper, and an admin while a player can still send or a captain can still confirm, get no line |
+| `resultWaitsForMe: true` | Games of the last 14 days whose next step is the viewer's: to send a league game's score, to confirm it as the other captain, to settle it as the league's admin after an objection or where no captain may confirm it, to send it as the league's admin where nobody on either roster has an account, or to end a game they run. It is narrower than what `can` allows: a scorekeeper, and an admin while a player can still send or a captain can still confirm, get no line. `Game.viewerScoreStep` says which step it is, by the same rule and also for an older game |
 
 ---
 
@@ -1264,7 +1265,7 @@ The backend uses two error channels:
 
 1. **Result unions (domain errors):** Every mutation returns a union type (e.g., `CreateDirectMessageResult = CreateDirectMessageResponse | RefusedError`). Domain errors like "not found", "invalid state", or "blocked" are returned as typed error objects in the response `data`, not in the GraphQL `errors` array. Clients should use `... on Error { message }` as a catch-all or match specific error types.
 
-2. **GraphQL errors array (infrastructure errors):** Authentication failures (`UNAUTHORIZED`) and authorization failures (`FORBIDDEN`) from Spring Security's `@PreAuthorize` checks are returned in the standard GraphQL `errors` array, with one exception: a converted mutation (one that is not in `UnconvertedMutations`) answers `RefusedError` in the result union when a signed-in caller may not do it. A caller who is not signed in still gets `UNAUTHORIZED` in the `errors` array. These indicate the user lacks the role or permission to call the mutation at all.
+2. **GraphQL errors array (infrastructure errors):** Authentication failures (`UNAUTHORIZED`) and authorization failures (`FORBIDDEN`) from Spring Security's `@PreAuthorize` checks are returned in the standard GraphQL `errors` array, with one exception: a mutation answers `RefusedError` in the result union when a signed-in caller may not do it. A caller who is not signed in still gets `UNAUTHORIZED` in the `errors` array. These indicate the user lacks the role or permission to call the mutation at all.
 
 The frontend should:
 

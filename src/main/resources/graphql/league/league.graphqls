@@ -222,17 +222,6 @@ type LeagueNotFoundError implements Error {
   leagueId: ID
 }
 
-"""The League is archived and cannot accept the requested mutation."""
-type LeagueArchivedError implements Error {
-  message: String!
-  leagueId: ID!
-}
-
-type InsufficientLeagueRoleError implements Error & AuthorizationError {
-  message: String!
-  leagueId: ID!
-}
-
 union CreateLeagueResult = CreateLeagueResponse | InputError | RefusedError
 
 union UpdateLeagueResult = UpdateLeagueResponse | InputError | RefusedError

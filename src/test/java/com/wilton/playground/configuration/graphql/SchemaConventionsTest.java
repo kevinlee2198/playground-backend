@@ -11,9 +11,6 @@ import com.wilton.playground.integration.AbstractIntegrationTest;
 import graphql.GraphQLContext;
 import graphql.TypeResolutionEnvironment;
 import graphql.execution.TypeResolutionParameters;
-import graphql.language.Definition;
-import graphql.language.ObjectTypeDefinition;
-import graphql.parser.Parser;
 import graphql.schema.GraphQLArgument;
 import graphql.schema.GraphQLCompositeType;
 import graphql.schema.GraphQLEnumType;
@@ -32,10 +29,7 @@ import graphql.schema.GraphQLType;
 import graphql.schema.GraphQLTypeUtil;
 import graphql.schema.GraphQLUnionType;
 import graphql.schema.TypeResolver;
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.lang.reflect.Method;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -57,8 +51,6 @@ import org.springframework.beans.factory.annotation.AnnotatedBeanDefinition;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
-import org.springframework.core.io.Resource;
-import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.core.type.filter.AnnotationTypeFilter;
 import org.springframework.core.type.filter.RegexPatternTypeFilter;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
@@ -167,6 +159,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             text("Community.name", TextTreatment.INTERFACE),
             text("Game.shareToken", TextTreatment.SERVER_VALUE),
             text("Game.timeZone", TextTreatment.SERVER_VALUE),
+            text("GameSeries.timeZone", TextTreatment.SERVER_VALUE),
             text("League.timezone", TextTreatment.SERVER_VALUE),
             text("Group.timezone", TextTreatment.SERVER_VALUE),
             text("Report.note", TextTreatment.STAFF_ONLY),
@@ -180,6 +173,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     TextTreatment.NULL_WHEN_HIDDEN,
                     "LeagueNotificationIntegrationTest#whoReportedAnIssue_isNotNamedToAnAdminInABlock"),
             shownText("GameResultReopenedNotification.reason"),
+            shownText("GamesChangedNotification.reason"),
             shownText("TextChatMessage.content"),
             shownText("MediaChatMessage.caption"),
             shownText("ImageMedia.title"),
@@ -227,6 +221,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             "GameAthlete.invitedBy",
             "GameChange.by",
             "GameResultConfirmedNotification.confirmedBy",
+            "GamesChangedNotification.by",
             "LeagueArchivedNotification.archivedBy",
             "MemberRemovedNotification.removedBy");
 
@@ -291,6 +286,10 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     "GameResultDisputedNotification.disputedBy",
                     BlockTreatment.PERSON,
                     IN_A_LEAGUES_NOTICES + "whoObjectedToAScore_isNotNamedInABlock"),
+            pinned(
+                    "GamesChangedNotification.by",
+                    BlockTreatment.PERSON,
+                    "OneMessageForAnEveningIntegrationTest#inABlock_theMessageSaysWhy_butNotWho"),
             pinned(
                     "GameIssueReportedNotification.reporter",
                     BlockTreatment.PERSON,
@@ -418,14 +417,8 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             "Notification",
             "GameMedia");
 
-    static final Set<String> DEFAULT_RESOLVED_INTERFACES = Set.of(
-            "Error",
-            "AuthorizationError",
-            "Community",
-            "ChatEvent",
-            "ChatRoomEvent",
-            "ChatMessageEvent",
-            "AthleteStats");
+    static final Set<String> DEFAULT_RESOLVED_INTERFACES =
+            Set.of("Error", "Community", "ChatEvent", "ChatRoomEvent", "ChatMessageEvent", "AthleteStats");
 
     static final Set<String> RESULT_SUFFIX_ALLOWLIST = Set.of("GameResult");
 
@@ -441,8 +434,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             "ImageMedia", () -> gameMediaOfType(MediaType.IMAGE),
             "VideoMedia", () -> gameMediaOfType(MediaType.VIDEO),
             "LinkMedia", () -> gameMediaOfType(MediaType.LINK));
-
-    private static final List<String> LEAGUE_GROUP_INVITE_SCHEMA_DIRECTORIES = List.of("league", "group", "invite");
 
     private static final String DTO_SUFFIX = "GraphQLDto";
 
@@ -1242,103 +1233,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
     }
 
     @Nested
-    class AuthorizationErrors {
-
-        private static final Pattern INSUFFICIENT_ROLE_ERROR = Pattern.compile("Insufficient\\w*RoleError");
-
-        @Test
-        void everyInsufficientRoleErrorImplementsAuthorizationError() {
-            GraphQLSchema schema = graphQlSource.schema();
-            GraphQLInterfaceType authorizationError = (GraphQLInterfaceType) schema.getType("AuthorizationError");
-            assertThat(authorizationError).isNotNull();
-            Set<String> implementers = schema.getImplementations(authorizationError).stream()
-                    .map(GraphQLObjectType::getName)
-                    .collect(Collectors.toSet());
-
-            List<String> mustImplement = schema.getAllTypesAsList().stream()
-                    .map(GraphQLNamedType::getName)
-                    .filter(name -> INSUFFICIENT_ROLE_ERROR.matcher(name).matches())
-                    .toList();
-
-            assertThat(mustImplement).isNotEmpty();
-            assertThat(implementers).containsAll(mustImplement);
-        }
-
-        @Test
-        void everyLeagueGroupInviteMutationUnionAnswersACallerWithoutRights() {
-            GraphQLSchema schema = graphQlSource.schema();
-            Set<String> authorizationErrors = authorizationErrorNames(schema);
-
-            List<String> offenders = new ArrayList<>();
-            int checked = 0;
-            for (GraphQLFieldDefinition mutation : leagueGroupInviteMutations(schema)) {
-                checked++;
-                if (!(GraphQLTypeUtil.unwrapAll(mutation.getType()) instanceof GraphQLUnionType union)
-                        || union.getTypes().stream()
-                                .map(GraphQLNamedType::getName)
-                                .noneMatch(member ->
-                                        member.equals("RefusedError") || authorizationErrors.contains(member))) {
-                    offenders.add(mutation.getName());
-                }
-            }
-
-            assertThat(checked).as("league/group/invite mutations were found").isPositive();
-            assertThat(offenders)
-                    .as("Every league/group/invite mutation's result union needs RefusedError or an AuthorizationError"
-                            + " member (e.g. InsufficientLeagueRoleError)")
-                    .isEmpty();
-        }
-
-        private Set<String> authorizationErrorNames(GraphQLSchema schema) {
-            GraphQLInterfaceType authorizationError = (GraphQLInterfaceType) schema.getType("AuthorizationError");
-            return schema.getImplementations(authorizationError).stream()
-                    .map(GraphQLObjectType::getName)
-                    .collect(Collectors.toSet());
-        }
-
-        private List<GraphQLFieldDefinition> leagueGroupInviteMutations(GraphQLSchema schema) {
-            Set<String> declared = mutationNamesDeclaredUnderLeagueGroupInvite();
-            return schema.getMutationType().getFieldDefinitions().stream()
-                    .filter(field -> declared.contains(field.getName()))
-                    .toList();
-        }
-
-        /**
-         * Spring GraphQL parses the schema files without a source name, so {@code SourceLocation.sourceName}
-         * is null; read the {@code league/}, {@code group/} and {@code invite/} SDL files directly instead.
-         */
-        private Set<String> mutationNamesDeclaredUnderLeagueGroupInvite() {
-            PathMatchingResourcePatternResolver resolver = new PathMatchingResourcePatternResolver();
-            Set<String> names = new HashSet<>();
-            for (String directory : LEAGUE_GROUP_INVITE_SCHEMA_DIRECTORIES) {
-                Resource[] files;
-                try {
-                    files = resolver.getResources("classpath*:graphql/" + directory + "/*.graphqls");
-                } catch (IOException e) {
-                    throw new UncheckedIOException(e);
-                }
-                assertThat(files).as("schema files under graphql/" + directory).isNotEmpty();
-                for (Resource file : files) {
-                    String sdl;
-                    try {
-                        sdl = file.getContentAsString(StandardCharsets.UTF_8);
-                    } catch (IOException e) {
-                        throw new UncheckedIOException(e);
-                    }
-                    for (Definition<?> definition :
-                            new Parser().parseDocument(sdl).getDefinitions()) {
-                        if (definition instanceof ObjectTypeDefinition type
-                                && type.getName().equals("Mutation")) {
-                            type.getFieldDefinitions().forEach(field -> names.add(field.getName()));
-                        }
-                    }
-                }
-            }
-            return names;
-        }
-    }
-
-    @Nested
     class LogoSchema {
 
         @Test
@@ -1378,39 +1272,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                         .as(typeName + ".logo")
                         .isEqualTo("Resource");
             }
-        }
-    }
-
-    @Nested
-    class ArchivedFreeze {
-
-        @Test
-        void competitionWriteUnions_carryLeagueArchivedError() {
-            assertThat(memberNames("CreateScheduledGameResult")).contains("LeagueArchivedError");
-        }
-
-        @Test
-        void reportGameIssueResult_staysOpen() {
-            GraphQLUnionType union = (GraphQLUnionType) graphQlSource.schema().getType("ReportGameIssueResult");
-
-            assertThat(union.getTypes().stream().map(GraphQLNamedType::getName))
-                    .isNotEmpty()
-                    .doesNotContain("LeagueArchivedError");
-        }
-
-        @Test
-        void archivedErrorDoc_isGeneric() {
-            assertThat(graphQlSource
-                            .schema()
-                            .getObjectType("LeagueArchivedError")
-                            .getDescription())
-                    .endsWith("is archived and cannot accept the requested mutation.");
-        }
-
-        private List<String> memberNames(String unionName) {
-            GraphQLUnionType union = (GraphQLUnionType) graphQlSource.schema().getType(unionName);
-            assertThat(union).as(unionName).isNotNull();
-            return union.getTypes().stream().map(GraphQLNamedType::getName).toList();
         }
     }
 

@@ -14,6 +14,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.wilton.playground.common.exception.InputNotAcceptedException;
+import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameStatus;
@@ -41,9 +43,7 @@ import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.competition.service.LeagueTeamPlayerService;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGameRequest;
-import com.wilton.playground.league.exception.ArchivedLeagueTeamException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
-import com.wilton.playground.league.exception.InvalidScheduleInputException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.LeagueTeamNotFoundException;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
@@ -225,9 +225,9 @@ class ScheduledGameCreatorTest {
         }
 
         @Test
-        void homeAwaySame_throwsInvalidScheduleInput() {
+        void homeAwaySame_isNotAccepted() {
             assertThatThrownBy(() -> creator.create(request(HOME_TEAM_ID, HOME_TEAM_ID), principal()))
-                    .isInstanceOf(InvalidScheduleInputException.class);
+                    .isInstanceOf(InputNotAcceptedException.class);
 
             verify(leagueRepository, never()).findById(any());
             verify(ownerArchiveGate, never()).requireNotArchived(any(), any());
@@ -329,25 +329,25 @@ class ScheduledGameCreatorTest {
         }
 
         @Test
-        void teamArchived_throwsArchivedLeagueTeam() {
+        void teamArchived_isRefused() {
             stubLeague();
             LeagueTeam archivedTeam = team(HOME_TEAM_ID, SEASON_ID);
             archivedTeam.setArchivedAt(Instant.parse("2026-01-01T00:00:00Z"));
             when(teamRepository.findById(HOME_TEAM_ID)).thenReturn(Optional.of(archivedTeam));
 
             assertThatThrownBy(() -> creator.create(request(HOME_TEAM_ID, AWAY_TEAM_ID), principal()))
-                    .isInstanceOf(ArchivedLeagueTeamException.class);
+                    .isInstanceOf(WrongStateException.class);
         }
 
         @Test
-        void teamNotInSeason_throwsInvalidScheduleInput() {
+        void teamNotInSeason_isRefused() {
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
             Long otherSeasonId = 99L;
             LeagueTeam homeWrongSeason = team(HOME_TEAM_ID, otherSeasonId);
             when(teamRepository.findById(HOME_TEAM_ID)).thenReturn(Optional.of(homeWrongSeason));
 
             assertThatThrownBy(() -> creator.create(request(HOME_TEAM_ID, AWAY_TEAM_ID), principal()))
-                    .isInstanceOf(InvalidScheduleInputException.class);
+                    .isInstanceOf(WrongStateException.class);
         }
 
         @Test
@@ -364,14 +364,13 @@ class ScheduledGameCreatorTest {
         }
 
         @Test
-        void singlesFormatLeague_throwsInvalidScheduleInput_afterAuthAndArchiveGate_noGameCreated() {
+        void singlesFormatLeague_isRefused_afterAuthAndArchiveGate_noGameCreated() {
             League singlesLeague = league(LEAGUE_ID, LeagueStatus.ACTIVE);
             singlesLeague.setGameDefaults(new TennisGameMetadataRequest(TennisFormat.SINGLES, 3, null));
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(singlesLeague));
 
             assertThatThrownBy(() -> creator.create(request(HOME_TEAM_ID, AWAY_TEAM_ID), principal()))
-                    .isInstanceOf(InvalidScheduleInputException.class)
-                    .hasMessage("Scheduled league games need a team format");
+                    .isInstanceOf(WrongStateException.class);
 
             InOrder order = inOrder(permissionContext, ownerArchiveGate);
             order.verify(permissionContext).assertLeagueAdmin(any(), any(), any());

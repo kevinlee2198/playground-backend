@@ -45,14 +45,17 @@ extend type Mutation {
   Season, and both teams must belong to that Season. Each side
   gets the players who are on its team now, and somebody on both teams plays at
   home. Until the Game starts, whoever joins or leaves a team does so in the
-  Game too. The caller must be a league admin.
-  Returns LeagueArchivedError once the League is archived.
+  Game too.
+  Refused for who may not manage the League, when a team is archived, is gone or is not of the Season, in a League whose
+  games are not played by teams, and once the League is archived.
+  To be fixed: the same team twice, and a visibility that a league's Game cannot have.
   """
   createScheduledGame(input: CreateScheduledGameInput!): CreateScheduledGameResult!
 
   """
   Makes all Games of a schedule, or none of them. They are public, and each has the players who are on its two teams now;
   somebody on both plays at home. Until a Game starts, whoever joins or leaves a team does so in the Game too.
+  Every player, except who published it, is told once with a GamesChangedNotification.
   Refused for who may not manage the League, while `can(action: PUBLISH_SCHEDULE)` of the Division, or of the Season when
   no Division is sent, is false, and when a team is archived or does not stand where the schedule is for: so a second
   press makes no second schedule. Games that were played, and coming Games between two Divisions, are in nobody's way.
@@ -64,6 +67,8 @@ extend type Mutation {
   Deletes the coming Games of a Division, or of the whole Season when no Division is sent: also the cancelled ones that
   are still ahead, those added one by one, and play-offs. What was started, or has a result, a score or a statistic,
   stays, and for a Division also every Game with a team from elsewhere. Possible at any time of the Season.
+  Who was in one of the planned Games, or had not answered, is told once with a GamesChangedNotification, except who did
+  it. The cancelled ones are no news.
   Refused for who may not manage the League, and while `can(action: TAKE_BACK_SCHEDULE)` of the Division or the Season is
   false.
   """
@@ -71,9 +76,12 @@ extend type Mutation {
 
   """
   Cancels several Games of a Season, or none of them: an evening, or what is ahead for a team that leaves. The players
-  and their answers stay in the Games. For whoever may UPDATE the League (see LeagueAction).
-  Refused for who may not manage the League, when a Game was started, is over, is cancelled already or is gone, when the
-  Games are not all of one Season, and once the League is archived.
+  and their answers stay in the Games. A Game that is cancelled already stays as it is, with its own reason. For whoever
+  may UPDATE the League (see LeagueAction).
+  Who is in one of the Games cancelled now, or has not answered, is told once with a GamesChangedNotification, except who
+  cancelled them.
+  Refused for who may not manage the League, when a Game was started, is over or is gone, when the Games are not all of
+  one Season, and once the League is archived.
   To be fixed: no Game or too many.
   """
   cancelGames(input: CancelGamesInput!): CancelGamesResult!
@@ -83,6 +91,8 @@ extend type Mutation {
   takes. Cancelled Games are on again, also when their old start has passed. On another day everybody is asked again
   whether they come; who moves the Games stays in where they were in. For whoever may UPDATE the League (see
   LeagueAction).
+  Everybody in a Game that is on another day, or on again, is told once with a GamesChangedNotification, except who moved
+  them. Who said that they cannot come is told only of another day.
   Refused for who may not manage the League, when a Game was started, is over, has a score or a statistic or is gone,
   when the Games are not all of one Season and on one day, and once the League is archived.
   To be fixed: no Game or too many, and a day on which one of them would start in the past.
@@ -161,7 +171,7 @@ input CreateScheduledGameInput {
   place: PlaceInput
   """Where at the place, such as "Court 3". At most 50 characters, and only together with a place."""
   court: String
-  """PUBLIC or PRIVATE, and PUBLIC when left out. PROTECTED returns an InvalidScheduleInputError."""
+  """PUBLIC or PRIVATE, and PUBLIC when left out. PROTECTED has to be fixed."""
   visibility: GameVisibility
   """REGULAR when left out."""
   kind: GameKind
@@ -171,23 +181,4 @@ type CreateScheduledGameResponse {
   game: Game!
 }
 
-"""
-Input to a league schedule mutation is structurally well-formed but
-semantically inconsistent (e.g. home and away team are the same, a team is
-not part of the season, or the visibility is one a league's game cannot have).
-Carries a human-readable
-`message` only; clients should surface it directly rather than parse it.
-"""
-type InvalidScheduleInputError implements Error {
-  message: String!
-}
-
-union CreateScheduledGameResult =
-    CreateScheduledGameResponse
-  | LeagueArchivedError
-  | SeasonNotFoundError
-  | LeagueTeamNotFoundError
-  | ArchivedLeagueTeamError
-  | InsufficientLeagueRoleError
-  | InvalidScheduleInputError
-  | RefusedError
+union CreateScheduledGameResult = CreateScheduledGameResponse | RefusedError | InputError

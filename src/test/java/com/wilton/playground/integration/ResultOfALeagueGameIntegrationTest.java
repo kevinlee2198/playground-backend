@@ -180,14 +180,32 @@ class ResultOfALeagueGameIntegrationTest extends AbstractGameRecordingIntegratio
         }
 
         @Test
-        void theSameAgainOnceConfirmed_changesNothing() {
-            change(admin, report(3, 1));
+        void theSameAgainOnceConfirmed_changesNothing_andAnotherOneIsRefused() {
+            change(redsPlayer, report(3, 1));
+            change(scorekeeper, confirm(3, 1));
+            List<Long> told = toldWith("GAME_RESULT_CONFIRMED");
             Map<String, Object> before = resultRow();
 
             change(adminWhoPlays, report(3, 1));
+            for (Account again : List.of(redsPlayer, redsCaptain, bluesCaptain, scorekeeper)) {
+                change(again, report(3, 1));
+                assertThat(mutationTypename(again, report(4, 1))).isEqualTo(REFUSED);
+            }
 
             assertThat(resultRow()).isEqualTo(before);
-            assertThat(history()).hasSize(1);
+            assertThat(history()).hasSize(2);
+            assertThat(told).isNotEmpty();
+            assertThat(toldWith("GAME_RESULT_CONFIRMED")).isEqualTo(told);
+        }
+
+        @Test
+        void theSameAgainOnceTheLeagueIsArchived_isRefused() {
+            change(admin, report(3, 1));
+            change(admin, "archiveLeague(leagueId: %s)".formatted(leagueId));
+
+            for (Account again : List.of(admin, redsPlayer, scorekeeper)) {
+                assertThat(mutationTypename(again, report(3, 1))).isEqualTo(REFUSED);
+            }
         }
 
         @Test

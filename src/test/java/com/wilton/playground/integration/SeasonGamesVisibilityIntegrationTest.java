@@ -89,7 +89,7 @@ class SeasonGamesVisibilityIntegrationTest extends AbstractGameRecordingIntegrat
         String gameId = schedule("PRIVATE", 0);
         String updated = "updateGame(input: { id: %s, visibility: %%s })".formatted(gameId);
 
-        assertThat(mutationTypename(creator, scheduled.formatted("PROTECTED"))).isEqualTo("InvalidScheduleInputError");
+        assertThat(mutationTypename(creator, scheduled.formatted("PROTECTED"))).isEqualTo("InputError");
         assertThat(mutationTypename(creator, updated.formatted("PROTECTED"))).isEqualTo("InputError");
         assertThat(page(creator.tester(), "first: 10").ids()).containsExactly(gameId);
 

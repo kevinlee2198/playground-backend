@@ -177,7 +177,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void archiveInFlight_createScheduledGame_waitsThenGetsLeagueArchived_noGameRow() throws Exception {
+    void archiveInFlight_createScheduledGame_waitsThenIsRefused_noGameRow() throws Exception {
         Competition competition = competition();
         int gamesBefore = gameRows(competition.leagueId());
 
@@ -197,7 +197,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                                 competition.awayTeamId(),
                                 newYorkClockTime(aDayAgo()))));
 
-        assertThat(answer).isEqualTo("LeagueArchivedError");
+        assertThat(answer).isEqualTo("RefusedError");
         assertThat(gameRows(competition.leagueId())).isEqualTo(gamesBefore);
         assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
     }

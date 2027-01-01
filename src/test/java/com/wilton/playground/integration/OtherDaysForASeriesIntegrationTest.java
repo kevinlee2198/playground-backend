@@ -2,12 +2,21 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.wilton.playground.core.service.GameReminders;
+import java.time.DayOfWeek;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 
 class OtherDaysForASeriesIntegrationTest extends AbstractSeriesIntegrationTest {
+
+    @Autowired
+    private GameReminders gameReminders;
 
     @Test
     void theOldOneEndsOnItsLastDay_andNobodyIsAlwaysInInTheNewOne() {
@@ -87,6 +96,63 @@ class OtherDaysForASeriesIntegrationTest extends AbstractSeriesIntegrationTest {
     }
 
     @Test
+    void onASkippedDateOfTheOldOne_theNewOneHasNoGame_andNobodyIsAskedToOne() {
+        member("ann");
+        String old = weeklyWithOnlyItsFirstGame();
+        LocalDate skipped = tomorrow.plusWeeks(1);
+        does(admin, skip(old, skipped));
+
+        String created = groups.createSeries(insteadOf(
+                old, List.of(skipped.getDayOfWeek(), skipped.plusDays(1).getDayOfWeek())));
+
+        assertThat(datesOf(created)).containsExactly(tomorrow.plusDays(1), skipped.plusDays(1));
+        Instant threeDaysBefore =
+                skipped.atTime(19, 0).atZone(NEW_YORK).toInstant().minus(Duration.ofHours(72));
+        gameReminders
+                .findDueGameIds(threeDaysBefore)
+                .forEach(gameId -> gameReminders.askAndRemind(gameId, threeDaysBefore));
+        assertThat(toldWith("GAME_QUESTION")).isEmpty();
+    }
+
+    @Test
+    void everySecondWeek_theNewOneHasNoGameOnASkippedDateOfAWeekThatCounts() {
+        String old = weeklyWithOnlyItsFirstGame();
+        LocalDate skipped = tomorrow.plusWeeks(1);
+        does(admin, skip(old, skipped));
+        LocalDate monday = skipped.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+
+        String created = groups.createSeries(GroupTestFixtures.everyDayFrom(
+                groupId,
+                monday.atTime(19, 0),
+                "everyWeeks: 2, gameDefaults: %s, %s".formatted(TENNIS_SINGLES, replaces(old, tomorrow))));
+
+        assertThat(datesOf(created))
+                .containsExactlyElementsOf(monday.datesUntil(monday.plusWeeks(1))
+                        .filter(date -> !date.equals(skipped))
+                        .toList());
+    }
+
+    @Test
+    void theSameRequestAgain_leavesASkippedDateThatWasTakenBack() {
+        String old = weeklyWithOnlyItsFirstGame();
+        LocalDate skipped = tomorrow.plusWeeks(1);
+        does(admin, skip(old, skipped));
+        String call = insteadOf(old, List.of(skipped.getDayOfWeek()));
+        String created = groups.createSeries(call);
+        assertThat(datesOf(created)).isEmpty();
+        does(admin, "removeGameSeriesSkipDate(input: { seriesId: %s, date: \"%s\" })".formatted(created, skipped));
+
+        assertThat(groups.createSeries(call)).isEqualTo(created);
+
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT cardinality(skip_dates) FROM game_series WHERE id = ?",
+                        Integer.class,
+                        Long.valueOf(created)))
+                .isZero();
+        assertThat(datesOf(created)).containsExactly(skipped);
+    }
+
+    @Test
     void whenTheNewOneMustBeFixed_theOldOneGoesOn() {
         String old = weekly("places: 4");
 
@@ -138,6 +204,15 @@ class OtherDaysForASeriesIntegrationTest extends AbstractSeriesIntegrationTest {
                 groupId,
                 tomorrow.plusDays(1).atTime(19, 0),
                 "gameDefaults: %s, %s, %s".formatted(TENNIS_SINGLES, replaces(seriesId, lastDay), otherFields));
+    }
+
+    private String insteadOf(String seriesId, List<DayOfWeek> days) {
+        return insteadOf(seriesId, tomorrow)
+                .replace("days: [%s]".formatted(tomorrow.plusDays(1).getDayOfWeek()), "days: " + days);
+    }
+
+    private static String skip(String seriesId, LocalDate date) {
+        return "addGameSeriesSkipDate(input: { seriesId: %s, date: \"%s\" })".formatted(seriesId, date);
     }
 
     private static String replaces(String seriesId, LocalDate lastDay) {
