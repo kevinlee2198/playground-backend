@@ -219,7 +219,7 @@ class LeagueNotificationFanoutListener {
         Set<Long> recipientIds =
                 new HashSet<>(recipients.captainsWhoMayConfirm(event.gameId(), event.reportedSideId()));
         if (recipientIds.isEmpty() || event.afterAnObjection()) {
-            recipientIds.addAll(recipients.communityAdmins(event.leagueId()));
+            recipientIds.addAll(recipients.whoeverRuns(event.leagueId()));
         }
         publish(
                 "game " + event.gameId(),
@@ -248,7 +248,7 @@ class LeagueNotificationFanoutListener {
 
     @ApplicationModuleListener
     public void on(GameResultDisputedEvent event) {
-        Set<Long> mayReadTheNote = new HashSet<>(recipients.communityAdmins(event.leagueId()));
+        Set<Long> mayReadTheNote = new HashSet<>(recipients.whoeverRuns(event.leagueId()));
         mayReadTheNote.addAll(recipients.sideCaptains(event.gameId(), event.reportedSideId()));
         Map<String, Object> tokens = Map.of("gameId", event.gameId(), "disputedById", event.disputedById());
         Map<String, Object> tokensWithNote = new HashMap<>(tokens);

@@ -45,7 +45,7 @@ extend type Mutation {
   confirmGameResult(input: ConfirmGameResultInput!): ConfirmGameResultResult!
   """
   Says that the score the other team sent is wrong, without sending another one (GameAction.DISPUTE_RESULT). The score is
-  taken away, and whoever sent it, their captain and the League's admins are told.
+  taken away, and whoever sent it, their captain and the admins of the League and its Organization are told.
   Refused when no score waits, the caller may not object to it, or its League is archived.
   """
   disputeGameResult(input: DisputeGameResultInput!): DisputeGameResultResult!
@@ -97,7 +97,7 @@ input ConfirmGameResultInput {
 
 input DisputeGameResultInput {
   gameId: ID!
-  """At most 1000 characters. For the captains and the League's admins."""
+  """At most 1000 characters. For the captains and the admins of the League and its Organization."""
   note: String
 }
 

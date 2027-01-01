@@ -454,6 +454,32 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void anAdminOfTheOrganization_hearsOfAnObjection_andOfAScoreNoCaptainMayConfirm() {
+        DisputeScenario s = disputeScenario("n-org");
+        LeagueTestFixtures leagues = new LeagueTestFixtures(s.admin());
+        HttpGraphQlTester organizer = provisionedTester("n-org-organizer");
+        String organizationId = jdbcTemplate.queryForObject(
+                "SELECT organization_id::text FROM league WHERE id = ?", String.class, s.leagueId());
+        leagues.addOrgAdmin(organizationId, organizer, getCurrentUserId(organizer));
+        reportWithScore(s.rick(), s.gameId());
+        dispute(s.morty(), s.gameId(), "wrong score");
+        leagues.addPlayerToTeam(
+                s.rickTeamId().toString(), leagues.memberId(s.leagueId().toString(), s.mortyId()));
+        Long nobodyConfirms = createScheduledGame(s.admin(), s.seasonId(), s.rickTeamId(), s.mortyTeamId());
+
+        reportWithScore(s.rick(), nobodyConfirms);
+        awaitNoIncompletePublications();
+
+        for (HttpGraphQlTester told : List.of(organizer, s.admin())) {
+            assertThat(single(notifications(told), "GameResultDisputedNotification")
+                            .get("note"))
+                    .isEqualTo("wrong score");
+            assertThat(id(single(notifications(told), "GameResultReportedNotification"), "game"))
+                    .isEqualTo(nobodyConfirms.toString());
+        }
+    }
+
+    @Test
     void theOnlyOtherCaptainAlsoPlaysForTheReportingTeam_theAdminsAreToldInstead() {
         DisputeScenario s = disputeScenario("n-both-teams");
         LeagueTestFixtures leagues = new LeagueTestFixtures(s.admin());
