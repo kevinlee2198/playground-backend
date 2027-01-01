@@ -573,8 +573,9 @@ type Mutation {
   """
   Put an athlete of a team game, who is on another team of that game or on none yet, on a team. They keep their place,
   so GameAthlete.id and their stats stay, and nobody counts as having left or been added.
-  Moving anybody, guests included, takes GameAction.MANAGE_SIDES. A caller without it may move only themselves, where the
-  team lets them join (GameSideAction.JOIN). Before the start they change teams with answerGame instead.
+  Moving anybody, the caller and guests included, takes GameAction.MANAGE_SIDES. A caller without it may move only
+  themselves, where the team lets them join (GameSideAction.JOIN). Before the start they change teams with answerGame
+  instead.
   Only a caller who may move just themselves needs room on the team: with the other right a full team takes one more, so
   that two partners can be exchanged.
   Refused when the athlete or the team is gone, they are not of one Game, the athlete waits for a place or can't come,

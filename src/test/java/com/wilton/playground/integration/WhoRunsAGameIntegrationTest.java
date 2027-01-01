@@ -175,6 +175,52 @@ class WhoRunsAGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
         }
 
         @Test
+        void aMemberWhoPlays_movesThemselvesOntoAFullTeam_andWhoIsNoMemberDoesNot() {
+            Account player = groupMember("runs-player");
+            List<Account> partners = List.of(groupMember("runs-first"), groupMember("runs-second"));
+            String gameId = new GroupTestFixtures(owner.tester()).planGame(groupId, "{ tennis: { format: DOUBLES } }");
+            change(admin, "sendGameInvitations(input: { gameId: %s, userIds: [%d] })".formatted(gameId, invitee.id()));
+            for (Account each : List.of(player, invitee, partners.getFirst(), partners.getLast())) {
+                change(each, RosterMutations.sayIn(gameId));
+            }
+            change(player, RosterMutations.addSide(gameId, "Light", player.id(), invitee.id()));
+            change(
+                    player,
+                    RosterMutations.addSide(
+                            gameId,
+                            "Dark",
+                            partners.getFirst().id(),
+                            partners.getLast().id()));
+            Long full = sidesOf(gameId).second();
+            rosters.letTheStartPass(gameId);
+
+            assertThat(movesOffered(player, gameId)).containsExactly(true, List.of(false, false));
+            assertThat(movesOffered(invitee, gameId)).containsExactly(false, List.of(false, false));
+            assertRefused(invitee, RosterMutations.moveAthlete(rosters.placeOf(gameId, invitee.id()), full));
+            change(player, RosterMutations.moveAthlete(rosters.placeOf(gameId, player.id()), full));
+
+            assertThat(rosters.membersOfTeam(full))
+                    .containsExactlyInAnyOrder(
+                            player.id(),
+                            partners.getFirst().id(),
+                            partners.getLast().id());
+        }
+
+        private static List<Object> movesOffered(Account person, String gameId) {
+            Map<String, Object> game = field(
+                    body(
+                            person,
+                            "{ game(id: %s) { can(action: MANAGE_SIDES) sides { can(action: JOIN) } } }"
+                                    .formatted(gameId)),
+                    "game");
+            return List.of(
+                    game.get("can"),
+                    listOf(game.get("sides")).stream()
+                            .map(side -> side.get("can"))
+                            .toList());
+        }
+
+        @Test
         void aMemberWhoPlays_isOfferedToStartItAndToMakeTheTeams_andNoMore() {
             Account player = groupMember("runs-player");
             change(player, RosterMutations.sayIn(scene.gameId()));
