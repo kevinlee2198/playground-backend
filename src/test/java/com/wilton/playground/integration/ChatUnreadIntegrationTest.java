@@ -401,7 +401,7 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
 
         for (int round = 0; round < ROUNDS; round++) {
             try (GameRowLockGate gate = holdingRoom(room)) {
-                gate.runInQueueOrder(
+                gate.runBothAtOnceInAnyOrder(
                         () -> sendText(sam, room).id(),
                         () -> sendText(kim, room).id());
             }
@@ -467,8 +467,12 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
         Long room = createRoom("Both ways");
 
         for (int round = 0; round < 5; round++) {
-            assertThat(inQueueOrder(room, kim, sending(room), sam, removal(room, kim)))
-                    .containsExactly("SendChatMessageResponse", "RemoveChatRoomMemberResponse");
+            try (GameRowLockGate gate = holdingRoom(room)) {
+                assertThat(gate.runBothAtOnceInAnyOrder(
+                                () -> ArchiveRaceSupport.typename(kim, sending(room)),
+                                () -> ArchiveRaceSupport.typename(sam, removal(room, kim))))
+                        .containsExactly("SendChatMessageResponse", "RemoveChatRoomMemberResponse");
+            }
             addMember(room, kim);
         }
 

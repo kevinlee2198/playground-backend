@@ -204,7 +204,7 @@ class ReportRaceIntegrationTest extends AbstractReportIntegrationTest {
         PlaygroundPrincipal second = principalOf(account("report-second"), "report-second");
 
         try (GameRowLockGate gate = holdingRow("game", game)) {
-            assertThat(gate.runInQueueOrder(
+            assertThat(gate.runBothAtOnceInAnyOrder(
                             reporting(UUID.randomUUID(), ReportKind.GAME, game, token, reporterPrincipal),
                             reporting(UUID.randomUUID(), ReportKind.GAME, game, token, second)))
                     .containsExactly(DONE, DONE);
