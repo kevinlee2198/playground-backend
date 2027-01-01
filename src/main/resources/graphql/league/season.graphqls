@@ -80,8 +80,8 @@ enum SeasonAction {
   """
   TAKE_BACK_SCHEDULE
   """
-  Change this Season's name and dates, and add and rename its Divisions, for the same admins. Still true once the Season
-  is over. False once the League is archived.
+  Change this Season's name and dates, and rename its Divisions, for the same admins. Still true once the Season is over.
+  False once the League is archived.
   """
   UPDATE
   """
@@ -89,6 +89,11 @@ enum SeasonAction {
   League is archived.
   """
   ADD_TEAMS
+  """
+  Split this Season into Divisions, or add another one, for the same admins. False once the Season is over or the League
+  is archived.
+  """
+  ADD_DIVISIONS
 }
 
 type StandingRow {

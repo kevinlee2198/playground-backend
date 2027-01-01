@@ -4,6 +4,7 @@ import static com.wilton.playground.integration.AbstractGameRecordingIntegration
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.wilton.playground.league.competition.domain.SeasonStatus;
 import com.wilton.playground.league.competition.service.SeasonService;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -158,6 +159,16 @@ class DivisionIntegrationTest extends AbstractFollowIntegrationTest {
         String answer = waiterBehind(
                 "deleteSeason " + seasonId,
                 () -> seasonService.deleteSeason(Long.valueOf(seasonId), admin.principal()),
+                () -> answer(admin, create("Monday")));
+
+        assertThat(answer).isEqualTo(REFUSED);
+    }
+
+    @Test
+    void aSeasonThatEndedMeanwhile_getsNoDivision() throws Exception {
+        String answer = waiterBehind(
+                "setSeasonStatus " + seasonId,
+                () -> seasonService.setSeasonStatus(Long.valueOf(seasonId), SeasonStatus.COMPLETED, admin.principal()),
                 () -> answer(admin, create("Monday")));
 
         assertThat(answer).isEqualTo(REFUSED);

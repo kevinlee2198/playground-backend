@@ -376,7 +376,7 @@ class SeasonServiceImpl implements SeasonService {
                         case PUBLISH_SCHEDULE -> schedule.canBePublished(league, null);
                         case TAKE_BACK_SCHEDULE -> schedule.canBeTakenBack(null);
                         case UPDATE -> true;
-                        case ADD_TEAMS -> new SeasonInLeague(season, league).isOpen();
+                        case ADD_TEAMS, ADD_DIVISIONS -> new SeasonInLeague(season, league).isOpen();
                     };
             if (possibleNow) {
                 requests.put(question, requestFor(question.action(), season, league));
@@ -390,7 +390,7 @@ class SeasonServiceImpl implements SeasonService {
             case DELETE -> onSeason(season, league, PlaygroundResourceAction.DELETE);
             case PUBLISH_SCHEDULE -> onSeason(season, league, PlaygroundResourceAction.PUBLISH_SCHEDULE);
             case TAKE_BACK_SCHEDULE -> onSeason(season, league, PlaygroundResourceAction.TAKE_BACK_SCHEDULE);
-            case UPDATE -> onSeason(season, league, PlaygroundResourceAction.UPDATE);
+            case UPDATE, ADD_DIVISIONS -> onSeason(season, league, PlaygroundResourceAction.UPDATE);
             case ADD_TEAMS ->
                 new PermissionActionsOnResource(
                         LeaguePermissionContext.teamResource(null, league), PlaygroundResourceAction.CREATE);

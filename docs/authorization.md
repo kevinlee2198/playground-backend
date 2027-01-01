@@ -508,6 +508,7 @@ Only an admin of the league or of its organization plans its games. The rules ar
 | Operation | Who Can Do It | GraphQL |
 | --------- | ------------- | ------- |
 | Create a team, change or delete it, copy the teams of another season | An admin | `createLeagueTeam`, `updateLeagueTeam`, `deleteLeagueTeam`, `copyTeams` |
+| Split the season into divisions, or add another one | An admin; the page asks `Season.can(ADD_DIVISIONS)` | `createDivision` |
 | Put a team into another division of the season, or into none | An admin, while the team has no coming game that is not cancelled | `updateLeagueTeam` |
 | Put somebody on a team | The team's captain, or an admin | `addTeamPlayer` |
 | Take somebody off a team | The team's captain, an admin, and everybody for themselves | `removeTeamPlayer` |
@@ -525,7 +526,7 @@ Who may take such a name ("That's me") and give it back is under [Names without 
 - A captain adds nobody who is on another team of the season. An admin may.
 - The number on a shirt is shown to everybody who is shown the name. Members of the league get it also beside a person whose name they are not shown. The same holds in a game (`GameAthlete.number`).
 - A team's link puts people in the league and on the team. It ends as soon as the captain is captain no longer; the first captain of a team keeps it going. Whoever somebody else took off the team cannot use it until they were put back on it. The other rules for links are under [Invitations to a League, a Group or an Organization](#invitations-to-a-league-a-group-or-an-organization).
-- Everything in this table but the last row, and ending a link, is refused once the season is over, or the team or the league is archived.
+- Everything in this table but the last row, and ending a link, is refused once the season is over, or the team or the league is archived. An admin still renames a division of a season that is over, and deletes one without an active team.
 
 ---
 
