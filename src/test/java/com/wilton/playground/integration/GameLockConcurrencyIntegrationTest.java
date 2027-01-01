@@ -401,18 +401,9 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
     }
 
     private List<String> race(TypenameCall first, TypenameCall second) throws Exception {
-        try (ExecutorService pool = Executors.newFixedThreadPool(2);
-                GameRowLockGate gate =
-                        new GameRowLockGate(transactionManager, gameRepository, jdbcTemplate, Long.valueOf(gameId))) {
-            gate.hold();
-            Future<String> firstResult = pool.submit(first::call);
-            // Postgres queues row-lock waiters first come first served, so waiting for the first writer to
-            // block fixes the order in which they run.
-            gate.awaitWaiters(1);
-            Future<String> secondResult = pool.submit(second::call);
-            gate.awaitWaiters(2);
-            gate.release();
-            return List.of(firstResult.get(10, TimeUnit.SECONDS), secondResult.get(10, TimeUnit.SECONDS));
+        try (GameRowLockGate gate =
+                new GameRowLockGate(transactionManager, gameRepository, jdbcTemplate, Long.valueOf(gameId))) {
+            return gate.runInQueueOrder(first::call, second::call);
         }
     }
 
