@@ -118,6 +118,20 @@ class GameActionsImpl implements GameActions {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
+    public boolean requirePermissionAndAskIfPossible(
+            GameQuestion question, LockedGame lockedGame, PlaygroundPrincipal principal) {
+        return !possibleAmongThePermitted(
+                        Set.of(question),
+                        permitted -> !permitted.isEmpty(),
+                        lockedGame.game(),
+                        lockedGame.parentLock().readOnlyGameIds(),
+                        principal,
+                        null)
+                .isEmpty();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
     public void requireWithLink(
             Set<GameQuestion> anyOf, LockedGame lockedGame, String token, PlaygroundPrincipal principal) {
         requireOneOf(anyOf, lockedGame.game(), lockedGame.parentLock().readOnlyGameIds(), principal, token);
@@ -174,6 +188,18 @@ class GameActionsImpl implements GameActions {
             Set<Long> archivedGameIds,
             PlaygroundPrincipal principal,
             String token) {
+        if (!isEnough.test(possibleAmongThePermitted(questions, isEnough, game, archivedGameIds, principal, token))) {
+            throw new WrongStateException();
+        }
+    }
+
+    private Set<GameQuestion> possibleAmongThePermitted(
+            Set<GameQuestion> questions,
+            Predicate<Set<GameQuestion>> isEnough,
+            Game game,
+            Set<Long> archivedGameIds,
+            PlaygroundPrincipal principal,
+            String token) {
         Map<Long, GameState> states = statesOf(List.of(game), principal.id());
         Map<Long, PolicyFacts> facts = policyFactsOf(List.of(game), _ -> token);
 
@@ -185,10 +211,7 @@ class GameActionsImpl implements GameActions {
         if (!isEnough.test(writable)) {
             throw new GameReadOnlyException();
         }
-        Set<GameQuestion> possible = possibleNow(writable, states);
-        if (!isEnough.test(withoutWhatABlockStops(possible, facts, states, principal))) {
-            throw new WrongStateException();
-        }
+        return withoutWhatABlockStops(possibleNow(writable, states), facts, states, principal);
     }
 
     private static Map<GameQuestion, Boolean> answers(Set<GameQuestion> questions, Set<GameQuestion> allowed) {

@@ -38,7 +38,8 @@ extend type Mutation {
   reportGameResult(input: ReportGameResultInput!): ReportGameResultResult!
   """
   Confirms the score that waits (GameAction.CONFIRM_RESULT), which then counts in the table.
-  Refused when no score waits any more, another one waits than the caller saw, the caller may not confirm it, or its
+  Once it is confirmed, the same score again changes nothing.
+  Refused when there is no score any more or another one than the caller saw, the caller may not confirm it, or its
   League is archived.
   """
   confirmGameResult(input: ConfirmGameResultInput!): ConfirmGameResultResult!
@@ -49,20 +50,22 @@ extend type Mutation {
   """
   disputeGameResult(input: DisputeGameResultInput!): DisputeGameResultResult!
   """
-  Takes back the score that waits (GameAction.WITHDRAW_RESULT).
-  Refused when no score waits, the caller may not take it back, or its League is archived.
+  Takes back the score that waits (GameAction.WITHDRAW_RESULT). When it is gone already, this changes nothing.
+  Refused when the result is confirmed or a forfeit, the caller may not take it back, or its League is archived.
   """
   withdrawGameResult(input: WithdrawGameResultInput!): WithdrawGameResultResult!
   """
   Takes a waiting or confirmed score, or a forfeit, away (GameAction.REOPEN_RESULT), so that the game can get a new
   result. Both captains are told the reason, and while the game is still ahead everybody who plays in it too.
-  Refused when the game has no result, the caller may not reopen it, or its League is archived.
+  When the game has no result and no score, this changes nothing and nobody is told.
+  Refused when the game is being played or cancelled, the caller may not reopen it, or its League is archived.
   """
   reopenGameResult(input: ReopenGameResultInput!): ReopenGameResultResult!
   """
   Ends a league game that one team, or both, did not play (GameAction.FORFEIT). A score that was entered is removed.
-  Refused when the game is gone or cancelled, has a confirmed result or was forfeited already, the caller may not do
-  this, the winner is not one of its teams, or its League is archived.
+  The same forfeit again changes nothing.
+  Refused when the game is gone or cancelled, has a confirmed result or another forfeit, the caller may not do this, the
+  winner is not one of its teams, or its League is archived.
   """
   forfeitGame(input: ForfeitGameInput!): ForfeitGameResult!
   """

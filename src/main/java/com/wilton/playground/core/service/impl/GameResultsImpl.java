@@ -110,6 +110,20 @@ class GameResultsImpl implements GameResults {
             return sides.stream().map(GameSide::getId).collect(Collectors.toSet());
         }
 
+        boolean isConfirmedWith(Map<Long, Integer> otherTotals) {
+            return result.isConfirmed() && !result.isStated() && totals.equals(otherTotals);
+        }
+
+        boolean isForfeitWonBy(Long winnerSideId) {
+            return result.isForfeit() && Objects.equals(result.getStatedWinnerSideId(), winnerSideId);
+        }
+
+        boolean awaitsAScore() {
+            return !result.isWaitingOrConfirmed()
+                    && totals.isEmpty()
+                    && Set.of(GameStatus.SCHEDULED, GameStatus.COMPLETE).contains(game().getGameStatus());
+        }
+
         GameChange change(GameChangeAction action) {
             return new GameChange(game().getId(), action, actorId, Instant.now());
         }
@@ -170,11 +184,13 @@ class GameResultsImpl implements GameResults {
     @Override
     @Transactional
     public Game confirm(Long gameId, Map<Long, Integer> totalsSeen, PlaygroundPrincipal principal) {
-        Act act = begin(GameAction.CONFIRM_RESULT, gameId, principal);
-        if (!act.totals().equals(totalsSeen)) {
-            throw new WrongStateException();
-        }
-        return confirmWhatWaits(act);
+        return unlessAlreadySo(
+                GameAction.CONFIRM_RESULT, gameId, principal, act -> act.isConfirmedWith(totalsSeen), act -> {
+                    if (!act.totals().equals(totalsSeen)) {
+                        throw new WrongStateException();
+                    }
+                    return confirmWhatWaits(act);
+                });
     }
 
     private Game confirmWhatWaits(Act act) {
@@ -211,21 +227,29 @@ class GameResultsImpl implements GameResults {
     @Override
     @Transactional
     public Game withdraw(Long gameId, PlaygroundPrincipal principal) {
-        Act act = begin(GameAction.WITHDRAW_RESULT, gameId, principal);
-        return takeAway(act, act.changeOfTheScore(GameChangeAction.RESULT_TAKEN_BACK), "taken back");
+        return unlessAlreadySo(
+                GameAction.WITHDRAW_RESULT,
+                gameId,
+                principal,
+                Act::awaitsAScore,
+                act -> takeAway(act, act.changeOfTheScore(GameChangeAction.RESULT_TAKEN_BACK), "taken back"));
     }
 
     @Override
     @Transactional
     public Game reopen(Long gameId, String reason, PlaygroundPrincipal principal) {
-        Act act = begin(GameAction.REOPEN_RESULT, gameId, principal);
+        return unlessAlreadySo(
+                GameAction.REOPEN_RESULT, gameId, principal, Act::awaitsAScore, act -> reopen(act, reason));
+    }
+
+    private Game reopen(Act act, String reason) {
         Instant settledAt = act.result().getConfirmedAt();
         act.result().clearConfirmation();
         act.result().clearStated();
         Game back = takeAway(
                 act, act.changeOfTheScore(GameChangeAction.RESULT_REOPENED).withNote(reason), "reopened");
         eventPublisher.publishEvent(new GameResultReopenedEvent(
-                gameId, back.getLeagueId(), act.actorId(), reason, ComingGames.isComing(back, Instant.now())));
+                back.getId(), back.getLeagueId(), act.actorId(), reason, ComingGames.isComing(back, Instant.now())));
         if (settledAt != null) {
             lineUps.openAgain(act.locked(), settledAt);
         }
@@ -243,14 +267,22 @@ class GameResultsImpl implements GameResults {
     @Override
     @Transactional
     public Game forfeit(Long gameId, Long winnerSideId, PlaygroundPrincipal principal) {
-        Act act = begin(GameAction.FORFEIT, gameId, principal);
+        return unlessAlreadySo(
+                GameAction.FORFEIT,
+                gameId,
+                principal,
+                act -> act.isForfeitWonBy(winnerSideId),
+                act -> forfeit(act, winnerSideId));
+    }
+
+    private Game forfeit(Act act, Long winnerSideId) {
         requireSideOf(act, winnerSideId);
         gameScoreService.deleteScores(act.game(), act.sideIds());
         act.result().clearReport();
         act.result().state(StatedResult.FORFEIT, winnerSideId);
         Game settled = gameResultWriter.settle(act.game(), act.result(), act.actorId());
         gameChanges.record(act.changeOfTheScore(GameChangeAction.GAME_FORFEITED).stating(winnerSideId));
-        eventPublisher.publishEvent(new GameForfeitedEvent(gameId, settled.getLeagueId(), act.actorId()));
+        eventPublisher.publishEvent(new GameForfeitedEvent(settled.getId(), settled.getLeagueId(), act.actorId()));
         return done(settled, "forfeited");
     }
 
@@ -303,13 +335,40 @@ class GameResultsImpl implements GameResults {
     }
 
     private Act begin(GameAction action, Long gameId, PlaygroundPrincipal principal) {
-        LockedGame locked = gameWriteGate
+        LockedGame locked = lock(gameId);
+        gameActions.require(Set.of(GameQuestion.ofGame(gameId, action)), locked, principal);
+        return actOn(locked, principal);
+    }
+
+    private Game unlessAlreadySo(
+            GameAction action,
+            Long gameId,
+            PlaygroundPrincipal principal,
+            Predicate<Act> isAlreadySo,
+            Function<Act, Game> change) {
+        LockedGame locked = lock(gameId);
+        boolean isPossible = gameActions.requirePermissionAndAskIfPossible(
+                GameQuestion.ofGame(gameId, action), locked, principal);
+        Act act = actOn(locked, principal);
+        if (isPossible) {
+            return change.apply(act);
+        }
+        if (isAlreadySo.test(act)) {
+            return act.game();
+        }
+        throw new WrongStateException();
+    }
+
+    private LockedGame lock(Long gameId) {
+        return gameWriteGate
                 .lockForWrite(gameId)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
-        gameActions.require(Set.of(GameQuestion.ofGame(gameId, action)), locked, principal);
+    }
+
+    private Act actOn(LockedGame locked, PlaygroundPrincipal principal) {
         Game game = locked.game();
-        GameResult result = gameResultWriter.lockedOrNew(gameId);
-        List<GameSide> sides = gameSideRepository.findWithLockByGame_IdOrderByIdAsc(gameId).stream()
+        GameResult result = gameResultWriter.lockedOrNew(game.getId());
+        List<GameSide> sides = gameSideRepository.findWithLockByGame_IdOrderByIdAsc(game.getId()).stream()
                 .sorted(Comparator.comparing(GameSide::getSideNumber))
                 .toList();
         Map<Long, Integer> totals = gameScoreService.totalsOf(
