@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mockingDetails;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -17,7 +16,6 @@ import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.exception.MapSearchFailedException;
 import com.wilton.playground.core.service.MapSearch;
 import com.wilton.playground.core.service.dto.MapPlace;
-import java.time.Duration;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -29,7 +27,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -135,9 +132,7 @@ class MapPickIntegrationTest extends AbstractVenueIntegrationTest {
 
         for (String id : List.of("the-database-refuses", "a-kind-is-missing")) {
             change(owner, createCall(GameVisibility.PUBLIC).formatted(pick(id)));
-            assertThat(schedule(List.of(pick(id), "court: null")))
-                    .hasSize(2)
-                    .containsOnly("CreateScheduledGameResponse");
+            change(owner, call(Way.PUBLISH_A_SCHEDULE).formatted(pick(id)));
         }
 
         assertThat(jdbcTemplate.queryForList(OWN_PLACES_OF_ALL_SENT, String.class))
@@ -244,48 +239,6 @@ class MapPickIntegrationTest extends AbstractVenueIntegrationTest {
     }
 
     @Test
-    void fiftyScheduledGamesAtOneNewPlace_askOnce() {
-        answer(ID, courts("answered-1", "way/1"));
-
-        assertThat(schedule(Collections.nCopies(50, pick(ID)))).hasSize(50).containsOnly("CreateScheduledGameResponse");
-
-        assertThat(jdbcTemplate.queryForList(VENUES_OF_ALL_SENT, Long.class)).hasSize(50);
-        assertThat(venues()).isEqualTo(1);
-        verify(mapSearch, times(1)).findPlace(any(), any());
-    }
-
-    @Test
-    void afterAFailure_theOtherGamesOfTheBatchAskNoMore_andAKnownPlaceIsStillItsVenue() {
-        answer(ID, courts("answered-1", "way/1"));
-        String venue = venueOf(created(pick(ID)));
-        when(mapSearch.findPlace(eq("asked-2"), any())).thenThrow(new MapSearchFailedException());
-
-        assertThat(schedule(List.of(
-                        pick("asked-2"),
-                        pick("asked-3"),
-                        pick(ID),
-                        "place: { own: { name: \"A yard\" } }",
-                        "court: null")))
-                .hasSize(5)
-                .containsOnly("CreateScheduledGameResponse");
-
-        assertThat(jdbcTemplate.queryForList(VENUES_OF_ALL_SENT, String.class)).containsExactly(venue, venue);
-        assertThat(jdbcTemplate.queryForList(OWN_PLACES_OF_ALL_SENT, String.class))
-                .containsExactlyInAnyOrder("What the client says", "What the client says", "A yard");
-        verify(mapSearch, never()).findPlace(eq("asked-3"), any());
-    }
-
-    @Test
-    void aBatchThatIsTooLarge_asksNobody() {
-        List<String> places =
-                IntStream.range(0, 51).mapToObj(row -> pick("asked-" + row)).toList();
-
-        assertThat(mutationTypename(owner, batch(places))).isEqualTo("BatchCapExceededError");
-
-        assertThat(mockingDetails(mapSearch).getInvocations()).isEmpty();
-    }
-
-    @Test
     void aVisitor_neverCausesARequestToTheMap() {
         graphQlTester
                 .document("mutation { " + createCall(GameVisibility.PUBLIC).formatted(pick(ID)) + " { __typename } }")
@@ -294,29 +247,6 @@ class MapPickIntegrationTest extends AbstractVenueIntegrationTest {
                 .satisfy(errors -> assertThat(errors).isNotEmpty());
 
         assertThat(mockingDetails(mapSearch).getInvocations()).isEmpty();
-    }
-
-    private List<String> schedule(List<String> places) {
-        Account patientOwner = new Account(
-                owner.tester()
-                        .mutate()
-                        .webTestClient(client -> client.responseTimeout(Duration.ofSeconds(60)))
-                        .build(),
-                owner.id());
-        Map<String, Object> answer = mutation(
-                patientOwner,
-                batch(places),
-                "... on CreateScheduledGamesBatchResponse { results { result { __typename } } }");
-        return ((List<?>) answer.get("results"))
-                .stream()
-                        .map(row -> (String) map(map(row).get("result")).get("__typename"))
-                        .toList();
-    }
-
-    private String batch(List<String> places) {
-        String game = scheduledGame();
-        return "createScheduledGames(input: { games: "
-                + places.stream().map(game::formatted).toList() + " })";
     }
 
     private void answer(String mapPlaceId, MapPlace place) {

@@ -34,7 +34,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class ScheduleDraftServiceImpl implements ScheduleDraftService {
 
-    private static final int MIN_TEAMS = 2;
     private static final int MAX_TEAMS = 40;
 
     private final LeagueRepository leagueRepository;
@@ -79,7 +78,7 @@ class ScheduleDraftServiceImpl implements ScheduleDraftService {
                 .filter(team ->
                         request.divisionId() == null || request.divisionId().equals(team.getDivisionId()))
                 .collect(Collectors.toMap(LeagueTeam::getId, Function.identity()));
-        if (teams.size() < MIN_TEAMS || teams.size() > MAX_TEAMS) {
+        if (teams.size() < SeasonSchedules.MIN_TEAMS || teams.size() > MAX_TEAMS) {
             return List.of();
         }
 

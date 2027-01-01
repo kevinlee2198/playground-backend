@@ -36,6 +36,8 @@ resourcePolicy:
         - create
         - update
         - set_status
+        - publish_schedule
+        - take_back_schedule
         - delete
       effect: EFFECT_ALLOW
       derivedRoles:

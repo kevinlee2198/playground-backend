@@ -69,6 +69,17 @@ enum SeasonAction {
   """
   DELETE
   """
+  Publish a schedule for the whole Season, for the admins of its League and of that League's Organization. False while
+  the Season has a coming Game, once a team that is not archived stands in a Division, with fewer than two teams, when
+  one person plays alone, and once the League is archived.
+  """
+  PUBLISH_SCHEDULE
+  """
+  Take back the coming Games of the whole Season, for the same people. True while the Season has a coming Game and none
+  of its Divisions has one of its own; then each Division takes back its schedule. False once the League is archived.
+  """
+  TAKE_BACK_SCHEDULE
+  """
   Change this Season's name and dates, and add and rename its Divisions, for the same admins. Still true once the Season
   is over. False once the League is archived.
   """

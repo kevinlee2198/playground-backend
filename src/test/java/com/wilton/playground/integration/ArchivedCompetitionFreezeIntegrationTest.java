@@ -13,7 +13,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -167,31 +166,20 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void createScheduledGames_archived_admin_rowReturnsLeagueArchivedError_noGameRow() {
+    void publishingAndTakingBackASchedule_archived_admin_isRefused_gamesUnchanged() {
         Competition competition = competition("UNLISTED");
         archive(competition.leagueId());
+        String publish = LeagueTestFixtures.publishSchedule(
+                competition.seasonId(),
+                "",
+                List.of(LeagueTestFixtures.scheduleRow(
+                        competition.homeTeamId(),
+                        competition.awayTeamId(),
+                        LocalDateTime.now().plusDays(3))));
+        String takeBack = "takeBackSchedule(seasonId: %s)".formatted(competition.seasonId());
 
-        GraphQlTester.Response response =
-                admin.document("""
-                        mutation { createScheduledGames(input: { games: [%s] }) {
-                          __typename
-                          ... on CreateScheduledGamesBatchResponse {
-                            results { rowIndex result { __typename ... on Error { message } } }
-                          }
-                        } }""".formatted(scheduledGameInput(competition))).execute();
-
-        response.path("createScheduledGames.__typename")
-                .entity(String.class)
-                .isEqualTo("CreateScheduledGamesBatchResponse");
-        response.path("createScheduledGames.results").entityList(Object.class).hasSize(1);
-        response.path("createScheduledGames.results[0].rowIndex")
-                .entity(Integer.class)
-                .isEqualTo(0);
-        assertLeagueArchived(
-                response.path("createScheduledGames.results[0].result")
-                        .entity(new ParameterizedTypeReference<Map<String, Object>>() {})
-                        .get(),
-                competition);
+        assertRefused(answer(admin, publish, "publishSchedule"));
+        assertRefused(answer(admin, takeBack, "takeBackSchedule"));
         assertThat(gameRows(competition.leagueId())).isOne();
     }
 

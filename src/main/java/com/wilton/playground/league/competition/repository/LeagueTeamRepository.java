@@ -34,6 +34,10 @@ public interface LeagueTeamRepository extends JpaRepository<LeagueTeam, Long> {
             + " where lt.divisionId in :divisionIds and lt.archivedAt is null")
     Set<Long> findDivisionIdsWithAnActiveTeam(@Param("divisionIds") Collection<Long> divisionIds);
 
+    @Query("select lt.seasonId as seasonId, lt.divisionId as divisionId, count(lt) as teams from LeagueTeam lt"
+            + " where lt.seasonId in :seasonIds and lt.archivedAt is null group by lt.seasonId, lt.divisionId")
+    List<TeamsInSeasonRow> countActiveTeams(@Param("seasonIds") Collection<Long> seasonIds);
+
     @Query("select s.leagueId from LeagueTeam lt join Season s on s.id = lt.seasonId where lt.id = :teamId")
     Optional<Long> findLeagueIdById(@Param("teamId") Long teamId);
 

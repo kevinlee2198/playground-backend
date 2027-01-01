@@ -1,9 +1,11 @@
 package com.wilton.playground.core.service;
 
+import com.wilton.playground.common.exception.InputNotAcceptedException;
 import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
+import com.wilton.playground.core.service.dto.GamesToSchedule;
 import com.wilton.playground.user.domain.Person;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -21,6 +23,15 @@ public interface GameCommands {
      * @param regulars the accounts' own persons, who are in at once: the first ones while there are places, the rest wait
      */
     Game createWithoutAnOwner(CreateGameRequest request, List<Person> regulars);
+
+    /**
+     * Makes all these games of a season or none, without an owner, each with the persons of its two teams; somebody on
+     * both plays at home. Tells nobody. The caller holds the lock of the season, and has checked that the teams are its.
+     *
+     * @return the ids of the games, in the order of the rows
+     * @throws InputNotAcceptedException if one starts in the past, or has a court but no place
+     */
+    List<Long> scheduleGames(GamesToSchedule schedule);
 
     /**
      * Cancels, for an owner's archive, each game in {@code gameIds} that is SCHEDULED and starts after {@code
@@ -74,6 +85,12 @@ public interface GameCommands {
     Game resume(LockedGame locked, Long actorId);
 
     Game resumeAndMove(LockedGame locked, Long actorId, LocalDateTime localStart);
+
+    /**
+     * Locks these games like {@link GameWriteGate#lockForWrite} and returns those that are open to the roster: ahead,
+     * also if cancelled, and without a result, a score or a number.
+     */
+    List<LockedGame> lockOpenToTheRoster(Collection<Long> gameIds);
 
     /** Deletes the games with everything that belongs to them. Their files go after commit. Tells nobody. */
     void deleteGames(List<LockedGame> locked);
