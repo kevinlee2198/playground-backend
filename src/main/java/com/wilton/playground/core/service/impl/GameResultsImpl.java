@@ -15,10 +15,8 @@ import com.wilton.playground.core.domain.GameResult;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.domain.StatedResult;
 import com.wilton.playground.core.domain.UnansweredScores;
-import com.wilton.playground.core.domain.score.GameScoreResult.Winner;
 import com.wilton.playground.core.repository.AthletePlaceRow;
 import com.wilton.playground.core.repository.GameAthleteRepository;
-import com.wilton.playground.core.repository.GameResultRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
@@ -35,10 +33,7 @@ import com.wilton.playground.core.service.dto.event.GameResultDisputedEvent;
 import com.wilton.playground.core.service.dto.event.GameResultReopenedEvent;
 import com.wilton.playground.core.service.dto.event.GameResultReportedEvent;
 import java.time.Instant;
-import java.util.Collection;
 import java.util.Comparator;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -61,7 +56,6 @@ class GameResultsImpl implements GameResults {
 
     private final GameWriteGate gameWriteGate;
     private final GameActions gameActions;
-    private final GameResultRepository gameResultRepository;
     private final GameSideRepository gameSideRepository;
     private final GameAthleteRepository gameAthleteRepository;
     private final GameLeagueTeams gameLeagueTeams;
@@ -76,7 +70,6 @@ class GameResultsImpl implements GameResults {
     GameResultsImpl(
             GameWriteGate gameWriteGate,
             GameActions gameActions,
-            GameResultRepository gameResultRepository,
             GameSideRepository gameSideRepository,
             GameAthleteRepository gameAthleteRepository,
             GameLeagueTeams gameLeagueTeams,
@@ -88,7 +81,6 @@ class GameResultsImpl implements GameResults {
             ApplicationEventPublisher eventPublisher) {
         this.gameWriteGate = gameWriteGate;
         this.gameActions = gameActions;
-        this.gameResultRepository = gameResultRepository;
         this.gameSideRepository = gameSideRepository;
         this.gameAthleteRepository = gameAthleteRepository;
         this.gameLeagueTeams = gameLeagueTeams;
@@ -157,7 +149,8 @@ class GameResultsImpl implements GameResults {
         }
         gameScoreService.saveTotals(act.game(), totals);
         act.result().clearReport();
-        return settle(act, act.changeOfTheScore(GameChangeAction.SCORE_SET).toScore(act.sides(), totals));
+        return settleTheScore(
+                act, act.changeOfTheScore(GameChangeAction.SCORE_SET).toScore(act.sides(), totals));
     }
 
     private Game send(Act act, Map<Long, Integer> totals, Long sideId, boolean mayConfirm) {
@@ -216,15 +209,23 @@ class GameResultsImpl implements GameResults {
     }
 
     private Game confirmWhatWaits(Act act) {
-        return settle(act, act.change(GameChangeAction.RESULT_CONFIRMED).toScore(act.sides(), act.totals()));
+        return settleTheScore(act, act.change(GameChangeAction.RESULT_CONFIRMED).toScore(act.sides(), act.totals()));
     }
 
-    private Game settle(Act act, GameChange change) {
+    private Game settleTheScore(Act act, GameChange change) {
+        Game game = act.game();
+        return settle(
+                act,
+                change,
+                new GameResultConfirmedEvent(game.getId(), game.getLeagueId(), act.actorId()),
+                "confirmed");
+    }
+
+    private Game settle(Act act, GameChange change, Object event, String what) {
         Game settled = gameResultWriter.settle(act.game(), act.result(), act.actorId());
         gameChanges.record(change);
-        eventPublisher.publishEvent(
-                new GameResultConfirmedEvent(settled.getId(), settled.getLeagueId(), act.actorId()));
-        return done(settled, "confirmed");
+        eventPublisher.publishEvent(event);
+        return done(settled, what);
     }
 
     @Override
@@ -299,13 +300,15 @@ class GameResultsImpl implements GameResults {
 
     private Game forfeit(Act act, Long winnerSideId) {
         requireSideOf(act, winnerSideId);
-        gameScoreService.deleteScores(act.game(), act.sideIds());
+        Game game = act.game();
+        gameScoreService.deleteScores(game, act.sideIds());
         act.result().clearReport();
         act.result().state(StatedResult.FORFEIT, winnerSideId);
-        Game settled = gameResultWriter.settle(act.game(), act.result(), act.actorId());
-        gameChanges.record(act.changeOfTheScore(GameChangeAction.GAME_FORFEITED).stating(winnerSideId));
-        eventPublisher.publishEvent(new GameForfeitedEvent(settled.getId(), settled.getLeagueId(), act.actorId()));
-        return done(settled, "forfeited");
+        return settle(
+                act,
+                act.changeOfTheScore(GameChangeAction.GAME_FORFEITED).stating(winnerSideId),
+                new GameForfeitedEvent(game.getId(), game.getLeagueId(), act.actorId()),
+                "forfeited");
     }
 
     @Override
@@ -325,35 +328,6 @@ class GameResultsImpl implements GameResults {
                     act.changeOfTheScore(GameChangeAction.WINNER_STATED).stating(winnerSideId));
         }
         return done(game, "recorded without a score");
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Map<Long, GameResult> resultsOf(Collection<Long> gameIds) {
-        return gameIds.isEmpty()
-                ? Map.of()
-                : gameResultRepository.findAllByIdIn(gameIds).stream()
-                        .collect(Collectors.toMap(GameResult::getId, Function.identity()));
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Map<Long, Long> winnerSideIdsOf(Collection<Long> gameIds) {
-        Map<Long, GameResult> results = resultsOf(gameIds);
-        Set<Long> scored = new HashSet<>(gameIds);
-        Map<Long, Long> winners = new HashMap<>();
-        results.values().stream().filter(GameResult::isStated).forEach(result -> {
-            scored.remove(result.getId());
-            if (result.getStatedWinnerSideId() != null) {
-                winners.put(result.getId(), result.getStatedWinnerSideId());
-            }
-        });
-        gameScoreService.resultsOf(scored).forEach((gameId, score) -> {
-            if (score instanceof Winner(Long sideId)) {
-                winners.put(gameId, sideId);
-            }
-        });
-        return winners;
     }
 
     private Act begin(GameAction action, Long gameId, PlaygroundPrincipal principal) {
