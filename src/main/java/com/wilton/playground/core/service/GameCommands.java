@@ -1,5 +1,6 @@
 package com.wilton.playground.core.service;
 
+import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
@@ -55,10 +56,17 @@ public interface GameCommands {
     void leftLeague(Long leagueId, Person person);
 
     /**
-     * Gives an account's own row the places of a name it took, in the games ahead and in cancelled ones. Where the
-     * account has a place of its own already, the other one goes. Games that were played keep the name's place.
+     * Gives an account's own row the places of a name it takes, in the games ahead and in cancelled ones. Where the
+     * account has a place of its own already, one of the two goes: the account's if it only waits or was only asked
+     * and the name plays, otherwise the name's. Games that were played keep the name's place. Call it before the name
+     * has the account, and after {@link #left} for the teams the account is not on.
+     *
+     * @throws WrongStateException if both were in the same game that was played
      */
     void sameAccount(Person from, Person to);
+
+    /** Tells the open pages of all games somebody is in, who shows as somebody else now. */
+    void personLooksDifferent(Person person);
 
     /** Tells the open pages of all games of a league team, whose sides show its new name or color. */
     void teamLooksDifferent(Long leagueTeamId);

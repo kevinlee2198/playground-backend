@@ -38,6 +38,7 @@ import com.wilton.playground.notification.controller.dto.InvitationReceivedNotif
 import com.wilton.playground.notification.controller.dto.LeagueArchivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.MemberJoinedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.MemberRemovedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.NameTakenNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.SeasonStatusChangedNotificationGraphQLDto;
 import com.wilton.playground.user.controller.dto.PersonGraphQLDto;
 import java.util.HashMap;
@@ -130,6 +131,21 @@ class LeagueNotificationController {
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         return personResolver.accounts(
                 notifications, MemberJoinedNotificationGraphQLDto::getUserId, principal, blockedUserContext);
+    }
+
+    @BatchMapping(typeName = "NameTakenNotification", field = "community")
+    public Map<NameTakenNotificationGraphQLDto, CommunityPreviewGraphQLDto> nameTakenCommunity(
+            List<NameTakenNotificationGraphQLDto> notifications) {
+        return communityPreviews(notifications, NameTakenNotificationGraphQLDto::getCommunityId);
+    }
+
+    @BatchMapping(typeName = "NameTakenNotification", field = "by")
+    public Map<NameTakenNotificationGraphQLDto, PersonGraphQLDto> nameTakenBy(
+            List<NameTakenNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        return personResolver.accounts(
+                notifications, NameTakenNotificationGraphQLDto::getActorId, principal, blockedUserContext);
     }
 
     @BatchMapping(typeName = "GamesChangedNotification", field = "group")

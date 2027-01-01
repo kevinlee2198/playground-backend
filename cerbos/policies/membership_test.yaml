@@ -71,6 +71,18 @@ resources:
     attr:
       communityId: "40"
       teamIds: ["70"]
+  typedNameInTheGroup:
+    kind: membership
+    id: typedNameInTheGroup
+    attr:
+      communityId: "50"
+  nameTheScorekeeperTook:
+    kind: membership
+    id: nameTheScorekeeperTook
+    attr:
+      communityId: "40"
+      userId: "2"
+      teamIds: ["70"]
   theScorekeepersOwn:
     kind: membership
     id: theScorekeepersOwn
@@ -194,6 +206,45 @@ tests:
       - principal: visitor
         resource: typedNameOnATeam
         actions: { add: EFFECT_DENY, update: EFFECT_DENY, remove: EFFECT_DENY, change_role: EFFECT_DENY }
+
+  - name: whoever is in the league takes a typed name as their own
+    input:
+      principals: [admin, scorekeeper, member, stranger, visitor]
+      resources: [typedNameInTheLeague]
+      actions: [claim]
+    expected:
+      - principals: [admin, scorekeeper, member]
+        resources: [typedNameInTheLeague]
+        actions: { claim: EFFECT_ALLOW }
+      - principals: [stranger, visitor]
+        resources: [typedNameInTheLeague]
+        actions: { claim: EFFECT_DENY }
+
+  - name: whoever is in the group takes a typed name as their own
+    input:
+      principals: [admin, member, stranger, visitor]
+      resources: [typedNameInTheGroup]
+      actions: [claim]
+    expected:
+      - principals: [admin, member]
+        resources: [typedNameInTheGroup]
+        actions: { claim: EFFECT_ALLOW }
+      - principals: [stranger, visitor]
+        resources: [typedNameInTheGroup]
+        actions: { claim: EFFECT_DENY }
+
+  - name: whoever took a name gives it back, and so do an admin and the captain of its team
+    input:
+      principals: [admin, scorekeeper, member, stranger, captain, otherCaptain, visitor]
+      resources: [nameTheScorekeeperTook]
+      actions: [release]
+    expected:
+      - principals: [admin, scorekeeper, captain]
+        resources: [nameTheScorekeeperTook]
+        actions: { release: EFFECT_ALLOW }
+      - principals: [member, stranger, otherCaptain, visitor]
+        resources: [nameTheScorekeeperTook]
+        actions: { release: EFFECT_DENY }
 
   - name: one's own
     input:

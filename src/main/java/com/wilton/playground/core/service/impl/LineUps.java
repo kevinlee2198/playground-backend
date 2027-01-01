@@ -1,8 +1,9 @@
 package com.wilton.playground.core.service.impl;
 
-import com.wilton.playground.common.shared.GameStatus;
+import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.core.domain.ComingGames;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameAnswer;
 import com.wilton.playground.core.domain.GameAthlete;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.repository.GameAthleteRepository;
@@ -18,6 +19,7 @@ import com.wilton.playground.user.service.PersonService;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -38,6 +40,7 @@ class LineUps {
     private final PersonService personService;
     private final TeamRosterChanges teamRosterChanges;
     private final GameEventPublisher gameEventPublisher;
+    private final GameAnswers gameAnswers;
 
     @Autowired
     LineUps(
@@ -48,7 +51,8 @@ class LineUps {
             PlayedGames playedGames,
             PersonService personService,
             TeamRosterChanges teamRosterChanges,
-            GameEventPublisher gameEventPublisher) {
+            GameEventPublisher gameEventPublisher,
+            GameAnswers gameAnswers) {
         this.gameRepository = gameRepository;
         this.gameSideRepository = gameSideRepository;
         this.gameAthleteRepository = gameAthleteRepository;
@@ -57,6 +61,7 @@ class LineUps {
         this.personService = personService;
         this.teamRosterChanges = teamRosterChanges;
         this.gameEventPublisher = gameEventPublisher;
+        this.gameAnswers = gameAnswers;
     }
 
     void put(LockedGame locked, GameSide side, Collection<Person> persons) {
@@ -81,16 +86,30 @@ class LineUps {
     }
 
     void sameAccount(Person from, Person to) {
-        Instant now = Instant.now();
-        List<Game> games = locked(gameRepository.findComingOrEverCancelledIdsOfPerson(from.getId(), now));
-        List<Game> cancelled = games.stream()
-                .filter(game -> game.getGameStatus() == GameStatus.CANCELLED)
-                .toList();
-        List<Game> coming =
-                games.stream().filter(game -> ComingGames.isComing(game, now)).toList();
-        List<Game> notPlayed = new ArrayList<>(without(playedGames.withNumbersAmong(idsOf(cancelled)), cancelled));
-        notPlayed.addAll(without(playedGames.among(idsOf(coming)), coming));
-        change(notPlayed, lineUp -> lineUp.pass(from, to));
+        List<LockedGame> locked = gameWriteGate.lockForWrite(gameRepository.findIdsByPersonId(from.getId()));
+        if (!playedGames
+                .findPersonsWhoPlayedWith(Set.of(from.getId()), to.getUserId())
+                .isEmpty()) {
+            throw new WrongStateException();
+        }
+        List<Game> games = locked.stream().map(LockedGame::game).toList();
+        Set<Long> withAPlaceToSpare = new HashSet<>();
+        change(
+                without(playedGames.playedAmong(games), games),
+                lineUp -> lineUp.pass(from, to, spare -> {
+                    if (spare.getGame().getLeagueId() == null) {
+                        withAPlaceToSpare.add(spare.getGame().getId());
+                    } else {
+                        lineUp.remove(List.of(spare));
+                    }
+                }));
+        gameAnswers.removeTypedName(
+                locked.stream()
+                        .filter(game -> withAPlaceToSpare.contains(game.game().getId()))
+                        .toList(),
+                from.getId(),
+                to.getUserId());
+        idsOf(games).forEach(gameEventPublisher::pushGameChanged);
     }
 
     void openAgain(LockedGame locked, Instant closedAt) {
@@ -135,7 +154,7 @@ class LineUps {
         List<Person> ownRows = personService.getOwnPersons(
                 taken.stream().map(Person::getUserId).toList());
         for (int i = 0; i < taken.size(); i++) {
-            lineUp.pass(taken.get(i), ownRows.get(i));
+            lineUp.pass(taken.get(i), ownRows.get(i), spare -> lineUp.remove(List.of(spare)));
         }
     }
 
@@ -241,7 +260,7 @@ class LineUps {
             }
         }
 
-        private void pass(Person from, Person to) {
+        private void pass(Person from, Person to, Consumer<GameAthlete> giveUp) {
             GameAthlete place = places.stream()
                     .filter(each -> each.getPerson().getId().equals(from.getId()))
                     .findFirst()
@@ -249,12 +268,21 @@ class LineUps {
             if (place == null) {
                 return;
             }
-            if (placesOf(to).stream().anyMatch(each -> each != place)) {
-                remove(List.of(place));
-            } else {
-                place.passTo(to);
-                changed = true;
+            List<GameAthlete> own =
+                    placesOf(to).stream().filter(each -> each != place).toList();
+            if (own.stream().anyMatch(each -> countsBefore(each, place))) {
+                giveUp.accept(place);
+                return;
             }
+            remove(own);
+            place.passTo(to);
+            changed = true;
+        }
+
+        private static boolean countsBefore(GameAthlete own, GameAthlete ofTheName) {
+            return own.isPlays()
+                    || own.getAnswer() == GameAnswer.OUT
+                    || own.getAnswer() != null && !ofTheName.isPlays();
         }
 
         private void move(GameAthlete place, GameSide side) {

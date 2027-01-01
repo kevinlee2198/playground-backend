@@ -205,10 +205,8 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
             @Param("userId") Long userId,
             @Param("now") Instant now);
 
-    @Query("select g.id from GameAthlete a join a.game g where a.person.id = :personId and ("
-            + "g.gameStatus = com.wilton.playground.common.shared.GameStatus.CANCELLED or " + ComingGames.JPQL
-            + ") order by g.id")
-    List<Long> findComingOrEverCancelledIdsOfPerson(@Param("personId") Long personId, @Param("now") Instant now);
+    @Query("select a.game.id from GameAthlete a where a.person.id = :personId order by a.game.id")
+    List<Long> findIdsByPersonId(@Param("personId") Long personId);
 
     @Query("""
             select g.id from Game g where g.id in :ids and (
