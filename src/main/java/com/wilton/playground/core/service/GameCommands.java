@@ -1,6 +1,7 @@
 package com.wilton.playground.core.service;
 
 import com.wilton.playground.common.exception.InputNotAcceptedException;
+import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
 import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameSide;
@@ -8,6 +9,7 @@ import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.GamesToSchedule;
 import com.wilton.playground.user.domain.Person;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
@@ -85,6 +87,24 @@ public interface GameCommands {
     Game resume(LockedGame locked, Long actorId);
 
     Game resumeAndMove(LockedGame locked, Long actorId, LocalDateTime localStart);
+
+    /**
+     * Cancels all these games, or none. Tells open game pages after commit, but publishes no application event: telling
+     * the people of the games is up to the caller.
+     *
+     * @throws InvalidGameStatusTransitionException if one was started, is over or is cancelled
+     */
+    void cancel(List<LockedGame> locked, String reason);
+
+    /**
+     * Moves all these games to another day, or none: each keeps its clock time, its place and how long it takes, and a
+     * cancelled one is on again. Tells open game pages after commit, but publishes no application event: telling the
+     * people of the games is up to the caller.
+     *
+     * @throws WrongStateException if one was started, is over, or has a result, a score or a number
+     * @throws InputNotAcceptedException if one would start in the past
+     */
+    void moveToDay(List<LockedGame> locked, Long actorId, LocalDate day);
 
     /**
      * Locks these games like {@link GameWriteGate#lockForWrite} and returns those that are open to the roster: ahead,

@@ -13,6 +13,7 @@ import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameRole;
 import com.wilton.playground.common.shared.GameStatus;
+import com.wilton.playground.common.util.Counts;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.domain.GameOrigin;
@@ -331,23 +332,14 @@ class GameRecordingServiceImpl implements GameRecordingService {
     private static void requireFormat(ParticipationRule rule, LogGameSideRequest side) {
         int athletes = side.athletes().size();
         if (rule.isSingles()) {
-            requireSize(athletes, 1);
+            Counts.requireOneTo(1, athletes);
             if (side.name() != null) {
                 throw new InvalidRequestException();
             }
         } else if (rule.maxTeamSize() != null) {
-            requireSize(athletes, rule.maxTeamSize());
+            Counts.requireOneTo(rule.maxTeamSize(), athletes);
         } else if (athletes == 0 && side.name() == null) {
             throw new InputNotAcceptedException();
-        }
-    }
-
-    private static void requireSize(int athletes, int max) {
-        if (athletes == 0) {
-            throw new InputNotAcceptedException();
-        }
-        if (athletes > max) {
-            throw new SizeException();
         }
     }
 

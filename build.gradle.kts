@@ -1,6 +1,6 @@
 plugins {
 	java
-	id("org.springframework.boot") version "4.2.0"
+	id("org.springframework.boot") version "4.2.1"
 	id("io.spring.dependency-management") version "1.1.7"
     id("com.diffplug.spotless") version "8.12.0"
 }
@@ -61,7 +61,7 @@ dependencies {
 	runtimeOnly("org.springframework.modulith:spring-modulith-actuator")
 	runtimeOnly("org.springframework.modulith:spring-modulith-observability")
 	testImplementation("com.drewnoakes:metadata-extractor:2.22.0")
-	testImplementation("com.tngtech.archunit:archunit:1.4.1")
+	testImplementation("com.tngtech.archunit:archunit:1.5.1")
 	testImplementation("io.grpc:grpc-stub")
 	testImplementation("org.springframework.boot:spring-boot-starter-actuator-test")
 	testImplementation("org.springframework.boot:spring-boot-starter-data-jpa-test")
