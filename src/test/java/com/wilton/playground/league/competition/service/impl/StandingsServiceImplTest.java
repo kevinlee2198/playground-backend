@@ -45,11 +45,11 @@ class StandingsServiceImplTest {
     private static final Long TEAM_C = 3000L;
     private static final Long TEAM_D = 4000L;
 
-    @Mock
-    private SeasonGameRepository seasonGameRepository;
-
     private static final boolean PLAYED = false;
     private static final boolean FORFEIT = true;
+
+    @Mock
+    private SeasonGameRepository seasonGameRepository;
 
     @Mock
     private GameScoreService gameScoreService;
