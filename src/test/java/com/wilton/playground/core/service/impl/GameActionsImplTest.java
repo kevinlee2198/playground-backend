@@ -281,7 +281,8 @@ class GameActionsImplTest {
 
     @Test
     void nothingPossible_noCall() {
-        game(GAME_ID, GameStatus.FINALIZED, row(TEAM_ID, OWNER_ID));
+        game(GAME_ID, GameStatus.COMPLETE, row(TEAM_ID, OWNER_ID));
+        when(gameResultRepository.findAllByIdIn(Set.of(GAME_ID))).thenReturn(List.of(confirmed(GAME_ID)));
 
         assertThat(answers(
                         GameAction.START,
@@ -317,15 +318,15 @@ class GameActionsImplTest {
     }
 
     @Test
-    void archived_aCancelledGameMayBeDeleted_aForfeitedOneNot() {
+    void archived_aCancelledGameMayBeDeleted_oneThatIsOverNot() {
         game(GAME_ID, GameStatus.CANCELLED);
-        game(OTHER_GAME_ID, GameStatus.FORFEITED);
+        game(OTHER_GAME_ID, GameStatus.COMPLETE);
         archive(GAME_ID, OTHER_GAME_ID);
         GameQuestion cancelled = GameQuestion.ofGame(GAME_ID, GameAction.DELETE);
-        GameQuestion forfeited = GameQuestion.ofGame(OTHER_GAME_ID, GameAction.DELETE);
+        GameQuestion over = GameQuestion.ofGame(OTHER_GAME_ID, GameAction.DELETE);
 
-        assertThat(gameActions.can(Set.of(cancelled, forfeited), viewer))
-                .containsExactlyInAnyOrderEntriesOf(Map.of(cancelled, true, forfeited, false));
+        assertThat(gameActions.can(Set.of(cancelled, over), viewer))
+                .containsExactlyInAnyOrderEntriesOf(Map.of(cancelled, true, over, false));
     }
 
     @Test
@@ -511,13 +512,13 @@ class GameActionsImplTest {
         }
 
         @Test
-        void archived_aCancelledGameMayBeDeleted_aForfeitedOneNot() {
+        void archived_aCancelledGameMayBeDeleted_oneThatIsOverNot() {
             GameQuestion delete = GameQuestion.ofGame(GAME_ID, GameAction.DELETE);
 
             game(GAME_ID, GameStatus.CANCELLED);
             assertThatCode(() -> require(archived(), delete)).doesNotThrowAnyException();
 
-            game(GAME_ID, GameStatus.FORFEITED);
+            game(GAME_ID, GameStatus.COMPLETE);
             assertThatThrownBy(() -> require(archived(), delete)).isInstanceOf(GameReadOnlyException.class);
         }
 
@@ -628,7 +629,8 @@ class GameActionsImplTest {
 
         @Test
         void anActionThatAnArchiveRefuses_isNotTaken() {
-            game(GAME_ID, GameStatus.FINALIZED);
+            game(GAME_ID, GameStatus.COMPLETE);
+            when(gameResultRepository.findAllByIdIn(Set.of(GAME_ID))).thenReturn(List.of(confirmed(GAME_ID)));
 
             assertThatThrownBy(() -> require(enterStats)).isInstanceOf(IllegalArgumentException.class);
             assertThatCode(() -> require(addMedia)).doesNotThrowAnyException();
@@ -708,6 +710,12 @@ class GameActionsImplTest {
     private static GameResult sentBy(Long userId) {
         GameResult result = new GameResult(GAME_ID);
         result.report(userId, TEAM_ID, Instant.now());
+        return result;
+    }
+
+    private static GameResult confirmed(Long gameId) {
+        GameResult result = new GameResult(gameId);
+        result.confirm(OWNER_ID, Instant.now());
         return result;
     }
 

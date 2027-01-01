@@ -115,14 +115,14 @@ class GameQueryBuilderTest {
         @Test
         void gameStatuses_addsWhereClause() {
             QueryGameRequest request = emptyRequest();
-            request.setGameStatuses(List.of(GameStatus.COMPLETE, GameStatus.FINALIZED));
+            request.setGameStatuses(List.of(GameStatus.IN_PROGRESS, GameStatus.COMPLETE));
             SqlQueryPlanResult cerbos = new SqlQueryPlanResult.AlwaysAllowed();
 
             GameQueryBuilder.Result result = GameQueryBuilder.build(request, cerbos, nearby(request), Set.of())
                     .orElseThrow();
 
             assertThat(result.sql()).contains("g.game_status IN (:gameStatuses)");
-            assertThat(result.parameters()).containsEntry("gameStatuses", List.of("COMPLETE", "FINALIZED"));
+            assertThat(result.parameters()).containsEntry("gameStatuses", List.of("IN_PROGRESS", "COMPLETE"));
         }
 
         @Test

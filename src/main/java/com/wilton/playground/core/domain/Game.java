@@ -290,10 +290,6 @@ public class Game extends AbstractAuditingEntity<Long> {
         return closedByItsLeague;
     }
 
-    public boolean isFinalized() {
-        return gameStatus == GameStatus.FINALIZED;
-    }
-
     public StatEntryMode getStatEntryMode() {
         return seasonId == null ? statEntryMode : leagueStatEntryMode;
     }

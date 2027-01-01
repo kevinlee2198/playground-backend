@@ -78,6 +78,8 @@ resources:
       game_editor_ids: []
       game_participant_ids: []
       game_status: IN_PROGRESS
+      result_confirmed: false
+      result_forfeited: false
       stat_entry_mode: SELF_REPORT
       side_league_team_id: "10"
   redsPlayerWithoutAnAccountInOpen:
@@ -89,6 +91,8 @@ resources:
       game_editor_ids: []
       game_participant_ids: []
       game_status: COMPLETE
+      result_confirmed: false
+      result_forfeited: false
       stat_entry_mode: OPEN
       side_league_team_id: "10"
   redsPlayerWithAnAccount:
@@ -100,6 +104,8 @@ resources:
       game_editor_ids: []
       game_participant_ids: []
       game_status: IN_PROGRESS
+      result_confirmed: false
+      result_forfeited: false
       stat_entry_mode: SELF_REPORT
       side_league_team_id: "10"
       target_user_id: "7"
@@ -112,6 +118,8 @@ resources:
       game_editor_ids: []
       game_participant_ids: []
       game_status: IN_PROGRESS
+      result_confirmed: false
+      result_forfeited: false
       stat_entry_mode: MANAGER_ONLY
       side_league_team_id: "10"
   redsPlayerWithoutAnAccountOnceFinal:
@@ -122,7 +130,9 @@ resources:
       game_league_id: "40"
       game_editor_ids: []
       game_participant_ids: []
-      game_status: FINALIZED
+      game_status: COMPLETE
+      result_confirmed: true
+      result_forfeited: false
       stat_entry_mode: SELF_REPORT
       side_league_team_id: "10"
   underwayForOrganizersOnly:
@@ -134,6 +144,8 @@ resources:
       game_editor_ids: []
       game_participant_ids: ["5"]
       game_status: IN_PROGRESS
+      result_confirmed: false
+      result_forfeited: false
       stat_entry_mode: MANAGER_ONLY
   finalized:
     kind: athlete_stats
@@ -143,7 +155,9 @@ resources:
       game_league_id: "40"
       game_editor_ids: []
       game_participant_ids: ["5"]
-      game_status: FINALIZED
+      game_status: COMPLETE
+      result_confirmed: true
+      result_forfeited: false
       stat_entry_mode: OPEN
   notStarted:
     kind: athlete_stats
@@ -154,6 +168,20 @@ resources:
       game_editor_ids: []
       game_participant_ids: ["5"]
       game_status: SCHEDULED
+      result_confirmed: false
+      result_forfeited: false
+      stat_entry_mode: OPEN
+  forfeited:
+    kind: athlete_stats
+    id: forfeited
+    attr:
+      game_belongs_to: SEASON
+      game_league_id: "40"
+      game_editor_ids: []
+      game_participant_ids: ["5"]
+      game_status: COMPLETE
+      result_confirmed: true
+      result_forfeited: true
       stat_entry_mode: OPEN
 
 tests:
@@ -175,10 +203,10 @@ tests:
         resource: redsPlayerWithoutAnAccountInOpen
         actions: { create: EFFECT_ALLOW, update: EFFECT_ALLOW }
 
-  - name: the league's admins and its scorekeepers enter for everybody, whatever the setting and after the result is final
+  - name: the league's admins and its scorekeepers enter for everybody, whatever the setting and after the result is final, but nobody in a forfeited game
     input:
       principals: [leagueAdmin, scorekeeper, scorekeeperOfAnotherLeague, leagueMember, participant, visitor]
-      resources: [underwayForOrganizersOnly, finalized, notStarted]
+      resources: [underwayForOrganizersOnly, finalized, notStarted, forfeited]
       actions: [create, update]
     expected:
       - principal: leagueAdmin

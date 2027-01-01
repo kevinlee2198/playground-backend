@@ -98,7 +98,7 @@ After accepting, the invitee uses the normal self-join flow (join a team or add 
 
 ### Game Status Check
 
-Invitations cannot be sent to games in `COMPLETE` or `FINALIZED` status. The mutation returns `RefusedError` and sends nothing.
+Invitations cannot be sent to games in `COMPLETE` status. The mutation returns `RefusedError` and sends nothing.
 
 ### Blocked User Checks
 

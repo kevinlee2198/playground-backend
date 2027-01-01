@@ -9,7 +9,6 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.service.GameCommunityAccessLookup;
@@ -35,11 +34,11 @@ class SelfJoinAcrossABlockTest {
     private static final Long GROUP_ID = 50L;
     private static final Long LEAGUE_ADMIN_ID = 41L;
     private static final GameAuthScope STANDALONE =
-            new GameAuthScope(1L, GameStatus.SCHEDULED, GameVisibility.PUBLIC, null, null, false, false);
+            new GameAuthScope(1L, GameVisibility.PUBLIC, null, null, false, false);
     private static final GameAuthScope LEAGUE_GAME =
-            new GameAuthScope(2L, GameStatus.SCHEDULED, GameVisibility.PUBLIC, LEAGUE_ID, null, false, false);
+            new GameAuthScope(2L, GameVisibility.PUBLIC, LEAGUE_ID, null, false, false);
     private static final GameAuthScope GROUP_GAME =
-            new GameAuthScope(3L, GameStatus.SCHEDULED, GameVisibility.PUBLIC, null, GROUP_ID, false, false);
+            new GameAuthScope(3L, GameVisibility.PUBLIC, null, GROUP_ID, false, false);
     private static final GameOwnership OWNER_AND_EDITOR = new GameOwnership(OWNER_ID, List.of(EDITOR_ID));
 
     @Mock

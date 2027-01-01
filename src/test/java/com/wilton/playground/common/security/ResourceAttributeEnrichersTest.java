@@ -117,7 +117,7 @@ class ResourceAttributeEnrichersTest {
     @Test
     void gameSideContext_returnsAllKeysWhenMemberIdsPresent() {
         ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.gameSideContext(
-                1L, List.of(2L), GameVisibility.PUBLIC, List.of(10L, 11L), List.of(12L), "COMPLETE", null, false, true);
+                1L, List.of(2L), GameVisibility.PUBLIC, List.of(10L, 11L), List.of(12L), true, null, false, true);
 
         Map<String, PermissionAttribute> attrs = enricher.enrich();
 
@@ -128,13 +128,13 @@ class ResourceAttributeEnrichersTest {
         assertTrue(attrs.containsKey("game_visibility"));
         assertTrue(attrs.containsKey("side_member_ids"));
         assertTrue(attrs.containsKey("game_place_user_ids"));
-        assertTrue(attrs.containsKey("game_status"));
+        assertTrue(attrs.get("result_confirmed").getAttributeValue().toValue().getBoolValue());
     }
 
     @Test
     void gameSideContext_omitsMemberIdsWhenNull() {
         ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.gameSideContext(
-                1L, List.of(), GameVisibility.PROTECTED, null, List.of(), "FINALIZED", null, false, false);
+                1L, List.of(), GameVisibility.PROTECTED, null, List.of(), false, null, false, false);
 
         Map<String, PermissionAttribute> attrs = enricher.enrich();
 
@@ -143,21 +143,13 @@ class ResourceAttributeEnrichersTest {
         assertTrue(attrs.containsKey("game_editor_ids"));
         assertTrue(attrs.containsKey("game_visibility"));
         assertTrue(attrs.containsKey("game_place_user_ids"));
-        assertTrue(attrs.containsKey("game_status"));
+        assertFalse(attrs.get("result_confirmed").getAttributeValue().toValue().getBoolValue());
     }
 
     @Test
     void gameSideContext_includesTargetUserIdWhenGiven() {
         ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.gameSideContext(
-                1L,
-                List.of(2L),
-                GameVisibility.PUBLIC,
-                List.of(10L, 11L),
-                List.of(12L),
-                "SCHEDULED",
-                42L,
-                false,
-                false);
+                1L, List.of(2L), GameVisibility.PUBLIC, List.of(10L, 11L), List.of(12L), false, 42L, false, false);
 
         Map<String, PermissionAttribute> attrs = enricher.enrich();
 
@@ -171,7 +163,7 @@ class ResourceAttributeEnrichersTest {
     void gameSideContext_writesGameRecorded() {
         for (boolean recorded : new boolean[] {true, false}) {
             Map<String, PermissionAttribute> attrs = ResourceAttributeEnrichers.gameSideContext(
-                            1L, List.of(), GameVisibility.PRIVATE, null, List.of(), "COMPLETE", 7L, recorded, false)
+                            1L, List.of(), GameVisibility.PRIVATE, null, List.of(), false, 7L, recorded, false)
                     .enrich();
 
             assertEquals(
@@ -284,9 +276,9 @@ class ResourceAttributeEnrichersTest {
                 ResourceAttributeEnrichers.gameContext(null, none, none),
                 ResourceAttributeEnrichers.gameReadContext(null, none, GameVisibility.PRIVATE, none, false),
                 ResourceAttributeEnrichers.gameSideContext(
-                        null, none, GameVisibility.PRIVATE, none, none, "SCHEDULED", null, false, false),
+                        null, none, GameVisibility.PRIVATE, none, none, false, null, false, false),
                 ResourceAttributeEnrichers.gameMediaContext(1L, null, none, none),
-                ResourceAttributeEnrichers.statisticContext(null, none, none, "SCHEDULED", "OPEN", null),
+                ResourceAttributeEnrichers.statisticContext(null, none, none, "SCHEDULED", false, false, "OPEN", null),
                 ResourceAttributeEnrichers.gameMemberList(
                         List.of(new TestMember(2L, GameRole.EDITOR)), TestMember::userId, TestMember::role));
 

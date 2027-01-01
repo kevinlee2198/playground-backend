@@ -24,7 +24,6 @@ import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
@@ -339,7 +338,7 @@ class UserRosterCommandsImplTest {
 
     private record AuthRow(
             Long getId,
-            GameStatus getGameStatus,
+            boolean getResultConfirmed,
             GameVisibility getAudience,
             Long getLeagueId,
             Long getGroupId,
@@ -348,7 +347,7 @@ class UserRosterCommandsImplTest {
             implements GameAuthRow {
 
         AuthRow(Long id) {
-            this(id, GameStatus.SCHEDULED, GameVisibility.PUBLIC, null, null, null, null);
+            this(id, false, GameVisibility.PUBLIC, null, null, null, null);
         }
     }
 }

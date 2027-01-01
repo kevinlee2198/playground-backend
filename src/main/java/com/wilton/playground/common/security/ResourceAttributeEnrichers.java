@@ -44,6 +44,7 @@ public final class ResourceAttributeEnrichers {
     static final String REPORTED_BY_ID = "reported_by_id";
     static final String REPORTING_LEAGUE_TEAM_ID = "reporting_league_team_id";
     static final String RESULT_CONFIRMED = "result_confirmed";
+    static final String RESULT_FORFEITED = "result_forfeited";
     static final String GAME_STATUS = "game_status";
     static final String STAT_ENTRY_MODE = "stat_entry_mode";
     static final String TARGET_USER_ID = "target_user_id";
@@ -70,6 +71,14 @@ public final class ResourceAttributeEnrichers {
         return () -> {
             Map<String, PermissionAttribute> attrs = new HashMap<>(base.enrich());
             attrs.put(SIDE_LEAGUE_TEAM_IDS, toIdList(sideLeagueTeamIds));
+            return attrs;
+        };
+    }
+
+    public static ResourceAttributeEnricher withResultConfirmed(ResourceAttributeEnricher base, boolean confirmed) {
+        return () -> {
+            Map<String, PermissionAttribute> attrs = new HashMap<>(base.enrich());
+            attrs.put(RESULT_CONFIRMED, PermissionAttribute.boolValue(confirmed));
             return attrs;
         };
     }
@@ -189,7 +198,7 @@ public final class ResourceAttributeEnrichers {
 
     /**
      * Enricher that sets game_owner_id, game_editor_ids, game_visibility, side_member_ids,
-     * game_place_user_ids, game_status, target_user_id, game_recorded and link_access attributes.
+     * game_place_user_ids, result_confirmed, target_user_id, game_recorded and link_access attributes.
      * Used for a side of a game, a team or a single athlete, where authorization may depend on whether
      * the acting user is on that side or has a place in the game, and on whether the account being
      * added or removed is the acting user.
@@ -199,7 +208,7 @@ public final class ResourceAttributeEnrichers {
      * @param audience               who sees the game, which its league can narrow
      * @param memberUserIds          user IDs of everybody on the side, or null
      * @param placeUserIds           user IDs of everybody with a place in the game, whatever they answered
-     * @param gameStatus             the game's status name (e.g. "SCHEDULED", "IN_PROGRESS", "FINALIZED")
+     * @param resultConfirmed        whether the game's result is confirmed, a forfeit included
      * @param targetUserId           the account being added or removed, or null
      * @param gameRecorded           whether the game's result was entered after it was played
      * @param linkAccess             true only when the caller holds the game's link
@@ -210,7 +219,7 @@ public final class ResourceAttributeEnrichers {
             GameVisibility audience,
             List<Long> memberUserIds,
             List<Long> placeUserIds,
-            String gameStatus,
+            boolean resultConfirmed,
             Long targetUserId,
             boolean gameRecorded,
             boolean linkAccess) {
@@ -223,7 +232,7 @@ public final class ResourceAttributeEnrichers {
                 attrs.put(SIDE_MEMBER_IDS, toUserIdList(memberUserIds));
             }
             attrs.put(GAME_PLACE_USER_IDS, places);
-            attrs.put(GAME_STATUS, PermissionAttribute.stringValue(gameStatus));
+            attrs.put(RESULT_CONFIRMED, PermissionAttribute.boolValue(resultConfirmed));
             if (targetUserId != null) {
                 attrs.put(TARGET_USER_ID, toUserIdAttribute(targetUserId));
             }
@@ -340,12 +349,13 @@ public final class ResourceAttributeEnrichers {
     /**
      * Enricher for statistic resources (box scores, etc.) that sets all attributes needed
      * by Cerbos to evaluate create/update/delete policies: game ownership, participant list,
-     * game status, stat-entry-mode, and target user identity.
+     * game status, what its result is, stat-entry-mode, and target user identity.
      *
      * @param ownerUserId        user ID of the game owner
      * @param editorUserIds      user IDs of game editors
      * @param participantUserIds user IDs of all participants in the game
-     * @param gameStatus         the game's status name (e.g. "SCHEDULED", "IN_PROGRESS", "FINALIZED")
+     * @param gameStatus         the game's status name (e.g. "SCHEDULED", "IN_PROGRESS", "COMPLETE")
+     * @param resultConfirmed    whether the game's result is confirmed, a forfeit included
      * @param statEntryMode      the game's stat entry mode name (e.g. "OPEN", "SELF_REPORT", "MANAGER_ONLY")
      * @param targetUserId       the user ID of the user whose stats are being acted on, or null if unknown
      */
@@ -354,6 +364,8 @@ public final class ResourceAttributeEnrichers {
             List<Long> editorUserIds,
             List<Long> participantUserIds,
             String gameStatus,
+            boolean resultConfirmed,
+            boolean resultForfeited,
             String statEntryMode,
             Long targetUserId) {
         PermissionAttribute editors = toUserIdList(editorUserIds);
@@ -362,6 +374,8 @@ public final class ResourceAttributeEnrichers {
             Map<String, PermissionAttribute> attrs =
                     withOwner(ownerUserId, Map.of(GAME_EDITOR_IDS, editors, GAME_PARTICIPANT_IDS, participants));
             attrs.put(GAME_STATUS, PermissionAttribute.stringValue(gameStatus));
+            attrs.put(RESULT_CONFIRMED, PermissionAttribute.boolValue(resultConfirmed));
+            attrs.put(RESULT_FORFEITED, PermissionAttribute.boolValue(resultForfeited));
             attrs.put(STAT_ENTRY_MODE, PermissionAttribute.stringValue(statEntryMode));
             if (targetUserId != null) {
                 attrs.put(TARGET_USER_ID, toUserIdAttribute(targetUserId));

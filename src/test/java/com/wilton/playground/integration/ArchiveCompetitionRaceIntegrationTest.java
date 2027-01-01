@@ -154,7 +154,6 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                         Boolean.class,
                         competition.gameId()))
                 .isTrue();
-        assertThat(gameStatus(competition.gameId())).isNotEqualTo("FINALIZED");
         assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
     }
 
@@ -300,7 +299,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 () -> assertGameRowFree(transactionManager, gameRepository, jdbcTemplate, competition.gameId()));
 
         assertThat(answer).isEqualTo("RefusedError");
-        assertThat(gameStatus(competition.gameId())).isEqualTo("FINALIZED");
+        assertThat(gameStatus(competition.gameId())).isEqualTo("COMPLETE");
         assertThat(confirmedAtSet(competition.gameId())).isTrue();
         assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
     }
@@ -1106,7 +1105,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     private void confirmed(Competition competition) {
         assertThat(typename(homeCaptain, report(competition))).isEqualTo("ReportGameResultResponse");
         assertThat(typename(admin, confirm(competition))).isEqualTo("ConfirmGameResultResponse");
-        assertThat(gameStatus(competition.gameId())).isEqualTo("FINALIZED");
+        assertThat(confirmedAtSet(competition.gameId())).isTrue();
     }
 
     private static String confirm(Competition competition) {

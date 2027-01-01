@@ -50,7 +50,7 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
                 .path("confirmGameResult.game")
                 .matchesJsonStrictly("""
                         {
-                          "gameStatus": "FINALIZED",
+                          "gameStatus": "COMPLETE",
                           "result": { "state": "FINAL", "isStated": false },
                           "winnerSide": { "id": "%s" }
                         }

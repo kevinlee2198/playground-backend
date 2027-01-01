@@ -123,7 +123,8 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
         List<String> outcome = race(() -> confirm(), () -> object());
 
         assertThat(outcome).containsExactly("ConfirmGameResultResponse", "RefusedError");
-        assertThat(gameStatus()).isEqualTo("FINALIZED");
+        assertThat(gameStatus()).isEqualTo("COMPLETE");
+        assertThat(confirmedAt()).isNotNull();
         assertThat(pointsOfTheHomeTeam()).containsExactly(3);
         assertThat(changes()).containsExactly("RESULT_SENT", "RESULT_CONFIRMED");
     }
@@ -180,7 +181,8 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
         List<String> outcome = race(() -> confirm(), () -> takeBack());
 
         assertThat(outcome).containsExactly("ConfirmGameResultResponse", "RefusedError");
-        assertThat(gameStatus()).isEqualTo("FINALIZED");
+        assertThat(gameStatus()).isEqualTo("COMPLETE");
+        assertThat(confirmedAt()).isNotNull();
         assertThat(pointsOfTheHomeTeam()).containsExactly(3);
     }
 
@@ -192,7 +194,8 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
         List<String> outcome = race(() -> reopen(), () -> report(owner, 5, 1));
 
         assertThat(outcome).containsExactly("ReopenGameResultResponse", "ReportGameResultResponse");
-        assertThat(gameStatus()).isEqualTo("FINALIZED");
+        assertThat(gameStatus()).isEqualTo("COMPLETE");
+        assertThat(confirmedAt()).isNotNull();
         assertThat(pointsOfTheHomeTeam()).containsExactly(5);
     }
 
@@ -201,7 +204,8 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
         List<String> outcome = race(() -> forfeit(), () -> report(homeCaptain));
 
         assertThat(outcome).containsExactly("ForfeitGameResponse", "RefusedError");
-        assertThat(gameStatus()).isEqualTo("FORFEITED");
+        assertThat(gameStatus()).isEqualTo("COMPLETE");
+        assertThat(stated()).isEqualTo("FORFEIT");
         assertThat(scoreRows()).isZero();
     }
 
@@ -278,7 +282,7 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
         assertThat(outcome).containsExactly("ConfirmGameResultResponse", "UpdateGameResponse");
         Map<String, Object> row = jdbcTemplate.queryForMap(
                 "select game_status, description from game where id = ?", Long.valueOf(gameId));
-        assertThat(row).containsEntry("game_status", "FINALIZED").containsEntry("description", "moved indoors");
+        assertThat(row).containsEntry("game_status", "COMPLETE").containsEntry("description", "moved indoors");
         assertThat(confirmedAt()).isNotNull();
     }
 
@@ -485,6 +489,11 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
         return jdbcTemplate
                 .queryForObject("select start_date from game where id = ?", Timestamp.class, Long.valueOf(gameId))
                 .toInstant();
+    }
+
+    private String stated() {
+        return jdbcTemplate.queryForObject(
+                "select stated from game_result where id = ?", String.class, Long.valueOf(gameId));
     }
 
     private Timestamp confirmedAt() {

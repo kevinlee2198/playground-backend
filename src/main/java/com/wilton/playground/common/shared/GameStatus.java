@@ -23,8 +23,6 @@ public enum GameStatus {
         }
     },
     COMPLETE,
-    FINALIZED,
-    FORFEITED,
     CANCELLED {
         @Override
         public GameStatus next(GameLifecycleEvent event) {

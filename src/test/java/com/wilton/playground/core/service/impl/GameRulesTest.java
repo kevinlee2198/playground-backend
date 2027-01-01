@@ -50,9 +50,8 @@ class GameRulesTest {
 
     private static final Set<GameStatus> EVERY_STATUS = EnumSet.allOf(GameStatus.class);
     private static final Set<GameStatus> NOT_CALLED_OFF =
-            EnumSet.of(GameStatus.SCHEDULED, GameStatus.IN_PROGRESS, GameStatus.COMPLETE, GameStatus.FINALIZED);
-    private static final Set<GameStatus> PLAYED =
-            EnumSet.of(GameStatus.IN_PROGRESS, GameStatus.COMPLETE, GameStatus.FINALIZED, GameStatus.FORFEITED);
+            EnumSet.of(GameStatus.SCHEDULED, GameStatus.IN_PROGRESS, GameStatus.COMPLETE);
+    private static final Set<GameStatus> PLAYED = EnumSet.of(GameStatus.IN_PROGRESS, GameStatus.COMPLETE);
     private static final Set<GameAction> LEAGUE_RESULT_ACTIONS = EnumSet.of(
             GameAction.REPORT_RESULT,
             GameAction.SETTLE_RESULT,
@@ -73,7 +72,7 @@ class GameRulesTest {
             entry(GameAction.CANCEL, EnumSet.of(GameStatus.SCHEDULED)),
             entry(GameAction.RESUME, EnumSet.of(GameStatus.CANCELLED)),
             entry(GameAction.FINALIZE_RESULTS, EnumSet.of(GameStatus.COMPLETE)),
-            entry(GameAction.UNFINALIZE_RESULTS, EnumSet.of(GameStatus.FINALIZED)),
+            entry(GameAction.UNFINALIZE_RESULTS, EVERY_STATUS),
             entry(GameAction.ENTER_RESULT, PLAYED),
             entry(GameAction.RECORD_WITHOUT_SCORE, PLAYED),
             entry(GameAction.REPORT_RESULT, PLAYED),
@@ -89,7 +88,7 @@ class GameRulesTest {
             entry(GameAction.ADD_TEAM, NOT_CALLED_OFF),
             entry(GameAction.ENTER_STATS, EVERY_STATUS),
             entry(GameAction.ENTER_OWN_STATS, EVERY_STATUS),
-            entry(GameAction.ADD_MEDIA, EnumSet.of(GameStatus.IN_PROGRESS, GameStatus.COMPLETE, GameStatus.FINALIZED)),
+            entry(GameAction.ADD_MEDIA, EnumSet.of(GameStatus.IN_PROGRESS, GameStatus.COMPLETE)),
             entry(GameAction.MODERATE_MEDIA, EVERY_STATUS),
             entry(GameAction.JOIN, OPEN_TO_JOIN),
             entry(GameAction.ANSWER, EnumSet.of(GameStatus.SCHEDULED)),
@@ -439,18 +438,61 @@ class GameRulesTest {
         }
 
         @ParameterizedTest
-        @CsvSource({"IN_PROGRESS,true", "COMPLETE,true", "FINALIZED,false", "FORFEITED,false", "CANCELLED,false"})
-        void whoPlayedOnASideOfALeague_isCorrectedUntilTheResultIsSettled(GameStatus status, boolean expected) {
-            GameResult result =
-                    switch (status) {
-                        case COMPLETE -> reported();
-                        case FINALIZED -> confirmed();
-                        case FORFEITED -> forfeited();
-                        default -> noResult();
-                    };
+        @MethodSource("leagueGames")
+        void whoPlayedOnASideOfALeague_isCorrectedUntilTheResultIsSettled(
+                GameStatus status, GameResult result, boolean expected) {
             GameState game = withResult(ofALeague(teamGame(status, false, null, Map.of(TEAM_ID, Set.of()))), result);
 
             assertThat(sideTakesParticipants(game)).isEqualTo(expected);
+        }
+
+        static Stream<Arguments> leagueGames() {
+            return Stream.of(
+                    Arguments.of(GameStatus.IN_PROGRESS, noResult(), true),
+                    Arguments.of(GameStatus.COMPLETE, reported(), true),
+                    Arguments.of(GameStatus.COMPLETE, confirmed(), false),
+                    Arguments.of(GameStatus.COMPLETE, forfeited(), false),
+                    Arguments.of(GameStatus.CANCELLED, noResult(), false));
+        }
+
+        @Test
+        void onceClosed_aGameIsNotJoinedOrClosedAgain_andTheRestStaysPossible() {
+            GameState over = teamGame(GameStatus.COMPLETE, false, null, Map.of(TEAM_ID, Set.of(OTHER_ATHLETE_ID)));
+            GameState closed = withResult(over, confirmed());
+
+            assertThat(teamCanBeJoined(over)).isTrue();
+            assertThat(teamCanBeJoined(closed)).isFalse();
+            assertThat(possibleActions(over)).contains(GameAction.FINALIZE_RESULTS);
+            assertThat(possibleActions(closed))
+                    .containsExactlyInAnyOrderElementsOf(Stream.concat(
+                                    possibleActions(over).stream()
+                                            .filter(action -> action != GameAction.FINALIZE_RESULTS),
+                                    Stream.of(GameAction.UNFINALIZE_RESULTS))
+                            .toList());
+        }
+
+        @Test
+        void onceForfeited_aLeagueGameIsOnlyReopened_andItsPeopleAndMediaLookedAfter() {
+            GameState forfeited =
+                    withResult(ofALeague(teamGame(GameStatus.COMPLETE, false, null, Map.of())), forfeited());
+
+            assertThat(possibleActions(forfeited))
+                    .doesNotContain(
+                            GameAction.UPDATE,
+                            GameAction.SET_VISIBILITY,
+                            GameAction.DELETE,
+                            GameAction.ENTER_RESULT,
+                            GameAction.ADD_PARTICIPANTS,
+                            GameAction.ADD_TEAM,
+                            GameAction.ADD_MEDIA,
+                            GameAction.FORFEIT)
+                    .contains(GameAction.REOPEN_RESULT, GameAction.MODERATE_MEDIA);
+        }
+
+        private static Set<GameAction> possibleActions(GameState state) {
+            return Stream.of(GameAction.values())
+                    .filter(action -> possible(action, state))
+                    .collect(Collectors.toSet());
         }
 
         private static boolean sideTakesParticipants(GameState state) {
@@ -848,8 +890,7 @@ class GameRulesTest {
 
         private static PolicyFacts factsOf(GameState state) {
             return new PolicyFacts(
-                    new GameAuthScope(
-                            GAME_ID, state.status(), GameVisibility.PUBLIC, null, null, state.recorded(), false),
+                    new GameAuthScope(GAME_ID, GameVisibility.PUBLIC, null, null, state.recorded(), false),
                     new GameOwnership(OWNER_ID, List.of()),
                     StatEntryMode.SELF_REPORT);
         }
@@ -1001,6 +1042,7 @@ class GameRulesTest {
             case REPORT_RESULT, SETTLE_RESULT, FORFEIT -> ofALeague(state);
             case CONFIRM_RESULT, DISPUTE_RESULT, WITHDRAW_RESULT -> withResult(ofALeague(state), reported());
             case REOPEN_RESULT -> withResult(ofALeague(state), confirmed());
+            case UNFINALIZE_RESULTS -> withResult(state, confirmed());
             default -> state;
         };
     }

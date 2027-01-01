@@ -258,17 +258,23 @@ resources:
   friendly:
     kind: game_result
     id: friendly
-    attr:
+    attr: &friendlyGame
       game_belongs_to: NOTHING
       game_owner_id: "24"
       game_editor_ids: ["25"]
       game_participant_ids: ["27"]
       side_league_team_ids: []
       result_confirmed: false
+  closedFriendly:
+    kind: game_result
+    id: closedFriendly
+    attr:
+      <<: *friendlyGame
+      result_confirmed: true
   gameOfAGroup:
     kind: game_result
     id: gameOfAGroup
-    attr:
+    attr: &groupGame
       game_belongs_to: GROUP
       game_group_id: "70"
       game_owner_id: "24"
@@ -276,6 +282,12 @@ resources:
       game_participant_ids: ["27"]
       side_league_team_ids: []
       result_confirmed: false
+  closedGameOfAGroup:
+    kind: game_result
+    id: closedGameOfAGroup
+    attr:
+      <<: *groupGame
+      result_confirmed: true
 
 tests:
   - name: whoever plays for a team of the game, every admin and every scorekeeper sends a score, only some settle it
@@ -559,6 +571,28 @@ tests:
         actions: { enter: EFFECT_ALLOW }
       - principal: scorekeeper
         resource: notSent
+        actions: { enter: EFFECT_ALLOW }
+
+  - name: once the game is closed only the organizers and the group's admins enter the score, its players do not
+    input:
+      principals: [gameOwner, gameEditor, groupAdmin, gamePlayer, groupMember, stranger, visitor]
+      resources: [closedFriendly, closedGameOfAGroup]
+      actions: [enter]
+    expected:
+      - principal: gameOwner
+        resource: closedFriendly
+        actions: { enter: EFFECT_ALLOW }
+      - principal: gameEditor
+        resource: closedFriendly
+        actions: { enter: EFFECT_ALLOW }
+      - principal: gameOwner
+        resource: closedGameOfAGroup
+        actions: { enter: EFFECT_ALLOW }
+      - principal: gameEditor
+        resource: closedGameOfAGroup
+        actions: { enter: EFFECT_ALLOW }
+      - principal: groupAdmin
+        resource: closedGameOfAGroup
         actions: { enter: EFFECT_ALLOW }
 
   - name: both teams, the admins and the scorekeepers see the score that waits, a stand-in and the rest do not

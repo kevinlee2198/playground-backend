@@ -140,7 +140,7 @@ class StartedGamesInListsIntegrationTest extends AbstractGameRecordingIntegratio
                 .containsExactlyInAnyOrder(
                         live, endedToday, endedAtThatMoment, finalizedToday, cancelled, forfeited, planned);
         assertThat(ids("games(input: { activeAfter: \"%s\", gameStatuses: [COMPLETE] }, first: 20)".formatted(since)))
-                .containsExactlyInAnyOrder(endedToday, endedAtThatMoment);
+                .containsExactlyInAnyOrder(endedToday, endedAtThatMoment, finalizedToday, forfeited);
     }
 
     @ParameterizedTest
@@ -231,7 +231,10 @@ class StartedGamesInListsIntegrationTest extends AbstractGameRecordingIntegratio
 
     private String forfeited(Instant start) {
         String gameId = planned(start);
-        jdbcTemplate.update("UPDATE game SET game_status = 'FORFEITED' WHERE id = ?", Long.valueOf(gameId));
+        jdbcTemplate.update("UPDATE game SET game_status = 'COMPLETE' WHERE id = ?", Long.valueOf(gameId));
+        jdbcTemplate.update(
+                "INSERT INTO game_result (id, confirmed_at, stated) VALUES (?, NOW(), 'FORFEIT')",
+                Long.valueOf(gameId));
         return gameId;
     }
 

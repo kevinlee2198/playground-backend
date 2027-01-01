@@ -386,12 +386,12 @@ class GameIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void severalStatuses_returnGamesInAnyOfThem() {
-            assertThat(gameIds("[COMPLETE, FINALIZED]")).containsExactlyInAnyOrder(finishedId, confirmedId);
+            assertThat(gameIds("[SCHEDULED, COMPLETE]")).containsExactlyInAnyOrder(upcomingId, finishedId, confirmedId);
         }
 
         @Test
-        void oneStatus_returnsOnlyGamesInIt() {
-            assertThat(gameIds("[FINALIZED]")).containsExactly(confirmedId);
+        void oneStatus_returnsOnlyGamesInIt_whetherTheirResultIsConfirmedOrNot() {
+            assertThat(gameIds("[COMPLETE]")).containsExactlyInAnyOrder(finishedId, confirmedId);
         }
 
         @ParameterizedTest
@@ -651,7 +651,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                     .isEqualTo(gameId)
                     .path("finalizeGameResults.game.gameStatus")
                     .entity(String.class)
-                    .isEqualTo("FINALIZED");
+                    .isEqualTo("COMPLETE");
         }
 
         @Test

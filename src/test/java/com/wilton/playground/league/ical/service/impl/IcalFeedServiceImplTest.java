@@ -22,10 +22,13 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameResult;
 import com.wilton.playground.core.domain.GameSide;
+import com.wilton.playground.core.domain.StatedResult;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.service.GamePlaces;
+import com.wilton.playground.core.service.GameResults;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.Venues;
 import com.wilton.playground.league.casual.domain.GameSeries;
@@ -109,6 +112,9 @@ class IcalFeedServiceImplTest {
     private GameSideRepository gameSideRepository;
 
     @Mock
+    private GameResults gameResults;
+
+    @Mock
     private LeaguePermissionContext permissionContext;
 
     private final IcalFeedTokenCodec codec =
@@ -137,6 +143,7 @@ class IcalFeedServiceImplTest {
                 venues,
                 gameRepository,
                 gameSideRepository,
+                gameResults,
                 permissionContext,
                 BASE,
                 Clock.fixed(NOW, ZoneOffset.UTC));
@@ -353,8 +360,12 @@ class IcalFeedServiceImplTest {
             Game cancelled = game(101L, NOW.plus(Duration.ofDays(2)), GameStatus.CANCELLED);
             cancelled.setSeasonId(6L);
             cancelled.setEndDate(cancelled.getStartDate().minus(Duration.ofMinutes(5)));
-            Game forfeited = game(102L, NOW.plus(Duration.ofDays(3)), GameStatus.FORFEITED);
+            Game forfeited = game(102L, NOW.plus(Duration.ofDays(3)), GameStatus.COMPLETE);
             forfeited.setEndDate(forfeited.getStartDate().plus(Duration.ofMinutes(45)));
+            GameResult forfeit = new GameResult(102L);
+            forfeit.confirm(USER_ID, NOW);
+            forfeit.state(StatedResult.FORFEIT, 4L);
+            when(gameResults.resultsOf(List.of(100L, 101L, 102L))).thenReturn(Map.of(102L, forfeit));
             when(gamePlaces.placesOf(
                             eq(List.of(100L, 101L, 102L)),
                             argThat(reader -> reader.id().equals(USER_ID))))

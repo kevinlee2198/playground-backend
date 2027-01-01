@@ -6,6 +6,7 @@ import static com.wilton.playground.integration.CalendarFeedUrls.withUnknownOwne
 import static com.wilton.playground.integration.CalendarFeedUrls.withUserId;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.wilton.playground.integration.StatementCounter.Statements;
 import com.wilton.playground.league.ical.service.IcalFeedTokenCodec;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.user.service.UserIcalTokenService;
@@ -134,6 +135,39 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
                         .lines()
                         .filter(line -> line.startsWith("LOCATION")))
                 .containsExactly("LOCATION:A park\\, Court 3\\, Test City\\, US");
+    }
+
+    @Test
+    void leagueFeed_marksAForfeitedGame_andCostsTheSameHoweverManyGames() {
+        LeagueTestFixtures leagues = new LeagueTestFixtures(admin);
+        String leagueId = leagues.createLeague(leagues.createOrganization("Ical Forfeits"), "Forfeits", "PUBLIC");
+        String path = leagueFeedPath(member, leagueId);
+        forfeitedGame(leagues, leagueId);
+        awaitEventPublicationsDrained();
+        Statements one = StatementCounter.statementsOnEveryThread(() -> http("GET", path));
+        forfeitedGame(leagues, leagueId);
+        for (int more = 0; more < 3; more++) {
+            scheduleGameIn(leagues, leagueId, 2);
+        }
+        awaitEventPublicationsDrained();
+
+        Statements five = StatementCounter.statementsOnEveryThread(() -> http("GET", path));
+
+        assertThat(five.count()).as("%s\n%s", one, five).isEqualTo(one.count());
+        assertThat(http("GET", path).body().lines())
+                .filteredOn(line -> line.startsWith("SUMMARY") || line.startsWith("STATUS"))
+                .filteredOn(line -> line.contains("Forfeited") || line.contains("CANCELLED"))
+                .containsExactly(
+                        "SUMMARY:Forfeited: Home vs Away — Basketball",
+                        "STATUS:CANCELLED",
+                        "SUMMARY:Forfeited: Home vs Away — Basketball",
+                        "STATUS:CANCELLED");
+    }
+
+    private void forfeitedGame(LeagueTestFixtures leagues, String leagueId) {
+        String gameId = scheduleGameIn(leagues, leagueId, 2);
+        rosters.letTheStartPass(gameId);
+        MemberTestFixtures.does(admin, LeagueTestFixtures.forfeit(gameId, null));
     }
 
     @Test

@@ -12,7 +12,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -202,7 +201,7 @@ class GamePutOffIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"IN_PROGRESS", "COMPLETE", "FINALIZED"})
+    @ValueSource(strings = {"IN_PROGRESS", "COMPLETE"})
     void aGameWithAScore_isNotPutOff_howeverFarItHasCome(String status) {
         rosters.letTheStartPass(sides.gameId());
         assertLiveScoreSaved();
@@ -214,10 +213,10 @@ class GamePutOffIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"COMPLETE, false", "COMPLETE, true", "FINALIZED, false"})
-    void aGameThatIsOver_isNotPutOff_thoughNothingWasEntered(String status, boolean withAPlannedEnd) {
+    @ValueSource(booleans = {false, true})
+    void aGameThatIsOver_isNotPutOff_thoughNothingWasEntered(boolean withAPlannedEnd) {
         rosters.letTheStartPass(sides.gameId());
-        bringTo(status, withAPlannedEnd);
+        bringTo("COMPLETE", withAPlannedEnd);
 
         assertThat(putOff(sides.gameId())).isEqualTo("RefusedError");
 
