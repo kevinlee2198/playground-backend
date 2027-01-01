@@ -1034,21 +1034,15 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
 
     private List<String> archiveThenWriterBehindARawGroupHolder(GroupSeries series, Callable<String> writer)
             throws Exception {
-        try (ExecutorService pool = Executors.newFixedThreadPool(2);
-                GameRowLockGate group = GameRowLockGate.holding(
-                        transactionManager,
-                        jdbcTemplate,
-                        "group " + series.groupId(),
-                        () -> jdbcTemplate.queryForObject(GROUP_ROW_LOCK, Long.class, series.groupId()))) {
-            group.hold();
-            Future<String> archiving = pool.submit(() -> archiveGroup(series.groupId()));
-            group.awaitWaiterOn(GROUP_UPDATE);
-            Future<String> writing = pool.submit(writer);
-            group.awaitWaitersOn(GROUP_SHARE_LOCK, 1);
-            assertSeriesRowFree(transactionManager, jdbcTemplate, series.seriesId());
-            group.release();
-            return List.of(
-                    archiving.get(WAITER_SECONDS, TimeUnit.SECONDS), writing.get(WAITER_SECONDS, TimeUnit.SECONDS));
+        try (GameRowLockGate group = GameRowLockGate.holding(
+                transactionManager,
+                jdbcTemplate,
+                "group " + series.groupId(),
+                () -> jdbcTemplate.queryForObject(GROUP_ROW_LOCK, Long.class, series.groupId()))) {
+            return group.runInQueueOrder(() -> archiveGroup(series.groupId()), writer, () -> {
+                group.awaitWaiterOn(GROUP_SHARE_LOCK);
+                assertSeriesRowFree(transactionManager, jdbcTemplate, series.seriesId());
+            });
         }
     }
 
