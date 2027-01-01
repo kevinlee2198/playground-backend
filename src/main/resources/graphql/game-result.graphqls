@@ -46,9 +46,12 @@ type GameChange implements Node {
   changedAt: DateTime!
   """The side that was stated as the winner. Null when none was, and when that side is gone from the game."""
   winnerSide: GameSide
-  """One total for each side, in the order of Game.sides. Null when there was no score."""
+  """
+  One total for each side the game had then, in the order of Game.sides. Null when there was no score, and for
+  RESULT_CONFIRMED and KIND_CHANGED, which leave the score as it was.
+  """
   scoreBefore: [Int]
-  """As scoreBefore. Null when no score was left."""
+  """As scoreBefore. Null when no score was left, and for KIND_CHANGED."""
   scoreAfter: [Int]
   """
   What somebody wrote when they objected or reopened the result. Null when there is none, when you are neither a
@@ -71,7 +74,7 @@ enum GameChangeKind {
   SCORE_SET
   """Somebody said who won without a score, or that nobody counted. Then there is no winnerSide."""
   WINNER_STATED
-  """Without a winnerSide both teams forfeited."""
+  """Without a winnerSide both teams forfeited, or the side that won is gone from the game."""
   GAME_FORFEITED
   """The kind of a league game was changed after its start."""
   KIND_CHANGED
