@@ -84,6 +84,7 @@ class GameSideServiceImplTest {
     private static final Long ATHLETE_USER_ID = 9L;
     private static final Long ATHLETE_ID = 90L;
     private static final GameQuestion ADDING = GameQuestion.ofGame(GAME_ID, GameAction.ADD_PARTICIPANTS);
+    private static final GameQuestion MANAGING_SIDES = GameQuestion.ofGame(GAME_ID, GameAction.MANAGE_SIDES);
     private static final PlaygroundPrincipal OWNER = TestConstants.principal(OWNER_ID);
     private static final PlaygroundPrincipal ATHLETE = TestConstants.principal(ATHLETE_USER_ID);
 
@@ -263,7 +264,7 @@ class GameSideServiceImplTest {
         }
 
         @Test
-        void oneself_isJoiningOrAdding_andAnybodyElseIsAdding_askedBehindTheLock() {
+        void oneself_isJoiningOrManagingSides_andAnybodyElseIsManagingSides_askedBehindTheLock() {
             GameAthlete athlete = athleteOnTheOtherSide(Person.ofAccount(ATHLETE_USER_ID));
             doThrow(new AccessDeniedException("no")).when(gameActions).requireWithLink(anySet(), any(), any(), any());
 
@@ -276,14 +277,14 @@ class GameSideServiceImplTest {
             order.verify(gameWriteGate).lockForWrite(GAME_ID);
             order.verify(gameActions)
                     .requireWithLink(
-                            eq(Set.of(GameQuestion.ofSide(GAME_ID, SIDE_ID, GameSideAction.JOIN), ADDING)),
+                            eq(Set.of(GameQuestion.ofSide(GAME_ID, SIDE_ID, GameSideAction.JOIN), MANAGING_SIDES)),
                             lockOf(game),
                             eq(TOKEN),
                             eq(ATHLETE));
             order.verify(gameWriteGate).lockForWrite(GAME_ID);
-            order.verify(gameActions).requireWithLink(eq(Set.of(ADDING)), lockOf(game), eq(TOKEN), eq(OWNER));
+            order.verify(gameActions).requireWithLink(eq(Set.of(MANAGING_SIDES)), lockOf(game), eq(TOKEN), eq(OWNER));
             order.verify(gameWriteGate).lockForWrite(GAME_ID);
-            order.verify(gameActions).requireWithLink(eq(Set.of(ADDING)), lockOf(game), eq(TOKEN), eq(OWNER));
+            order.verify(gameActions).requireWithLink(eq(Set.of(MANAGING_SIDES)), lockOf(game), eq(TOKEN), eq(OWNER));
             assertThat(List.of(athlete, guest)).extracting(GameAthlete::getSide).containsOnly(otherSide);
             verifyNoInteractions(gameEventPublisher);
         }

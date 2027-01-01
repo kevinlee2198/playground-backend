@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -36,11 +37,13 @@ import com.wilton.playground.core.repository.GameAuthRow;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
+import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameAthleteUserIdResolver;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameOwnershipResolver.GameOwnership;
+import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameSideService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.UserRosterCommands;
@@ -171,6 +174,23 @@ class UserRosterCommandsImplTest {
         }
 
         @Test
+        void whoOnlyMakesTheTeams_learnsNothingAboutAnAccountThatDoesNotPlay() {
+            when(gameAthleteRepository.findUserIdsByGameId(GAME_ID)).thenReturn(Set.of(CALLER_ID));
+            doThrow(new AccessDeniedException("no"))
+                    .when(gameActions)
+                    .require(
+                            eq(Set.of(GameQuestion.ofGame(GAME_ID, GameAction.ADD_PARTICIPANTS))),
+                            lockOf(game),
+                            eq(principal));
+
+            assertThatThrownBy(() -> commands.addSide(side(OTHER_ID), principal))
+                    .isInstanceOf(AccessDeniedException.class);
+            commands.addSide(side(CALLER_ID), principal);
+
+            verifyNoInteractions(playgroundUserRepository, followService);
+        }
+
+        @Test
         void aGameThatIsGone_isMissing() {
             when(gameRepository.findAuthRowsByIdIn(List.of(GAME_ID))).thenReturn(List.of());
             for (ThrowingCallable call : bothWithTheOther()) {
@@ -270,7 +290,7 @@ class UserRosterCommandsImplTest {
         @Test
         void whoJoined_isToldApartAfterTheWrite() {
             when(gameAthleteRepository.findUserIdsByGameId(GAME_ID))
-                    .thenReturn(Set.of(50L), Set.of(50L, CALLER_ID, OTHER_ID));
+                    .thenReturn(Set.of(50L), Set.of(50L), Set.of(50L), Set.of(50L, CALLER_ID, OTHER_ID));
             AddSideRequest request = side(CALLER_ID, OTHER_ID);
 
             commands.addSide(request, principal);
@@ -320,8 +340,13 @@ class UserRosterCommandsImplTest {
 
     private void permit(boolean allowed) {
         when(permissionService.hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
-                .thenReturn(
-                        Map.of(PlaygroundResourceAction.ADD_USER, allowed, PlaygroundResourceAction.CREATE, allowed));
+                .thenReturn(Map.of(
+                        PlaygroundResourceAction.ADD_USER,
+                        allowed,
+                        PlaygroundResourceAction.CREATE,
+                        allowed,
+                        PlaygroundResourceAction.MANAGE_SIDES,
+                        allowed));
     }
 
     private static void assertMissing(ThrowingCallable call, String resourceName) {

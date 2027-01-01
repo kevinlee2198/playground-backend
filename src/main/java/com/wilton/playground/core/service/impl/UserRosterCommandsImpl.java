@@ -85,13 +85,17 @@ class UserRosterCommandsImpl implements UserRosterCommands {
     @Transactional
     public GameSide addSide(AddSideRequest request, PlaygroundPrincipal principal) {
         Long gameId = request.gameId();
-        sidePermissions.requireOrganizer(PlaygroundResourceAction.CREATE, gameAccess(gameId, null), principal);
+        sidePermissions.requireManagingSides(gameAccess(gameId, null), principal);
         LockedGame locked = lockedGame(gameId);
         Optional<GameSide> created = gameSideRepository.findByGame_IdAndRequestId(gameId, request.requestId());
         if (created.isPresent()) {
             return created.get();
         }
         Set<Long> userIds = request.userIds();
+        if (!userIds.isEmpty()
+                && !gameAthleteRepository.findUserIdsByGameId(gameId).containsAll(userIds)) {
+            gameActions.require(Set.of(GameQuestion.ofGame(gameId, GameAction.ADD_PARTICIPANTS)), locked, principal);
+        }
         refuseMissingOrBlocked(userIds, principal);
         refuseSecondSideOrTooMany(locked.game(), userIds);
         refuseSelfRemoved(locked.game(), userIds, principal);

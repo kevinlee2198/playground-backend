@@ -66,9 +66,10 @@ final class GameRules {
                     GameAction.DELETE,
                     game(PlaygroundResourceAction.DELETE),
                     DELETE,
-                    when(state -> !state.hasASettledLeagueResult())),
-            rule(GameAction.START, game(PlaygroundResourceAction.START), START, during(SCHEDULED)),
-            rule(GameAction.END, game(PlaygroundResourceAction.END), END, during(IN_PROGRESS)),
+                    when(state -> !state.hasASettledLeagueResult())
+                            .and(during(IN_PROGRESS, COMPLETE).or(when(state -> !state.ofSeries())))),
+            rule(GameAction.START, amongAthletes(GAME, PlaygroundResourceAction.START), START, during(SCHEDULED)),
+            rule(GameAction.END, amongAthletes(GAME, PlaygroundResourceAction.END), END, during(IN_PROGRESS)),
             rule(GameAction.CANCEL, game(PlaygroundResourceAction.UPDATE), CANCEL, during(SCHEDULED)),
             rule(
                     GameAction.RESUME,
@@ -131,8 +132,13 @@ final class GameRules {
                     during(SCHEDULED, IN_PROGRESS)),
             rule(GameAction.ADD_PARTICIPANTS, GameRules::createSide, ROSTER, notCalledOff()),
             rule(
+                    GameAction.MANAGE_SIDES,
+                    GameRules::manageSides,
+                    ROSTER,
+                    notCalledOff().and(when(state -> !state.isSingles()))),
+            rule(
                     GameAction.ADD_TEAM,
-                    GameRules::createSide,
+                    GameRules::manageSides,
                     ROSTER,
                     notCalledOff().and(when(GameState::hasRoomForATeam))),
             rule(GameAction.ENTER_STATS, GameRules::enterAnyStats, STATS, always()),
@@ -372,13 +378,17 @@ final class GameRules {
     }
 
     private static PermissionActionsOnResource enterResult(GameQuestion question, PolicyFacts facts, GameState state) {
-        return ask(
-                question,
-                GAME_RESULT,
-                PlaygroundResourceAction.ENTER,
-                ResourceAttributeEnrichers.withResultConfirmed(
-                        RosterResources.gameWithAthletes(facts.scope(), facts.ownership(), state.athleteUserIds()),
-                        state.isConfirmed()));
+        return ask(question, GAME_RESULT, PlaygroundResourceAction.ENTER, whoPlaysUntilClosed(facts, state));
+    }
+
+    private static PermissionActionsOnResource manageSides(GameQuestion question, PolicyFacts facts, GameState state) {
+        return ask(question, GAME, PlaygroundResourceAction.MANAGE_SIDES, whoPlaysUntilClosed(facts, state));
+    }
+
+    private static ResourceAttributeEnricher whoPlaysUntilClosed(PolicyFacts facts, GameState state) {
+        return ResourceAttributeEnrichers.withResultConfirmed(
+                RosterResources.gameWithAthletes(facts.scope(), facts.ownership(), state.athleteUserIds()),
+                state.isConfirmed());
     }
 
     private static PolicyOf result(PlaygroundResourceAction action) {

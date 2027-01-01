@@ -272,6 +272,7 @@ class GameSeriesIntegrationTest extends AbstractGameRecordingIntegrationTest {
         String gameId = groups.firstGameOwnedBy(member.id(), groups.createGameSeries(groupId));
 
         String sideId = RosterMutations.sideFrom(admin.tester(), RosterMutations.addSide(gameId, "Shirts"));
+        assertRefused(otherMember, RosterMutations.addSide(gameId, "Skins"));
         RosterMutations.sideFrom(admin.tester(), RosterMutations.addToTeam(gameId, sideId, otherMember.id()));
         RosterMutations.sideFrom(admin.tester(), RosterMutations.addGuestToTeam(gameId, sideId, "Dave"));
 
@@ -285,7 +286,6 @@ class GameSeriesIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 .path("game.sides[0].athletes[1].person.name")
                 .entity(String.class)
                 .isEqualTo("Dave");
-        assertRefused(otherMember, RosterMutations.addSide(gameId, "Skins"));
 
         String emptySideId = RosterMutations.sideFrom(admin.tester(), RosterMutations.addSide(gameId, "Skins"));
         assertThat(mutationTypename(admin, RosterMutations.removeSide(emptySideId)))

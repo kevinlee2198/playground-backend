@@ -47,7 +47,7 @@ class LeavingAGroupsGamesIntegrationTest extends AbstractSeriesIntegrationTest {
 
         assertThat(answersOf(gameId)).isEqualTo(Map.of(ben.id(), "IN"));
         assertThat(athletesIn(gameId)).isOne();
-        does(admin, "deleteGame(input: { id: %s })".formatted(groups.firstGameOwnedBy(admin.id(), seriesId)));
+        jdbcTemplate.update("DELETE FROM game WHERE id = ?", Long.valueOf(groups.firstGame(seriesId)));
         makeAhead(seriesId);
         assertThat(answersOf(groups.firstGame(seriesId))).isEmpty();
     }

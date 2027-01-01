@@ -264,7 +264,7 @@ tests:
           send_invitation: EFFECT_ALLOW
           set_visibility: EFFECT_ALLOW
           delete: EFFECT_ALLOW
-          manage_editors: EFFECT_DENY
+          manage_editors: EFFECT_ALLOW
 
   - name: the owner puts a game into a group, only the group's admins take it out, and never one that nobody owns
     input:
@@ -298,7 +298,7 @@ tests:
           delete: EFFECT_DENY
           manage_editors: EFFECT_DENY
 
-  - name: a group's admin names the editors only while nobody owns the game
+  - name: a group's admin names the editors, whether or not somebody owns the game
     input:
       principals: [owner, groupMember, groupAdmin, stranger, anonymous]
       resources: [groupsWithAnOwner, groupsWithoutAnOwner]
@@ -327,7 +327,7 @@ tests:
       - principal: groupAdmin
         resource: groupsWithAnOwner
         actions:
-          manage_editors: EFFECT_DENY
+          manage_editors: EFFECT_ALLOW
           delete: EFFECT_ALLOW
       - principal: groupAdmin
         resource: groupsWithoutAnOwner

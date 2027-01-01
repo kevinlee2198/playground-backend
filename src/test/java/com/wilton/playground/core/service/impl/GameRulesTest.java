@@ -87,6 +87,7 @@ class GameRulesTest {
             entry(GameAction.MANAGE_EDITORS, EVERY_STATUS),
             entry(GameAction.INVITE, EnumSet.of(GameStatus.SCHEDULED, GameStatus.IN_PROGRESS)),
             entry(GameAction.ADD_PARTICIPANTS, NOT_CALLED_OFF),
+            entry(GameAction.MANAGE_SIDES, NOT_CALLED_OFF),
             entry(GameAction.ADD_TEAM, NOT_CALLED_OFF),
             entry(GameAction.ENTER_STATS, EVERY_STATUS),
             entry(GameAction.ENTER_OWN_STATS, EVERY_STATUS),
@@ -184,6 +185,13 @@ class GameRulesTest {
                     .isFalse();
             assertThat(possible(GameAction.DELETE, withResult(game, forfeited())))
                     .isFalse();
+        }
+
+        @ParameterizedTest
+        @CsvSource({"SCHEDULED, false", "CANCELLED, false", "IN_PROGRESS, true", "COMPLETE, true"})
+        void aWeeklyGamesGame_isDeletedOnlyOnceItWasStarted(GameStatus status, boolean expected) {
+            assertThat(possible(GameAction.DELETE, ofASeries(teamGame(status, false, null, Map.of()))))
+                    .isEqualTo(expected);
         }
 
         @Test
@@ -315,6 +323,9 @@ class GameRulesTest {
             assertThat(possible(GameAction.ADD_TEAM, twoTeams)).isFalse();
             assertThat(possible(GameAction.ADD_TEAM, scheduledSinglesGame())).isFalse();
             assertThat(possible(GameAction.ADD_PARTICIPANTS, twoTeams)).isTrue();
+            assertThat(possible(GameAction.MANAGE_SIDES, twoTeams)).isTrue();
+            assertThat(possible(GameAction.MANAGE_SIDES, scheduledSinglesGame()))
+                    .isFalse();
         }
 
         @Test
@@ -487,6 +498,7 @@ class GameRulesTest {
                             GameAction.DELETE,
                             GameAction.ENTER_RESULT,
                             GameAction.ADD_PARTICIPANTS,
+                            GameAction.MANAGE_SIDES,
                             GameAction.ADD_TEAM,
                             GameAction.ADD_MEDIA,
                             GameAction.FORFEIT)
@@ -622,7 +634,8 @@ class GameRulesTest {
                     Arguments.of(GameAction.MANAGE_EDITORS, "game", PlaygroundResourceAction.MANAGE_EDITORS),
                     Arguments.of(GameAction.INVITE, "game", PlaygroundResourceAction.SEND_INVITATION),
                     Arguments.of(GameAction.ADD_PARTICIPANTS, "game_side", PlaygroundResourceAction.CREATE),
-                    Arguments.of(GameAction.ADD_TEAM, "game_side", PlaygroundResourceAction.CREATE),
+                    Arguments.of(GameAction.MANAGE_SIDES, "game", PlaygroundResourceAction.MANAGE_SIDES),
+                    Arguments.of(GameAction.ADD_TEAM, "game", PlaygroundResourceAction.MANAGE_SIDES),
                     Arguments.of(GameAction.ENTER_STATS, "athlete_stats", PlaygroundResourceAction.CREATE),
                     Arguments.of(GameAction.ENTER_OWN_STATS, "athlete_stats", PlaygroundResourceAction.CREATE),
                     Arguments.of(GameAction.ADD_MEDIA, "game_media", PlaygroundResourceAction.CREATE),
@@ -947,6 +960,25 @@ class GameRulesTest {
                 state.placeOpen(),
                 state.rule(),
                 attendance,
+                state.sideIds(),
+                state.leagueTeamIdBySideId(),
+                state.athletes(),
+                state.result(),
+                state.viewerId());
+    }
+
+    private static GameState ofASeries(GameState state) {
+        return new GameState(
+                state.status(),
+                state.recorded(),
+                true,
+                state.inLeague(),
+                state.closedByItsLeague(),
+                state.begun(),
+                state.startAhead(),
+                state.placeOpen(),
+                state.rule(),
+                state.attendance(),
                 state.sideIds(),
                 state.leagueTeamIdBySideId(),
                 state.athletes(),
