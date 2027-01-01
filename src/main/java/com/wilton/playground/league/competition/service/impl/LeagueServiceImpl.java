@@ -141,8 +141,8 @@ class LeagueServiceImpl implements LeagueService {
             return replayed.get();
         }
 
-        CommunityNames.requireText(request.name());
-        CommunityNames.requireText(request.firstSeasonName());
+        String name = CommunityNames.stripped(request.name(), League.MAX_NAME_LENGTH);
+        String firstSeasonName = CommunityNames.stripped(request.firstSeasonName(), Season.MAX_NAME_LENGTH);
         validateTimezone(request.timezone());
         if (organizationId != null && ownerArchiveGate.lockArchived(organizationId)) {
             throw new OrganizationArchivedException(organizationId);
@@ -150,7 +150,7 @@ class LeagueServiceImpl implements LeagueService {
 
         League league = new League();
         league.setOrganizationId(organizationId);
-        league.setName(request.name());
+        league.setName(name);
         league.setSportType(request.gameDefaults().sportType());
         league.setSportSubtype(request.sportSubtype());
         league.setDescription(request.description());
@@ -163,7 +163,7 @@ class LeagueServiceImpl implements LeagueService {
 
         Season firstSeason = new Season();
         firstSeason.setLeagueId(saved.getId());
-        firstSeason.setName(request.firstSeasonName());
+        firstSeason.setName(firstSeasonName);
         firstSeason.setStatus(SeasonStatus.ACTIVE);
         seasonRepository.save(firstSeason);
 
@@ -205,8 +205,7 @@ class LeagueServiceImpl implements LeagueService {
             league.setTimezone(request.timezone());
         }
         if (request.name() != null) {
-            CommunityNames.requireText(request.name());
-            league.setName(request.name());
+            league.setName(CommunityNames.stripped(request.name(), League.MAX_NAME_LENGTH));
         }
         if (request.description() != null) {
             league.setDescription(request.description());

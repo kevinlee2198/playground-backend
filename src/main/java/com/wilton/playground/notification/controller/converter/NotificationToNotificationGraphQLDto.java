@@ -174,6 +174,7 @@ public class NotificationToNotificationGraphQLDto implements Converter<Notificat
                 setCommonFields(dto, source);
                 dto.setGroupId(longOrNull(source, "groupId"));
                 dto.setGameIds(gameIds(source));
+                dto.setNewSeriesId(longOrNull(source, "newSeriesId"));
                 yield dto;
             }
             case YOUR_ANSWER_CHANGED -> {

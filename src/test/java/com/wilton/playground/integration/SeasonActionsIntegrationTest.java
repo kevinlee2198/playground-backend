@@ -47,19 +47,20 @@ class SeasonActionsIntegrationTest extends AbstractFollowIntegrationTest {
 
     @ParameterizedTest
     @CsvSource({"ADMIN, true", "ADMIN_OF_THE_ORGANIZATION, true", "CAPTAIN, false", "MEMBER, false", "STRANGER, false"})
-    void onlyAnOrganizerChangesASeasonAndAddsTeams_andThePageIsToldTheSame(Person person, boolean allowed) {
+    void onlyAnOrganizerChangesASeasonAndAddsToIt_andThePageIsToldTheSame(Person person, boolean allowed) {
         Account viewer = viewerWhoIs(person);
 
         assertThat(can("UPDATE", viewer.tester())).isEqualTo(allowed);
         assertThat(can("ADD_TEAMS", viewer.tester())).isEqualTo(allowed);
+        assertThat(can("ADD_DIVISIONS", viewer.tester())).isEqualTo(allowed);
         assertThat(changes(viewer)).allMatch(answer -> answer.equals(REFUSED) != allowed);
         assertThat(additions(viewer)).allMatch(answer -> answer.equals(REFUSED) != allowed);
     }
 
     @ParameterizedTest
     @CsvSource({"RUNNING, true, true", "OVER, true, false", "IN_AN_ARCHIVED_LEAGUE, false, false"})
-    void aSeasonThatIsOver_isStillChangedButGetsNoTeams_andAnArchivedLeagueKeepsBoth(
-            State state, boolean changed, boolean getsTeams) {
+    void aSeasonThatIsOver_isStillChangedButGetsNoTeamsAndDivisions_andAnArchivedLeagueKeepsBoth(
+            State state, boolean changed, boolean getsMore) {
         switch (state) {
             case RUNNING -> {}
             case OVER ->
@@ -71,29 +72,31 @@ class SeasonActionsIntegrationTest extends AbstractFollowIntegrationTest {
         }
 
         assertThat(can("UPDATE", admin.tester())).isEqualTo(changed);
-        assertThat(can("ADD_TEAMS", admin.tester())).isEqualTo(getsTeams);
+        assertThat(can("ADD_TEAMS", admin.tester())).isEqualTo(getsMore);
+        assertThat(can("ADD_DIVISIONS", admin.tester())).isEqualTo(getsMore);
         assertThat(changes(admin)).allMatch(answer -> answer.equals(REFUSED) != changed);
-        assertThat(additions(admin)).allMatch(answer -> answer.equals(REFUSED) != getsTeams);
+        assertThat(additions(admin)).allMatch(answer -> answer.equals(REFUSED) != getsMore);
     }
 
     @Test
     void aVisitor_isToldNo() {
         assertThat(can("UPDATE", graphQlTester)).isFalse();
         assertThat(can("ADD_TEAMS", graphQlTester)).isFalse();
+        assertThat(can("ADD_DIVISIONS", graphQlTester)).isFalse();
     }
 
     private List<String> changes(Account caller) {
         return List.of(
                 answer(caller, "updateSeason(input: { seasonId: %s, name: \"Winter\" })".formatted(seasonId)),
-                answer(
-                        caller,
-                        "createDivision(input: { requestId: \"%s\", seasonId: %s, name: \"Tuesday\" })"
-                                .formatted(UUID.randomUUID(), seasonId)),
                 answer(caller, "renameDivision(input: { divisionId: %s, name: \"Wednesday\" })".formatted(divisionId)));
     }
 
     private List<String> additions(Account caller) {
         return List.of(
+                answer(
+                        caller,
+                        "createDivision(input: { requestId: \"%s\", seasonId: %s, name: \"Tuesday\" })"
+                                .formatted(UUID.randomUUID(), seasonId)),
                 answer(caller, LeagueTestFixtures.createTeamCall(seasonId, "Blues", UUID.randomUUID())),
                 answer(caller, "copyTeams(fromSeasonId: %s, toSeasonId: %s)".formatted(lastSeasonId, seasonId)));
     }

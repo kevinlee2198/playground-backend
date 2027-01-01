@@ -16,6 +16,7 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.league.casual.controller.dto.GroupGraphQLDto;
 import com.wilton.playground.league.casual.domain.Group;
+import com.wilton.playground.league.casual.service.GameSeriesService;
 import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.competition.controller.dto.LeagueGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.SeasonGraphQLDto;
@@ -97,6 +98,9 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private GroupService groupService;
+
+    @MockitoBean
+    private GameSeriesService gameSeriesService;
 
     @MockitoBean
     private OrganizationService organizationService;

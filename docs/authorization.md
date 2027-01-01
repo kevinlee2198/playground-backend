@@ -221,7 +221,7 @@ When each operation is possible is in the table of actions below.
 | `MANAGE_EDITORS` | Owner, or an admin of the game's group; any status. `false` in a league | `addGameEditor`, `removeGameEditor`, `transferGameOwnership` |
 | `INVITE` | Owner, editor or admin of its group; not a league game; the game is `SCHEDULED` or `IN_PROGRESS` | `sendGameInvitations`, `withdrawGameInvitations` |
 | `ADD_PARTICIPANTS` | Owner, editor or admin; the game is not cancelled or forfeited. Stays `true` when the game is full | `addAthlete` and `removeAthletes`, for other people and guests; `addSide` with somebody who does not play yet; `removeSide` |
-| `MANAGE_SIDES` | Owner, editor or admin, and a member of its group who plays in it, for the latter until the game is finalized; the game is not cancelled or forfeited. `false` on a singles game | `moveAthlete`, for other people and guests |
+| `MANAGE_SIDES` | Owner, editor or admin, and a member of its group who plays in it, for the latter until the game is finalized; the game is not cancelled or forfeited. `false` on a singles game. Stays `true` when a team is full | `moveAthlete`, for anybody who plays, themselves and guests included |
 | `ADD_TEAM` | As `MANAGE_SIDES`, and the game has room for another team | `addSide` |
 | `ENTER_STATS` | Whoever may save statistics for anyone in the game, see [Sport-Specific Statistics](#sport-specific-statistics) | The `save…Stats` mutations |
 | `ENTER_OWN_STATS` | The viewer plays on a side and may save their own statistics, see the same section | The `save…Stats` mutations, own row |
@@ -375,8 +375,8 @@ Nobody can add or remove a side, or add, move or remove an athlete, when the gam
 | Add oneself                     | Whoever has a place, also one who was invited or can't come | The game has begun; its visibility is `PROTECTED`, `LINK` or `PRIVATE`; not a league game; there is room | `addAthlete` |
 | Bring a guest                   | Whoever plays in the game   | Not a league game; it is still ahead; at most two each; a place is free and nobody waits | `addAthlete` |
 | Put in somebody of a side who has not answered | The captain of the side's league team, or an organizer | The game is still ahead | `addAthlete` |
-| Move anybody, guests included   | Game owner, editor or admin, a member of the game's group who plays in it | A team game, not cancelled or forfeited, for the member also not finalized; also into a full team | `moveAthlete`    |
-| Move oneself                    | The athlete themselves      | A team game, and they may add themselves to the other team             | `moveAthlete`    |
+| Move anybody, themselves and guests included | Game owner, editor or admin, a member of the game's group who plays in it | A team game, not cancelled or forfeited, for the member also not finalized; also into a full team | `moveAthlete`    |
+| Move oneself                    | Any other athlete           | A team game, and they may add themselves to the other team             | `moveAthlete`    |
 | Remove anybody, guests included | Game owner, editor or admin | Any status                                                             | `removeAthletes` |
 | Remove oneself                  | The athlete themselves      | Game is not finalized; a league game has not begun, or is cancelled    | `removeAthletes` |
 | Remove a guest                  | Whoever brought them        | As for removing oneself                                                | `removeAthletes` |
@@ -390,7 +390,7 @@ A league game has begun when its start time has passed, or when it was started, 
 
 `removeAthletes` removes everybody it is given or nobody. A place that is not in the game already counts as removed for somebody who may remove others, and the answer does not say whether it is gone or in another game. Statistics belong to the place: when it goes, they go with it, however it goes, in every game, and somebody who is added again starts without any. Whoever keeps their place with the answer `OUT` ([Answers](#answers)) keeps what was saved for it.
 
-`moveAthlete` keeps the athlete's place and what is saved for it. Whoever has `MANAGE_SIDES` may move somebody into a full team, so that two partners can change places in two steps. Nobody counts as having left or been added: a move in a game that was logged after it was played leaves no note, sends no notice and does not touch the link to a profile. An athlete who is on the team already counts as moved. A place or a team of another game is refused like one that does not exist.
+`moveAthlete` keeps the athlete's place and what is saved for it. Whoever has `MANAGE_SIDES` may move somebody, themselves included, into a full team, so that two partners can change places in two steps. Nobody counts as having left or been added: a move in a game that was logged after it was played leaves no note, sends no notice and does not touch the link to a profile. An athlete who is on the team already counts as moved. A place or a team of another game is refused like one that does not exist.
 
 **Joining a game yourself** is possible from its start on. Until then a person who is not in the game answers it ([Answers](#answers)), also an owner, editor or admin; `addAthlete` and `addSide` refuse them for themselves. Only in a league game may the admins add themselves before the start too, because without a place they cannot answer it. From the start on it follows the rule of `GameAction.JOIN` in singles and of `GameSideAction.JOIN` for a team: besides the visibility, the game is not finalized, cancelled or forfeited and was not logged after it was played, the team or the singles game has room, and no block stands between you and one of its organizers, unless you are a member of the game's group. From the moment a place of the game's own closes to everyone else ([The place after a game](#visibility-based-access)), and at the same moment for a game at a venue, only the people involved can still add themselves; the organizers can add anybody else. Being on that team already counts as success. Whoever is on another team of the game changes teams with `moveAthlete`; `addAthlete` refuses them. A refusal never says which of these it was. The owner, editors and admins of the game's league or group add themselves as they add anyone else, whatever blocks there are. A league game's sides are filled by the league: nobody but its admins can put themselves on one, whatever the game's visibility.
 
@@ -510,6 +510,7 @@ Only an admin of the league or of its organization plans its games. The rules ar
 | Operation | Who Can Do It | GraphQL |
 | --------- | ------------- | ------- |
 | Create a team, change or delete it, copy the teams of another season | An admin | `createLeagueTeam`, `updateLeagueTeam`, `deleteLeagueTeam`, `copyTeams` |
+| Split the season into divisions, or add another one | An admin; the page asks `Season.can(ADD_DIVISIONS)` | `createDivision` |
 | Put a team into another division of the season, or into none | An admin, while the team has no coming game that is not cancelled | `updateLeagueTeam` |
 | Put somebody on a team | The team's captain, or an admin | `addTeamPlayer` |
 | Take somebody off a team | The team's captain, an admin, and everybody for themselves | `removeTeamPlayer` |
@@ -527,7 +528,7 @@ Who may take such a name ("That's me") and give it back is under [Names without 
 - A captain adds nobody who is on another team of the season. An admin may.
 - The number on a shirt is shown to everybody who is shown the name. Members of the league get it also beside a person whose name they are not shown. The same holds in a game (`GameAthlete.number`).
 - A team's link puts people in the league and on the team. It ends as soon as the captain is captain no longer; the first captain of a team keeps it going. Whoever somebody else took off the team cannot use it until they were put back on it. The other rules for links are under [Invitations to a League, a Group or an Organization](#invitations-to-a-league-a-group-or-an-organization).
-- Everything in this table but the last row, and ending a link, is refused once the season is over, or the team or the league is archived.
+- Everything in this table but the last row, and ending a link, is refused once the season is over, or the team or the league is archived. An admin still renames a division of a season that is over, and deletes one without an active team.
 
 ---
 

@@ -34,8 +34,10 @@ public interface SeriesGameCommands {
     /**
      * Cancels the series' coming games of the dates after this day where somebody plays, waits or is invited, and
      * deletes the others.
+     *
+     * @param newSeriesId the series that takes over from this one, of which its people are told too, or null
      */
-    void end(Long seriesId, LocalDate lastDay, Long actorId);
+    void end(Long seriesId, LocalDate lastDay, Long newSeriesId, Long actorId);
 
     /**
      * Which of these games, of those that start later than now, differ from their series in a value. Of a cancelled game

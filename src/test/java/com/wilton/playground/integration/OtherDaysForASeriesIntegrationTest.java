@@ -26,6 +26,39 @@ class OtherDaysForASeriesIntegrationTest extends AbstractSeriesIntegrationTest {
     }
 
     @Test
+    void theOldOnesPeople_hearInOneMessageThatItEnded_andWhichOneIsNew_alsoAcrossABlock() {
+        Account ann = member("ann");
+        Account ben = member("ben");
+        String old = weekly("places: 4");
+        does(ann, alwaysIn(old));
+        does(ben, alwaysIn(old));
+        block(ben, admin);
+
+        String created = groups.createSeries(insteadOf(old, tomorrow));
+
+        assertThat(List.of(ann, ben))
+                .allSatisfy(person -> assertThat(messagesOf(person))
+                        .singleElement()
+                        .satisfies(message -> assertThat(message).containsEntry("newSeries", Map.of("id", created))));
+        assertThat(toldWith("GAME_CANCELLED")).isEmpty();
+    }
+
+    @Test
+    void whoLeftTheGroupSince_isNotShownTheNewOne() {
+        Account ann = member("ann");
+        String old = weekly("places: 4");
+        does(ann, alwaysIn(old));
+        groups.createSeries(insteadOf(old, tomorrow));
+        awaitEventPublicationsDrained();
+
+        does(ann, MemberTestFixtures.leave("groupId", groupId));
+
+        assertThat(messagesOf(ann))
+                .singleElement()
+                .satisfies(message -> assertThat(message).containsEntry("newSeries", null));
+    }
+
+    @Test
     void theSameRequestAgain_returnsTheNewOne_andDoesNotEndTheOldOneAgain() {
         String old = weekly("places: 4");
         String call = insteadOf(old, tomorrow);
