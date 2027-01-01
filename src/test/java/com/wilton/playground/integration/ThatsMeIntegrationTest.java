@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -390,6 +391,23 @@ class ThatsMeIntegrationTest extends AbstractGameRecordingIntegrationTest {
             assertThat(release(admin, sam)).isEqualTo(RELEASED);
 
             assertThat(onTeam(homeTeamId)).containsExactlyInAnyOrder("captain", "me");
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void givenBackASecondTime_samIsOnlyOnTheTeamHeWasLastOn(boolean onTheSameTeam) {
+            assertThat(claim(me, sam)).isEqualTo(CLAIMED);
+            endTheSeason();
+            assertThat(release(admin, sam)).isEqualTo(RELEASED);
+            does(admin, "setSeasonStatus(input: { seasonId: %s, status: ACTIVE })".formatted(seasonId));
+            leagues.addPlayerToTeam(onTheSameTeam ? homeTeamId : awayTeamId, sam);
+            assertThat(claim(somebodyElse, sam)).isEqualTo(CLAIMED);
+
+            assertThat(release(admin, sam)).isEqualTo(RELEASED);
+
+            assertThat(Stream.of(homeTeamId, awayTeamId)
+                            .filter(teamId -> onTeam(teamId).contains("Sam")))
+                    .containsExactly(onTheSameTeam ? homeTeamId : awayTeamId);
         }
 
         @Test

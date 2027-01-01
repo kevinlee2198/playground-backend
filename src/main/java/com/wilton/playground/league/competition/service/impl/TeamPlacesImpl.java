@@ -118,8 +118,10 @@ class TeamPlacesImpl implements TeamPlaces {
             TeamInLeague team = teams.get(place.getTeamId());
             if (team.isOpen() || isSeasonOver(team) && !teamIdsOfTheAccount.contains(place.getTeamId())) {
                 place.resume();
-                playerRepository.save(place);
+            } else {
+                place.end(place.getEndedAt(), null);
             }
+            playerRepository.save(place);
             if (team.isOpen()) {
                 gameCommands.joined(place.getTeamId(), typedName);
             }
