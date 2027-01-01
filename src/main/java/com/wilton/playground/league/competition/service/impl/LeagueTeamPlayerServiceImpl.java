@@ -137,10 +137,10 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
                 .join(CommunityKind.LEAGUE, team.leagueId(), principal.id(), MembershipRole.MEMBER, principal.id())
                 .getPerson();
         List<LeagueTeamPlayer> inSeason = playersInSeason(team, person);
-        if (inTheWay(teamId, inSeason).isPresent()) {
+        Optional<LeagueTeamPlayer> already = playerOn(teamId, inSeason);
+        if (already.isEmpty() && !inSeason.isEmpty()) {
             throw new WrongStateException();
         }
-        Optional<LeagueTeamPlayer> already = playerOn(teamId, inSeason);
         boolean becomesCaptain = asCaptain && findCaptains(Set.of(teamId)).isEmpty();
         if (already.isEmpty() || becomesCaptain) {
             LeagueTeamPlayer player = already.orElseGet(() -> new LeagueTeamPlayer(teamId, person, Instant.now()));
@@ -305,17 +305,16 @@ class LeagueTeamPlayerServiceImpl implements LeagueTeamPlayerService {
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<LeagueTeam> findTeamInTheWay(LeagueTeam team, Long userId) {
-        return inTheWay(team.getId(), playerRepository.findActiveInSeason(team.getSeasonId(), null, userId))
+    public Optional<LeagueTeam> findThisOrAnotherTeamOf(Long userId, LeagueTeam team) {
+        List<LeagueTeamPlayer> inSeason = playerRepository.findActiveInSeason(team.getSeasonId(), null, userId);
+        if (playerOn(team.getId(), inSeason).isPresent()) {
+            return Optional.of(team);
+        }
+        return inSeason.stream()
+                .findFirst()
                 .map(LeagueTeamPlayer::getTeamId)
                 .map(teamId ->
                         leagueSeasons.findTeams(Set.of(teamId)).get(teamId).team());
-    }
-
-    private static Optional<LeagueTeamPlayer> inTheWay(Long teamId, List<LeagueTeamPlayer> inSeason) {
-        return playerOn(teamId, inSeason).isPresent()
-                ? Optional.empty()
-                : inSeason.stream().findFirst();
     }
 
     @Override

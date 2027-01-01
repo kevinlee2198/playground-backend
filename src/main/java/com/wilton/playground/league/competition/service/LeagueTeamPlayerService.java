@@ -38,7 +38,8 @@ public interface LeagueTeamPlayerService {
 
     Map<Long, LeagueTeamPlayer> findCaptains(Collection<Long> teamIds);
 
-    Optional<LeagueTeam> findTeamInTheWay(LeagueTeam team, Long userId);
+    /** This team when the account plays for it, otherwise another team of the same season that it plays for. */
+    Optional<LeagueTeam> findThisOrAnotherTeamOf(Long userId, LeagueTeam team);
 
     Map<PersonOnSide, NumberInLeague> findNumbers(Collection<PersonOnSide> persons);
 }

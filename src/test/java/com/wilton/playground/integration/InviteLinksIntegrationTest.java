@@ -17,6 +17,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.logging.LogLevel;
 import org.springframework.boot.logging.LoggingSystem;
@@ -73,7 +74,26 @@ class InviteLinksIntegrationTest extends AbstractFollowIntegrationTest {
                         "sport",
                         "BASKETBALL",
                         "namesArePublic",
-                        namesArePublic));
+                        namesArePublic,
+                        "viewerIsIn",
+                        false));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"leagueId", "groupId"})
+    void whoIsInAlready_isToldSo_andNobodyElseIs(String place) {
+        String id = "leagueId".equals(place) ? league : groups.createGroup("Pickup");
+        String token = leagues.shareInviteLink(place, id);
+        assertThat(page(person.tester(), token)).containsEntry("viewerIsIn", false);
+
+        does(person, MemberTestFixtures.joinByLink(token));
+
+        assertThat(page(person.tester(), token)).containsEntry("viewerIsIn", true);
+        assertThat(page(founder.tester(), token)).containsEntry("viewerIsIn", true);
+        assertThat(page(graphQlTester, token)).containsEntry("viewerIsIn", false);
+
+        does(person, MemberTestFixtures.leave(place, id));
+        assertThat(page(person.tester(), token)).containsEntry("viewerIsIn", false);
     }
 
     @Test
@@ -335,7 +355,7 @@ class InviteLinksIntegrationTest extends AbstractFollowIntegrationTest {
 
     private static Map<String, Object> page(GraphQlTester viewer, String token) {
         Map<String, Object> data = viewer.document("""
-                        { inviteLink(token: "%s") { community { id kind name } sport namesArePublic } }
+                        { inviteLink(token: "%s") { community { id kind name } sport namesArePublic viewerIsIn } }
                         """.formatted(token))
                 .execute()
                 .path("")
