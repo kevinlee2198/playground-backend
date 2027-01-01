@@ -12,10 +12,10 @@ import com.wilton.playground.league.shared.domain.MembershipEndReason;
 import com.wilton.playground.league.shared.repository.InviteLinkRepository;
 import com.wilton.playground.user.domain.Person;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
@@ -80,28 +80,28 @@ class TeamPlacesImpl implements TeamPlaces {
     public Set<Long> passToAccount(Long leagueId, Person typedName, Person account, Instant now) {
         List<LeagueTeamPlayer> places = playerRepository.findActiveInLeague(typedName.getId(), leagueId);
         Map<Long, TeamInLeague> teams = teamsOf(places);
-        List<LeagueTeamPlayer> openPlaces = places.stream()
+        Map<Long, List<LeagueTeamPlayer>> openPlacesBySeason = places.stream()
                 .filter(place -> teams.get(place.getTeamId()).isOpen())
-                .toList();
-        Map<Long, Set<Long>> ownTeamIdsBySeason = openPlaces.stream()
-                .map(place -> teams.get(place.getTeamId()).team().getSeasonId())
-                .distinct()
-                .collect(Collectors.toMap(Function.identity(), seasonId -> teamIdsOf(account, seasonId)));
-        for (LeagueTeamPlayer place : openPlaces) {
-            Long teamId = place.getTeamId();
-            place.end(now, MembershipEndReason.CLAIMED);
-            playerRepository.save(place);
-            Set<Long> ownTeamIds =
-                    ownTeamIdsBySeason.get(teams.get(teamId).team().getSeasonId());
-            if (ownTeamIds.isEmpty()) {
-                LeagueTeamPlayer own = new LeagueTeamPlayer(teamId, account, now);
-                own.setNumber(place.getNumber());
-                playerRepository.save(own);
-            } else if (!ownTeamIds.contains(teamId)) {
-                gameCommands.left(teamId, typedName, ownTeamIds);
+                .collect(Collectors.groupingBy(
+                        place -> teams.get(place.getTeamId()).team().getSeasonId()));
+        Set<Long> openTeamIds = new HashSet<>();
+        openPlacesBySeason.forEach((seasonId, openPlaces) -> {
+            Set<Long> ownTeamIds = teamIdsOf(account, seasonId);
+            for (LeagueTeamPlayer place : openPlaces) {
+                Long teamId = place.getTeamId();
+                openTeamIds.add(teamId);
+                place.end(now, MembershipEndReason.CLAIMED);
+                playerRepository.save(place);
+                if (ownTeamIds.isEmpty()) {
+                    LeagueTeamPlayer own = new LeagueTeamPlayer(teamId, account, now);
+                    own.setNumber(place.getNumber());
+                    playerRepository.save(own);
+                } else if (!ownTeamIds.contains(teamId)) {
+                    gameCommands.left(teamId, typedName, ownTeamIds);
+                }
             }
-        }
-        return openPlaces.stream().map(LeagueTeamPlayer::getTeamId).collect(Collectors.toSet());
+        });
+        return openTeamIds;
     }
 
     @Override
