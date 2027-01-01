@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
 import com.wilton.playground.common.repository.CommunityRows;
 import jakarta.persistence.EntityManager;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -338,6 +339,26 @@ class SeasonGameRepositoryTest extends AbstractDataJpaTest {
         private Long insertGroup() {
             return new CommunityRows(jdbc).group(REPORTER_ID, "Test Group");
         }
+    }
+
+    @Test
+    void findIdsWithAnUnansweredScore_theOneThatWaitedLongestFirst_andNoMoreThanAskedFor() {
+        Instant now = Instant.parse("2026-06-01T12:00:00Z");
+        Long seasonId = insertSeason();
+        Long sentLater = insertScoreSentAt(seasonId, now.minus(1, ChronoUnit.DAYS));
+        Long sentFirst = insertScoreSentAt(seasonId, now.minus(3, ChronoUnit.DAYS));
+        Long sentSecond = insertScoreSentAt(seasonId, now.minus(2, ChronoUnit.DAYS));
+
+        assertThat(seasonGameRepository.findIdsWithAnUnansweredScore(now, 2)).containsExactly(sentFirst, sentSecond);
+        assertThat(seasonGameRepository.findIdsWithAnUnansweredScore(now, 3))
+                .containsExactly(sentFirst, sentSecond, sentLater);
+    }
+
+    private Long insertScoreSentAt(Long seasonId, Instant sentAt) {
+        Long gameId = insertGameWithSeason(seasonId, "COMPLETE");
+        insertGameResult(gameId, false, null);
+        jdbc.update("UPDATE game_result SET reported_at = ? WHERE id = ?", Timestamp.from(sentAt), gameId);
+        return gameId;
     }
 
     private void insertUser(Long id) {

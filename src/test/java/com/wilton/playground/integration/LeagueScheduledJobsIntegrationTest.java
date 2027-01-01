@@ -59,8 +59,11 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void theTriggersAreRegistered() throws SchedulerException {
-        for (String trigger :
-                List.of("afterCommitRetryTrigger", "seasonAutoTransitionTrigger", "gameReminderTrigger")) {
+        for (String trigger : List.of(
+                "afterCommitRetryTrigger",
+                "seasonAutoTransitionTrigger",
+                "unansweredScoreTrigger",
+                "gameReminderTrigger")) {
             assertThat(scheduler.checkExists(TriggerKey.triggerKey(trigger)))
                     .as(trigger)
                     .isTrue();

@@ -1696,6 +1696,8 @@ CREATE INDEX game_result_confirmed_by_idx   ON game_result (confirmed_by_id) WHE
 CREATE INDEX game_result_reported_side_idx  ON game_result (reported_side_id) WHERE reported_side_id IS NOT NULL;
 CREATE INDEX game_result_stated_winner_idx  ON game_result (stated_winner_side_id)
     WHERE stated_winner_side_id IS NOT NULL;
+CREATE INDEX game_result_unanswered_idx     ON game_result (reported_at, id)
+    WHERE reported_at IS NOT NULL AND objected_at IS NULL AND confirmed_at IS NULL;
 
 CREATE TABLE game_change (
     id           BIGINT PRIMARY KEY DEFAULT nextval('game_change_seq'),

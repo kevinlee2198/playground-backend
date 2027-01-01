@@ -531,7 +531,7 @@ Who may take such a name ("That's me") and give it back is under [Names without 
 
 ### League Game Results
 
-One team sends the score of a league game that has begun, and the other team confirms it. Until then it does not count in the table. "Admin" is an admin of the league or of its organization. The rules are in `cerbos/policies/game_result.yaml`.
+One team sends the score of a league game that has begun, and the other team confirms it, or leaves it unanswered for seven days. Until then it does not count in the table. "Admin" is an admin of the league or of its organization. The rules are in `cerbos/policies/game_result.yaml`.
 
 | Operation | Who Can Do It                                                 | GraphQL             |
 | --------- | ------------------------------------------------------------- | ------------------- |
@@ -551,6 +551,7 @@ A scorekeeper "has nothing to do with the game" when they are on the roster of n
 - Nobody else confirms what they sent or what their own team sent. A captain who also plays for the other team may therefore not confirm that team's score.
 - Another score from the other team is an objection too: it takes the place of the one that waited, and waits itself. The same score from the captain of the other team confirms it.
 - After an objection the admins are told about the next score as well.
+- **A score nobody answers** is confirmed by the app, and both teams are told, as after any confirmation, but nobody is named. Seven days count from when the waiting score was sent, so another score of the same team starts them again. `WaitingScore.countsAt` says when; the app looks once an hour. In an archived league no score counts by itself. Nor does any in a game whose result was objected to once, not even after the score was taken back or the result reopened: otherwise an objection could be cleared away and waited out.
 - Once a result is confirmed, only an admin changes it: they send the right score, or reopen the result.
 - **Already so is a success.** Confirming the score that counts already, reopening a game without a result or a score, and the same forfeit again change nothing and tell nobody, for whoever may do it. So does taking back when nothing waits any more, for whoever may send a score. Taking back and reopening are refused while the game is being played, when it is cancelled, and when it ended with a score that nobody sent. `Game.can` says `false` for all of these. Another score or another forfeit than the one that counts is refused.
 - A forfeit is told to everybody in the line-up and to both captains. When it is reopened while the game is still ahead, the same people are told; any other reopening is told to the captains only.
@@ -560,7 +561,7 @@ A scorekeeper "has nothing to do with the game" when they are on the roster of n
 
 | What | Who Reads It | GraphQL |
 | ---- | ------------ | ------- |
-| That a score waits, who sent it, and whether the teams disagree | Whoever is on the roster of either team, the league's admins and scorekeepers. Not a stand-in | `GameResult.waiting` |
+| That a score waits, who sent it, when it counts by itself, and whether the teams disagree | Whoever is on the roster of either team, the league's admins and scorekeepers. Not a stand-in | `GameResult.waiting` |
 | The history: who did what to the result, and when, in every kind of game | Owner, editors and whoever plays in the game, the members and admins of its league or group | `Game.changes` |
 | A note in the history | Whoever wrote it, the captains of both teams, and the admins. Nobody reads the note of somebody they are in a block with, except the reason of a reopening | `GameChange.note` |
 

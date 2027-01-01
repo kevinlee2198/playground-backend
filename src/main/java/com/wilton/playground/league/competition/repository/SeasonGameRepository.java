@@ -1,6 +1,7 @@
 package com.wilton.playground.league.competition.repository;
 
 import com.wilton.playground.core.domain.ComingGames;
+import com.wilton.playground.core.domain.UnansweredScores;
 import com.wilton.playground.league.competition.domain.Season;
 import java.time.Instant;
 import java.util.Collection;
@@ -72,6 +73,14 @@ public interface SeasonGameRepository extends Repository<Season, Long> {
                     + "where s.league_id = :leagueId and " + ARCHIVE_CANCELS + " order by g.id",
             nativeQuery = true)
     List<Long> findIdsToCancelAtArchive(@Param("leagueId") Long leagueId, @Param("now") Instant now);
+
+    @Query(
+            value = "select g.id from game_result r join game g on g.id = r.id "
+                    + "join season s on s.id = g.season_id "
+                    + "join community c on c.id = s.league_id and c.archived_at is null "
+                    + "where " + UnansweredScores.SQL + " order by r.reported_at, r.id limit :limit",
+            nativeQuery = true)
+    List<Long> findIdsWithAnUnansweredScore(@Param("sentUntil") Instant sentUntil, @Param("limit") int limit);
 
     @Query(
             value = "select s.league_id as leagueId, "
