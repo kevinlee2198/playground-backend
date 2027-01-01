@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.Callable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -170,9 +169,13 @@ class OneGameOnlyIntegrationTest extends AbstractGameRecordingIntegrationTest {
             leagues.rosterAndCaptain(awayTeamId, memberId(opponent), opponent.id());
             String wanted = member(memberId(standIn));
 
-            List<String> answers = inQueueOrder(
-                    () -> mutationTypename(captain, add(sides.first(), wanted)),
-                    () -> mutationTypename(opponent, add(sides.second(), wanted)));
+            List<String> answers;
+            try (GameRowLockGate gate = GameRowLockGate.holding(
+                    transactionManager, jdbcTemplate, "game", () -> rosters.lockGameOf(sides.first()))) {
+                answers = gate.runInQueueOrder(
+                        () -> mutationTypename(captain, add(sides.first(), wanted)),
+                        () -> mutationTypename(opponent, add(sides.second(), wanted)));
+            }
 
             assertThat(answers).containsExactly(RosterMutations.ATHLETE_ADDED, "RefusedError");
             assertThat(rosters.sideOrNull(standIn.id(), Long.valueOf(sides.gameId())))
@@ -188,19 +191,16 @@ class OneGameOnlyIntegrationTest extends AbstractGameRecordingIntegrationTest {
                     ? add(sides.first(), member(memberId(standIn)))
                     : rosters.takeOff(sides.first(), teammate.id());
 
-            List<String> answers = inQueueOrder(
-                    () -> mutationTypename(admin, "endLeagueTeamCaptaincy(teamPlayerId: %s)".formatted(place)),
-                    () -> mutationTypename(captain, change));
+            List<String> answers;
+            try (GameRowLockGate gate =
+                    GameRowLockGate.holdingCommunity(transactionManager, jdbcTemplate, Long.valueOf(leagueId))) {
+                answers = gate.runInQueueOrder(
+                        () -> mutationTypename(admin, "endLeagueTeamCaptaincy(teamPlayerId: %s)".formatted(place)),
+                        () -> mutationTypename(captain, change));
+            }
 
             assertThat(answers).containsExactly("EndLeagueTeamCaptaincyResponse", "RefusedError");
             assertThat(rosters.membersOfTeam(sides.first())).containsExactly(captain.id(), teammate.id());
-        }
-
-        private List<String> inQueueOrder(Callable<String> first, Callable<String> second) throws Exception {
-            try (GameRowLockGate gate =
-                    GameRowLockGate.holdingCommunity(transactionManager, jdbcTemplate, Long.valueOf(leagueId))) {
-                return gate.runInQueueOrder(first, second);
-            }
         }
 
         private boolean mayChangeTheirSide() {

@@ -9,10 +9,6 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
@@ -230,28 +226,21 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
     void updateGameVsCancel_theLaterUpdateIsRefused_statusNotReverted() throws Exception {
         String gameId = createTennisGame(owner, "PUBLIC");
 
-        try (ExecutorService pool = Executors.newFixedThreadPool(2);
-                GameRowLockGate gate =
-                        new GameRowLockGate(transactionManager, gameRepository, jdbcTemplate, Long.valueOf(gameId))) {
-            gate.hold();
-            Future<String> cancel = pool.submit(() -> cancel(owner, gameId)
-                    .path("cancelGame.__typename")
-                    .entity(String.class)
-                    .get());
-            gate.awaitWaiters(1);
-            Future<String> update = pool.submit(() -> owner.document("""
-                            mutation { updateGame(input: { id: %s, description: "x" }) { __typename } }
-                            """.formatted(gameId))
-                    .execute()
-                    .path("updateGame.__typename")
-                    .entity(String.class)
-                    .get());
-
-            gate.awaitWaiters(2);
-            gate.release();
-
-            assertThat(update.get(10, TimeUnit.SECONDS)).isEqualTo("RefusedError");
-            assertThat(cancel.get(10, TimeUnit.SECONDS)).isEqualTo("CancelGameResponse");
+        try (GameRowLockGate gate =
+                new GameRowLockGate(transactionManager, gameRepository, jdbcTemplate, Long.valueOf(gameId))) {
+            assertThat(gate.runInQueueOrder(
+                            () -> cancel(owner, gameId)
+                                    .path("cancelGame.__typename")
+                                    .entity(String.class)
+                                    .get(),
+                            () -> owner.document("""
+                                            mutation { updateGame(input: { id: %s, description: "x" }) { __typename } }
+                                            """.formatted(gameId))
+                                    .execute()
+                                    .path("updateGame.__typename")
+                                    .entity(String.class)
+                                    .get()))
+                    .containsExactly("CancelGameResponse", "RefusedError");
         }
 
         Map<String, Object> row = jdbcTemplate.queryForMap(
