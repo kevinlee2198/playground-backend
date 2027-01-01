@@ -28,6 +28,7 @@ import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.dto.ShownGameChange;
 import com.wilton.playground.core.service.dto.WaitingScore;
 import com.wilton.playground.user.service.PersonDisplay;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -89,16 +90,17 @@ class GameResultReadsImpl implements GameResultReads {
         Set<Long> seen = gamesWhoseWaitingScoreIsSeen(senders, viewer);
         Set<Long> archived = gameWriteGate.readOnlyGameIds(
                 senders.stream().map(GameSide::getGame).toList());
-        return senders.stream()
-                .filter(sender -> seen.contains(sender.getGame().getId()))
-                .collect(Collectors.toMap(sender -> sender.getGame().getId(), sender -> {
-                    Game game = sender.getGame();
-                    GameResult result = results.get(game.getId());
-                    return new WaitingScore(
-                            sender,
-                            UnansweredScores.countsAt(game, result, archived.contains(game.getId())),
-                            result.wasObjectedTo());
-                }));
+        Map<Long, WaitingScore> waiting = new HashMap<>();
+        for (GameSide sender : senders) {
+            Game game = sender.getGame();
+            Long gameId = game.getId();
+            if (seen.contains(gameId)) {
+                GameResult result = results.get(gameId);
+                Instant countsAt = UnansweredScores.countsAt(game, result, archived.contains(gameId));
+                waiting.put(gameId, new WaitingScore(sender, countsAt, result.wasObjectedTo()));
+            }
+        }
+        return waiting;
     }
 
     private Set<Long> gamesWhoseWaitingScoreIsSeen(List<GameSide> senders, PlaygroundPrincipal viewer) {
