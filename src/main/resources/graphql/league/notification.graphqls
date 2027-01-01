@@ -176,7 +176,7 @@ type GamesChangedNotification implements Notification & Node {
   games: [Game!]!
   """
   The weekly game that took over, when the group's weekly game ended because it got other days. Null for every other
-  change, and when it is no longer visible to you.
+  change, and when it is not visible to you, as for somebody who was only invited to one of the games.
   """
   newSeries: GameSeries
 }
