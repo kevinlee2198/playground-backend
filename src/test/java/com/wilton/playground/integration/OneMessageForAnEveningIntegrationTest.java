@@ -6,6 +6,7 @@ import static com.wilton.playground.integration.RosterMutations.sayCannot;
 import static com.wilton.playground.integration.RosterMutations.sayIn;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.wilton.playground.integration.StatementCounter.Statements;
 import com.wilton.playground.league.competition.event.GamesChange;
 import com.wilton.playground.league.competition.event.SeasonGamesChangedEvent;
 import java.time.LocalDate;
@@ -13,6 +14,7 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.LongStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -74,6 +76,7 @@ class OneMessageForAnEveningIntegrationTest extends AbstractGameRecordingIntegra
                 .satisfies(message -> assertThat(message)
                         .containsEntry("change", "PUBLISHED")
                         .containsEntry("group", null)
+                        .containsEntry("newSeries", null)
                         .containsEntry("season", Map.of("id", season))
                         .containsEntry("games", withIds(games))
                         .containsEntry("toDate", null)
@@ -216,6 +219,31 @@ class OneMessageForAnEveningIntegrationTest extends AbstractGameRecordingIntegra
         assertThat(toldWith("GAMES_CHANGED")).containsExactlyElementsOf(ids(red, both));
     }
 
+    @Test
+    void tellingFortyMorePeople_costsOneInsertEach_andNothingElseMore() {
+        List<String> games = anEveningOfTwoGames();
+        Long whitesSide = sidesOf(games.getLast()).second();
+        LongStream.range(9_000_000, 9_000_040).forEach(id -> {
+            rosters.saveAccount(id, "told-" + id, "told-" + id, "Many", "Players");
+            rosters.putOnTeam(id, whitesSide);
+        });
+        forgetWhatWasTold();
+
+        Statements two = cancelling(games.getFirst());
+        assertThat(toldWith("GAMES_CHANGED")).hasSize(2);
+        Statements fortyTwo = cancelling(games.getLast());
+        assertThat(toldWith("GAMES_CHANGED")).hasSize(44);
+
+        assertThat(fortyTwo.count() - two.count()).as("%s", two).isEqualTo(40);
+    }
+
+    private Statements cancelling(String game) {
+        return StatementCounter.statementsOnEveryThread(() -> {
+            does(admin, cancel(null, List.of(game)));
+            awaitEventPublicationsDrained();
+        });
+    }
+
     private List<String> anEveningOfTwoGames() {
         publish(List.of(
                 scheduleRow(reds, blues, evening.atTime(19, 0)), scheduleRow(greens, whites, evening.atTime(20, 30))));
@@ -280,7 +308,8 @@ class OneMessageForAnEveningIntegrationTest extends AbstractGameRecordingIntegra
                 .document("""
                         query { notifications(first: 50) { edges { node { __typename
                           ... on GamesChangedNotification {
-                            group { id } season { id } change games { id } toDate reason by { name user { id } }
+                            group { id } games { id } newSeries { id }
+                            season { id } change toDate reason by { name user { id } }
                           }
                         } } } }""")
                 .execute()
