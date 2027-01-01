@@ -1029,7 +1029,8 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 90,
                 null,
                 null,
-                new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4));
+                new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4),
+                null);
     }
 
     private List<String> archiveThenWriterBehindARawGroupHolder(GroupSeries series, Callable<String> writer)

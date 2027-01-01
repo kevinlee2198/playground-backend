@@ -1,5 +1,6 @@
 package com.wilton.playground.common.api;
 
+import com.wilton.playground.common.exception.InvalidRequestException;
 import java.util.List;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
@@ -41,6 +42,10 @@ public final class GraphQLScrollUtil {
     }
 
     public static Limit defaultLimit(ScrollSubrange subrange) {
-        return Limit.of(Math.min(subrange.count().orElse(DEFAULT_LIMIT), MAX_LIMIT));
+        int asked = subrange.count().orElse(DEFAULT_LIMIT);
+        if (asked == 0) {
+            throw new InvalidRequestException();
+        }
+        return Limit.of(Math.min(asked, MAX_LIMIT));
     }
 }

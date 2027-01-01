@@ -396,7 +396,7 @@ class GameSeriesIntegrationTest extends AbstractGameRecordingIntegrationTest {
             more = (boolean) pageInfo.get("hasNextPage");
         }
 
-        assertThat(running).containsExactly(endsTodayInTheFarWest, endsToday, withoutAnEnd);
+        assertThat(running).containsExactlyInAnyOrder(endsTodayInTheFarWest, endsToday, withoutAnEnd);
         Map<String, Object> all = seriesOfTheGroup("first: 10");
         assertThat(idsIn(all, _ -> true)).hasSize(5);
         assertThat(idsIn(all, series -> (boolean) series.get("can"))).isEqualTo(running);

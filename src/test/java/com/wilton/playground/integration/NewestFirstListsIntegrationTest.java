@@ -11,6 +11,8 @@ import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.graphql.test.tester.GraphQlTester;
 
 class NewestFirstListsIntegrationTest extends AbstractFollowIntegrationTest {
@@ -107,6 +109,25 @@ class NewestFirstListsIntegrationTest extends AbstractFollowIntegrationTest {
                 .satisfy(errors -> assertThat(errors)
                         .extracting(error -> error.getExtensions().get("classification"))
                         .containsExactly("BAD_REQUEST"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"first", "last"})
+    void aPageOfNoEntries_isRefused_andOneOfASingleEntryIsNot(String argument) {
+        String group = groups.createGroup("Hoops");
+        List<String> series = List.of(groups.createGameSeries(group), groups.createGameSeries(group));
+        String parent = "group(id: \"%s\")".formatted(group);
+
+        founder.tester()
+                .document("{ %s { gameSeries(%s: 0) { edges { node { id } } } } }".formatted(parent, argument))
+                .execute()
+                .errors()
+                .satisfy(errors -> assertThat(errors)
+                        .extracting(error -> error.getExtensions().get("classification"))
+                        .containsExactly("BAD_REQUEST"));
+        assertThat(page(founder, parent, "gameSeries", argument + ": 1").ids())
+                .singleElement()
+                .isIn(series);
     }
 
     private void assertOpenInvitationsNewestFirst(String ref, String community, String query) {

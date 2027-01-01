@@ -121,10 +121,23 @@ input CreateGameSeriesInput {
   court: String
   """The series' sport, and the settings of its games. The sport cannot be changed later."""
   gameDefaults: GameSportInput!
+  """The series of the same Group that this one takes over from. Omit for a series beside the others."""
+  replaces: ReplacedGameSeriesInput
+}
+
+"""A series that ends because a new one takes over from it, see createGameSeries."""
+input ReplacedGameSeriesInput {
+  seriesId: ID!
+  """
+  Its last day, a date in its own time zone, as in endGameSeries. The new series starts on its own firstDay: with this
+  day plus one, no day is without a series and none has two. For a series every second week, the week of firstDay also
+  says which weeks count: when the day after this one is in a week between, the Monday after it keeps the old weeks.
+  """
+  lastDay: Date!
 }
 
 """
-Omitted fields are unchanged. Other days are a new series: end this one on a last day and create the next.
+Omitted fields are unchanged. Other days are a new series that replaces this one, see CreateGameSeriesInput.replaces.
 """
 input UpdateGameSeriesInput {
   seriesId: ID!
@@ -201,6 +214,10 @@ extend type Mutation {
   Create a weekly series in a group (group admin only). Its games of the next two weeks are there afterwards.
   Refused when the Group is gone or archived, or the caller is no administrator of it. No day chosen and a last day before
   the first must be fixed.
+  With `replaces`, for other days, the old series ends in the same act, with everything that endGameSeries does and
+  tells, and is refused or must be fixed where endGameSeries would be: either the new series is there and the old one has
+  its last day, or nothing changed. A series of another Group is refused like one that is gone. Who is always in the old
+  series is not always in the new one.
   """
   createGameSeries(input: CreateGameSeriesInput!): CreateGameSeriesResult!
   """
