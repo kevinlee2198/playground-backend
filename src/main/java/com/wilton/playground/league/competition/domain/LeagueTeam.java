@@ -16,6 +16,8 @@ import java.util.UUID;
 @Table(name = "league_team")
 public class LeagueTeam extends AbstractAuditingEntity<Long> {
 
+    public static final int MAX_NAME_LENGTH = 60;
+
     @Id
     @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "league_team_seq_gen")
     @SequenceGenerator(name = "league_team_seq_gen", sequenceName = "league_team_seq", allocationSize = 50)

@@ -366,8 +366,7 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
     }
 
     private static String accepted(String name) {
-        CommunityNames.requireText(name);
-        return name.strip();
+        return CommunityNames.stripped(name, LeagueTeam.MAX_NAME_LENGTH);
     }
 
     private static String inAnyCase(String name) {

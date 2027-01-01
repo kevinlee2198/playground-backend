@@ -66,7 +66,7 @@ input CreateLeagueTeamInput {
   """
   requestId: ID!
   seasonId: ID!
-  """Spaces around it are left out."""
+  """1 to 60 characters. Spaces around it are left out."""
   name: String!
   color: String
   """A Division of the Season."""
@@ -76,7 +76,7 @@ input CreateLeagueTeamInput {
 """What is left out stays as it is."""
 input UpdateLeagueTeamInput {
   teamId: ID!
-  """Spaces around it are left out. A team always has a name."""
+  """1 to 60 characters. Spaces around it are left out. A team always has a name."""
   name: String
   """Null for a team without a color."""
   color: String
@@ -118,14 +118,14 @@ union CopyTeamsResult = CopyTeamsResponse | RefusedError
 extend type Mutation {
   """
   Creates a team in a Season. League admins only.
-  Refused once the Season is over or the League is archived. An empty name and a Division of another Season must be
-  fixed.
+  Refused once the Season is over or the League is archived. An empty or too long name and a Division of another Season
+  must be fixed.
   """
   createLeagueTeam(input: CreateLeagueTeamInput!): CreateLeagueTeamResult!
   """
   Changes a team's name, color and Division. League admins only. A team that changes its Division keeps its record.
   Refused once the team or the League is archived or the Season is over, and into another Division while the team has a
-  coming Game that is not cancelled. An empty name and a Division of another Season must be fixed.
+  coming Game that is not cancelled. An empty or too long name and a Division of another Season must be fixed.
   """
   updateLeagueTeam(input: UpdateLeagueTeamInput!): UpdateLeagueTeamResult!
   """
