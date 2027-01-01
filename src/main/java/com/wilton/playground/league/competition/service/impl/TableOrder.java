@@ -34,30 +34,40 @@ final class TableOrder {
 
     static List<StandingRow> rank(SportType sport, Collection<LeagueTeam> teams, Collection<GameOfTeam> games) {
         TableOrder order = new TableOrder(sport, games);
-        parted(teams, team -> order.pointsOrWinPct(order.recordOf(team))).forEach(order::place);
+        order.partedByPointsOrWinPct(teams).forEach(order::placeEqual);
         return order.rows;
     }
 
-    private void place(List<LeagueTeam> equal) {
-        List<List<LeagueTeam>> byTheirGames = haveMetEquallyOften(equal)
-                ? parted(equal, team -> pointsOrWinPct(sum(gamesAgainst(equal, team))))
-                : List.of(equal);
+    private void placeEqual(List<LeagueTeam> equal) {
+        List<List<LeagueTeam>> byTheirGames = partedByTheirGames(equal);
+        List<List<LeagueTeam>> byDifference = partedByScoreDifference(equal);
         if (byTheirGames.size() > 1) {
             placeInTurn(byTheirGames, AheadBy.HEAD_TO_HEAD);
-            return;
-        }
-        List<List<LeagueTeam>> byDifference =
-                parted(equal, team -> (double) recordOf(team).scoreDifference());
-        if (byDifference.size() > 1) {
+        } else if (byDifference.size() > 1) {
             placeInTurn(byDifference, AheadBy.SCORE_DIFFERENCE);
-            return;
+        } else {
+            shareARank(equal);
         }
-        shareARank(equal);
+    }
+
+    private List<List<LeagueTeam>> partedByPointsOrWinPct(Collection<LeagueTeam> teams) {
+        return parted(teams, team -> pointsOrWinPct(recordOf(team)));
+    }
+
+    private List<List<LeagueTeam>> partedByTheirGames(List<LeagueTeam> equal) {
+        if (!haveMetEquallyOften(equal)) {
+            return List.of(equal);
+        }
+        return parted(equal, team -> pointsOrWinPct(sum(gamesAgainst(equal, team))));
+    }
+
+    private List<List<LeagueTeam>> partedByScoreDifference(List<LeagueTeam> equal) {
+        return parted(equal, team -> (double) recordOf(team).scoreDifference());
     }
 
     private void placeInTurn(List<List<LeagueTeam>> parts, AheadBy reason) {
         for (List<LeagueTeam> part : parts) {
-            place(part);
+            placeEqual(part);
             if (part != parts.getLast()) {
                 rows.add(rows.removeLast().withAheadBy(reason));
             }
