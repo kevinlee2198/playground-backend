@@ -153,6 +153,10 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     "GameResultDisputedNotification.note",
                     TextTreatment.NULL_WHEN_HIDDEN,
                     "LeagueNotificationIntegrationTest#dispute_reporterBlockedDisputer_notificationDelivered_noteNull"),
+            text(
+                    "GameChange.note",
+                    TextTreatment.NULL_WHEN_HIDDEN,
+                    "HistoryOfAResultIntegrationTest#somebodyInABlock_hasNoNameAndNoNote_onBothSides"),
             text("GameMedia.title", TextTreatment.INTERFACE),
             text("GameMedia.url", TextTreatment.INTERFACE),
             text("GameMedia.thumbnailUrl", TextTreatment.INTERFACE),
@@ -212,7 +216,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
 
     private static final String ON_SHARED_GAMES = "BlockedUsersOnSharedGamesIntegrationTest#";
 
-    private static final Set<String> PERSONS_WHO_MAY_NOT_EXIST = Set.of("GameAthlete.invitedBy");
+    private static final Set<String> PERSONS_WHO_MAY_NOT_EXIST = Set.of("GameAthlete.invitedBy", "GameChange.by");
 
     static final Map<String, UserFieldRule> USER_FIELDS = Map.ofEntries(
             pinned("GameAthlete.person", BlockTreatment.PERSON, ON_SIDES),
@@ -220,6 +224,10 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     "GameAthlete.invitedBy",
                     BlockTreatment.PERSON,
                     "GameInvitationIntegrationTest.Inviting#somebodyInABlockWithWhoAsked_seesNoName"),
+            pinned(
+                    "GameChange.by",
+                    BlockTreatment.PERSON,
+                    "HistoryOfAResultIntegrationTest#somebodyInABlock_hasNoNameAndNoNote_onBothSides"),
             pinned(
                     "Member.person",
                     BlockTreatment.PERSON,
@@ -774,7 +782,8 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
 
         private static final Set<String> WITHOUT_A_JAVA_ENUM_OF_OUR_OWN = Set.of("DayOfWeek", "SortDirection");
 
-        private static final Map<String, String> UNDER_ANOTHER_NAME_IN_JAVA = Map.of("MemberRole", "MembershipRole");
+        private static final Map<String, String> UNDER_ANOTHER_NAME_IN_JAVA =
+                Map.of("MemberRole", "MembershipRole", "GameChangeKind", "GameChangeAction");
 
         @Test
         void everyEnum_hasTheValuesOfTheJavaEnumOfItsName() {

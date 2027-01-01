@@ -10,6 +10,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -80,6 +81,38 @@ public class GameChange {
     public GameChange withNote(String text) {
         this.note = text;
         return this;
+    }
+
+    public Long getId() {
+        return id;
+    }
+
+    public GameChangeAction getAction() {
+        return action;
+    }
+
+    public Long getByUserId() {
+        return byUserId;
+    }
+
+    public Long getSideId() {
+        return sideId;
+    }
+
+    public List<Integer> getScoreBefore() {
+        return scoreBefore == null ? null : Arrays.asList(scoreBefore);
+    }
+
+    public List<Integer> getScoreAfter() {
+        return scoreAfter == null ? null : Arrays.asList(scoreAfter);
+    }
+
+    public String getNote() {
+        return note;
+    }
+
+    public Instant getChangedAt() {
+        return changedAt;
     }
 
     private static Integer[] bySideNumber(List<GameSide> sides, Map<Long, Integer> totalsBySideId) {

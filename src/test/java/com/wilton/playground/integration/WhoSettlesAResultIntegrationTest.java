@@ -9,6 +9,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -202,6 +203,45 @@ class WhoSettlesAResultIntegrationTest extends AbstractGameRecordingIntegrationT
     }
 
     @Test
+    void bothTeams_theAdmins_andTheScorekeepersSeeTheScoreThatWaits() {
+        reportedBy(Person.REDS_PLAYER);
+
+        assertRead(
+                with(
+                        ADMINS,
+                        Person.SCOREKEEPER,
+                        Person.SCOREKEEPER_WHO_PLAYS_FOR_THE_REDS,
+                        Person.REDS_CAPTAIN,
+                        Person.REDS_PLAYER,
+                        Person.BLUES_CAPTAIN,
+                        Person.BLUES_PLAYER,
+                        Person.PLAYER_OF_BOTH),
+                person -> map(game(person, "result { waiting { isDisputed } }").get("result"))
+                                .get("waiting")
+                        != null);
+    }
+
+    @Test
+    void thePeopleOfTheGameAndTheLeagueReadTheHistory_itsNotesOnlyTheCaptains_theAdmins_andWhoWroteThem() {
+        reportedBy(Person.REDS_CAPTAIN);
+        change(
+                of(Person.BLUES_PLAYER),
+                "disputeGameResult(input: { gameId: %s, note: \"It was 1:3\" })".formatted(gameId));
+
+        assertRead(
+                EnumSet.complementOf(EnumSet.of(Person.STRANGER)),
+                person -> game(person, "changes(first: 1) { edges { node { id } } }")
+                                .get("changes")
+                        != null);
+        assertRead(with(ADMINS, Person.REDS_CAPTAIN, Person.BLUES_CAPTAIN, Person.BLUES_PLAYER), person -> {
+            Map<String, Object> changes = map(game(person, "changes(first: 1) { edges { node { note } } }")
+                    .get("changes"));
+            return changes != null
+                    && map(listOf(changes.get("edges")).getFirst().get("node")).get("note") != null;
+        });
+    }
+
+    @Test
     void whenAnActIsPossible_theButtonSaysSo() {
         Person admin = Person.LEAGUE_ADMIN;
         assertPossible(admin, REPORT, SETTLE, FORFEIT);
@@ -335,6 +375,21 @@ class WhoSettlesAResultIntegrationTest extends AbstractGameRecordingIntegrationT
                         .isEqualTo(allowed.contains(person));
             }
         });
+    }
+
+    private void assertRead(Set<Person> allowed, Predicate<Account> reads) {
+        SoftAssertions.assertSoftly(softly -> {
+            for (Person person : Person.values()) {
+                softly.assertThat(reads.test(of(person))).as("%s", person).isEqualTo(allowed.contains(person));
+            }
+            softly.assertThat(reads.test(new Account(graphQlTester, null)))
+                    .as("a visitor")
+                    .isFalse();
+        });
+    }
+
+    private Map<String, Object> game(Account person, String asked) {
+        return field(body(person, "{ game(id: %s) { %s } }".formatted(gameId, asked)), "game");
     }
 
     private void assertAnswer(Person person, String action, String mutation, boolean expected) {

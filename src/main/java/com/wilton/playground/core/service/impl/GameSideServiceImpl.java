@@ -406,8 +406,11 @@ class GameSideServiceImpl implements GameSideService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<GameSide> getSidesByIds(Set<Long> ids) {
-        return gameSideRepository.findByIdIn(ids);
+    public Map<Long, GameSide> getSidesByIds(Collection<Long> ids) {
+        return ids.isEmpty()
+                ? Map.of()
+                : gameSideRepository.findByIdIn(ids).stream()
+                        .collect(Collectors.toMap(GameSide::getId, Function.identity()));
     }
 
     @Override

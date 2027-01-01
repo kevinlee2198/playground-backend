@@ -30,7 +30,7 @@ public interface GameSideService {
     Map<Long, List<GameSide>> getSidesByGameIds(Set<Long> gameIds);
 
     /** Each with its game. */
-    List<GameSide> getSidesByIds(Set<Long> ids);
+    Map<Long, GameSide> getSidesByIds(Collection<Long> ids);
 
     Map<Long, List<GameAthlete>> getAthletesBySideId(Set<Long> sideIds);
 

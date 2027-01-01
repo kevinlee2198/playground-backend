@@ -7,26 +7,28 @@ import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameResultGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameResultGraphQLDto.GameResultState;
 import com.wilton.playground.core.controller.dto.GameSideGraphQLDto;
+import com.wilton.playground.core.controller.dto.WaitingScoreGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameResult;
 import com.wilton.playground.core.domain.GameSide;
+import com.wilton.playground.core.service.GameResultReads;
 import com.wilton.playground.core.service.GameResults;
 import com.wilton.playground.core.service.GameSideService;
+import com.wilton.playground.core.service.dto.WaitingScore;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
+import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -38,13 +40,18 @@ class GameResultController {
     private static final Set<GameStatus> OVER = Set.of(GameStatus.COMPLETE, GameStatus.FINALIZED, GameStatus.FORFEITED);
 
     private final GameResults gameResults;
+    private final GameResultReads gameResultReads;
     private final GameSideService gameSideService;
     private final GameGraphQLDtoFactory gameGraphQLDtoFactory;
 
     @Autowired
     GameResultController(
-            GameResults gameResults, GameSideService gameSideService, GameGraphQLDtoFactory gameGraphQLDtoFactory) {
+            GameResults gameResults,
+            GameResultReads gameResultReads,
+            GameSideService gameSideService,
+            GameGraphQLDtoFactory gameGraphQLDtoFactory) {
         this.gameResults = gameResults;
+        this.gameResultReads = gameResultReads;
         this.gameSideService = gameSideService;
         this.gameGraphQLDtoFactory = gameGraphQLDtoFactory;
     }
@@ -148,19 +155,37 @@ class GameResultController {
     private static GameResultGraphQLDto resultOf(GameGraphQLDto game, GameResult row) {
         boolean isStated = row != null && row.isStated();
         if (row != null && row.isForfeit()) {
-            return new GameResultGraphQLDto(GameResultState.FORFEIT, isStated);
+            return new GameResultGraphQLDto(game.getId(), GameResultState.FORFEIT, isStated);
         }
         boolean isFinal = game.getLeagueId() == null || row != null && row.isConfirmed();
-        return new GameResultGraphQLDto(isFinal ? GameResultState.FINAL : GameResultState.NOT_CONFIRMED, isStated);
+        return new GameResultGraphQLDto(
+                game.getId(), isFinal ? GameResultState.FINAL : GameResultState.NOT_CONFIRMED, isStated);
+    }
+
+    @BatchMapping(typeName = "GameResult", field = "waiting")
+    public Map<GameResultGraphQLDto, WaitingScoreGraphQLDto> waiting(
+            List<GameResultGraphQLDto> results, @ContextValue(required = false) PlaygroundPrincipal principal) {
+        Set<Long> notConfirmed = results.stream()
+                .filter(result -> result.state() == GameResultState.NOT_CONFIRMED)
+                .map(GameResultGraphQLDto::gameId)
+                .collect(Collectors.toSet());
+        Map<Long, WaitingScore> scores = gameResultReads.waitingScores(notConfirmed, principal);
+        Map<GameResultGraphQLDto, WaitingScoreGraphQLDto> waiting = new HashMap<>();
+        for (GameResultGraphQLDto result : results) {
+            WaitingScore score = scores.get(result.gameId());
+            if (score != null) {
+                waiting.put(
+                        result,
+                        new WaitingScoreGraphQLDto(GameSideGraphQLDto.of(score.sentBy()), null, score.isDisputed()));
+            }
+        }
+        return waiting;
     }
 
     @BatchMapping(typeName = "Game", field = "winnerSide")
     public Map<GameGraphQLDto, GameSideGraphQLDto> winnerSide(List<GameGraphQLDto> games) {
         Map<Long, Long> winnerIds = gameResults.winnerSideIdsOf(idsOfThoseOver(games));
-        Map<Long, GameSide> winners = winnerIds.isEmpty()
-                ? Map.of()
-                : gameSideService.getSidesByIds(new HashSet<>(winnerIds.values())).stream()
-                        .collect(Collectors.toMap(GameSide::getId, Function.identity()));
+        Map<Long, GameSide> winners = gameSideService.getSidesByIds(winnerIds.values());
         Map<GameGraphQLDto, GameSideGraphQLDto> out = new HashMap<>();
         for (GameGraphQLDto game : games) {
             Long winnerId = winnerIds.get(game.getId());

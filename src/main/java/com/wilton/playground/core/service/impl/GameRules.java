@@ -45,10 +45,11 @@ import java.util.function.Predicate;
 
 final class GameRules {
 
+    static final String GAME_RESULT = "game_result";
+
     private static final String GAME = "game";
     private static final String GAME_MEDIA = "game_media";
     private static final String ATHLETE_STATS = "athlete_stats";
-    private static final String GAME_RESULT = "game_result";
 
     static final Map<GameAction, GameRule> GAME_RULES = Map.ofEntries(
             rule(GameAction.UPDATE, game(PlaygroundResourceAction.UPDATE), EDIT, notCalledOff()),

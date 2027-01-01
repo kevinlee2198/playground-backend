@@ -17,6 +17,7 @@ import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameResult;
 import com.wilton.playground.core.domain.StatedResult;
+import com.wilton.playground.core.service.GameResultReads;
 import com.wilton.playground.core.service.GameResults;
 import com.wilton.playground.core.service.GameSideService;
 import java.time.Instant;
@@ -42,6 +43,9 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private GameResults gameResults;
+
+    @MockitoBean
+    private GameResultReads gameResultReads;
 
     @MockitoBean
     private GameSideService gameSideService;
@@ -123,13 +127,14 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
         row.state(stated, stated == null ? null : SIDE_ID);
         when(gameResults.resultsOf(Set.of(GAME_ID))).thenReturn(Map.of(GAME_ID, row));
 
-        assertThat(resultOf(game(GameStatus.COMPLETE, leagueId))).isEqualTo(new GameResultGraphQLDto(state, isStated));
+        assertThat(resultOf(game(GameStatus.COMPLETE, leagueId)))
+                .isEqualTo(new GameResultGraphQLDto(GAME_ID, state, isStated));
     }
 
     @Test
     void aLeagueGameWithoutARow_isNotConfirmed() {
         assertThat(resultOf(game(GameStatus.COMPLETE, 7L)))
-                .isEqualTo(new GameResultGraphQLDto(GameResultState.NOT_CONFIRMED, false));
+                .isEqualTo(new GameResultGraphQLDto(GAME_ID, GameResultState.NOT_CONFIRMED, false));
     }
 
     private GameResultGraphQLDto resultOf(GameGraphQLDto game) {

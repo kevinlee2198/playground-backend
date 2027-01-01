@@ -65,6 +65,15 @@ public final class ResourceAttributeEnrichers {
         };
     }
 
+    public static ResourceAttributeEnricher withSideLeagueTeams(
+            ResourceAttributeEnricher base, Collection<Long> sideLeagueTeamIds) {
+        return () -> {
+            Map<String, PermissionAttribute> attrs = new HashMap<>(base.enrich());
+            attrs.put(SIDE_LEAGUE_TEAM_IDS, toIdList(sideLeagueTeamIds));
+            return attrs;
+        };
+    }
+
     /**
      * Enricher for the result of a league's game.
      *
