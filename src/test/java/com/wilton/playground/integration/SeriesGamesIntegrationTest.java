@@ -116,8 +116,7 @@ class SeriesGamesIntegrationTest extends AbstractSeriesIntegrationTest {
         String calendar = groupFeedPath(admin.tester(), groupId);
         assertThat(http("GET", calendar).body()).containsOnlyOnce(uid).contains("/game/" + gameId + "\r\n");
 
-        assertThat(mutationTypename(admin, "deleteGame(input: { id: %s })".formatted(gameId)))
-                .isEqualTo("DeleteGameResponse");
+        jdbcTemplate.update("DELETE FROM game WHERE id = ?", Long.valueOf(gameId));
         assertThat(http("GET", calendar).body()).containsOnlyOnce(uid).doesNotContain("/game/" + gameId + "\r\n");
 
         makeAhead(seriesId);

@@ -77,7 +77,7 @@ class GroupAndFeedGamesVisibilityIntegrationTest extends AbstractGameRecordingIn
             participant = account("game-reads-participant");
             games = new EnumMap<>(GroupGame.class);
             for (GroupGame game : GroupGame.values()) {
-                String gameId = groupGame(participant);
+                String gameId = game == GroupGame.DELETED ? plannedGroupGame() : groupGame(participant);
                 games.put(game, gameId);
                 if (game == GroupGame.PUBLIC) {
                     setVisibility(gameId, GameVisibility.PUBLIC);
@@ -116,6 +116,12 @@ class GroupAndFeedGamesVisibilityIntegrationTest extends AbstractGameRecordingIn
                     withoutToken(path) + "?token=nonsense")) {
                 assertSameAsUnknownFeed(http("GET", withUnknownOwner(path)), http("GET", wrong));
             }
+        }
+
+        private String plannedGroupGame() {
+            String gameId = groups.planGame(groupId, BASKETBALL);
+            addTeam(gameId, participant);
+            return gameId;
         }
 
         private HttpGraphQlTester readerFor(GroupViewer viewer) {

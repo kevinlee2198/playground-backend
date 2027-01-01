@@ -365,8 +365,8 @@ type AnswerCount {
 }
 
 """
-The answers to a game. Who waits, who can't come and who has not answered is only for the game's owner and editors, the
-members of its Group and the admins of its League. The players and the captain of a League's team also get it for their
+The answers to a game. Who waits, who can't come and who has not answered is only for the people who run the game (see
+GameAction) and the members of its Group. The players and the captain of a League's team also get it for their
 own team, on the GameSide and its athletes, never for the other team or the whole game.
 """
 type GameAnswers {
@@ -624,10 +624,13 @@ enum GameAction {
   CHANGE_GROUP
   """
   For the owner, and for the admins of the game's League or Group. In a League only for its admins, and for nobody once
-  the result is final or the game was forfeited.
+  the result is final or the game was forfeited. False for a game made by a weekly series: it can be cancelled instead.
   """
   DELETE
-  """Before it began, with startGame. In a League also for its scorekeepers."""
+  """
+  Before it began, with startGame. In a Group also for a member who plays in the game, in a League also for its
+  scorekeepers.
+  """
   START
   """While it is played, with endGame. For whoever may START it."""
   END
@@ -680,17 +683,24 @@ enum GameAction {
   """
   REPORT_CANNOT_PLAY
   """
-  Name editors and pass the ownership on. For the owner, and for a Group's admins while the game has no owner. For nobody
-  in a League's game.
+  Name editors and pass the ownership on. For the owner and for a Group's admins. For nobody in a League's game.
   """
   MANAGE_EDITORS
   """
   Invite people and take invitations back. For who runs the game and for a Group's admins. For nobody in a League's game.
   """
   INVITE
-  """Add, move and remove other people, and remove teams. Stays true when the game is full."""
+  """Add and remove other people, and remove teams. Stays true when the game is full."""
   ADD_PARTICIPANTS
-  """Add a team to a team game. False when the game has no room for another team."""
+  """
+  Put the people who play already, guests included, on the teams of a team game, with moveAthlete. For who runs the game,
+  and in a Group also for a member who plays in it, until the game is closed for its players.
+  """
+  MANAGE_SIDES
+  """
+  Add a team to a team game, for whoever may MANAGE_SIDES. Putting somebody on it who does not play yet takes
+  ADD_PARTICIPANTS too. False when the game has no room for another team.
+  """
   ADD_TEAM
   """The statistics of every athlete."""
   ENTER_STATS

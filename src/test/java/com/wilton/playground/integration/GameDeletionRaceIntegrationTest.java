@@ -207,15 +207,15 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
     private TeamGame groupGame() {
         GroupTestFixtures groups = new GroupTestFixtures(adminTester);
         Long gameId = Long.valueOf(
-                groups.firstGameOwnedBy(admin.id(), groups.createGameSeries(groups.createGroup("Delete Group"))));
+                groups.planGame(groups.createGroup("Delete Group"), AbstractGameRecordingIntegrationTest.BASKETBALL));
         String sideId = RosterMutations.sideFrom(adminTester, RosterMutations.addSide(gameId, "Home"));
         return new TeamGame(gameId, Long.valueOf(sideId));
     }
 
     private SinglesGame groupSinglesGame() {
         GroupTestFixtures groups = new GroupTestFixtures(adminTester);
-        Long gameId = Long.valueOf(
-                groups.firstGameOwnedBy(admin.id(), groups.createSinglesSeries(groups.createGroup("Delete Group"))));
+        Long gameId = Long.valueOf(groups.planGame(
+                groups.createGroup("Delete Group"), AbstractGameRecordingIntegrationTest.TENNIS_SINGLES));
         rosters.letTheStartPass(gameId.toString());
         Long sideId =
                 Long.valueOf(RosterMutations.sideFrom(adminTester, RosterMutations.addToSingles(gameId, admin.id())));

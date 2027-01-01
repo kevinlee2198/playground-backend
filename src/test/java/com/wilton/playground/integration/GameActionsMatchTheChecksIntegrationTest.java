@@ -8,6 +8,7 @@ import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegra
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.EDITOR_BLOCKED_BY_AN_EDITOR;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.GROUP_ADMIN;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.GROUP_MEMBER;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.GROUP_PLAYER;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.INVITED;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.LEAGUE_ADMIN;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.LEAGUE_MEMBER;
@@ -191,6 +192,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
         LEAGUE_MEMBER,
         GROUP_ADMIN,
         GROUP_MEMBER,
+        GROUP_PLAYER,
         STRANGER,
         INVITED,
         ON_THE_OTHER_TEAM,
@@ -398,17 +400,19 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 row(DELETE, GameAction.DELETE, OWNER, PICKUP, CONFIRMED, ALLOWED),
                 row(DELETE, GameAction.DELETE, LEAGUE_ADMIN, LEAGUE, SCHEDULED, ALLOWED),
                 row(DELETE, GameAction.DELETE, LEAGUE_ADMIN, LEAGUE, CANCELLED, ALLOWED),
-                row(DELETE, GameAction.DELETE, GROUP_ADMIN, GROUP, SCHEDULED, ALLOWED),
-                row(DELETE, GameAction.DELETE, GROUP_ADMIN, GROUP, CONFIRMED, ALLOWED),
+                row(DELETE, GameAction.DELETE, GROUP_ADMIN, PLANNED_IN_A_GROUP, SCHEDULED, ALLOWED),
+                row(DELETE, GameAction.DELETE, GROUP_ADMIN, PLANNED_IN_A_GROUP, CONFIRMED, ALLOWED),
+                row(DELETE, GameAction.DELETE, GROUP_ADMIN, GROUP, SCHEDULED, REFUSED),
+                row(DELETE, GameAction.DELETE, OWNER, GROUP, CANCELLED, REFUSED),
                 row(DELETE, GameAction.DELETE, OWNER, ARCHIVED_LEAGUE, CANCELLED, ALLOWED),
-                row(DELETE, GameAction.DELETE, OWNER, ARCHIVED_GROUP, CANCELLED, ALLOWED),
+                row(DELETE, GameAction.DELETE, OWNER, ARCHIVED_PLANNED_IN_A_GROUP, CANCELLED, ALLOWED),
                 row(DELETE, GameAction.DELETE, EDITOR, PICKUP, SCHEDULED, REFUSED),
                 row(DELETE, GameAction.DELETE, LEAGUE_ADMIN, LEAGUE, CONFIRMED, REFUSED),
                 row(DELETE, GameAction.DELETE, LEAGUE_ADMIN, LEAGUE, FORFEITED, REFUSED),
                 row(DELETE, GameAction.DELETE, EDITOR, LEAGUE, SCHEDULED, REFUSED),
-                row(DELETE, GameAction.DELETE, GROUP_MEMBER, GROUP, SCHEDULED, REFUSED),
+                row(DELETE, GameAction.DELETE, GROUP_PLAYER, PLANNED_IN_A_GROUP, SCHEDULED, REFUSED),
                 row(DELETE, GameAction.DELETE, OWNER, ARCHIVED_LEAGUE, FORFEITED, REFUSED),
-                row(DELETE, GameAction.DELETE, OWNER, ARCHIVED_GROUP, SCHEDULED, REFUSED));
+                row(DELETE, GameAction.DELETE, OWNER, ARCHIVED_PLANNED_IN_A_GROUP, SCHEDULED, REFUSED));
     }
 
     private static Stream<Row> playingTheGame() {
@@ -416,10 +420,16 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 row(START, GameAction.START, OWNER, PICKUP, SCHEDULED, ALLOWED),
                 row(START, GameAction.START, LEAGUE_ADMIN, LEAGUE, SCHEDULED, ALLOWED),
                 row(START, GameAction.START, GROUP_ADMIN, GROUP, SCHEDULED, ALLOWED),
+                row(START, GameAction.START, GROUP_PLAYER, GROUP, SCHEDULED, ALLOWED),
+                row(START, GameAction.START, PLAYER, GROUP, SCHEDULED, REFUSED),
+                row(START, GameAction.START, GROUP_MEMBER, GROUP, SCHEDULED, REFUSED),
+                row(START, GameAction.START, GROUP_PLAYER, ARCHIVED_GROUP, SCHEDULED, REFUSED),
                 row(START, GameAction.START, PLAYER, PICKUP, SCHEDULED, REFUSED),
                 row(START, GameAction.START, OWNER, PICKUP, IN_PROGRESS, REFUSED),
                 row(START, GameAction.START, OWNER, ARCHIVED_LEAGUE, SCHEDULED, REFUSED),
                 row(END, GameAction.END, OWNER, PICKUP, IN_PROGRESS, ALLOWED),
+                row(END, GameAction.END, GROUP_PLAYER, GROUP, IN_PROGRESS, ALLOWED),
+                row(END, GameAction.END, PLAYER, GROUP, IN_PROGRESS, REFUSED),
                 row(END, GameAction.END, PLAYER, PICKUP, IN_PROGRESS, REFUSED),
                 row(END, GameAction.END, OWNER, PICKUP, SCHEDULED, REFUSED),
                 row(END, GameAction.END, OWNER, ARCHIVED_LEAGUE, IN_PROGRESS, REFUSED));
@@ -533,7 +543,8 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                         row(mutation, GameAction.MANAGE_EDITORS, STRANGER, PICKUP, SCHEDULED, REFUSED),
                         row(mutation, GameAction.MANAGE_EDITORS, OWNER, LEAGUE, SCHEDULED, REFUSED),
                         row(mutation, GameAction.MANAGE_EDITORS, LEAGUE_ADMIN, LEAGUE, SCHEDULED, REFUSED),
-                        row(mutation, GameAction.MANAGE_EDITORS, GROUP_ADMIN, GROUP, SCHEDULED, REFUSED)));
+                        row(mutation, GameAction.MANAGE_EDITORS, GROUP_ADMIN, GROUP, SCHEDULED, ALLOWED),
+                        row(mutation, GameAction.MANAGE_EDITORS, GROUP_PLAYER, GROUP, SCHEDULED, REFUSED)));
     }
 
     private static Stream<Row> invitations() {
@@ -619,6 +630,8 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 row(ADD_TEAM, GameAction.ADD_TEAM, OWNER, ONE_TEAM, SCHEDULED, ALLOWED),
                 row(ADD_TEAM, GameAction.ADD_TEAM, EDITOR, ONE_TEAM, SCHEDULED, ALLOWED),
                 row(ADD_TEAM, GameAction.ADD_TEAM, PLAYER, ONE_TEAM, SCHEDULED, REFUSED),
+                row(ADD_TO_TEAM, GameAction.ADD_PARTICIPANTS, GROUP_PLAYER, GROUP, SCHEDULED, REFUSED),
+                row(REMOVE_TEAM, GameAction.ADD_PARTICIPANTS, GROUP_PLAYER, GROUP, SCHEDULED, REFUSED),
                 row(ADD_TEAM, GameAction.ADD_TEAM, OWNER, ONE_TEAM, CANCELLED, REFUSED),
                 row(ADD_TEAM, GameAction.ADD_TEAM, OWNER, PICKUP, SCHEDULED, REFUSED),
                 row(ADD_TEAM, GameAction.ADD_TEAM, OWNER, SINGLES, SCHEDULED, REFUSED),
@@ -669,16 +682,21 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
 
     private static Stream<Row> movingOthers() {
         return Stream.of(
-                row(MOVE_ANOTHER, GameAction.ADD_PARTICIPANTS, OWNER, PICKUP, SCHEDULED, ALLOWED),
-                row(MOVE_ANOTHER, GameAction.ADD_PARTICIPANTS, EDITOR, PICKUP, CONFIRMED, ALLOWED),
-                row(MOVE_ANOTHER, GameAction.ADD_PARTICIPANTS, EDITOR, FULL_TEAM, SCHEDULED, ALLOWED),
-                row(MOVE_ANOTHER, GameAction.ADD_PARTICIPANTS, LEAGUE_ADMIN, LEAGUE, SCHEDULED, ALLOWED),
-                row(MOVE_ANOTHER, GameAction.ADD_PARTICIPANTS, GROUP_ADMIN, GROUP, SCHEDULED, ALLOWED),
-                row(MOVE_ANOTHER, GameAction.ADD_PARTICIPANTS, PLAYER, PICKUP, SCHEDULED, REFUSED),
-                row(MOVE_ANOTHER, GameAction.ADD_PARTICIPANTS, STRANGER, PICKUP, SCHEDULED, REFUSED),
-                row(MOVE_ANOTHER, GameAction.ADD_PARTICIPANTS, OWNER, PICKUP, CANCELLED, REFUSED),
-                row(MOVE_ANOTHER, GameAction.ADD_PARTICIPANTS, OWNER, LEAGUE, FORFEITED, REFUSED),
-                row(MOVE_ANOTHER, GameAction.ADD_PARTICIPANTS, OWNER, ARCHIVED_LEAGUE, SCHEDULED, REFUSED));
+                row(MOVE_ANOTHER, GameAction.MANAGE_SIDES, OWNER, PICKUP, SCHEDULED, ALLOWED),
+                row(MOVE_ANOTHER, GameAction.MANAGE_SIDES, EDITOR, PICKUP, CONFIRMED, ALLOWED),
+                row(MOVE_ANOTHER, GameAction.MANAGE_SIDES, EDITOR, FULL_TEAM, SCHEDULED, ALLOWED),
+                row(MOVE_ANOTHER, GameAction.MANAGE_SIDES, LEAGUE_ADMIN, LEAGUE, SCHEDULED, ALLOWED),
+                row(MOVE_ANOTHER, GameAction.MANAGE_SIDES, GROUP_ADMIN, GROUP, SCHEDULED, ALLOWED),
+                row(MOVE_ANOTHER, GameAction.MANAGE_SIDES, GROUP_PLAYER, GROUP, SCHEDULED, ALLOWED),
+                row(MOVE_ANOTHER, GameAction.MANAGE_SIDES, GROUP_PLAYER, GROUP, CONFIRMED, REFUSED),
+                row(MOVE_ANOTHER, GameAction.MANAGE_SIDES, PLAYER, GROUP, SCHEDULED, REFUSED),
+                row(MOVE_ANOTHER, GameAction.MANAGE_SIDES, GROUP_MEMBER, GROUP, SCHEDULED, REFUSED),
+                row(MOVE_ANOTHER, GameAction.MANAGE_SIDES, GROUP_PLAYER, ARCHIVED_GROUP, SCHEDULED, REFUSED),
+                row(MOVE_ANOTHER, GameAction.MANAGE_SIDES, PLAYER, PICKUP, SCHEDULED, REFUSED),
+                row(MOVE_ANOTHER, GameAction.MANAGE_SIDES, STRANGER, PICKUP, SCHEDULED, REFUSED),
+                row(MOVE_ANOTHER, GameAction.MANAGE_SIDES, OWNER, PICKUP, CANCELLED, REFUSED),
+                row(MOVE_ANOTHER, GameAction.MANAGE_SIDES, OWNER, LEAGUE, FORFEITED, REFUSED),
+                row(MOVE_ANOTHER, GameAction.MANAGE_SIDES, OWNER, ARCHIVED_LEAGUE, SCHEDULED, REFUSED));
     }
 
     private static Stream<Row> leaving() {
@@ -989,6 +1007,9 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 Account member = account("match-group-member");
                 groups.addMember(groupId, member.tester(), member.id());
                 people.put(GROUP_MEMBER, member);
+                Account player = account("match-group-player");
+                groups.addMember(groupId, player.tester(), player.id());
+                people.put(GROUP_PLAYER, player);
                 String gameId =
                         switch (place) {
                             case PLANNED_IN_A_GROUP, ARCHIVED_PLANNED_IN_A_GROUP ->
@@ -1032,6 +1053,9 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
         people.put(EDITOR, editor);
         if (!people.containsKey(row.person())) {
             people.put(row.person(), arrived(row.person(), gameId, people));
+        }
+        if (row.person() == GROUP_PLAYER) {
+            change(owner, addTo(teamOf(gameId), people.get(GROUP_PLAYER)));
         }
         switch (row.mutation()) {
             case SAVE_ANOTHERS_STATS, SAVE_OWN_AND_ANOTHERS_STATS, TAKE_ANOTHER_OFF, MOVE_ANOTHER ->
@@ -1083,7 +1107,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 change(owner, ADD_EDITOR.formatted(gameId, arrived.id()));
                 block(people.get(EDITOR), arrived);
             }
-            case OWNER, EDITOR, LEAGUE_ADMIN, LEAGUE_MEMBER, GROUP_ADMIN, GROUP_MEMBER ->
+            case OWNER, EDITOR, LEAGUE_ADMIN, LEAGUE_MEMBER, GROUP_ADMIN, GROUP_MEMBER, GROUP_PLAYER ->
                 throw new IllegalStateException(person + " belongs to the place");
         }
         return arrived;

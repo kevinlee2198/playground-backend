@@ -88,6 +88,7 @@ Derived roles are computed per-request based on the relationship between the aut
 | `game_editor`           | The user has a `GameMember` record with role `EDITOR` for the game (`principal.id in game_editor_ids`) |
 | `game_organizer`        | The game's owner or an editor, where that lets them run it: the game belongs to nothing, or to a group they are a member of. Never in a league ([Who runs a game](#who-runs-a-game)) |
 | `game_participant`      | The user plays in the game (`principal.id in game_participant_ids`)                                    |
+| `game_group_player`     | The user plays in the game and is a member of the group it belongs to                                  |
 | `game_place_holder`     | The user has a place in the game, whatever they answered; whoever was invited has one (`principal.id in game_place_user_ids`) |
 | `game_side_captain`     | The user captains the league team this side was made from (`side_league_team_id in principal.captainOfLeagueTeamIds`) |
 | `game_side_player`      | The user is on the league team this side was made from (`side_league_team_id in principal.playsForLeagueTeamIds`) |
@@ -147,7 +148,9 @@ What a game belongs to decides who runs it:
 | A group | The group's admins; its owner and its editors while they are members of the group |
 | A season of a league | The league's admins, those of its organization included. Its owner and its editors have no say in it |
 
-In this document "admin" is an admin of the game's league or group, and "owner" and "editor" are an owner and an editor who run the game by this table. Only for reading a game, its answers and its whole place does being its owner or editor count wherever the game belongs. A captain looks after their own team's side of a league game, see [Athletes](#athletes).
+In this document "admin" is an admin of the game's league or group, and "owner" and "editor" are an owner and an editor who run the game by this table. Only for reading a game and its whole place does being its owner or editor count wherever the game belongs. A captain looks after their own team's side of a league game, see [Athletes](#athletes).
+
+**A member of the group who plays in its game** does not run it, but keeps the evening going when nobody who runs it is there: they start and end the game, make its teams and place the people who play already (`MANAGE_SIDES`), and enter the score ([Scores](#scores)). They add nobody, take nobody off, remove no team, and do not move, cancel or delete the game. Once the game is finalized they no longer change the teams. Somebody of the group who does not play, and somebody who plays without being in the group, has none of these rights, except that whoever plays enters the score.
 
 A **scorekeeper** of the league does not run its games. In each of them they start and end it, enter anyone's statistics ([Sport-Specific Statistics](#sport-specific-statistics)), enter its score while it is played, and send and confirm its result ([League Game Results](#league-game-results)). They change, move, cancel, delete, forfeit and reopen nothing, and invite nobody. A scorekeeper on the roster of one of the teams, or in the line-up of the game, is a player of that team when it comes to the result.
 
@@ -167,15 +170,14 @@ Every check about a game sends `game_belongs_to` (`NOTHING`, `GROUP` or `SEASON`
 | Move into a group       | Game owner who is a member of the group (3) | `updateGame` with `groupId` |
 | Take out of its group   | The group's admins, while the game has an owner | `updateGame` with `groupId: null` |
 | Save the score          | Game owner, editor or admin | `saveGameScore`          |
-| Start                   | Game owner, editor or admin, a scorekeeper of its league | `startGame` |
-| End                     | Game owner, editor or admin, a scorekeeper of its league | `endGame`   |
+| Start, end              | Game owner, editor or admin, a member of its group who plays in it, a scorekeeper of its league | `startGame`, `endGame` |
 | Cancel                  | Game owner, editor or admin | `cancelGame`             |
-| Delete                  | Game owner or admin         | `deleteGame`             |
-| Add editor              | Game owner (1)              | `addGameEditor`          |
-| Remove editor           | Game owner (1)              | `removeGameEditor`       |
-| Transfer ownership      | Game owner (1)              | `transferGameOwnership`  |
+| Delete                  | Game owner or admin; nobody when a weekly series made the game | `deleteGame` |
+| Add editor              | Game owner, an admin of its group (1) | `addGameEditor` |
+| Remove editor           | Game owner, an admin of its group (1) | `removeGameEditor` |
+| Transfer ownership      | Game owner, an admin of its group (1) | `transferGameOwnership` |
 
-(1) While nobody owns a group's game, an admin of the group. Nobody in a league's game.
+(1) Nobody in a league's game.
 
 (2) Nobody while the league is `UNLISTED`: its games are private then.
 
@@ -199,9 +201,9 @@ When each operation is possible is in the table of actions below.
 | `UPDATE` | Owner, editor or admin; the game is not cancelled or forfeited | `updateGame` |
 | `SET_VISIBILITY` | Owner or editor of a game that belongs to nothing; an admin; the game is not cancelled or forfeited, and its league is not `UNLISTED` | `updateGame` with `visibility`, together with `UPDATE` |
 | `CHANGE_GROUP` | The owner of a game that belongs to nothing, to move it into a group; an admin of the game's group, to take it out, while the game has an owner. The game is not cancelled or forfeited and was not made by a weekly series. `false` in a league. Moving in also needs `Group.can(ADD_GAME)`, see [Games of a group](#games-of-a-group) | `updateGame` with `groupId`, together with `UPDATE` |
-| `DELETE` | Owner or admin; any status, but not a league's game once its result is final or it was forfeited | `deleteGame` |
-| `START` | Owner, editor or admin, or a scorekeeper of its league; the game is `SCHEDULED` | `startGame` |
-| `END` | Owner, editor or admin, or a scorekeeper of its league; the game is `IN_PROGRESS` | `endGame` |
+| `DELETE` | Owner or admin; any status, but not a game made by a weekly series, which is cancelled instead, nor a league's game once its result is final or it was forfeited | `deleteGame` |
+| `START` | Owner, editor or admin, a member of its group who plays in it, or a scorekeeper of its league; the game is `SCHEDULED` | `startGame` |
+| `END` | Whoever may `START`; the game is `IN_PROGRESS` | `endGame` |
 | `CANCEL` | Whoever may `UPDATE`, by the same policy action; the game is `SCHEDULED` | `cancelGame` |
 | `RESUME` | Whoever may `UPDATE`, by the same policy action; the game is `CANCELLED` and its start is ahead | `resumeGame` |
 | `FINALIZE_RESULTS` | Owner, editor or admin; the game is `COMPLETE`, was not logged after it was played and its result is not confirmed yet. `false` in a league | `finalizeGameResults` |
@@ -216,10 +218,11 @@ When each operation is possible is in the table of actions below.
 | `REOPEN_RESULT` | An admin of the league; a score waits or is confirmed, or the game was forfeited | `reopenGameResult` |
 | `FORFEIT` | An admin of the league; no result is confirmed, and the game is not cancelled or forfeited. Also before the start | `forfeitGame` |
 | `REPORT_CANNOT_PLAY` | The captain of either team, an admin only when they are one; the game is still ahead and not cancelled. `false` in a game of no league. See [Reporting an Issue with a Game](#reporting-an-issue-with-a-game) | `reportGameIssue` with `TEAM_CANNOT_PLAY` |
-| `MANAGE_EDITORS` | Owner, or an admin of the game's group while nobody owns the game; any status. `false` in a league | `addGameEditor`, `removeGameEditor`, `transferGameOwnership` |
+| `MANAGE_EDITORS` | Owner, or an admin of the game's group; any status. `false` in a league | `addGameEditor`, `removeGameEditor`, `transferGameOwnership` |
 | `INVITE` | Owner, editor or admin of its group; not a league game; the game is `SCHEDULED` or `IN_PROGRESS` | `sendGameInvitations`, `withdrawGameInvitations` |
-| `ADD_PARTICIPANTS` | Owner, editor or admin; the game is not cancelled or forfeited. Stays `true` when the game is full | `addAthlete`, `moveAthlete` and `removeAthletes`, for other people and guests; `removeSide` |
-| `ADD_TEAM` | As `ADD_PARTICIPANTS`, and the game has room for another team. `false` on a singles game | `addSide` |
+| `ADD_PARTICIPANTS` | Owner, editor or admin; the game is not cancelled or forfeited. Stays `true` when the game is full | `addAthlete` and `removeAthletes`, for other people and guests; `addSide` with somebody who does not play yet; `removeSide` |
+| `MANAGE_SIDES` | Owner, editor or admin, and a member of its group who plays in it, for the latter until the game is finalized; the game is not cancelled or forfeited. `false` on a singles game | `moveAthlete`, for other people and guests |
+| `ADD_TEAM` | As `MANAGE_SIDES`, and the game has room for another team | `addSide` |
 | `ENTER_STATS` | Whoever may save statistics for anyone in the game, see [Sport-Specific Statistics](#sport-specific-statistics) | The `save…Stats` mutations |
 | `ENTER_OWN_STATS` | The viewer plays on a side and may save their own statistics, see the same section | The `save…Stats` mutations, own row |
 | `ENTER_STATS` on `GameAthlete` | The athlete plays on a side, and the viewer may save this athlete's statistics, see the same section | The `save…Stats` mutations, this athlete's row |
@@ -309,11 +312,11 @@ games(filter: { organizedByMe: true }) { ... }
 
 | Mutation                       | Who Can Call | Success Response                               | Error Response |
 | ------------------------------ | ------------ | ---------------------------------------------- | -------------- |
-| `addGameEditor(input)`         | Owner only   | `AddGameEditorResponse { gameMember }`         | `RefusedError` |
-| `removeGameEditor(input)`      | Owner only   | `RemoveGameEditorResponse { id }`              | `RefusedError` |
-| `transferGameOwnership(input)` | Owner only   | `TransferGameOwnershipResponse { gameMember }` | `RefusedError` |
+| `addGameEditor(input)`         | The owner, and the admins of the game's group | `AddGameEditorResponse { gameMember }`         | `RefusedError` |
+| `removeGameEditor(input)`      | The owner, and the admins of the game's group | `RemoveGameEditorResponse { id }`              | `RefusedError` |
+| `transferGameOwnership(input)` | The owner, and the admins of the game's group | `TransferGameOwnershipResponse { gameMember }` | `RefusedError` |
 
-While nobody owns a game of a group, the group's admins may call all three. In a league's game nobody may: its admins run it, and an editor would have no say in it.
+In a league's game nobody may: its admins run it, and an editor would have no say in it.
 
 **Transfer behavior:** The current owner, if there is one, becomes an EDITOR, and the target user becomes the new OWNER. If the target was already an EDITOR, they are promoted. If they had no role, a new OWNER membership is created.
 
@@ -347,14 +350,14 @@ The game owner is the user whose `GameMember` record has role `OWNER`. A game ma
 
 ## Game Participants
 
-A game has sides, `Game.sides`, and each side has athletes, `GameSide.athletes`. In a team game a side is a team; in a singles game it is one athlete. One policy file, `cerbos/policies/game_side.yaml`, holds the rules for both. `create` and `delete` make and remove a whole side, and only the owner, editors and admins may do that. `add_user` and `remove_user` put a person on a side and take one off. The person concerned is the target: whoever is the target themselves joins or leaves, and to leave they must also be on the side. A guest has no account and so no target. The owner, editors and admins add and remove any guest; whoever plays may bring guests of their own (`bring_guest` in `cerbos/policies/game.yaml`), see [Guests](#guests). The captain of a league team has `add_user` and `remove_user` on the side made from that team, and only there. When somebody left a singles game that was logged after it was played, their empty side stays, and removing it is `delete`.
+A game has sides, `Game.sides`, and each side has athletes, `GameSide.athletes`. In a team game a side is a team; in a singles game it is one athlete. One policy file, `cerbos/policies/game_side.yaml`, holds the rules for both. `create` is the right to add anybody to the game and `delete` removes a whole side; only the owner, editors and admins have them. Making a team and moving people between teams asks `manage_sides` in `cerbos/policies/game.yaml` instead, which a member of the group who plays has too. `add_user` and `remove_user` put a person on a side and take one off. The person concerned is the target: whoever is the target themselves joins or leaves, and to leave they must also be on the side. A guest has no account and so no target. The owner, editors and admins add and remove any guest; whoever plays may bring guests of their own (`bring_guest` in `cerbos/policies/game.yaml`), see [Guests](#guests). The captain of a league team has `add_user` and `remove_user` on the side made from that team, and only there. When somebody left a singles game that was logged after it was played, their empty side stays, and removing it is `delete`.
 
 ### Sides
 
 | Operation | Who Can Do It               | Condition                                                              | GraphQL      |
 | --------- | --------------------------- | ---------------------------------------------------------------------- | ------------ |
 | Read      | Whoever may read the game   |                                                                        | `Game.sides` |
-| Add       | Game owner, editor or admin | A team game, not cancelled or forfeited, with room for another team    | `addSide`    |
+| Add       | Game owner, editor or admin; a member of the game's group who plays in it, with nobody on it but people who play already | A team game, not cancelled or forfeited, with room for another team; for the member also not finalized | `addSide`    |
 | Remove    | Game owner, editor or admin | Game is not forfeited                                                  | `removeSide` |
 
 Nobody can add or remove a side, or add, move or remove an athlete, when the game's league or group is archived. Who may save the score is described under [Scores](#scores).
@@ -372,7 +375,7 @@ Nobody can add or remove a side, or add, move or remove an athlete, when the gam
 | Add oneself                     | Whoever has a place, also one who was invited or can't come | The game has begun; its visibility is `PROTECTED`, `LINK` or `PRIVATE`; not a league game; there is room | `addAthlete` |
 | Bring a guest                   | Whoever plays in the game   | Not a league game; it is still ahead; at most two each; a place is free and nobody waits | `addAthlete` |
 | Put in somebody of a side who has not answered | The captain of the side's league team, or an organizer | The game is still ahead | `addAthlete` |
-| Move anybody, guests included   | Game owner, editor or admin | A team game, not cancelled or forfeited; also into a full team         | `moveAthlete`    |
+| Move anybody, guests included   | Game owner, editor or admin, a member of the game's group who plays in it | A team game, not cancelled or forfeited, for the member also not finalized; also into a full team | `moveAthlete`    |
 | Move oneself                    | The athlete themselves      | A team game, and they may add themselves to the other team             | `moveAthlete`    |
 | Remove anybody, guests included | Game owner, editor or admin | Any status                                                             | `removeAthletes` |
 | Remove oneself                  | The athlete themselves      | Game is not finalized; a league game has not begun, or is cancelled    | `removeAthletes` |
@@ -387,7 +390,7 @@ A league game has begun when its start time has passed, or when it was started, 
 
 `removeAthletes` removes everybody it is given or nobody. A place that is not in the game already counts as removed for somebody who may remove others, and the answer does not say whether it is gone or in another game. Statistics belong to the place: when it goes, they go with it, however it goes, in every game, and somebody who is added again starts without any. Whoever keeps their place with the answer `OUT` ([Answers](#answers)) keeps what was saved for it.
 
-`moveAthlete` keeps the athlete's place and what is saved for it. An organizer may move somebody into a full team, so that two partners can change places in two steps. Nobody counts as having left or been added: a move in a game that was logged after it was played leaves no note, sends no notice and does not touch the link to a profile. An athlete who is on the team already counts as moved. A place or a team of another game is refused like one that does not exist.
+`moveAthlete` keeps the athlete's place and what is saved for it. Whoever has `MANAGE_SIDES` may move somebody into a full team, so that two partners can change places in two steps. Nobody counts as having left or been added: a move in a game that was logged after it was played leaves no note, sends no notice and does not touch the link to a profile. An athlete who is on the team already counts as moved. A place or a team of another game is refused like one that does not exist.
 
 **Joining a game yourself** is possible from its start on. Until then a person who is not in the game answers it ([Answers](#answers)), also an owner, editor or admin; `addAthlete` and `addSide` refuse them for themselves. Only in a league game may the admins add themselves before the start too, because without a place they cannot answer it. From the start on it follows the rule of `GameAction.JOIN` in singles and of `GameSideAction.JOIN` for a team: besides the visibility, the game is not finalized, cancelled or forfeited and was not logged after it was played, the team or the singles game has room, and no block stands between you and one of its organizers, unless you are a member of the game's group. From the moment a place of the game's own closes to everyone else ([The place after a game](#visibility-based-access)), and at the same moment for a game at a venue, only the people involved can still add themselves; the organizers can add anybody else. Being on that team already counts as success. Whoever is on another team of the game changes teams with `moveAthlete`; `addAthlete` refuses them. A refusal never says which of these it was. The owner, editors and admins of the game's league or group add themselves as they add anyone else, whatever blocks there are. A league game's sides are filled by the league: nobody but its admins can put themselves on one, whatever the game's visibility.
 
@@ -406,7 +409,7 @@ Until a game starts, a person answers it with `answerGame`: `IN` or `OUT`. A pla
 | Answer a game without a league | Anybody signed in when it is `PUBLIC`, or `LINK` and they have the link; otherwise the owner, editors, members and admins of its group, and whoever has a place in it, invited people included | `answerGame` |
 | Answer a league game | Whoever has a place in it | `answerGame` |
 | See how many are in and how many wait | Whoever may read the game | `Game.answers`, `GameSide.answers` |
-| See who waits, who can't come, who was invited and who else has not answered, with their numbers | Owner, editors, members and admins of its group, admins of its league | `Game.answers` |
+| See who waits, who can't come, who was invited and who else has not answered, with their numbers | Owner and editors where they run the game, members and admins of its group, admins of its league | `Game.answers` |
 | See who of one side can't come and has not answered, with their numbers | The people of the row above; in a league game also the captain and the players of that side's team | `GameSide.answers`, `GameSide.cannot` |
 | See what an athlete answered | Whoever may read the game; in a league game only the people of the two rows above. One's own answer always | `GameAthlete.answer` |
 
@@ -1276,7 +1279,7 @@ Common error scenarios:
 
 ### Game Operations
 
-An admin of the game's league or group may do what an editor may do here, and may also delete the game. A scorekeeper of the league has "Start/End game" here and "Save statistics" below. The columns "Owner" and "Editor" hold where they run the game ([Who runs a game](#who-runs-a-game)): in a league's game only their rows for viewing hold. The two self-join rows hold from the start of the game on, the two answer rows before it. In a league game the two self-join rows hold only for the admins, and the two answer rows only for participants. The invitation rows do not hold for a league's admins.
+An admin of the game's league or group may do what an editor may do here, and may also delete the game; an admin of its group also has the two rows about editors and ownership. In a group's game a participant who is a member of the group has "Start/End game" too, and makes the teams. A scorekeeper of the league has "Start/End game" here and "Save statistics" below. The columns "Owner" and "Editor" hold where they run the game ([Who runs a game](#who-runs-a-game)): in a league's game only their rows for viewing hold. The two self-join rows hold from the start of the game on, the two answer rows before it. In a league game the two self-join rows hold only for the admins, and the two answer rows only for participants. The invitation rows do not hold for a league's admins.
 
 | Action                                  | Anonymous | Authenticated | Owner | Editor | Participant | Invited, or can't come |
 | --------------------------------------- | --------- | ------------- | ----- | ------ | ----------- | ---------------------- |
