@@ -193,6 +193,19 @@ class ChangingAnEveningIntegrationTest extends AbstractGameRecordingIntegrationT
         }
 
         @Test
+        void aPlannedEveningOnItsOwnDay_changesNothing() {
+            LocalDateTime inTwoDays = LocalDateTime.now(NEW_YORK).plusDays(2);
+            String game = gameAt(inTwoDays);
+            long revision = gameRevision(admin.tester(), game);
+
+            assertThat(mutationTypename(admin, move(inTwoDays.toLocalDate(), game)))
+                    .isEqualTo(MOVED);
+
+            assertThat(gameRevision(admin.tester(), game)).isEqualTo(revision);
+            assertThat(remindersOf(game)).isEmpty();
+        }
+
+        @Test
         void aCancelledGameWhoseScoreWasObjectedTo_isOnAgain() {
             Account red = player("evening-red", reds);
             Account blue = player("evening-blue", blues);

@@ -111,13 +111,13 @@ class GameMover {
         requireNothingRecorded(locked.stream().map(game -> game.game().getId()).collect(Collectors.toSet()));
     }
 
-    void moveToDay(LockedGame locked, Long actorId, LocalDate day) {
+    Movement moveToDay(LockedGame locked, Long actorId, LocalDate day) {
         Game game = locked.game();
         Instant oldStart = game.getStartDate();
         boolean wasComing = gameAnswers.isComing(game);
         LocalTime clockTime =
                 TimeZones.clockTimeOf(oldStart, game.getTimeZone()).toLocalTime();
-        change(
+        Movement movement = change(
                 game,
                 actorId,
                 gameAnswers::isComing,
@@ -126,6 +126,7 @@ class GameMover {
             throw new InputNotAcceptedException();
         }
         catchUpIfComingAgain(locked, oldStart, wasComing);
+        return movement;
     }
 
     Movement moveWithSeries(
