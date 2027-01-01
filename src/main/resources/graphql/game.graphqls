@@ -825,8 +825,9 @@ input GameFilterInput {
   """
   expectsMe: Boolean
   """
-  When true, only games that started in the last 14 days and whose next step is the current viewer's. Sort by START_DATE,
-  DESC, for the newest first. Not a cancelled game, and not one of an archived League or Group.
+  When true, only games that started in the last 14 days and whose next step is the current viewer's, as
+  Game.viewerScoreStep says it. Sort by START_DATE, DESC, for the newest first. Not a cancelled game, and not one of an
+  archived League or Group.
   - In a League, no score was sent, and the viewer is on the roster of one of the teams.
   - In a League, a team sent a score, and the viewer may confirm it as the other team's captain.
   - In a League the viewer runs, a score was disputed, a team sent one that no captain may confirm, or none was sent and

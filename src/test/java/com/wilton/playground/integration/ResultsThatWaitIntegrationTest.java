@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -160,6 +161,57 @@ class ResultsThatWaitIntegrationTest extends AbstractGameRecordingIntegrationTes
             leagues.removeMember(leagueId, person("redsPlayer").id());
 
             assertWaitsFor("adminOfTheReds, redsCaptain, bluesCaptain, bluesPlayer");
+        }
+
+        @Test
+        void theStepSaysWhatToDo_fromSendingTheScoreToDecidingIt() {
+            assertThat(steps())
+                    .isEqualTo(Map.of(
+                            "adminOfTheReds", "ENTER",
+                            "redsCaptain", "SEND",
+                            "redsPlayer", "SEND",
+                            "bluesCaptain", "SEND",
+                            "bluesPlayer", "SEND"));
+
+            change("redsPlayer", report(3, 1));
+            assertThat(steps()).isEqualTo(Map.of("bluesCaptain", "CONFIRM"));
+
+            change("bluesPlayer", report(1, 3));
+            assertThat(steps())
+                    .isEqualTo(Map.of("admin", "DECIDE", "adminOfTheReds", "DECIDE", "redsCaptain", "CONFIRM"));
+        }
+
+        @Test
+        void afterTwoWeeks_theGameStillSaysTheStep_andAVisitorHasNone() {
+            rosters.startIn(gameId, Duration.ofDays(-30));
+
+            assertThat(peopleItWaitsFor()).isEmpty();
+            assertThat(stepOf(person("redsPlayer"), gameId)).isEqualTo("SEND");
+            assertThat(stepOf(new Account(graphQlTester, null), gameId)).isNull();
+        }
+
+        @Test
+        void theStepsOfTwentyGames_costAsManyReadsAsOfOne() {
+            long ofOne = readsOfTheSteps(1);
+            for (int more = 0; more < 19; more++) {
+                aGameThatHasBegun();
+            }
+
+            assertThat(readsOfTheSteps(20)).isEqualTo(ofOne);
+        }
+
+        private long readsOfTheSteps(int expected) {
+            return StatementCounter.preparedStatements(() -> assertThat(person("redsPlayer")
+                                    .tester()
+                                    .document("{ games(input: { expectsMe: true }, first: 20) {"
+                                            + " edges { node { viewerScoreStep } } } }")
+                                    .execute()
+                                    .path("games.edges[*].node.viewerScoreStep")
+                                    .entityList(String.class)
+                                    .get())
+                            .hasSize(expected)
+                            .containsOnly("SEND"))
+                    .count();
         }
 
         @Test
@@ -392,6 +444,41 @@ class ResultsThatWaitIntegrationTest extends AbstractGameRecordingIntegrationTes
             List<String> expected = names.isEmpty() ? List.of() : List.of(names.split(", "));
             assertThat(peopleItWaitsFor()).containsExactlyInAnyOrderElementsOf(expected);
             assertThat(peopleWhoseTurnItIsByWhatCanSays()).containsExactlyInAnyOrderElementsOf(expected);
+            assertThat(steps()).isEqualTo(stepsByWhatCanSays(expected));
+        }
+
+        private Map<String, String> steps() {
+            Map<String, String> steps = new TreeMap<>();
+            people.forEach((name, person) -> {
+                String step = stepOf(person, gameId);
+                if (step != null) {
+                    steps.put(name, step);
+                }
+            });
+            return steps;
+        }
+
+        private Map<String, String> stepsByWhatCanSays(List<String> names) {
+            Map<String, Object> result = resultRow();
+            Map<String, String> steps = new TreeMap<>();
+            for (String name : names) {
+                if (result.get("objected_at") != null && name.startsWith("admin")) {
+                    steps.put(name, "DECIDE");
+                } else if (result.get("reported_at") != null) {
+                    steps.put(name, "CONFIRM");
+                } else {
+                    steps.put(name, can(name, "SETTLE_RESULT") ? "ENTER" : "SEND");
+                }
+            }
+            return steps;
+        }
+
+        private Map<String, Object> resultRow() {
+            return jdbcTemplate
+                    .queryForList("SELECT reported_at, objected_at FROM game_result WHERE id = ?", Long.valueOf(gameId))
+                    .stream()
+                    .findFirst()
+                    .orElse(Map.of());
         }
 
         private List<String> peopleItWaitsFor() {
@@ -401,11 +488,7 @@ class ResultsThatWaitIntegrationTest extends AbstractGameRecordingIntegrationTes
         }
 
         private List<String> peopleWhoseTurnItIsByWhatCanSays() {
-            Map<String, Object> result = jdbcTemplate
-                    .queryForList("SELECT reported_at, objected_at FROM game_result WHERE id = ?", Long.valueOf(gameId))
-                    .stream()
-                    .findFirst()
-                    .orElse(Map.of());
+            Map<String, Object> result = resultRow();
             boolean isSent = result.get("reported_at") != null;
             boolean isDisputed = result.get("objected_at") != null;
             List<String> admins = List.of("admin", "adminOfTheReds");
@@ -531,6 +614,8 @@ class ResultsThatWaitIntegrationTest extends AbstractGameRecordingIntegrationTes
 
             assertThat(waitingFor(organizer)).isEqualTo(isListed ? List.of(gameId) : List.of());
             assertThat(waitingFor(player)).isEmpty();
+            assertThat(stepOf(organizer, gameId)).isEqualTo(isListed ? "ENTER" : null);
+            assertThat(stepOf(player, gameId)).isNull();
             if (isListed) {
                 assertThat(can(organizer, gameId, "UPDATE")).isTrue();
             }
@@ -589,6 +674,11 @@ class ResultsThatWaitIntegrationTest extends AbstractGameRecordingIntegrationTes
         Map<String, Object> game =
                 field(body(person, "{ game(id: %s) { can(action: %s) } }".formatted(gameId, action)), "game");
         return (boolean) game.get("can");
+    }
+
+    private static String stepOf(Account person, String gameId) {
+        return (String) field(body(person, "{ game(id: %s) { viewerScoreStep } }".formatted(gameId)), "game")
+                .get("viewerScoreStep");
     }
 
     private static List<String> waitingFor(Account person) {

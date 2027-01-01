@@ -12,8 +12,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The games {@code g} whose result waits for the person {@code :viewerUserId}. Who on a roster may send or confirm a
- * score repeats the rules {@code report} and {@code confirm} of {@code game_result.yaml}, because
+ * What the score of a game {@code g} waits for from the person {@code :viewerUserId}. Who on a roster may send or
+ * confirm a score repeats the rules {@code report} and {@code confirm} of {@code game_result.yaml}, because
  * {@code SqlQueryPlanAdapter} does not translate their {@code exists} over the teams.
  * {@code ResultsThatWaitIntegrationTest} compares the two.
  */
@@ -23,10 +23,9 @@ final class ResultsThatWait {
 
     private static final String LATELY = GameQueryBuilder.PLAYED_AT + " >= :resultsSince";
 
-    private static final String BEGUN_LATELY =
-            "g.game_status IN ('SCHEDULED', 'IN_PROGRESS', 'COMPLETE') AND NOT (" + ComingGames.SQL + ") AND " + LATELY;
-
     private static final String PLAYED_LATELY = "SELECT g.id FROM game g WHERE " + LATELY;
+
+    private static final String BEGUN = "g.game_status <> 'CANCELLED' AND NOT (" + ComingGames.SQL + ")";
 
     private static final String NOT_ARCHIVED =
             "NOT EXISTS (SELECT 1 FROM community c WHERE c.archived_at IS NOT NULL AND (c.id = g.group_id"
@@ -37,31 +36,46 @@ final class ResultsThatWait {
             + " JOIN person p ON p.id = tp.person_id"
             + " WHERE tp.ended_at IS NULL AND p.user_id IS NOT NULL)";
 
-    private static final String VIEWER = " AND m.user_id = :viewerUserId";
-
-    private static final String VIEWER_IS_ON_A_ROSTER = onARosterOfTheGame(VIEWER);
-
-    private static final String NO_PLAYER_MAY_SEND = "NOT " + onARosterOfTheGame("");
+    private static final String IS_THE_VIEWER = " AND m.user_id = :viewerUserId";
 
     private static final String MAY_CONFIRM = " AND m.captain AND m.user_id IS DISTINCT FROM r.reported_by_id"
             + " AND NOT EXISTS (SELECT 1 FROM game_side rs JOIN " + ROSTERS + " o ON o.team_id = rs.league_team_id"
             + " WHERE rs.id = r.reported_side_id AND o.user_id = m.user_id)";
 
-    private static final String VIEWER_MAY_CONFIRM_AS_A_CAPTAIN = onARosterOfTheGame(VIEWER + MAY_CONFIRM);
+    private static final String VIEWER_MAY_SEND = somebodyOnARoster(IS_THE_VIEWER);
 
-    private static final String NO_CAPTAIN_MAY_CONFIRM = "NOT " + onARosterOfTheGame(MAY_CONFIRM);
+    private static final String A_PLAYER_MAY_SEND = somebodyOnARoster("");
 
-    private static final String NOTHING_SENT = "NOT EXISTS (SELECT 1 FROM game_result r WHERE r.id = g.id"
-            + " AND (r.reported_at IS NOT NULL OR r.confirmed_at IS NOT NULL))";
+    private static final String VIEWER_MAY_CONFIRM = somebodyOnARoster(IS_THE_VIEWER + MAY_CONFIRM);
+
+    private static final String A_CAPTAIN_MAY_CONFIRM = somebodyOnARoster(MAY_CONFIRM);
 
     private ResultsThatWait() {}
 
     static SqlFragment forTheViewer(SqlFragment runByThem, CommunityAccess runs, Set<Long> teamIds, Instant now) {
-        SqlFragment waits = waitsForTheViewer(runByThem, now);
+        SqlFragment step = stepOfTheViewer(runByThem, now);
         SqlFragment theirs = gamesOf(runs, teamIds);
-        Map<String, Object> parameters = new HashMap<>(waits.parameters());
+        Map<String, Object> parameters = new HashMap<>(step.parameters());
         parameters.putAll(theirs.parameters());
-        return new SqlFragment("g.id IN (" + theirs.sql() + ") AND " + waits.sql(), parameters);
+        parameters.put("resultsSince", now.minus(REMINDED_FOR));
+        return new SqlFragment(
+                "g.id IN (" + theirs.sql() + ") AND " + LATELY + " AND " + step.sql() + " IS NOT NULL", parameters);
+    }
+
+    static SqlFragment stepOfTheViewer(SqlFragment runByThem, Instant now) {
+        String step = "(SELECT CASE"
+                + " WHEN g.season_id IS NULL THEN CASE WHEN g.game_status <> 'COMPLETE' AND v.runs THEN 'ENTER' END"
+                + " WHEN r.confirmed_at IS NOT NULL THEN NULL"
+                + " WHEN r.objected_at IS NOT NULL AND v.runs THEN 'DECIDE'"
+                + " WHEN r.reported_at IS NOT NULL THEN CASE WHEN " + VIEWER_MAY_CONFIRM
+                + " OR v.runs AND NOT " + A_CAPTAIN_MAY_CONFIRM + " THEN 'CONFIRM' END"
+                + " WHEN " + VIEWER_MAY_SEND + " THEN CASE WHEN v.runs THEN 'ENTER' ELSE 'SEND' END"
+                + " WHEN v.runs AND NOT " + A_PLAYER_MAY_SEND + " THEN 'ENTER' END"
+                + " FROM (SELECT (" + runByThem.sql() + ") AS runs) v LEFT JOIN game_result r ON r.id = g.id"
+                + " WHERE " + BEGUN + " AND " + NOT_ARCHIVED + ")";
+        Map<String, Object> parameters = new HashMap<>(runByThem.parameters());
+        parameters.put("now", now);
+        return new SqlFragment(step, parameters);
     }
 
     // Changes no answer: without it PostgreSQL asks the rest of every game of the last two weeks, whoever plays in it.
@@ -85,26 +99,7 @@ final class ResultsThatWait {
         return new SqlFragment(String.join(" UNION ALL ", games), parameters);
     }
 
-    private static SqlFragment waitsForTheViewer(SqlFragment runByThem, Instant now) {
-        String runs = "(" + runByThem.sql() + ")";
-        String elsewhere = "g.season_id IS NULL AND g.game_status <> 'COMPLETE' AND " + runs;
-        String toSend =
-                NOTHING_SENT + " AND (" + VIEWER_IS_ON_A_ROSTER + " OR " + runs + " AND " + NO_PLAYER_MAY_SEND + ")";
-        String toConfirm = "r.reported_at IS NOT NULL AND (" + VIEWER_MAY_CONFIRM_AS_A_CAPTAIN + " OR " + runs + " AND "
-                + NO_CAPTAIN_MAY_CONFIRM + ")";
-        String toSettle = "r.objected_at IS NOT NULL AND " + runs;
-        String toConfirmOrSettle = "EXISTS (SELECT 1 FROM game_result r WHERE r.id = g.id AND r.confirmed_at IS NULL"
-                + " AND (" + toConfirm + " OR " + toSettle + "))";
-        Map<String, Object> parameters = new HashMap<>(runByThem.parameters());
-        parameters.put("now", now);
-        parameters.put("resultsSince", now.minus(REMINDED_FOR));
-        return new SqlFragment(
-                "(" + BEGUN_LATELY + " AND " + NOT_ARCHIVED + " AND (" + elsewhere + " OR g.season_id IS NOT NULL AND ("
-                        + toSend + " OR " + toConfirmOrSettle + ")))",
-                parameters);
-    }
-
-    private static String onARosterOfTheGame(String condition) {
+    private static String somebodyOnARoster(String condition) {
         return "EXISTS (SELECT 1 FROM game_side s JOIN " + ROSTERS + " m ON m.team_id = s.league_team_id"
                 + " WHERE s.game_id = g.id" + condition + ")";
     }

@@ -1155,7 +1155,7 @@ An invitation is a place in the game without an answer, which keeps who asked (`
 | `notAnsweredByMe: true` | Games still ahead that wait for the viewer's answer: they were invited, or are in the game's group  |
 | `myGames: true`         | Games the viewer runs or has a place in, without those where they said `OUT`                        |
 | `expectsMe: true`       | The viewer's next games: they play, wait for a place, or are asked; never one they only run. A game leaves a day after its start, a cancelled one at the end of its day |
-| `resultWaitsForMe: true` | Games of the last 14 days whose next step is the viewer's: to send a league game's score, to confirm it as the other captain, to settle it as the league's admin after an objection or where no captain may confirm it, to send it as the league's admin where nobody on either roster has an account, or to end a game they run. It is narrower than what `can` allows: a scorekeeper, and an admin while a player can still send or a captain can still confirm, get no line |
+| `resultWaitsForMe: true` | Games of the last 14 days whose next step is the viewer's: to send a league game's score, to confirm it as the other captain, to settle it as the league's admin after an objection or where no captain may confirm it, to send it as the league's admin where nobody on either roster has an account, or to end a game they run. It is narrower than what `can` allows: a scorekeeper, and an admin while a player can still send or a captain can still confirm, get no line. `Game.viewerScoreStep` says which step it is, by the same rule and also for an older game |
 
 ---
 
