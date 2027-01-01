@@ -249,6 +249,18 @@ class PublishScheduleIntegrationTest extends AbstractFollowIntegrationTest {
         }
 
         @Test
+        void aGameStartedBeforeItsTime_stays() {
+            String playing = leagues.scheduleGame(season, reds, blues, "PUBLIC");
+            MemberTestFixtures.does(admin.tester(), "startGame(input: { id: %s })".formatted(playing));
+            leagues.scheduleGame(season, blues, reds, "PUBLIC");
+
+            assertThat(answer(admin, takeBack(null))).isEqualTo(TAKEN_BACK);
+
+            assertThat(jdbcTemplate.queryForList("SELECT id FROM game", String.class))
+                    .containsExactly(playing);
+        }
+
+        @Test
         void aGameDecidedMeanwhile_stays() throws Exception {
             String game = leagues.scheduleGame(season, reds, blues, "PUBLIC");
             String winner = leagues.sideId(game, "Reds");
