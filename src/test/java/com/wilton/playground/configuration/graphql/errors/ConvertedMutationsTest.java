@@ -43,6 +43,7 @@ class ConvertedMutationsTest extends AbstractIntegrationTest {
             "createGroupChat", A_REPEAT_GETS_THE_FIRST_ANSWER,
             "createLeague", A_REPEAT_GETS_THE_FIRST_ANSWER,
             "createGroup", A_REPEAT_GETS_THE_FIRST_ANSWER,
+            "createGameSeries", A_REPEAT_GETS_THE_FIRST_ANSWER,
             "createOrganization", A_REPEAT_GETS_THE_FIRST_ANSWER,
             "createSeason", A_REPEAT_GETS_THE_FIRST_ANSWER,
             "sendChatMessage", A_REPEAT_GETS_THE_FIRST_ANSWER);

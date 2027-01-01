@@ -11,7 +11,6 @@ import com.wilton.playground.common.api.geo.dto.PlaceGraphQLDto;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.domain.geo.PlaceDetails;
-import com.wilton.playground.common.exception.InputNotAcceptedException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.SportType;
@@ -37,12 +36,6 @@ import com.wilton.playground.league.casual.service.GameSeriesService;
 import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
 import com.wilton.playground.league.casual.service.dto.UpdateGameSeriesRequest;
-import com.wilton.playground.league.exception.DateHasItsGameException;
-import com.wilton.playground.league.exception.GameSeriesEndedException;
-import com.wilton.playground.league.exception.GameSeriesNotFoundException;
-import com.wilton.playground.league.exception.GroupArchivedException;
-import com.wilton.playground.league.exception.GroupNotFoundException;
-import com.wilton.playground.league.exception.InsufficientGroupRoleException;
 import com.wilton.playground.league.shared.service.MembershipService;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.user.service.PlaygroundUserService;
@@ -58,8 +51,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
@@ -177,11 +168,6 @@ class GameSeriesControllerGraphQlTest extends AbstractGraphQlTest {
         assertAccepted(CREATE + ", everyWeeks: 2 })");
     }
 
-    @Test
-    void aSeriesWithoutADay_isABadRequest() {
-        assertBadRequest(CREATE.replace("[TUESDAY]", "[]") + " })");
-    }
-
     private void assertBadRequest(String call) {
         graphQlTester
                 .document("mutation { %s { __typename } }".formatted(call))
@@ -198,15 +184,6 @@ class GameSeriesControllerGraphQlTest extends AbstractGraphQlTest {
                 .execute()
                 .errors()
                 .verify();
-    }
-
-    private void assertAnswer(String call, String expectedTypename) {
-        graphQlTester
-                .document("mutation { %s { __typename } }".formatted(call))
-                .execute()
-                .path(call.substring(0, call.indexOf('(')) + ".__typename")
-                .entity(String.class)
-                .isEqualTo(expectedTypename);
     }
 
     @Nested
@@ -245,23 +222,6 @@ class GameSeriesControllerGraphQlTest extends AbstractGraphQlTest {
             assertThat(request.getValue().firstDay()).isEqualTo(LocalDate.of(2026, 4, 21));
             assertThat(request.getValue().startTime()).isEqualTo(LocalTime.of(19, 0));
         }
-
-        private static List<Arguments> refusals() {
-            return List.of(
-                    Arguments.of(new GroupNotFoundException(GROUP_ID), "GroupNotFoundError"),
-                    Arguments.of(
-                            new InsufficientGroupRoleException(GROUP_ID, "GROUP_ADMIN"), "InsufficientGroupRoleError"),
-                    Arguments.of(new GroupArchivedException(GROUP_ID), "GroupArchivedError"),
-                    Arguments.of(new InputNotAcceptedException(), "InputError"));
-        }
-
-        @ParameterizedTest
-        @MethodSource("refusals")
-        void aRefusal_isItsOwnAnswer(RuntimeException thrown, String expectedTypename) {
-            when(gameSeriesService.createGameSeries(any(), any())).thenThrow(thrown);
-
-            assertAnswer(CREATE + " })", expectedTypename);
-        }
     }
 
     @Nested
@@ -269,39 +229,23 @@ class GameSeriesControllerGraphQlTest extends AbstractGraphQlTest {
 
         private static final String END = "endGameSeries(seriesId: 300, lastDay: \"2026-05-05\")";
         private static final String SKIP = "addGameSeriesSkipDate(input: { seriesId: 300, date: \"2026-05-05\" })";
-        private static final String UNSKIP = "removeGameSeriesSkipDate(input: { seriesId: 300, date: \"2026-05-05\" })";
 
         @Test
         void update_returnsTheSeries() {
-            assertAnswer(UPDATE + " })", "UpdateGameSeriesResponse");
-        }
-
-        private static List<Arguments> refusals() {
-            return List.of(
-                    Arguments.of(new GameSeriesNotFoundException(SERIES_ID), "GameSeriesNotFoundError"),
-                    Arguments.of(
-                            new InsufficientGroupRoleException(GROUP_ID, "GROUP_ADMIN"), "InsufficientGroupRoleError"),
-                    Arguments.of(new GroupArchivedException(GROUP_ID), "GroupArchivedError"),
-                    Arguments.of(new GameSeriesEndedException(SERIES_ID), "GameSeriesEndedError"));
-        }
-
-        @ParameterizedTest
-        @MethodSource("refusals")
-        void aRefusedUpdateOrEnd_isItsOwnAnswer(RuntimeException thrown, String expectedTypename) {
-            when(gameSeriesService.updateGameSeries(any(), any())).thenThrow(thrown);
-            when(gameSeriesService.endGameSeries(any(), any(), any())).thenThrow(thrown);
-
-            assertAnswer(UPDATE + " })", expectedTypename);
-            assertAnswer(END, expectedTypename);
+            graphQlTester
+                    .document("mutation { %s }) { __typename } }".formatted(UPDATE))
+                    .execute()
+                    .path("updateGameSeries.__typename")
+                    .entity(String.class)
+                    .isEqualTo("UpdateGameSeriesResponse");
         }
 
         @Test
-        void end_setsTheLastDay_andADayThatHasPassedIsInput() {
+        void end_setsTheLastDay() {
             GameSeries ended = series();
             ended.setLastDay(MAY_5);
             when(gameSeriesService.endGameSeries(eq(SERIES_ID), eq(MAY_5), any()))
-                    .thenReturn(ended)
-                    .thenThrow(new InputNotAcceptedException());
+                    .thenReturn(ended);
 
             graphQlTester
                     .document("mutation { %s { ... on EndGameSeriesResponse { series { lastDay } } } }".formatted(END))
@@ -309,7 +253,6 @@ class GameSeriesControllerGraphQlTest extends AbstractGraphQlTest {
                     .path("endGameSeries.series.lastDay")
                     .entity(String.class)
                     .isEqualTo("2026-05-05");
-            assertAnswer(END, "InputError");
         }
 
         @Test
@@ -326,22 +269,6 @@ class GameSeriesControllerGraphQlTest extends AbstractGraphQlTest {
                     .path("addGameSeriesSkipDate.series.skipDates[0]")
                     .entity(String.class)
                     .isEqualTo("2026-05-05");
-        }
-
-        @Test
-        void addSkipDate_onADateThatHasItsGame_isAnError() {
-            when(gameSeriesService.addGameSeriesSkipDate(eq(SERIES_ID), eq(MAY_5), any()))
-                    .thenThrow(new DateHasItsGameException(SERIES_ID, MAY_5));
-
-            assertAnswer(SKIP, "DateHasItsGameError");
-        }
-
-        @Test
-        void removeSkipDate_groupArchived() {
-            when(gameSeriesService.removeGameSeriesSkipDate(eq(SERIES_ID), any(), any()))
-                    .thenThrow(new GroupArchivedException(GROUP_ID));
-
-            assertAnswer(UNSKIP, "GroupArchivedError");
         }
     }
 

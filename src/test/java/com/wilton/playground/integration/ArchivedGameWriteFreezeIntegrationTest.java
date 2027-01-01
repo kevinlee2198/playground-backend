@@ -423,7 +423,7 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void endGameSeries_onALaterDay_archivedGroup_returnsGroupArchivedError_noNewGame() {
+    void endGameSeries_onALaterDay_archivedGroup_isRefused_noNewGame() {
         GroupTestFixtures groups = new GroupTestFixtures(admin);
         String groupId = groups.createGroup("Pickup");
         String seriesId = groups.createSeriesOfOneGame(groupId);
@@ -434,7 +434,7 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
                         admin,
                         "endGameSeries(seriesId: %s, lastDay: \"%s\")".formatted(seriesId, aWeekAfterItsGame),
                         "endGameSeries"))
-                .isEqualTo("GroupArchivedError");
+                .isEqualTo("RefusedError");
         assertThat(jdbcTemplate.queryForList(
                         "select game_status from game where source_series_id = ?",
                         String.class,
@@ -443,7 +443,7 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void createGameSeries_archivedGroup_returnsGroupArchivedError_noSeriesRow() {
+    void createGameSeries_archivedGroup_isRefused_noSeriesRow() {
         Long groupId = Long.parseLong(new GroupTestFixtures(admin).createGroup("Pickup"));
         archiveGroup(groupId);
 
@@ -454,7 +454,7 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
                                 LocalDateTime.parse("2030-01-08T19:00"),
                                 "gameDefaults: { tennis: { format: SINGLES } }"),
                         "createGameSeries"))
-                .isEqualTo("GroupArchivedError");
+                .isEqualTo("RefusedError");
         assertThat(jdbcTemplate.queryForObject(
                         "select count(*) from game_series where group_id = ?", Integer.class, groupId))
                 .isZero();

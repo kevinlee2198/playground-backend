@@ -47,7 +47,9 @@ type GameSeries implements Node {
 
 """What a person may do about a GameSeries."""
 enum GameSeriesAction {
-  """Change it, end it, and end somebody's always in, for the group's administrators."""
+  """
+  Change it, skip a date or take that back, end it, and end somebody's always in, for the group's administrators.
+  """
   UPDATE
   """Say that they are always in, for the group's members."""
   ALWAYS_IN
@@ -179,74 +181,23 @@ type SetAlwaysInResponse {
   series: GameSeries!
 }
 
-"""The series does not exist, or the caller is not a member of its group."""
-type GameSeriesNotFoundError implements Error {
-  message: String!
-  seriesId: ID!
-}
+union CreateGameSeriesResult = CreateGameSeriesResponse | InputError | RefusedError
 
-"""The series' last day has passed."""
-type GameSeriesEndedError implements Error {
-  message: String!
-  seriesId: ID!
-}
+union UpdateGameSeriesResult = UpdateGameSeriesResponse | RefusedError
 
-"""The Group is archived and cannot accept the requested mutation."""
-type GroupArchivedError implements Error {
-  message: String!
-  groupId: ID!
-}
+union EndGameSeriesResult = EndGameSeriesResponse | InputError | RefusedError
 
-"""The date already has a Game: cancel the Game instead of skipping the date."""
-type DateHasItsGameError implements Error {
-  message: String!
-  seriesId: ID!
-  date: Date!
-}
+union AddGameSeriesSkipDateResult = AddGameSeriesSkipDateResponse | InputError | RefusedError
 
-union CreateGameSeriesResult =
-    CreateGameSeriesResponse
-  | GroupNotFoundError
-  | InsufficientGroupRoleError
-  | GroupArchivedError
-  | InputError
-  | RefusedError
-
-union UpdateGameSeriesResult =
-    UpdateGameSeriesResponse
-  | GameSeriesNotFoundError
-  | InsufficientGroupRoleError
-  | GroupArchivedError
-  | GameSeriesEndedError
-  | RefusedError
-
-union EndGameSeriesResult =
-    EndGameSeriesResponse
-  | GameSeriesNotFoundError
-  | InsufficientGroupRoleError
-  | GroupArchivedError
-  | GameSeriesEndedError
-  | InputError
-
-union AddGameSeriesSkipDateResult =
-    AddGameSeriesSkipDateResponse
-  | GameSeriesNotFoundError
-  | InsufficientGroupRoleError
-  | GroupArchivedError
-  | DateHasItsGameError
-
-union RemoveGameSeriesSkipDateResult =
-    RemoveGameSeriesSkipDateResponse
-  | GameSeriesNotFoundError
-  | InsufficientGroupRoleError
-  | GroupArchivedError
+union RemoveGameSeriesSkipDateResult = RemoveGameSeriesSkipDateResponse | RefusedError
 
 union SetAlwaysInResult = SetAlwaysInResponse | RefusedError
 
 extend type Mutation {
   """
   Create a weekly series in a group (group admin only). Its games of the next two weeks are there afterwards.
-  Returns GroupArchivedError once the Group is archived, and InputError for a last day before the first.
+  Refused when the Group is gone or archived, or the caller is no administrator of it. No day chosen and a last day before
+  the first must be fixed.
   """
   createGameSeries(input: CreateGameSeriesInput!): CreateGameSeriesResult!
   """
@@ -257,25 +208,33 @@ extend type Mutation {
   When games get another start, place or court, everybody who is in one, waits or is asked and has not answered, except
   who changed the series, is told of all of them with one GamesChangedNotification; of another start also who said that
   they cannot come.
+  Refused when the series is gone or its last day has passed, its Group is archived, the caller is no administrator of it,
+  the sport is another one, or a court is sent for a series without a place.
   """
   updateGameSeries(input: UpdateGameSeriesInput!): UpdateGameSeriesResult!
   """
-  Set the last day of a series (group admin only), a date in its time zone. Today is allowed, an earlier day returns
-  InputError. A day before firstDay means the series never gets a game. Its coming games after that day are cancelled
-  when somebody is in, waits or is invited; the others are gone. The same day again changes nothing. Until the last day
-  has passed, another one can be set; a cancelled game stays cancelled.
+  Set the last day of a series (group admin only), a date in its time zone. Today is allowed, an earlier day must be
+  fixed. A day before firstDay means the series never gets a game. Its coming games after that day are cancelled
+  when somebody is in, waits or is invited; the others are gone. The same day again changes nothing, also once it has
+  passed. Until the last day has passed, another one can be set; a cancelled game stays cancelled.
   Everybody who is in a cancelled game, waits or is asked and has not answered, except who set the day, is told of all of
   them with one GamesChangedNotification.
+  Refused when the series is gone or its last day has passed, its Group is archived, or the caller is no administrator of
+  it.
   """
   endGameSeries(seriesId: ID!, lastDay: Date!): EndGameSeriesResult!
   """
-  Say that a date gets no game (group admin only). Idempotent. A date that already
-  has its Game cannot be skipped — cancel the Game instead.
+  Say that a coming date of a series gets no game (group admin only). A date that is skipped already changes nothing.
+  Refused when the date has its Game already, which can be cancelled instead (see comingGames), the series is gone or its
+  last day has passed, its Group is archived, or the caller is no administrator of it. A date on which the series has no
+  game to come must be fixed: another day of the week, a week between, after the last day, or passed.
   """
   addGameSeriesSkipDate(input: GameSeriesSkipDateInput!): AddGameSeriesSkipDateResult!
   """
   Let a skipped date have its game again (group admin only). Within the next two weeks the Game is there afterwards.
-  Idempotent.
+  A date that is not skipped changes nothing.
+  Refused when the series is gone or its last day has passed, its Group is archived, or the caller is no administrator of
+  it.
   """
   removeGameSeriesSkipDate(input: GameSeriesSkipDateInput!): RemoveGameSeriesSkipDateResult!
   """
