@@ -18,6 +18,8 @@ import java.util.UUID;
 @Table(name = "season")
 public class Season extends AbstractAuditingEntity<Long> {
 
+    public static final int MAX_NAME_LENGTH = 60;
+
     @Id
     @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "season_seq_gen")
     @SequenceGenerator(name = "season_seq_gen", sequenceName = "season_seq", allocationSize = 50)

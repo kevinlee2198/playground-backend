@@ -95,6 +95,23 @@ abstract class AbstractSeriesIntegrationTest extends AbstractGameRecordingIntegr
         assertThat(mutationTypename(person, answer)).isEqualTo(ANSWERED);
     }
 
+    List<Map<String, Object>> messagesOf(Account person) {
+        awaitEventPublicationsDrained();
+        return person
+                .tester()
+                .document("""
+                        query { notifications(first: 50) { edges { node {
+                          __typename ... on GamesChangedNotification { group { id } games { id } newSeries { id } }
+                        } } } }""")
+                .execute()
+                .path("notifications.edges[*].node")
+                .entityList(MAP)
+                .get()
+                .stream()
+                .filter(node -> "GamesChangedNotification".equals(node.get("__typename")))
+                .toList();
+    }
+
     List<String> whileTheGroupIsBusy(Callable<String> first, Callable<String> second) throws Exception {
         try (GameRowLockGate gate =
                 GameRowLockGate.holdingCommunity(transactionManager, jdbcTemplate, Long.valueOf(groupId))) {

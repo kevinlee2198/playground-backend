@@ -5,6 +5,7 @@ import java.util.List;
 public class GamesChangedNotificationGraphQLDto extends NotificationGraphQLDto {
     private Long groupId;
     private List<Long> gameIds;
+    private Long newSeriesId;
 
     public Long getGroupId() {
         return groupId;
@@ -20,5 +21,13 @@ public class GamesChangedNotificationGraphQLDto extends NotificationGraphQLDto {
 
     public void setGameIds(List<Long> gameIds) {
         this.gameIds = gameIds;
+    }
+
+    public Long getNewSeriesId() {
+        return newSeriesId;
+    }
+
+    public void setNewSeriesId(Long newSeriesId) {
+        this.newSeriesId = newSeriesId;
     }
 }

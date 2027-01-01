@@ -694,9 +694,9 @@ enum GameAction {
   """Add and remove other people, and remove teams. Stays true when the game is full."""
   ADD_PARTICIPANTS
   """
-  Put the people who play already, guests included, on the teams of a team game, with moveAthlete. For who runs the game,
-  and in a Group also for a member who plays in it, until the game is closed for its players. Always false in a singles
-  game.
+  Put the people who play already, the viewer and guests included, on the teams of a team game, with moveAthlete, also on
+  a full one. For who runs the game, and in a Group also for a member who plays in it, until the game is closed for its
+  players. Always false in a singles game.
   """
   MANAGE_SIDES
   """

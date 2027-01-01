@@ -77,8 +77,8 @@ union DeleteDivisionResult = DeleteDivisionResponse | RefusedError
 extend type Mutation {
   """
   Adds a Division to a Season. League admins only.
-  Refused once the League is archived. An empty or too long name, a name that another Division of the Season has, in
-  whatever case, and a 21st Division must be fixed.
+  Refused once the Season is over or the League is archived. An empty or too long name, a name that another Division of
+  the Season has, in whatever case, and a 21st Division must be fixed.
   """
   createDivision(input: CreateDivisionInput!): CreateDivisionResult!
   """

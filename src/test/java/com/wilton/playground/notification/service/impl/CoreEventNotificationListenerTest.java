@@ -120,7 +120,7 @@ class CoreEventNotificationListenerTest {
         void tellsEachPersonOnceOfTheirGames_butNotWhoDidIt() {
             when(peopleOfGames.gameIdsByAccount(Set.of(5L, 6L), Set.of(6L)))
                     .thenReturn(Map.of(2L, List.of(5L, 6L), 9L, List.of(5L)));
-            var event = new GamesChangedEvent(7L, 9L, Set.of(5L, 6L), Set.of(6L));
+            var event = new GamesChangedEvent(7L, 9L, Set.of(5L, 6L), Set.of(6L), null);
 
             listener.onGamesChanged(event);
 
@@ -136,7 +136,7 @@ class CoreEventNotificationListenerTest {
         void withoutAnotherPerson_tellsNobody() {
             when(peopleOfGames.gameIdsByAccount(Set.of(5L), Set.of())).thenReturn(Map.of(9L, List.of(5L)));
 
-            listener.onGamesChanged(new GamesChangedEvent(7L, 9L, Set.of(5L), Set.of()));
+            listener.onGamesChanged(new GamesChangedEvent(7L, 9L, Set.of(5L), Set.of(), null));
 
             verifyNoInteractions(notificationPublisher);
         }

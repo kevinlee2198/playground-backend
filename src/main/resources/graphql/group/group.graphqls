@@ -82,6 +82,7 @@ type GroupConnection implements Connection {
 input CreateGroupInput {
   """Made by the app when the form opens. Sending it again returns the Group that was created the first time."""
   requestId: ID!
+  """1 to 60 characters. Spaces around it are left out."""
   name: String!
   sportType: SportType
   sportSubtype: String
@@ -92,6 +93,7 @@ input CreateGroupInput {
 
 input UpdateGroupInput {
   groupId: ID!
+  """1 to 60 characters. Spaces around it are left out."""
   name: String
   description: String
   timezone: String
@@ -141,7 +143,7 @@ extend type Mutation {
   Create a Group. Atomic: Group row + its chat room + creator's
   `Member(ADMIN)` + creator's `ChatRoomMember(ADMIN)` all committed
   together, or rolled back together. Emits `MembershipChanged`.
-  An empty name and an unknown timezone must be fixed.
+  An empty or too long name and an unknown timezone must be fixed.
   """
   createGroup(input: CreateGroupInput!): CreateGroupResult!
   """
@@ -149,7 +151,8 @@ extend type Mutation {
   edit different fields at once, both changes are kept; of the same field the last one is.
   With a new timezone, the games that have not started of its series without a place on the map keep their clock time in
   that zone, except those that somebody moved to another place or time.
-  Refused once the Group is archived, an empty input included. An empty name and an unknown timezone must be fixed.
+  Refused once the Group is archived, an empty input included. An empty or too long name and an unknown timezone must be
+  fixed.
   """
   updateGroup(input: UpdateGroupInput!): UpdateGroupResult!
   """

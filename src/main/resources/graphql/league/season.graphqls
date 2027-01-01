@@ -80,8 +80,8 @@ enum SeasonAction {
   """
   TAKE_BACK_SCHEDULE
   """
-  Change this Season's name and dates, and add and rename its Divisions, for the same admins. Still true once the Season
-  is over. False once the League is archived.
+  Change this Season's name and dates, and rename its Divisions, for the same admins. Still true once the Season is over.
+  False once the League is archived.
   """
   UPDATE
   """
@@ -89,6 +89,11 @@ enum SeasonAction {
   League is archived.
   """
   ADD_TEAMS
+  """
+  Split this Season into Divisions, or add another one, for the same admins. False once the Season is over or the League
+  is archived.
+  """
+  ADD_DIVISIONS
 }
 
 type StandingRow {
@@ -126,6 +131,7 @@ input CreateSeasonInput {
   """
   requestId: ID!
   leagueId: ID!
+  """1 to 60 characters. Spaces around it are left out."""
   name: String!
   startDate: Date
   endDate: Date
@@ -133,6 +139,7 @@ input CreateSeasonInput {
 
 input UpdateSeasonInput {
   seasonId: ID!
+  """1 to 60 characters. Spaces around it are left out."""
   name: String
   startDate: Date
   endDate: Date
@@ -175,13 +182,13 @@ union DeleteSeasonResult = DeleteSeasonResponse | RefusedError
 extend type Mutation {
   """
   Creates an ACTIVE Season in a League. League admins only.
-  Refused once the League is archived. An empty name and an endDate before the startDate must be fixed.
+  Refused once the League is archived. An empty or too long name and an endDate before the startDate must be fixed.
   """
   createSeason(input: CreateSeasonInput!): CreateSeasonResult!
   """
   Changes a Season's name and dates. League admins only. A field that is left out or null stays as it is. When two
   people edit different fields at once, both changes are kept; of the same field the last one is.
-  Refused once the League is archived. An empty name and an endDate before the startDate must be fixed.
+  Refused once the League is archived. An empty or too long name and an endDate before the startDate must be fixed.
   """
   updateSeason(input: UpdateSeasonInput!): UpdateSeasonResult!
   """

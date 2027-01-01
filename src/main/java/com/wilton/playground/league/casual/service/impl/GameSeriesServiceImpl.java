@@ -250,9 +250,6 @@ class GameSeriesServiceImpl implements GameSeriesService {
                 || (request.lastDay() != null && request.lastDay().isBefore(request.firstDay()))) {
             throw new InputNotAcceptedException();
         }
-        if (request.replaces() != null) {
-            endInGroup(groupId, request.replaces(), principal);
-        }
 
         GameSeries series = new GameSeries();
         series.setRequestId(request.requestId());
@@ -270,17 +267,20 @@ class GameSeriesServiceImpl implements GameSeriesService {
         series.setGameDefaults(request.gameDefaults());
         GameSeries saved = gameSeriesRepository.saveAndFlush(series);
         log.debug("GameSeries {} created in group {}", saved.getId(), groupId);
+        if (request.replaces() != null) {
+            endFor(saved, request.replaces(), principal);
+        }
         seriesGames.makeAhead(saved.getId());
         return saved;
     }
 
-    private void endInGroup(Long groupId, ReplacedGameSeries replaced, PlaygroundPrincipal principal) {
+    private void endFor(GameSeries newSeries, ReplacedGameSeries replaced, PlaygroundPrincipal principal) {
         Long seriesId = replaced.seriesId();
         gameSeriesRepository
                 .findGroupIdById(seriesId)
-                .filter(groupId::equals)
+                .filter(newSeries.getGroupId()::equals)
                 .orElseThrow(() -> new GameSeriesNotFoundException(seriesId));
-        endGameSeries(seriesId, replaced.lastDay(), principal);
+        end(seriesId, replaced.lastDay(), newSeries.getId(), principal);
     }
 
     @Override
@@ -345,6 +345,10 @@ class GameSeriesServiceImpl implements GameSeriesService {
     @Override
     @Transactional
     public GameSeries endGameSeries(Long seriesId, LocalDate lastDay, PlaygroundPrincipal principal) {
+        return end(seriesId, lastDay, null, principal);
+    }
+
+    private GameSeries end(Long seriesId, LocalDate lastDay, Long newSeriesId, PlaygroundPrincipal principal) {
         GameSeries series = seriesAccess.lockInActiveGroup(seriesId, PlaygroundResourceAction.END, principal);
         if (lastDay.equals(series.getLastDay())) {
             return series;
@@ -355,7 +359,7 @@ class GameSeriesServiceImpl implements GameSeriesService {
         }
         series.setLastDay(lastDay);
         GameSeries saved = gameSeriesRepository.save(series);
-        seriesGameCommands.end(seriesId, lastDay, principal.id());
+        seriesGameCommands.end(seriesId, lastDay, newSeriesId, principal.id());
         seriesGames.makeAhead(seriesId);
         return saved;
     }
