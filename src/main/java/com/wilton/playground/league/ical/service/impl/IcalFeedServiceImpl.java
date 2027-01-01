@@ -325,7 +325,12 @@ class IcalFeedServiceImpl implements IcalFeedService {
         }
         String url = webBaseUrl + "/game/" + game.getId();
         boolean cancelled = game.getGameStatus() == GameStatus.CANCELLED;
-        String prefix = cancelled ? "Cancelled: " : forfeited ? "Forfeited: " : "";
+        String prefix = "";
+        if (cancelled) {
+            prefix = "Cancelled: ";
+        } else if (forfeited) {
+            prefix = "Forfeited: ";
+        }
         return new IcalEvent(
                 uid,
                 start,
