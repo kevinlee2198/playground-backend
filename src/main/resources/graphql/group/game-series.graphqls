@@ -47,7 +47,9 @@ type GameSeries implements Node {
 
 """What a person may do about a GameSeries."""
 enum GameSeriesAction {
-  """Change it, end it, and end somebody's always in, for the group's administrators."""
+  """
+  Change it, skip a date or take that back, end it, and end somebody's always in, for the group's administrators.
+  """
   UPDATE
   """Say that they are always in, for the group's members."""
   ALWAYS_IN
