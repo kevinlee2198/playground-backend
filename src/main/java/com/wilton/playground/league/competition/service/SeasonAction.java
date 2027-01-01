@@ -1,5 +1,7 @@
 package com.wilton.playground.league.competition.service;
 
 public enum SeasonAction {
-    DELETE
+    DELETE,
+    PUBLISH_SCHEDULE,
+    TAKE_BACK_SCHEDULE
 }

@@ -2,6 +2,7 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -104,18 +105,15 @@ class ArchivedWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void createScheduledGames_stranger_sameAnswerForArchivedAndActiveUnlistedLeague() {
+    void publishSchedule_stranger_sameAnswerForArchivedAndActiveUnlistedLeague() {
         String orgId = leagues.createOrganization("Metro");
         String archivedLeagueId = leagues.createLeague(orgId, "Old", "UNLISTED");
         String archivedSeasonId = leagues.createSeason(archivedLeagueId);
         String activeSeasonId = leagues.createSeason(leagues.createLeague(orgId, "Hoops", "UNLISTED"));
         done(admin, "archiveLeague(leagueId: %s)".formatted(archivedLeagueId));
 
-        Object archivedAnswer = createScheduledGames(stranger, archivedSeasonId);
-        Object activeAnswer = createScheduledGames(stranger, activeSeasonId);
-
-        assertThat(activeAnswer.toString()).contains("SeasonNotFoundError");
-        assertThat(archivedAnswer).isEqualTo(activeAnswer);
+        assertThat(typename(stranger, publishSchedule(activeSeasonId))).isEqualTo(REFUSED);
+        assertThat(typename(stranger, publishSchedule(archivedSeasonId))).isEqualTo(REFUSED);
     }
 
     private static String createLeague(String orgId) {
@@ -135,20 +133,9 @@ class ArchivedWriteFreezeIntegrationTest extends AbstractIntegrationTest {
                 })""".formatted(seasonId));
     }
 
-    private static Object createScheduledGames(HttpGraphQlTester caller, String seasonId) {
-        return caller.document("""
-                        mutation { createScheduledGames(input: { games: [{
-                          seasonId: "%s", homeTeamId: "1", awayTeamId: "2",
-                          localStart: "2030-01-01T00:00", visibility: PUBLIC
-                        }] }) {
-                          __typename
-                          ... on CreateScheduledGamesBatchResponse { results { rowIndex result { __typename } } }
-                        } }
-                        """.formatted(seasonId))
-                .execute()
-                .path("createScheduledGames")
-                .entity(Object.class)
-                .get();
+    private static String publishSchedule(String seasonId) {
+        return LeagueTestFixtures.publishSchedule(
+                seasonId, "", List.of(LeagueTestFixtures.scheduleRow(1, 2, LocalDateTime.of(2030, 1, 1, 0, 0))));
     }
 
     private static void done(HttpGraphQlTester caller, String call) {

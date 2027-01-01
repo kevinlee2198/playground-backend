@@ -16,6 +16,17 @@ enum DivisionAction {
   archived stands in it, and once the League is archived.
   """
   DELETE
+  """
+  Publish a schedule for this Division, for the admins of its League and of that League's Organization. False while two
+  of its teams have a coming Game against each other, with fewer than two teams, when one person plays alone, and once
+  the League is archived.
+  """
+  PUBLISH_SCHEDULE
+  """
+  Take back this Division's coming Games, for the same people. True while two of its teams have a coming Game against
+  each other. False once the League is archived.
+  """
+  TAKE_BACK_SCHEDULE
 }
 
 extend type Season {

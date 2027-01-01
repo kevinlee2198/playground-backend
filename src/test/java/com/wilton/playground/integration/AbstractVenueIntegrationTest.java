@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.shared.GameVisibility;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,6 +24,7 @@ abstract class AbstractVenueIntegrationTest extends AbstractGameRecordingIntegra
         LOG,
         UPDATE,
         SCHEDULE,
+        PUBLISH_A_SCHEDULE,
         CREATE_SERIES,
         UPDATE_SERIES
     }
@@ -49,6 +52,7 @@ abstract class AbstractVenueIntegrationTest extends AbstractGameRecordingIntegra
                         + ")";
             case UPDATE -> "updateGame(input: { id: " + created("description: \"To move\"") + ", %s })";
             case SCHEDULE -> "createScheduledGame(input: " + scheduledGame() + ")";
+            case PUBLISH_A_SCHEDULE -> aScheduleOfOneGame();
             case CREATE_SERIES -> seriesCall(group());
             case UPDATE_SERIES -> "updateGameSeries(input: { seriesId: " + series(group(), "court: null") + ", %s })";
         };
@@ -59,13 +63,29 @@ abstract class AbstractVenueIntegrationTest extends AbstractGameRecordingIntegra
                 + "T18:00\", timeZone: \"UTC\", sport: " + TENNIS_SINGLES + ", visibility: " + visibility + ", %s })";
     }
 
-    String scheduledGame() {
+    private String scheduledGame() {
         LeagueTestFixtures leagues = new LeagueTestFixtures(owner.tester());
-        String leagueId = leagues.createLeague(leagues.createOrganization("Venue Org"), "Venue League", "PUBLIC");
-        String seasonId = leagues.createSeason(leagueId);
+        String seasonId = season(leagues);
         return "{ seasonId: %s, homeTeamId: %s, awayTeamId: %s, localStart: \"2030-01-08T19:00\", "
                         .formatted(seasonId, leagues.createTeam(seasonId, "Home"), leagues.createTeam(seasonId, "Away"))
                 + "%s }";
+    }
+
+    private String aScheduleOfOneGame() {
+        LeagueTestFixtures leagues = new LeagueTestFixtures(owner.tester());
+        String seasonId = season(leagues);
+        return LeagueTestFixtures.publishSchedule(
+                seasonId,
+                "%s,",
+                List.of(LeagueTestFixtures.scheduleRow(
+                        leagues.createTeam(seasonId, "Home"),
+                        leagues.createTeam(seasonId, "Away"),
+                        LocalDateTime.of(2030, 1, 8, 19, 0))));
+    }
+
+    private static String season(LeagueTestFixtures leagues) {
+        return leagues.createSeason(
+                leagues.createLeague(leagues.createOrganization("Venue Org"), "Venue League", "PUBLIC"));
     }
 
     String group() {

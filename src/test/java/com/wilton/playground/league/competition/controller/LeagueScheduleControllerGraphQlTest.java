@@ -14,23 +14,16 @@ import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.league.competition.service.LeagueScheduleService;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGameRequest;
-import com.wilton.playground.league.competition.service.dto.CreateScheduledGamesServiceResult;
 import com.wilton.playground.league.exception.ArchivedLeagueTeamException;
-import com.wilton.playground.league.exception.BatchCapExceededException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.InvalidScheduleInputException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.LeagueTeamNotFoundException;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
 import java.time.LocalDateTime;
-import java.util.List;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
-import org.springframework.boot.test.system.CapturedOutput;
-import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.core.convert.ConversionService;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @GraphQlTest(LeagueScheduleController.class)
@@ -41,7 +34,6 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
     private static final Long HOME_TEAM_ID = 50L;
     private static final Long AWAY_TEAM_ID = 51L;
     private static final Long GAME_ID = 200L;
-    private static final Long GAME_2_ID = 201L;
 
     @MockitoBean
     private LeagueScheduleService scheduleService;
@@ -308,182 +300,5 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("createScheduledGame.leagueId")
                 .entity(String.class)
                 .isEqualTo("100");
-    }
-
-    @Test
-    void createScheduledGames_batchCapExceeded_returnsBatchCapExceededError() {
-        PlaygroundPrincipal p = TestConstants.principal1();
-        setAuthentication(p);
-        stubNoBlockedUsers(p.id());
-        stubCreateRequestConverter();
-        when(scheduleService.createScheduledGames(any(), any(PlaygroundPrincipal.class)))
-                .thenThrow(new BatchCapExceededException(0, 50));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          createScheduledGames(input: { games: [] }) {
-                            __typename
-                            ... on BatchCapExceededError { message submittedCount maxCount }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("createScheduledGames.__typename")
-                .entity(String.class)
-                .isEqualTo("BatchCapExceededError")
-                .path("createScheduledGames.submittedCount")
-                .entity(Integer.class)
-                .isEqualTo(0)
-                .path("createScheduledGames.maxCount")
-                .entity(Integer.class)
-                .isEqualTo(50);
-    }
-
-    @Test
-    void createScheduledGames_mixedSuccessAndFailure_returnsRowResultsWithTypedVariants() {
-        PlaygroundPrincipal p = TestConstants.principal1();
-        setAuthentication(p);
-        stubNoBlockedUsers(p.id());
-        stubCreateRequestConverter();
-        stubGameConverter(GAME_ID);
-        Game game1 = buildGame(GAME_ID);
-        Game game2 = buildGame(GAME_2_ID);
-        CreateScheduledGamesServiceResult serviceResult = new CreateScheduledGamesServiceResult(List.of(
-                new CreateScheduledGamesServiceResult.Item.Success(0, game1),
-                new CreateScheduledGamesServiceResult.Item.Failure(1, new InvalidScheduleInputException("bad row")),
-                new CreateScheduledGamesServiceResult.Item.Success(2, game2)));
-        when(scheduleService.createScheduledGames(any(), any(PlaygroundPrincipal.class)))
-                .thenReturn(serviceResult);
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          createScheduledGames(input: { games: [
-                            { seasonId: "10", homeTeamId: "50", awayTeamId: "51", localStart: "2026-05-01T18:00" },
-                            { seasonId: "10", homeTeamId: "50", awayTeamId: "51", localStart: "2026-05-02T18:00" },
-                            { seasonId: "10", homeTeamId: "50", awayTeamId: "51", localStart: "2026-05-03T18:00" }
-                          ] }) {
-                            __typename
-                            ... on CreateScheduledGamesBatchResponse {
-                              results {
-                                rowIndex
-                                result { __typename }
-                              }
-                            }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("createScheduledGames.__typename")
-                .entity(String.class)
-                .isEqualTo("CreateScheduledGamesBatchResponse")
-                .path("createScheduledGames.results[0].result.__typename")
-                .entity(String.class)
-                .isEqualTo("CreateScheduledGameResponse")
-                .path("createScheduledGames.results[1].result.__typename")
-                .entity(String.class)
-                .isEqualTo("InvalidScheduleInputError")
-                .path("createScheduledGames.results[2].result.__typename")
-                .entity(String.class)
-                .isEqualTo("CreateScheduledGameResponse");
-    }
-
-    @Test
-    @ExtendWith(OutputCaptureExtension.class)
-    void createScheduledGames_unexpectedRowFailures_returnFixedMessage_notTheExceptionText(CapturedOutput output) {
-        PlaygroundPrincipal p = TestConstants.principal1();
-        setAuthentication(p);
-        stubNoBlockedUsers(p.id());
-        stubCreateRequestConverter();
-        stubGameConverter(GAME_ID);
-        CreateScheduledGamesServiceResult serviceResult = new CreateScheduledGamesServiceResult(List.of(
-                new CreateScheduledGamesServiceResult.Item.Success(0, buildGame(GAME_ID)),
-                new CreateScheduledGamesServiceResult.Item.Failure(
-                        1,
-                        new DataIntegrityViolationException("could not execute statement [ERROR: duplicate key value"
-                                + " violates unique constraint \"game_share_token_uidx\" Detail: Key (share_token)=(SECRET-MARKER)"
-                                + " already exists.] [insert into game (share_token,sport_type) values (?,?)]")),
-                new CreateScheduledGamesServiceResult.Item.Failure(2, new NullPointerException())));
-        when(scheduleService.createScheduledGames(any(), any(PlaygroundPrincipal.class)))
-                .thenReturn(serviceResult);
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          createScheduledGames(input: { games: [
-                            { seasonId: "10", homeTeamId: "50", awayTeamId: "51", localStart: "2026-05-01T18:00" },
-                            { seasonId: "10", homeTeamId: "50", awayTeamId: "51", localStart: "2026-05-02T18:00" },
-                            { seasonId: "10", homeTeamId: "50", awayTeamId: "51", localStart: "2026-05-03T18:00" }
-                          ] }) {
-                            ... on CreateScheduledGamesBatchResponse {
-                              results { rowIndex result { __typename ... on Error { message } } }
-                            }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("createScheduledGames.results[0].result.__typename")
-                .entity(String.class)
-                .isEqualTo("CreateScheduledGameResponse")
-                .path("createScheduledGames.results[1].result.__typename")
-                .entity(String.class)
-                .isEqualTo("InvalidScheduleInputError")
-                .path("createScheduledGames.results[1].result.message")
-                .entity(String.class)
-                .isEqualTo("This game could not be scheduled. Try again.")
-                .path("createScheduledGames.results[2].result.__typename")
-                .entity(String.class)
-                .isEqualTo("InvalidScheduleInputError")
-                .path("createScheduledGames.results[2].result.message")
-                .entity(String.class)
-                .isEqualTo("This game could not be scheduled. Try again.");
-        assertThat(output.getAll())
-                .contains(
-                        "Failure at Mutation.createScheduledGames",
-                        DataIntegrityViolationException.class.getName(),
-                        NullPointerException.class.getName())
-                .doesNotContain("SECRET-MARKER");
-    }
-
-    @Test
-    void createScheduledGames_happyPath_allSuccess_returnsAllCreateScheduledGameResponse() {
-        PlaygroundPrincipal p = TestConstants.principal1();
-        setAuthentication(p);
-        stubNoBlockedUsers(p.id());
-        stubCreateRequestConverter();
-        stubGameConverter(GAME_ID);
-        Game game1 = buildGame(GAME_ID);
-        Game game2 = buildGame(GAME_2_ID);
-        CreateScheduledGamesServiceResult serviceResult = new CreateScheduledGamesServiceResult(List.of(
-                new CreateScheduledGamesServiceResult.Item.Success(0, game1),
-                new CreateScheduledGamesServiceResult.Item.Success(1, game2)));
-        when(scheduleService.createScheduledGames(any(), any(PlaygroundPrincipal.class)))
-                .thenReturn(serviceResult);
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          createScheduledGames(input: { games: [
-                            { seasonId: "10", homeTeamId: "50", awayTeamId: "51", localStart: "2026-05-01T18:00" },
-                            { seasonId: "10", homeTeamId: "50", awayTeamId: "51", localStart: "2026-05-02T18:00" }
-                          ] }) {
-                            __typename
-                            ... on CreateScheduledGamesBatchResponse {
-                              results { rowIndex result { __typename } }
-                            }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("createScheduledGames.__typename")
-                .entity(String.class)
-                .isEqualTo("CreateScheduledGamesBatchResponse")
-                .path("createScheduledGames.results[0].result.__typename")
-                .entity(String.class)
-                .isEqualTo("CreateScheduledGameResponse")
-                .path("createScheduledGames.results[1].result.__typename")
-                .entity(String.class)
-                .isEqualTo("CreateScheduledGameResponse");
     }
 }
