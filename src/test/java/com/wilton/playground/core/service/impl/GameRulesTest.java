@@ -567,7 +567,6 @@ class GameRulesTest {
                     Arguments.of(GameAction.RECORD_WITHOUT_SCORE, "game_result", PlaygroundResourceAction.ENTER),
                     Arguments.of(GameAction.REPORT_RESULT, "game_result", PlaygroundResourceAction.REPORT),
                     Arguments.of(GameAction.SETTLE_RESULT, "game_result", PlaygroundResourceAction.SETTLE),
-                    Arguments.of(GameAction.WITHDRAW_RESULT, "game_result", PlaygroundResourceAction.WITHDRAW),
                     Arguments.of(GameAction.CONFIRM_RESULT, "game_result", PlaygroundResourceAction.CONFIRM),
                     Arguments.of(GameAction.DISPUTE_RESULT, "game_result", PlaygroundResourceAction.DISPUTE),
                     Arguments.of(GameAction.REOPEN_RESULT, "game_result", PlaygroundResourceAction.REOPEN),
@@ -589,6 +588,18 @@ class GameRulesTest {
         @MethodSource("thePolicyOfEveryAction")
         void onATeamGame(GameAction action, String kind, PlaygroundResourceAction expected) {
             assertAsks(GameQuestion.ofGame(GAME_ID, action), TEAM_GAME, kind, expected);
+        }
+
+        @Test
+        void takingBack_asksAboutTheSender_andWhenNothingWaitsWhoMaySend() {
+            GameQuestion takingBack = GameQuestion.ofGame(GAME_ID, GameAction.WITHDRAW_RESULT);
+
+            assertAsks(
+                    takingBack,
+                    withResult(ofALeague(TEAM_GAME), reported()),
+                    "game_result",
+                    PlaygroundResourceAction.WITHDRAW);
+            assertAsks(takingBack, ofALeague(TEAM_GAME), "game_result", PlaygroundResourceAction.REPORT);
         }
 
         @Test

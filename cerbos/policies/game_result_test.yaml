@@ -351,6 +351,33 @@ tests:
         resource: confirmed
         actions: { report: EFFECT_ALLOW, settle: EFFECT_ALLOW, reopen: EFFECT_ALLOW }
 
+  - name: whoever may confirm a score may still say so once it is confirmed
+    input:
+      principals:
+        - reporter
+        - redsCaptain
+        - bluesCaptain
+        - bluesPlayer
+        - admin
+        - scorekeeper
+        - scorekeeperWhoPlaysForTheReds
+        - scorekeeperWhoStandsIn
+        - scorekeeperOfAnotherLeague
+        - member
+        - visitor
+      resources: [confirmed]
+      actions: [confirm]
+    expected:
+      - principal: bluesCaptain
+        resource: confirmed
+        actions: { confirm: EFFECT_ALLOW }
+      - principal: admin
+        resource: confirmed
+        actions: { confirm: EFFECT_ALLOW }
+      - principal: scorekeeper
+        resource: confirmed
+        actions: { confirm: EFFECT_ALLOW }
+
   - name: the other team's captain confirms, any admin, and a scorekeeper who has nothing to do with the game
     input:
       principals: &everybody
