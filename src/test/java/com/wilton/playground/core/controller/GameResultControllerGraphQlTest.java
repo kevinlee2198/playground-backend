@@ -125,7 +125,7 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
             row.confirm(null, Instant.EPOCH);
         }
         row.state(stated, stated == null ? null : SIDE_ID);
-        when(gameResults.resultsOf(Set.of(GAME_ID))).thenReturn(Map.of(GAME_ID, row));
+        when(gameResultReads.resultsOf(Set.of(GAME_ID))).thenReturn(Map.of(GAME_ID, row));
 
         assertThat(resultOf(game(GameStatus.COMPLETE, leagueId)))
                 .isEqualTo(new GameResultGraphQLDto(GAME_ID, state, isStated));

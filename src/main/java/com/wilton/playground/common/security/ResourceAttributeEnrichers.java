@@ -2,7 +2,6 @@ package com.wilton.playground.common.security;
 
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.shared.ChatRoomRole;
-import com.wilton.playground.common.shared.GameRole;
 import com.wilton.playground.common.shared.GameVisibility;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -295,20 +294,6 @@ public final class ResourceAttributeEnrichers {
             }
         }
         return chatRoomMembership(ownerIds, adminIds, allMemberIds);
-    }
-
-    public static <M> ResourceAttributeEnricher gameMemberList(
-            List<M> members, Function<M, Long> userIdExtractor, Function<M, GameRole> roleExtractor) {
-        Long ownerId = null;
-        List<Long> editorIds = new ArrayList<>();
-        for (M m : members) {
-            Long uid = userIdExtractor.apply(m);
-            switch (roleExtractor.apply(m)) {
-                case OWNER -> ownerId = uid;
-                case EDITOR -> editorIds.add(uid);
-            }
-        }
-        return gameOwnership(ownerId, editorIds);
     }
 
     /**

@@ -639,6 +639,18 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void theOtherTeamIsDeleted_theAdminsAreToldInsteadOfItsCaptain() {
+        DisputeScenario s = disputeScenario("n-team-gone");
+        MemberTestFixtures.does(s.admin(), "deleteLeagueTeam(teamId: %d)".formatted(s.mortyTeamId()));
+
+        reportWithScore(s.rick(), s.gameId());
+        awaitNoIncompletePublications();
+
+        assertNames(single(notifications(s.admin()), "GameResultReportedNotification"), "reporter", s.rickId());
+        assertThat(typenames(notifications(s.morty()))).doesNotContain("GameResultReportedNotification");
+    }
+
+    @Test
     void adminReports_bothCaptainsAreToldItIsConfirmed() {
         HttpGraphQlTester admin = provisionedTester("n-admin-report-admin");
         Long adminId = getCurrentUserId(admin);

@@ -15,7 +15,7 @@ import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.service.GamePlaces;
-import com.wilton.playground.core.service.GameResults;
+import com.wilton.playground.core.service.GameResultReads;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.Venues;
 import com.wilton.playground.league.casual.domain.GameSeries;
@@ -80,7 +80,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
     private final Venues venues;
     private final GameRepository gameRepository;
     private final GameSideRepository gameSideRepository;
-    private final GameResults gameResults;
+    private final GameResultReads gameResultReads;
     private final LeaguePermissionContext permissionContext;
     private final String webBaseUrl;
     private final Clock clock;
@@ -99,7 +99,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
             Venues venues,
             GameRepository gameRepository,
             GameSideRepository gameSideRepository,
-            GameResults gameResults,
+            GameResultReads gameResultReads,
             LeaguePermissionContext permissionContext,
             @Value("${playground.web-base-url}") String webBaseUrl) {
         this(
@@ -115,7 +115,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
                 venues,
                 gameRepository,
                 gameSideRepository,
-                gameResults,
+                gameResultReads,
                 permissionContext,
                 webBaseUrl,
                 Clock.systemUTC());
@@ -134,7 +134,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
             Venues venues,
             GameRepository gameRepository,
             GameSideRepository gameSideRepository,
-            GameResults gameResults,
+            GameResultReads gameResultReads,
             LeaguePermissionContext permissionContext,
             String webBaseUrl,
             Clock clock) {
@@ -150,7 +150,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
         this.venues = venues;
         this.gameRepository = gameRepository;
         this.gameSideRepository = gameSideRepository;
-        this.gameResults = gameResults;
+        this.gameResultReads = gameResultReads;
         this.permissionContext = permissionContext;
         this.webBaseUrl = webBaseUrl;
         this.clock = clock;
@@ -310,7 +310,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
     }
 
     private Set<Long> forfeitedGameIds(List<Game> games) {
-        return gameResults.resultsOf(games.stream().map(Game::getId).toList()).values().stream()
+        return gameResultReads.resultsOf(games.stream().map(Game::getId).toList()).values().stream()
                 .filter(GameResult::isForfeit)
                 .map(GameResult::getId)
                 .collect(Collectors.toSet());

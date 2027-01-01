@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
-import com.wilton.playground.common.shared.GameRole;
 import com.wilton.playground.common.shared.GameVisibility;
 import java.util.List;
 import java.util.Map;
@@ -219,57 +218,7 @@ class ResourceAttributeEnrichersTest {
     }
 
     @Test
-    void gameMemberList_ownerAndEditors_setsCorrectAttributes() {
-        record TestMember(Long userId, GameRole role) {}
-        List<TestMember> members = List.of(
-                new TestMember(1L, GameRole.OWNER),
-                new TestMember(2L, GameRole.EDITOR),
-                new TestMember(3L, GameRole.EDITOR));
-
-        ResourceAttributeEnricher enricher =
-                ResourceAttributeEnrichers.gameMemberList(members, TestMember::userId, TestMember::role);
-
-        Map<String, PermissionAttribute> attrs = enricher.enrich();
-
-        assertEquals(2, attrs.size());
-        assertTrue(attrs.containsKey("game_owner_id"));
-        assertTrue(attrs.containsKey("game_editor_ids"));
-        assertNotNull(attrs.get("game_owner_id"));
-        assertNotNull(attrs.get("game_editor_ids"));
-    }
-
-    @Test
-    void gameMemberList_ownerOnly_returnsEmptyEditorIds() {
-        record TestMember(Long userId, GameRole role) {}
-        List<TestMember> members = List.of(new TestMember(1L, GameRole.OWNER));
-
-        ResourceAttributeEnricher enricher =
-                ResourceAttributeEnrichers.gameMemberList(members, TestMember::userId, TestMember::role);
-
-        Map<String, PermissionAttribute> attrs = enricher.enrich();
-
-        assertEquals(2, attrs.size());
-        assertTrue(attrs.containsKey("game_owner_id"));
-        assertTrue(attrs.containsKey("game_editor_ids"));
-    }
-
-    @Test
-    void gameMemberList_enrichIsIdempotent() {
-        record TestMember(Long userId, GameRole role) {}
-        List<TestMember> members = List.of(new TestMember(1L, GameRole.OWNER));
-
-        ResourceAttributeEnricher enricher =
-                ResourceAttributeEnrichers.gameMemberList(members, TestMember::userId, TestMember::role);
-
-        Map<String, PermissionAttribute> first = enricher.enrich();
-        Map<String, PermissionAttribute> second = enricher.enrich();
-
-        assertEquals(first.keySet(), second.keySet());
-    }
-
-    @Test
     void aGameWithoutAnOwner_leavesTheOwnerOut_whateverIsAsked() {
-        record TestMember(Long userId, GameRole role) {}
         List<Long> none = List.of();
         List<ResourceAttributeEnricher> enrichers = List.of(
                 ResourceAttributeEnrichers.gameOwnership(null, none),
@@ -278,9 +227,7 @@ class ResourceAttributeEnrichersTest {
                 ResourceAttributeEnrichers.gameSideContext(
                         null, none, GameVisibility.PRIVATE, none, none, false, null, false, false),
                 ResourceAttributeEnrichers.gameMediaContext(1L, null, none, none),
-                ResourceAttributeEnrichers.statisticContext(null, none, none, "SCHEDULED", false, false, "OPEN", null),
-                ResourceAttributeEnrichers.gameMemberList(
-                        List.of(new TestMember(2L, GameRole.EDITOR)), TestMember::userId, TestMember::role));
+                ResourceAttributeEnrichers.statisticContext(null, none, none, "SCHEDULED", false, false, "OPEN", null));
 
         for (ResourceAttributeEnricher enricher : enrichers) {
             Map<String, PermissionAttribute> attrs = enricher.enrich();
