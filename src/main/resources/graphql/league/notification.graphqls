@@ -7,8 +7,8 @@ type InvitationReceivedNotification implements Notification & Node {
   community: CommunityPreview
   """The invitation. Null once it is not open anymore."""
   invitation: Invitation
-  """Who sent the invitation."""
-  inviter: User!
+  """Who sent the invitation. In a block, name and user are null."""
+  inviter: Person!
 }
 
 """
@@ -36,8 +36,8 @@ type MemberRemovedNotification implements Notification & Node {
   """
   community: Community
   communityName: String!
-  """The admin who removed you. Null for a system-driven change."""
-  removedBy: User
+  """The admin who removed you. Null for a system-driven change. In a block, name and user are null."""
+  removedBy: Person
 }
 
 """
@@ -82,8 +82,8 @@ type LeagueArchivedNotification implements Notification & Node {
   """The league. Null once you can no longer read it (e.g. you left an UNLISTED league)."""
   league: League
   leagueName: String!
-  """The admin who archived it. Null when you can no longer see that user."""
-  archivedBy: User
+  """The admin who archived it. Null when no person did. In a block, name and user are null."""
+  archivedBy: Person
   """How many upcoming games the archive cancelled, league-wide. 0 when there were none."""
   cancelledGameCount: Int!
 }
@@ -237,7 +237,8 @@ type GameIssueReportedNotification implements Notification & Node {
   createdDate: DateTime!
   """The game. Null if deleted or no longer visible to you."""
   game: Game
-  reporter: User!
+  """In a block, name and user are null."""
+  reporter: Person!
   concernType: GameIssueConcernType!
   note: String
 }
@@ -252,7 +253,8 @@ type GameResultReportedNotification implements Notification & Node {
   createdDate: DateTime!
   """The game. Null if deleted or no longer visible to you."""
   game: Game
-  reporter: User!
+  """In a block, name and user are null."""
+  reporter: Person!
 }
 
 """#17 — The result of a league game you play in, or captain for, was confirmed, or corrected by an admin."""
@@ -262,8 +264,8 @@ type GameResultConfirmedNotification implements Notification & Node {
   createdDate: DateTime!
   """The game. Null if deleted or no longer visible to you."""
   game: Game
-  """Null when no person confirmed it."""
-  confirmedBy: User
+  """Null when no person confirmed it. In a block, name and user are null."""
+  confirmedBy: Person
 }
 
 """The other team says that a score you or your team sent, or one in a league you administer, is wrong."""
@@ -273,7 +275,8 @@ type GameResultDisputedNotification implements Notification & Node {
   createdDate: DateTime!
   """The game. Null if deleted or no longer visible to you."""
   game: Game
-  disputedBy: User!
+  """In a block, name and user are null."""
+  disputedBy: Person!
   """The disputer's note (at most 1000 characters). Null when none was given, when you are neither a captain nor an admin, or when you and the disputer have blocked each other in either direction."""
   note: String
 }

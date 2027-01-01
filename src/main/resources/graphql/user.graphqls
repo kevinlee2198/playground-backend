@@ -278,7 +278,7 @@ type AddedToGameNotification implements Notification & Node {
     createdDate: DateTime!
     """Null if the game was deleted or you can no longer view it."""
     game: Game
-    """Null if that account was deleted."""
+    """Null if that account was deleted, or if this person is not shown to you."""
     addedBy: User
 }
 
