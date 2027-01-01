@@ -466,8 +466,10 @@ class GameQueryBuilderTest {
             organized.setOrganizedByMe(true);
             QueryGameRequest notAnswered = emptyRequest();
             notAnswered.setNotAnsweredByMe(true);
+            QueryGameRequest expected = emptyRequest();
+            expected.setExpectsMe(true);
 
-            for (QueryGameRequest request : List.of(byUser, mine, organized, notAnswered)) {
+            for (QueryGameRequest request : List.of(byUser, mine, organized, notAnswered, expected)) {
                 request.setViewerUserId(5L);
 
                 String sql = GameQueryBuilder.build(request, new SqlQueryPlanResult.AlwaysAllowed(), null, Set.of())

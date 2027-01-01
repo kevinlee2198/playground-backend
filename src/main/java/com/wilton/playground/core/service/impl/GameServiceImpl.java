@@ -322,6 +322,9 @@ class GameServiceImpl implements GameService {
             ScrollSubrange subrange,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext) {
+        if (principal == null && Boolean.TRUE.equals(request.getExpectsMe())) {
+            return KeysetWindows.empty();
+        }
         Long userId = request.getUserId();
         if (userId != null
                 && !userPreferencesService

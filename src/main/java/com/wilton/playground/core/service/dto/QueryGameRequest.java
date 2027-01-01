@@ -19,6 +19,7 @@ public class QueryGameRequest {
     private Boolean organizedByMe;
     private Boolean notAnsweredByMe;
     private Boolean myGames;
+    private Boolean expectsMe;
     private Long viewerUserId;
     private Set<Long> viewerGroupIds;
     private NearLocation nearLocation;
@@ -94,6 +95,14 @@ public class QueryGameRequest {
 
     public void setMyGames(Boolean myGames) {
         this.myGames = myGames;
+    }
+
+    public Boolean getExpectsMe() {
+        return expectsMe;
+    }
+
+    public void setExpectsMe(Boolean expectsMe) {
+        this.expectsMe = expectsMe;
     }
 
     public Long getViewerUserId() {

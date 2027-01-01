@@ -804,6 +804,15 @@ input GameFilterInput {
   """
   myGames: Boolean
   """
+  When true, only the current viewer's next games: those they play in, wait for a place in, or were asked about and have
+  not answered, the games of their Groups among them. Not a game they said they can't come to, and not one they only run.
+  Sort by START_DATE, ASC, for the next one first.
+  - A game that is SCHEDULED or IN_PROGRESS, until a day after its start.
+  - A game that is CANCELLED, until the end of its day in the game's time zone.
+  A visitor gets no games.
+  """
+  expectsMe: Boolean
+  """
   Filter games by proximity to a geographic point.
   Only games with coordinates within the specified radius are returned.
   Games without coordinates are excluded when this filter is active, and so are games whose coordinates you may not see
