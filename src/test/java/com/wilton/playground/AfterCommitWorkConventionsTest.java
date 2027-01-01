@@ -59,6 +59,7 @@ class AfterCommitWorkConventionsTest {
                 "InvitationSentEvent",
                 "LeagueArchivedEvent",
                 "MembershipChanged",
+                "NameTaken",
                 "SeasonStatusChangedEvent",
                 "TeamPlayerChanged",
                 "TeamsCopiedEvent")) {
