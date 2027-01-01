@@ -279,8 +279,12 @@ class NotificationController {
     @BatchMapping(typeName = "AddedToGameNotification", field = "addedBy")
     public Map<AddedToGameNotificationGraphQLDto, UserGraphQLDto> addedToGameAddedBy(
             List<AddedToGameNotificationGraphQLDto> notifications,
-            @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return resolveUsersForNotifications(notifications, AddedToGameNotificationGraphQLDto::getActorId, principal);
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        return resolveUsersForNotifications(
+                notifications,
+                unlessHidden(AddedToGameNotificationGraphQLDto::getActorId, blockedUserContext),
+                principal);
     }
 
     private <T extends NotificationGraphQLDto> Map<T, GameGraphQLDto> resolveGamesForNotifications(
