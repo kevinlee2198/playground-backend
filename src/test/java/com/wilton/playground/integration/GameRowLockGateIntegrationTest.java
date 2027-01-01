@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutionException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -63,6 +64,28 @@ class GameRowLockGateIntegrationTest extends AbstractIntegrationTest {
         }
 
         assertThat(turns).containsExactlyInAnyOrder("one", "other");
+    }
+
+    @Test
+    void aSecondThatOnlyReads_doesNotWait_soThereIsNoOrder() throws Exception {
+        try (GameRowLockGate gate = holdingTheRow()) {
+            assertThatThrownBy(() -> gate.runInQueueOrder(request("first", CHANGE), request("second")))
+                    .isInstanceOf(AssertionError.class)
+                    .hasMessageContaining("does not wait behind the first");
+        }
+    }
+
+    @Test
+    void aSecondThatFailsInsteadOfWaiting_failsWithItsOwnError() throws Exception {
+        IllegalStateException failure = new IllegalStateException("the second request failed");
+
+        try (GameRowLockGate gate = holdingTheRow()) {
+            assertThatThrownBy(() -> gate.runInQueueOrder(request("first", CHANGE), () -> {
+                        throw failure;
+                    }))
+                    .isInstanceOf(ExecutionException.class)
+                    .hasCause(failure);
+        }
     }
 
     private void assertNoOrder(Callable<String> first, Callable<String> second) throws Exception {
