@@ -317,7 +317,7 @@ class SeasonGamesVisibilityIntegrationTest extends AbstractGameRecordingIntegrat
     }
 
     @Test
-    void aPrivateGame_countsInTheStandings_forAVisitorWhoCannotOpenIt() {
+    void aPrivateGame_countsInTheTable_forAVisitorWhoCannotOpenIt() {
         String privateGame = schedule("PRIVATE", 0);
         change(
                 creator,
@@ -327,10 +327,10 @@ class SeasonGamesVisibilityIntegrationTest extends AbstractGameRecordingIntegrat
         assertThat(canOpen(graphQlTester, privateGame)).isFalse();
         graphQlTester
                 .document(
-                        "query { league(idOrSlug: \"%s\") { season(id: %s) { standings { team { name } wins losses } } } }"
+                        "query { league(idOrSlug: \"%s\") { season(id: %s) { tables { rows { team { name } wins losses } } } } }"
                                 .formatted(leagueId, seasonId))
                 .execute()
-                .path("league.season.standings")
+                .path("league.season.tables[0].rows")
                 .entityList(MAP)
                 .containsExactly(
                         Map.of("team", Map.of("name", "Home"), "wins", 1, "losses", 0),

@@ -268,10 +268,10 @@ class TeamDivisionsIntegrationTest extends AbstractFollowIntegrationTest {
 
     private int winsOf(String team) {
         return admin.tester()
-                .document("{ league(idOrSlug: %s) { season(id: %s) { standings { team { name } wins } } } }"
+                .document("{ league(idOrSlug: %s) { season(id: %s) { tables { rows { team { name } wins } } } } }"
                         .formatted(leagueId, spring))
                 .execute()
-                .path("league.season.standings[?(@.team.name == '%s')].wins".formatted(team))
+                .path("league.season.tables[*].rows[?(@.team.name == '%s')].wins".formatted(team))
                 .entityList(Integer.class)
                 .hasSize(1)
                 .get()

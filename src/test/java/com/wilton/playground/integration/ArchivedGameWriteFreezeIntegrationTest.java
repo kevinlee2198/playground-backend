@@ -623,12 +623,12 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     private List<String> standings(Competition competition) {
         return admin
                 .document("""
-                        query { league(idOrSlug: "%d") { season(id: "%d") { standings {
+                        query { league(idOrSlug: "%d") { season(id: "%d") { tables { rows {
                           rank team { name } wins losses
-                        } } } }
+                        } } } } }
                         """.formatted(competition.leagueId(), competition.seasonId()))
                 .execute()
-                .path("league.season.standings")
+                .path("league.season.tables[0].rows")
                 .entityList(Map.class)
                 .get()
                 .stream()

@@ -1,5 +1,6 @@
 package com.wilton.playground.league.competition.repository;
 
+import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.domain.SeasonStatus;
 import jakarta.persistence.LockModeType;
@@ -32,6 +33,9 @@ public interface SeasonRepository extends JpaRepository<Season, Long> {
 
     @Query("select s.leagueId from Season s where s.id = :id")
     Optional<Long> findLeagueIdById(@Param("id") Long id);
+
+    @Query("select l.sportType from Season s join League l on l.id = s.leagueId where s.id = :id")
+    Optional<SportType> findSportTypeById(@Param("id") Long id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Season> findWithLockById(Long id);

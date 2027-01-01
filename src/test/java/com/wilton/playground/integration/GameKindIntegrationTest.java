@@ -181,10 +181,10 @@ class GameKindIntegrationTest extends AbstractGameRecordingIntegrationTest {
         return admin
                 .tester()
                 .document(
-                        "query { league(idOrSlug: \"%s\") { currentSeason { standings { team { name } wins losses } } } }"
+                        "query { league(idOrSlug: \"%s\") { currentSeason { tables { rows { team { name } wins losses } } } } }"
                                 .formatted(leagueId))
                 .execute()
-                .path("league.currentSeason.standings")
+                .path("league.currentSeason.tables[0].rows")
                 .entityList(Map.class)
                 .get()
                 .stream()

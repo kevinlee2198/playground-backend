@@ -17,6 +17,7 @@ import com.wilton.playground.league.competition.controller.dto.LeagueTeamGraphQL
 import com.wilton.playground.league.competition.controller.dto.ScheduleDraftGameGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.ScheduleDraftInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.SeasonGraphQLDto;
+import com.wilton.playground.league.competition.controller.dto.SeasonTableGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.SetSeasonStatusInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.SetSeasonStatusResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.StandingRowGraphQLDto;
@@ -204,17 +205,10 @@ class SeasonController {
         return games.map(game -> dtosById.get(game.getId()));
     }
 
-    @SchemaMapping(typeName = "Season", field = "standings")
-    public List<StandingRowGraphQLDto> seasonStandings(SeasonGraphQLDto source) {
-        return standingsService.standingsForSeason(source.getId()).stream()
-                .map(row -> new StandingRowGraphQLDto(
-                        row.teamId(),
-                        row.rank(),
-                        row.wins(),
-                        row.losses(),
-                        row.ties(),
-                        row.gamesPlayed(),
-                        row.winPct()))
+    @SchemaMapping(typeName = "Season", field = "tables")
+    public List<SeasonTableGraphQLDto> seasonTables(SeasonGraphQLDto source) {
+        return standingsService.tablesOfSeason(source.getId()).stream()
+                .map(SeasonTableGraphQLDto::of)
                 .toList();
     }
 

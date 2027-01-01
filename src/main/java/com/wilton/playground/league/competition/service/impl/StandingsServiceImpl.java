@@ -1,23 +1,30 @@
 package com.wilton.playground.league.competition.service.impl;
 
+import com.wilton.playground.common.shared.ScoreKind;
+import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.score.GameScoreResult;
 import com.wilton.playground.core.domain.score.GameScoreResult.NotEntered;
 import com.wilton.playground.core.domain.score.GameScoreResult.Tie;
 import com.wilton.playground.core.domain.score.GameScoreResult.Winner;
 import com.wilton.playground.core.service.GameScoreService;
+import com.wilton.playground.league.competition.domain.Division;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
+import com.wilton.playground.league.competition.repository.DivisionRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.competition.repository.SeasonGameRepository;
+import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.competition.repository.StandingsRawRow;
 import com.wilton.playground.league.competition.service.StandingsService;
-import com.wilton.playground.league.competition.service.dto.StandingRow;
+import com.wilton.playground.league.competition.service.dto.SeasonTable;
+import com.wilton.playground.league.competition.service.impl.TableOrder.GameOfTeam;
+import com.wilton.playground.league.exception.SeasonNotFoundException;
 import java.util.ArrayList;
-import java.util.Comparator;
+import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,127 +36,118 @@ class StandingsServiceImpl implements StandingsService {
 
     private static final Logger log = LoggerFactory.getLogger(StandingsServiceImpl.class);
 
-    private static final Comparator<StandingRow> RANK_ORDER = Comparator.comparing(
-                    StandingRow::winPct, Comparator.nullsLast(Comparator.<Double>reverseOrder()))
-            .thenComparing(StandingRow::wins, Comparator.reverseOrder())
-            .thenComparingInt(StandingRow::losses);
-
-    private static final Comparator<StandingRow> DISPLAY_ORDER = RANK_ORDER
-            .thenComparing(StandingRow::teamName, String.CASE_INSENSITIVE_ORDER)
-            .thenComparing(StandingRow::teamId);
-
+    private final SeasonRepository seasonRepository;
     private final SeasonGameRepository seasonGameRepository;
     private final GameScoreService gameScoreService;
     private final LeagueTeamRepository leagueTeamRepository;
+    private final DivisionRepository divisionRepository;
 
     @Autowired
     StandingsServiceImpl(
+            SeasonRepository seasonRepository,
             SeasonGameRepository seasonGameRepository,
             GameScoreService gameScoreService,
-            LeagueTeamRepository leagueTeamRepository) {
+            LeagueTeamRepository leagueTeamRepository,
+            DivisionRepository divisionRepository) {
+        this.seasonRepository = seasonRepository;
         this.seasonGameRepository = seasonGameRepository;
         this.gameScoreService = gameScoreService;
         this.leagueTeamRepository = leagueTeamRepository;
+        this.divisionRepository = divisionRepository;
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<StandingRow> standingsForSeason(Long seasonId) {
-        List<StandingsRawRow> rawRows = seasonGameRepository.findStandingsRawRows(seasonId);
+    public List<SeasonTable> tablesOfSeason(Long seasonId) {
+        SportType sport =
+                seasonRepository.findSportTypeById(seasonId).orElseThrow(() -> new SeasonNotFoundException(seasonId));
+        List<GameOfTeam> games = countingGames(seasonId, sport.scoreKind());
 
-        Map<Long, List<StandingsRawRow>> rowsByGameId = new HashMap<>();
-        Set<Long> nonForfeitGameIds = new HashSet<>();
-        for (StandingsRawRow row : rawRows) {
-            rowsByGameId
-                    .computeIfAbsent(row.getGameId(), _ -> new ArrayList<>())
-                    .add(row);
-            if (!row.getForfeit()) {
-                nonForfeitGameIds.add(row.getGameId());
-            }
+        Map<Long, List<LeagueTeam>> teamsByDivisionId = new HashMap<>();
+        for (LeagueTeam team : teamsInTheTables(seasonId, games)) {
+            teamsByDivisionId
+                    .computeIfAbsent(team.getDivisionId(), _ -> new ArrayList<>())
+                    .add(team);
         }
+        List<Division> divisions = divisionRepository.findBySeasonIdInOrderByCreatedDateAscIdAsc(Set.of(seasonId));
 
-        Map<Long, GameScoreResult> resultsByGameId =
-                nonForfeitGameIds.isEmpty() ? Map.of() : gameScoreService.resultsOf(nonForfeitGameIds);
+        List<SeasonTable> tables = new ArrayList<>();
+        for (Division division : divisions) {
+            List<LeagueTeam> teams = teamsByDivisionId.getOrDefault(division.getId(), List.of());
+            tables.add(new SeasonTable(division, TableOrder.rank(sport, teams, games)));
+        }
+        List<LeagueTeam> teamsInNone = teamsByDivisionId.getOrDefault(null, List.of());
+        if (divisions.isEmpty() || !teamsInNone.isEmpty()) {
+            tables.add(new SeasonTable(null, TableOrder.rank(sport, teamsInNone, games)));
+        }
+        return tables;
+    }
 
-        Map<Long, TeamStats> statsByTeamId = new HashMap<>();
-        for (Map.Entry<Long, List<StandingsRawRow>> entry : rowsByGameId.entrySet()) {
-            Long gameId = entry.getKey();
-            List<StandingsRawRow> gameRows = entry.getValue();
-            if (gameRows.size() != 2) {
+    private List<GameOfTeam> countingGames(Long seasonId, ScoreKind scoreKind) {
+        List<StandingsRawRow> rows = seasonGameRepository.findStandingsRawRows(seasonId);
+        Map<Long, Integer> totals = new HashMap<>();
+        gameScoreService
+                .scoresOf(
+                        scoreKind,
+                        rows.stream()
+                                .filter(row -> !row.getForfeit())
+                                .map(StandingsRawRow::getSideId)
+                                .toList())
+                .forEach((sideId, score) -> totals.put(sideId, score.total()));
+
+        List<GameOfTeam> games = new ArrayList<>();
+        for (List<StandingsRawRow> sides : rows.stream()
+                .collect(Collectors.groupingBy(StandingsRawRow::getGameId))
+                .values()) {
+            if (sides.size() != 2) {
                 continue;
             }
-
-            boolean forfeited = gameRows.getFirst().getForfeit();
-            GameScoreResult result = forfeited
-                    ? new Winner(gameRows.getFirst().getStatedWinnerSideId())
-                    : resultsByGameId.getOrDefault(gameId, new NotEntered());
+            GameScoreResult result = resultOf(sides, totals);
             if (result instanceof NotEntered) {
                 log.warn("standings_game_excluded reason=NO_SCORE");
                 continue;
             }
-
-            for (StandingsRawRow row : gameRows) {
-                Long leagueTeamId = row.getLeagueTeamId();
-                if (leagueTeamId == null) {
-                    continue;
-                }
-                TeamStats stats = statsByTeamId.computeIfAbsent(leagueTeamId, _ -> new TeamStats());
-                if (result instanceof Tie) {
-                    stats.ties++;
-                } else if (result.equals(new Winner(row.getSideId()))) {
-                    stats.wins++;
-                } else {
-                    stats.losses++;
-                }
-            }
+            addForTeam(games, sides.getFirst(), sides.getLast(), result, totals);
+            addForTeam(games, sides.getLast(), sides.getFirst(), result, totals);
         }
-
-        Map<Long, LeagueTeam> teamsById = new HashMap<>();
-        for (LeagueTeam team : leagueTeamRepository.findBySeasonIdAndArchivedAtIsNull(seasonId)) {
-            teamsById.put(team.getId(), team);
-        }
-        Set<Long> missingTeamIds = new HashSet<>(statsByTeamId.keySet());
-        missingTeamIds.removeAll(teamsById.keySet());
-        if (!missingTeamIds.isEmpty()) {
-            for (LeagueTeam team : leagueTeamRepository.findByIdIn(missingTeamIds)) {
-                teamsById.put(team.getId(), team);
-            }
-        }
-
-        List<StandingRow> unranked = new ArrayList<>(teamsById.size());
-        for (LeagueTeam team : teamsById.values()) {
-            TeamStats stats = statsByTeamId.getOrDefault(team.getId(), new TeamStats());
-            int played = stats.wins + stats.losses + stats.ties;
-            Double winPct = played == 0 ? null : (stats.wins + stats.ties / 2.0) / played;
-            unranked.add(new StandingRow(
-                    team.getId(), team.getName(), 0, stats.wins, stats.losses, stats.ties, played, winPct));
-        }
-        return rank(unranked);
+        return games;
     }
 
-    static List<StandingRow> rank(List<StandingRow> unranked) {
-        List<StandingRow> sorted = unranked.stream().sorted(DISPLAY_ORDER).toList();
-        List<StandingRow> ranked = new ArrayList<>(sorted.size());
-        for (int i = 0; i < sorted.size(); i++) {
-            StandingRow row = sorted.get(i);
-            StandingRow previous = i == 0 ? null : ranked.get(i - 1);
-            int rank = previous != null && RANK_ORDER.compare(previous, row) == 0 ? previous.rank() : i + 1;
-            ranked.add(new StandingRow(
-                    row.teamId(),
-                    row.teamName(),
-                    rank,
-                    row.wins(),
-                    row.losses(),
-                    row.ties(),
-                    row.gamesPlayed(),
-                    row.winPct()));
-        }
-        return ranked;
+    private static GameScoreResult resultOf(List<StandingsRawRow> sides, Map<Long, Integer> totals) {
+        StandingsRawRow first = sides.getFirst();
+        return first.getForfeit()
+                ? new Winner(first.getStatedWinnerSideId())
+                : GameScoreResult.between(
+                        sides.stream().map(StandingsRawRow::getSideId).toList(), totals);
     }
 
-    private static final class TeamStats {
-        int wins;
-        int losses;
-        int ties;
+    private static void addForTeam(
+            List<GameOfTeam> games,
+            StandingsRawRow side,
+            StandingsRawRow opponent,
+            GameScoreResult result,
+            Map<Long, Integer> totals) {
+        if (side.getLeagueTeamId() == null) {
+            return;
+        }
+        boolean tied = result instanceof Tie;
+        boolean won = result.equals(new Winner(side.getSideId()));
+        TeamRecord record = new TeamRecord(
+                won ? 1 : 0,
+                won || tied ? 0 : 1,
+                tied ? 1 : 0,
+                totals.getOrDefault(side.getSideId(), 0),
+                totals.getOrDefault(opponent.getSideId(), 0));
+        games.add(new GameOfTeam(side.getLeagueTeamId(), opponent.getLeagueTeamId(), record));
+    }
+
+    private Collection<LeagueTeam> teamsInTheTables(Long seasonId, List<GameOfTeam> games) {
+        List<LeagueTeam> teams = new ArrayList<>(leagueTeamRepository.findBySeasonIdAndArchivedAtIsNull(seasonId));
+        Set<Long> archivedIds = games.stream().map(GameOfTeam::teamId).collect(Collectors.toSet());
+        teams.forEach(team -> archivedIds.remove(team.getId()));
+        if (!archivedIds.isEmpty()) {
+            teams.addAll(leagueTeamRepository.findByIdIn(archivedIds));
+        }
+        return teams;
     }
 }

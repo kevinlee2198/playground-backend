@@ -478,11 +478,11 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
     private List<Map<String, Object>> standings(Books books) {
         return admin.document("""
                         query { league(idOrSlug: "%d") { season(id: "%d") {
-                          standings { team { name } wins losses gamesPlayed }
+                          tables { rows { team { name } wins losses gamesPlayed } }
                         } } }
                         """.formatted(books.leagueId(), books.seasonId()))
                 .execute()
-                .path("league.season.standings")
+                .path("league.season.tables[0].rows")
                 .entity(new ParameterizedTypeReference<List<Map<String, Object>>>() {})
                 .get();
     }
