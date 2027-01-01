@@ -12,6 +12,5 @@ public interface LeagueScheduleService {
 
     Season publishSchedule(PublishScheduleRequest request, PlaygroundPrincipal principal);
 
-    /** @param divisionId null for the whole season */
     Season takeBackSchedule(Long seasonId, Long divisionId, PlaygroundPrincipal principal);
 }

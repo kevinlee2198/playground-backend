@@ -138,10 +138,9 @@ final class LeagueTestFixtures {
                 .get();
     }
 
-    /** @param where the division and the place, each followed by a comma, or nothing */
-    static String publishSchedule(Object seasonId, String where, List<String> rows) {
+    static String publishSchedule(Object seasonId, String divisionAndPlace, List<String> rows) {
         return "publishSchedule(input: { seasonId: %s, %s games: [%s] })"
-                .formatted(seasonId, where, String.join(", ", rows));
+                .formatted(seasonId, divisionAndPlace, String.join(", ", rows));
     }
 
     static String scheduleRow(Object homeTeamId, Object awayTeamId, LocalDateTime localStart) {
