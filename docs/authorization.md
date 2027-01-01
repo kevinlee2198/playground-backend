@@ -201,7 +201,7 @@ When each operation is possible is in the table of actions below.
 | `UPDATE` | Owner, editor or admin; the game is not cancelled or forfeited | `updateGame` |
 | `SET_VISIBILITY` | Owner or editor of a game that belongs to nothing; an admin; the game is not cancelled or forfeited, and its league is not `UNLISTED` | `updateGame` with `visibility`, together with `UPDATE` |
 | `CHANGE_GROUP` | The owner of a game that belongs to nothing, to move it into a group; an admin of the game's group, to take it out, while the game has an owner. The game is not cancelled or forfeited and was not made by a weekly series. `false` in a league. Moving in also needs `Group.can(ADD_GAME)`, see [Games of a group](#games-of-a-group) | `updateGame` with `groupId`, together with `UPDATE` |
-| `DELETE` | Owner or admin; any status, but not a game made by a weekly series, which is cancelled instead, nor a league's game once its result is final or it was forfeited | `deleteGame` |
+| `DELETE` | Owner or admin; any status, but not a game made by a weekly series, which can be cancelled instead until it is started, nor a league's game once its result is final or it was forfeited | `deleteGame` |
 | `START` | Owner, editor or admin, a member of its group who plays in it, or a scorekeeper of its league; the game is `SCHEDULED` | `startGame` |
 | `END` | Whoever may `START`; the game is `IN_PROGRESS` | `endGame` |
 | `CANCEL` | Whoever may `UPDATE`, by the same policy action; the game is `SCHEDULED` | `cancelGame` |
