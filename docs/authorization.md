@@ -442,7 +442,7 @@ In a game of no league the same people may say who won without a score, or that 
 
 ### Sport-Specific Statistics
 
-Every statistics category has its own query and save mutation. Who may read and enter statistics is the same in every category: one policy, `cerbos/policies/athlete_stats.yaml`, decides it for all of them, from the person's role, the `gameStatus` and the `statEntryMode`, which in a league is the league's.
+Every statistics category has its own query and save mutation. Who may read and enter statistics is the same in every category: one policy, `cerbos/policies/athlete_stats.yaml`, decides it for all of them, from the person's role, the `gameStatus`, the game's result and the `statEntryMode`, which in a league is the league's.
 
 | Operation | Who Can Do It         | Condition                           |
 | --------- | --------------------- | ----------------------------------- |
