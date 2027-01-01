@@ -322,7 +322,8 @@ class GameServiceImpl implements GameService {
             ScrollSubrange subrange,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext) {
-        if (principal == null && Boolean.TRUE.equals(request.getExpectsMe())) {
+        boolean resultWaitsForMe = Boolean.TRUE.equals(request.getResultWaitsForMe());
+        if (principal == null && (resultWaitsForMe || Boolean.TRUE.equals(request.getExpectsMe()))) {
             return KeysetWindows.empty();
         }
         Long userId = request.getUserId();
@@ -345,8 +346,11 @@ class GameServiceImpl implements GameService {
         Set<Long> blockedUserIds =
                 BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds();
 
+        SqlFragment resultWaits = resultWaitsForMe
+                ? ResultsThatWait.forTheViewer(gameAccessSql.runBy(principal).condition(), Instant.now())
+                : null;
         Optional<GameQueryBuilder.Result> queryResultOpt =
-                GameQueryBuilder.build(request, cerbosResult, nearby(request, principal), blockedUserIds);
+                GameQueryBuilder.build(request, cerbosResult, nearby(request, principal), resultWaits, blockedUserIds);
         if (queryResultOpt.isEmpty()) {
             return KeysetWindows.empty();
         }

@@ -51,7 +51,7 @@ class PlayedAtIndexTest extends AbstractDataJpaTest {
         QueryGameRequest request = new QueryGameRequest();
         request.setActiveAfter(Instant.EPOCH);
         GameQueryBuilder.Result query = GameQueryBuilder.build(
-                        request, new SqlQueryPlanResult.AlwaysAllowed(), null, Set.of())
+                        request, new SqlQueryPlanResult.AlwaysAllowed(), null, null, Set.of())
                 .orElseThrow();
 
         List<String> plan = new NamedParameterJdbcTemplate(jdbc)

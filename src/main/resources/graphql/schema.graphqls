@@ -278,9 +278,9 @@ type Query {
   Sort entries are sorted in-order of the list
   Leaves out games whose owner has blocked you or whom you have blocked, except games you play in, wait for
   or have said you can't come to, and games of your Groups.
-  Without userId, venueId or a filter for the viewer's own games (myGames, organizedByMe, notAnsweredByMe, expectsMe)
-  this is the list for everybody, without a game whose visibility is LINK or PRIVATE, not even one of yours. Every other
-  list has a PLANNED game with the visibility LINK only for its own people.
+  Without userId, venueId or a filter for the viewer's own games (myGames, organizedByMe, notAnsweredByMe, expectsMe,
+  resultWaitsForMe) this is the list for everybody, without a game whose visibility is LINK or PRIVATE, not even one of
+  yours. Every other list has a PLANNED game with the visibility LINK only for its own people.
   Games created with logGame are returned only to a signed-in viewer, and only when userId, myGames or organizedByMe is applied.
   """
   games(

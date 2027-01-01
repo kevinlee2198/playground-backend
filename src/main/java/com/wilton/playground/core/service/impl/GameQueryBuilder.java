@@ -98,7 +98,11 @@ final class GameQueryBuilder {
     }
 
     public static Optional<Result> build(
-            QueryGameRequest request, SqlQueryPlanResult cerbosResult, SqlFragment nearby, Set<Long> blockedUserIds) {
+            QueryGameRequest request,
+            SqlQueryPlanResult cerbosResult,
+            SqlFragment nearby,
+            SqlFragment resultWaits,
+            Set<Long> blockedUserIds) {
 
         if (cerbosResult instanceof SqlQueryPlanResult.AlwaysDenied) {
             return Optional.empty();
@@ -113,7 +117,8 @@ final class GameQueryBuilder {
         boolean needsViewer = (Boolean.TRUE.equals(request.getOrganizedByMe())
                         || Boolean.TRUE.equals(request.getNotAnsweredByMe())
                         || Boolean.TRUE.equals(request.getMyGames())
-                        || Boolean.TRUE.equals(request.getExpectsMe()))
+                        || Boolean.TRUE.equals(request.getExpectsMe())
+                        || resultWaits != null)
                 && request.getViewerUserId() != null;
         if (needsViewer) {
             parameters.put("viewerUserId", request.getViewerUserId());
@@ -183,6 +188,11 @@ final class GameQueryBuilder {
                     + ")");
         }
 
+        if (resultWaits != null) {
+            whereClauses.add(resultWaits.sql());
+            parameters.putAll(resultWaits.parameters());
+        }
+
         if (request.getVenueId() != null) {
             SqlFragment atVenue = GamesAtVenues.isAt(request.getVenueId());
             whereClauses.add(atVenue.sql());
@@ -211,7 +221,8 @@ final class GameQueryBuilder {
                         || request.getUserId() != null
                         || Boolean.TRUE.equals(request.getNotAnsweredByMe())
                         || Boolean.TRUE.equals(request.getMyGames())
-                        || Boolean.TRUE.equals(request.getExpectsMe()));
+                        || Boolean.TRUE.equals(request.getExpectsMe())
+                        || resultWaits != null);
         if (!personScoped) {
             whereClauses.add(request.getVenueId() == null ? FOR_EVERYBODY : PLANNED);
         }

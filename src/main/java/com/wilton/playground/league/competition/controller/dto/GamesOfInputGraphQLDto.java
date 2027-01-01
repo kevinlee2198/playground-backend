@@ -6,12 +6,22 @@ import java.time.Instant;
 import java.util.List;
 
 public record GamesOfInputGraphQLDto(
-        List<GameStatus> statuses, Instant startAfter, Instant startBefore, Long leagueTeamId, Long divisionId) {
+        List<GameStatus> statuses,
+        Instant startAfter,
+        Instant startBefore,
+        Long leagueTeamId,
+        Long divisionId,
+        Boolean needsResult) {
 
     public static GamesOfFilter toFilter(GamesOfInputGraphQLDto input) {
         return input == null
                 ? GamesOfFilter.NONE
                 : new GamesOfFilter(
-                        input.statuses, input.startAfter, input.startBefore, input.leagueTeamId, input.divisionId);
+                        input.statuses,
+                        input.startAfter,
+                        input.startBefore,
+                        input.leagueTeamId,
+                        input.divisionId,
+                        input.needsResult);
     }
 }

@@ -75,6 +75,11 @@ input GamesOfInput {
   not a Division of the Season.
   """
   divisionId: ID
+  """
+  When true, only games that have begun, or whose planned start has passed, without a confirmed result. Not a cancelled
+  or a forfeited one. Only for a Season: refused for a Group, whose games have no result to confirm.
+  """
+  needsResult: Boolean
 }
 
 """

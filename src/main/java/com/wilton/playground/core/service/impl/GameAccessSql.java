@@ -68,6 +68,11 @@ class GameAccessSql {
                 new SqlAttributeMapping.SqlFragmentMapping((op, val, prefix) ->
                         new SqlFragment(GameQueryBuilder.hasAPlace(prefix), Map.of(prefix, SqlFragment.toLong(val)))));
 
+        map.put(
+                "request.resource.attr.game_belongs_to",
+                new SqlAttributeMapping.ColumnMapping("CASE WHEN g.season_id IS NOT NULL THEN 'SEASON'"
+                        + " WHEN g.group_id IS NOT NULL THEN 'GROUP' ELSE 'NOTHING' END"));
+
         map.put("request.resource.attr.game_group_id", new SqlAttributeMapping.SqlFragmentMapping((op, val, prefix) -> {
             List<Long> groupIds = GameVisibilityAttributeMaps.toLongIds(val);
             return groupIds.isEmpty()
@@ -129,6 +134,10 @@ class GameAccessSql {
 
     SqlQueryPlanResult wholePlaceReadableBy(PlaygroundPrincipal principal) {
         return allowed(principal, "read_whole_place", ATTRIBUTES);
+    }
+
+    SqlQueryPlanResult runBy(PlaygroundPrincipal principal) {
+        return allowed(principal, "update", ATTRIBUTES);
     }
 
     Set<Long> findWholePlaceReadable(Set<Long> gameIds, PlaygroundPrincipal principal) {

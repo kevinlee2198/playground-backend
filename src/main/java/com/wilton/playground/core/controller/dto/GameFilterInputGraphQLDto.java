@@ -17,10 +17,12 @@ public record GameFilterInputGraphQLDto(
         Boolean notAnsweredByMe,
         Boolean myGames,
         Boolean expectsMe,
+        Boolean resultWaitsForMe,
         @Valid NearLocationInputGraphQLDto nearLocation,
         Long venueId) {
 
     public static GameFilterInputGraphQLDto empty() {
-        return new GameFilterInputGraphQLDto(null, null, null, null, null, null, null, null, null, null, null, null);
+        return new GameFilterInputGraphQLDto(
+                null, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 }

@@ -19,6 +19,7 @@ public class GameFilterInputGraphQLDtoToQueryGameRequest
         queryGameRequest.setNotAnsweredByMe(source.notAnsweredByMe());
         queryGameRequest.setMyGames(source.myGames());
         queryGameRequest.setExpectsMe(source.expectsMe());
+        queryGameRequest.setResultWaitsForMe(source.resultWaitsForMe());
         queryGameRequest.setVenueId(source.venueId());
         if (source.nearLocation() != null) {
             queryGameRequest.setNearLocation(new QueryGameRequest.NearLocation(
