@@ -12,6 +12,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -212,6 +213,37 @@ class GamePutOffIntegrationTest extends AbstractGameRecordingIntegrationTest {
         assertThat(startOf(sides.gameId())).isBefore(Instant.now());
     }
 
+    @ParameterizedTest
+    @CsvSource({"COMPLETE, false", "COMPLETE, true", "FINALIZED, false"})
+    void aGameThatIsOver_isNotPutOff_thoughNothingWasEntered(String status, boolean withAPlannedEnd) {
+        rosters.letTheStartPass(sides.gameId());
+        bringTo(status, withAPlannedEnd);
+
+        assertThat(putOff(sides.gameId())).isEqualTo("RefusedError");
+
+        assertThat(startOf(sides.gameId())).isBefore(Instant.now());
+    }
+
+    @Test
+    void theStartOfAGameThatIsOver_isStillCorrected() {
+        rosters.startIn(sides.gameId(), Duration.ofDays(-2));
+        bringTo("COMPLETE", false);
+        Instant yesterday = Instant.now().minus(Duration.ofDays(1)).truncatedTo(ChronoUnit.MINUTES);
+
+        assertThat(moveTo(yesterday, sides.gameId())).isEqualTo(MOVED);
+
+        assertThat(startOf(sides.gameId())).isEqualTo(yesterday);
+    }
+
+    private void bringTo(String status, boolean withAPlannedEnd) {
+        jdbcTemplate.update(
+                "UPDATE game SET game_status = ?, end_date = CASE WHEN ? THEN start_date + INTERVAL '90 minutes' END"
+                        + " WHERE id = ?",
+                status,
+                withAPlannedEnd,
+                Long.valueOf(sides.gameId()));
+    }
+
     @Test
     void theGame_isRemindedOfAgain() {
         Account player = member("put-off-player");
@@ -229,12 +261,16 @@ class GamePutOffIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     private String putOff(String gameId) {
+        return moveTo(NEW_START, gameId);
+    }
+
+    private String moveTo(Instant start, String gameId) {
         String zone = jdbcTemplate.queryForObject(
                 "SELECT time_zone FROM game WHERE id = ?", String.class, Long.valueOf(gameId));
         return mutationTypename(
                 admin,
                 "updateGame(input: { id: %s, localStart: \"%s\" })"
-                        .formatted(gameId, NEW_START.atZone(ZoneId.of(zone)).toLocalDateTime()));
+                        .formatted(gameId, start.atZone(ZoneId.of(zone)).toLocalDateTime()));
     }
 
     private Instant startOf(String gameId) {
