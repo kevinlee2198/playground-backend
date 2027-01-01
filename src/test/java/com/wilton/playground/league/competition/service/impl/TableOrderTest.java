@@ -18,7 +18,8 @@ class TableOrderTest {
     private static final LeagueTeam REDS = team(1L, "Reds");
     private static final LeagueTeam BLUES = team(2L, "Blues");
     private static final LeagueTeam GREENS = team(3L, "Greens");
-    private static final LeagueTeam OF_ANOTHER_TABLE = team(4L, "Whites");
+    private static final LeagueTeam GOLDS = team(4L, "Golds");
+    private static final LeagueTeam OF_ANOTHER_TABLE = team(5L, "Whites");
 
     private final List<GameOfTeam> games = new ArrayList<>();
 
@@ -131,6 +132,38 @@ class TableOrderTest {
         }
 
         @Test
+        void two_whoTiedTheirOwnGame_goOnToTheDifference() {
+            game(REDS, 1, BLUES, 1);
+            game(REDS, 1, OF_ANOTHER_TABLE, 0);
+            game(BLUES, 4, OF_ANOTHER_TABLE, 0);
+
+            assertThat(order(SOCCER, REDS, BLUES)).containsExactly("1 Blues SCORE_DIFFERENCE", "2 Reds");
+        }
+
+        @Test
+        void aForfeitBetweenThem_isAGameBetweenThem() {
+            forfeitedTo(REDS, BLUES);
+            game(REDS, 0, OF_ANOTHER_TABLE, 20);
+            game(BLUES, 20, OF_ANOTHER_TABLE, 0);
+
+            assertThat(order(BASKETBALL, BLUES, REDS)).containsExactly("1 Reds HEAD_TO_HEAD", "2 Blues");
+        }
+
+        @Test
+        void four_ofWhomTwoPairsMet_arePartedByTheDifference_andEachPairByItsOwnGame() {
+            game(BLUES, 3, REDS, 0);
+            game(GOLDS, 1, GREENS, 0);
+            game(REDS, 5, OF_ANOTHER_TABLE, 0);
+            game(BLUES, 0, OF_ANOTHER_TABLE, 1);
+            game(GREENS, 1, OF_ANOTHER_TABLE, 0);
+            game(GOLDS, 0, OF_ANOTHER_TABLE, 1);
+
+            assertThat(order(BASKETBALL, REDS, BLUES, GREENS, GOLDS))
+                    .containsExactly(
+                            "1 Blues HEAD_TO_HEAD", "2 Reds SCORE_DIFFERENCE", "3 Golds HEAD_TO_HEAD", "4 Greens");
+        }
+
+        @Test
         void whoNothingSeparates_shareARank_andStandByName() {
             game(REDS, 3, OF_ANOTHER_TABLE, 0);
             game(BLUES, 3, OF_ANOTHER_TABLE, 0);
@@ -155,6 +188,11 @@ class TableOrderTest {
         games.add(ofTeam(away, awayScore, home, homeScore));
     }
 
+    private void forfeitedTo(LeagueTeam winner, LeagueTeam loser) {
+        games.add(new GameOfTeam(winner.getId(), loser.getId(), new TeamRecord(1, 0, 0, 0, 0)));
+        games.add(new GameOfTeam(loser.getId(), winner.getId(), new TeamRecord(0, 1, 0, 0, 0)));
+    }
+
     private static GameOfTeam ofTeam(LeagueTeam team, int scoreFor, LeagueTeam opponent, int scoreAgainst) {
         return new GameOfTeam(
                 team.getId(),
@@ -172,7 +210,7 @@ class TableOrderTest {
     }
 
     private static List<String> told(List<StandingRow> rows) {
-        List<LeagueTeam> teams = List.of(REDS, BLUES, GREENS);
+        List<LeagueTeam> teams = List.of(REDS, BLUES, GREENS, GOLDS);
         return rows.stream()
                 .map(row -> row.rank() + " "
                         + teams.get(row.teamId().intValue() - 1).getName()
