@@ -103,7 +103,7 @@ type CancelGamesResponse {
 union CancelGamesResult = CancelGamesResponse | RefusedError | InputError
 
 input MoveGamesInput {
-  """1 to 100, all of one Season and on one day, each at its own place."""
+  """1 to 50, all of one Season and on one day, each at its own place."""
   gameIds: [ID!]!
   """The new day."""
   toDate: Date!

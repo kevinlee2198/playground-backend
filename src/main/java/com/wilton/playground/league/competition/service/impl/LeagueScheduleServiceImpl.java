@@ -55,7 +55,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
     private static final Logger log = LoggerFactory.getLogger(LeagueScheduleServiceImpl.class);
 
     private static final int MAX_GAMES_TO_CANCEL = 100;
-    private static final int MAX_GAMES_TO_MOVE = 100;
+    private static final int MAX_GAMES_TO_MOVE = 50;
 
     private final ScheduledGameCreator scheduledGameCreator;
     private final SeasonSchedules seasonSchedules;

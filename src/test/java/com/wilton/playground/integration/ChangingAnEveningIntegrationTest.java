@@ -288,14 +288,19 @@ class ChangingAnEveningIntegrationTest extends AbstractGameRecordingIntegrationT
     }
 
     @Test
-    void noGameOrMoreThanAHundred_isToBeFixed() {
-        for (String[] games :
-                List.of(new String[0], Collections.nCopies(101, early).toArray(String[]::new))) {
-            assertThat(mutationTypename(admin, cancel(games))).isEqualTo(INPUT);
-            assertThat(mutationTypename(admin, move(evening.plusDays(3), games)))
-                    .isEqualTo(INPUT);
-        }
-        assertThat(statusOf(early)).isEqualTo("SCHEDULED");
+    void noGameOrTooMany_isToBeFixed() {
+        LocalDate day = evening.plusDays(3);
+
+        assertThat(mutationTypename(admin, cancel())).isEqualTo(INPUT);
+        assertThat(mutationTypename(admin, move(day))).isEqualTo(INPUT);
+        assertThat(mutationTypename(admin, cancel(earlyTimes(101)))).isEqualTo(INPUT);
+        assertThat(mutationTypename(admin, move(day, earlyTimes(51)))).isEqualTo(INPUT);
+
+        assertThat(rowOf(early)).containsEntry("game_status", "SCHEDULED").containsEntry("starts", evening + "T19:00");
+    }
+
+    private String[] earlyTimes(int times) {
+        return Collections.nCopies(times, early).toArray(String[]::new);
     }
 
     private enum Outsider {
