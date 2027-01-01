@@ -20,7 +20,8 @@ public record CreateGameSeriesRequest(
         Integer durationMinutes,
         Integer places,
         Place place,
-        GameMetadataRequest gameDefaults) {
+        GameMetadataRequest gameDefaults,
+        ReplacedGameSeries replaces) {
 
     public CreateGameSeriesRequest withPlace(Place newPlace) {
         return new CreateGameSeriesRequest(
@@ -35,6 +36,7 @@ public record CreateGameSeriesRequest(
                 durationMinutes,
                 places,
                 newPlace,
-                gameDefaults);
+                gameDefaults,
+                replaces);
     }
 }
