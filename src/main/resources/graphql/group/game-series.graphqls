@@ -121,7 +121,10 @@ input CreateGameSeriesInput {
   court: String
   """The series' sport, and the settings of its games. The sport cannot be changed later."""
   gameDefaults: GameSportInput!
-  """The series of the same Group that this one takes over from. Omit for a series beside the others."""
+  """
+  The series of the same Group that this one takes over from. Omit for a series beside the others. Its skipDates after
+  its last day are skipped in this one too, also those on which this one has no game anyway.
+  """
   replaces: ReplacedGameSeriesInput
 }
 

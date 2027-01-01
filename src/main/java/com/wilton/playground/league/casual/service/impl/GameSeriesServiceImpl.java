@@ -268,19 +268,22 @@ class GameSeriesServiceImpl implements GameSeriesService {
         GameSeries saved = gameSeriesRepository.saveAndFlush(series);
         log.debug("GameSeries {} created in group {}", saved.getId(), groupId);
         if (request.replaces() != null) {
-            endFor(saved, request.replaces(), principal);
+            GameSeries ended = endFor(saved, request.replaces(), principal);
+            saved.setSkipDates(Arrays.stream(ended.getSkipDates())
+                    .filter(date -> date.isAfter(ended.getLastDay()))
+                    .toArray(LocalDate[]::new));
         }
         seriesGames.makeAhead(saved.getId());
         return saved;
     }
 
-    private void endFor(GameSeries newSeries, ReplacedGameSeries replaced, PlaygroundPrincipal principal) {
+    private GameSeries endFor(GameSeries newSeries, ReplacedGameSeries replaced, PlaygroundPrincipal principal) {
         Long seriesId = replaced.seriesId();
         gameSeriesRepository
                 .findGroupIdById(seriesId)
                 .filter(newSeries.getGroupId()::equals)
                 .orElseThrow(() -> new GameSeriesNotFoundException(seriesId));
-        end(seriesId, replaced.lastDay(), newSeries.getId(), principal);
+        return end(seriesId, replaced.lastDay(), newSeries.getId(), principal);
     }
 
     @Override

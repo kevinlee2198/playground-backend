@@ -39,6 +39,7 @@ import com.wilton.playground.league.casual.repository.GameSeriesRepository;
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.casual.service.SeriesGames;
 import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
+import com.wilton.playground.league.casual.service.dto.ReplacedGameSeries;
 import com.wilton.playground.league.casual.service.dto.SeriesDate;
 import com.wilton.playground.league.casual.service.dto.UpdateGameSeriesRequest;
 import com.wilton.playground.league.exception.DateHasItsGameException;
@@ -79,6 +80,7 @@ class GameSeriesServiceImplTest {
     private static final Long CALLER_ID = 7L;
     private static final Long GROUP_ID = 99L;
     private static final Long SERIES_ID = 300L;
+    private static final Long OLD_SERIES_ID = 200L;
     private static final UUID REQUEST_ID = UUID.fromString("6f1c2f5e-3d0a-4a58-9a53-0f3a5b8f7c11");
     private static final LocalDate FIRST_DAY = LocalDate.of(2026, 4, 21);
     private static final LocalDate TODAY_IN_NEW_YORK = LocalDate.of(2026, 5, 11);
@@ -323,6 +325,40 @@ class GameSeriesServiceImplTest {
 
             service.createGameSeries(createRequest(List.of(DayOfWeek.TUESDAY), FIRST_DAY), principal());
             verify(gameSeriesRepository).saveAndFlush(any());
+        }
+
+        @Test
+        void insteadOfAnother_takesItsSkippedDatesAfterItsLastDay_alsoThoseOnADayItHasNoGame() {
+            LocalDate lastDay = LocalDate.of(2026, 5, 12);
+            LocalDate aWeekLater = lastDay.plusWeeks(1);
+            LocalDate twoYearsLater = lastDay.plusWeeks(104);
+            GameSeries old = series();
+            old.setId(OLD_SERIES_ID);
+            old.setSkipDates(new LocalDate[] {lastDay.minusWeeks(1), lastDay, aWeekLater, twoYearsLater});
+            when(gameSeriesRepository.findGroupIdById(OLD_SERIES_ID)).thenReturn(Optional.of(GROUP_ID));
+            when(gameSeriesRepository.findByIdForUpdate(OLD_SERIES_ID)).thenReturn(Optional.of(old));
+
+            GameSeries result = service.createGameSeries(onThursdaysInsteadOf(OLD_SERIES_ID, lastDay), principal());
+
+            assertThat(result.getSkipDates()).containsExactly(aWeekLater, twoYearsLater);
+            assertThat(old.getSkipDates()).containsExactly(lastDay.minusWeeks(1), lastDay, aWeekLater, twoYearsLater);
+        }
+
+        private static CreateGameSeriesRequest onThursdaysInsteadOf(Long seriesId, LocalDate lastDay) {
+            return new CreateGameSeriesRequest(
+                    REQUEST_ID,
+                    GROUP_ID,
+                    "Thursday Run",
+                    1,
+                    List.of(DayOfWeek.THURSDAY),
+                    lastDay.plusDays(1),
+                    null,
+                    LocalTime.of(19, 0),
+                    90,
+                    12,
+                    REC_CENTER,
+                    BASKETBALL_DEFAULTS,
+                    new ReplacedGameSeries(seriesId, lastDay));
         }
     }
 
