@@ -265,6 +265,11 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     BlockTreatment.PERSON,
                     "TeamNoticesIntegrationTest#somebodyInABlock_isToldOfWithoutNameAndAccount"),
             pinned(
+                    "GameResultReopenedNotification.reopenedBy",
+                    BlockTreatment.PERSON,
+                    "LeagueNotificationIntegrationTest"
+                            + "#aCaptainInABlockWithTheAdmin_isToldWhyAResultWasReopened_withoutNameAndAccount"),
+            pinned(
                     "AthleteCannotComeNotification.user",
                     BlockTreatment.NULL_WHEN_HIDDEN,
                     "WhatChangedForAPersonIntegrationTest#somebodyInABlock_isNotNamedInANotice"),
@@ -329,7 +334,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             shown("GameMember.user"),
             shown("GameResultConfirmedNotification.confirmedBy"),
             shown("GameResultDisputedNotification.disputedBy"),
-            shown("GameResultReopenedNotification.reopenedBy"),
             shown("GameResultReportedNotification.reporter"),
             shown("Group.createdBy"),
             shown("InvitationReceivedNotification.inviter"),

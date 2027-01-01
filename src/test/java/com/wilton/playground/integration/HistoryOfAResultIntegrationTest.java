@@ -15,6 +15,7 @@ class HistoryOfAResultIntegrationTest extends AbstractGameRecordingIntegrationTe
     private Account admin;
     private Account redsCaptain;
     private Account bluesCaptain;
+    private String leagueId;
     private String gameId;
     private String reds;
     private String blues;
@@ -25,7 +26,7 @@ class HistoryOfAResultIntegrationTest extends AbstractGameRecordingIntegrationTe
         redsCaptain = account("history-reds");
         bluesCaptain = account("history-blues");
         LeagueTestFixtures leagues = new LeagueTestFixtures(admin.tester());
-        String leagueId = leagues.createLeague(leagues.createOrganization("History Org"), "History League", "PUBLIC");
+        leagueId = leagues.createLeague(leagues.createOrganization("History Org"), "History League", "PUBLIC");
         String seasonId = leagues.createSeason(leagueId);
         String redsId = leagues.createTeam(seasonId, "Reds");
         String bluesId = leagues.createTeam(seasonId, "Blues");
@@ -67,6 +68,25 @@ class HistoryOfAResultIntegrationTest extends AbstractGameRecordingIntegrationTe
                 .containsExactly(
                         "RESULT_OBJECTED by history-blues [3, 1]->null won by null note It was 1:3",
                         "RESULT_SENT by null null->[3, 1] won by null note null");
+    }
+
+    @Test
+    void theReasonOfAReopening_isReadAcrossABlock_withoutTheAdminsName_andOnlyByWhoReadsNotes() {
+        Account member = account("history-member");
+        LeagueTestFixtures leagues = new LeagueTestFixtures(admin.tester());
+        leagues.addMember(leagueId, member.tester(), member.id());
+        change(admin, LeagueTestFixtures.forfeit(gameId, blues));
+        change(admin, LeagueTestFixtures.reopen(gameId));
+        block(redsCaptain, admin);
+        block(admin, bluesCaptain);
+
+        assertThat(List.of(redsCaptain, bluesCaptain))
+                .allSatisfy(captain -> assertThat(history(captain))
+                        .first()
+                        .isEqualTo("RESULT_REOPENED by null null->null won by null note Wrong score"));
+        assertThat(history(member))
+                .first()
+                .isEqualTo("RESULT_REOPENED by history-admin null->null won by null note null");
     }
 
     @Test

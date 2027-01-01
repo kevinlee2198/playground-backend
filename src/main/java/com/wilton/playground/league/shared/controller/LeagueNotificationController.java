@@ -313,10 +313,15 @@ class LeagueNotificationController {
     }
 
     @BatchMapping(typeName = "GameResultReopenedNotification", field = "reopenedBy")
-    public Map<GameResultReopenedNotificationGraphQLDto, UserGraphQLDto> gameResultReopenedBy(
+    public Map<GameResultReopenedNotificationGraphQLDto, PersonGraphQLDto> gameResultReopenedBy(
             List<GameResultReopenedNotificationGraphQLDto> notifications,
-            @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return users(notifications, GameResultReopenedNotificationGraphQLDto::getReopenedById, principal);
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        return personResolver.accounts(
+                notifications,
+                GameResultReopenedNotificationGraphQLDto::getReopenedById,
+                principal,
+                blockedUserContext);
     }
 
     private <T> Map<T, UserGraphQLDto> users(

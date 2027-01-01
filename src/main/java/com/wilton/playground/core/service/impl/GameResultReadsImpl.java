@@ -10,6 +10,7 @@ import com.wilton.playground.common.security.service.dto.PermissionActionsOnReso
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.core.domain.GameChange;
+import com.wilton.playground.core.domain.GameChangeAction;
 import com.wilton.playground.core.domain.GameResult;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.repository.GameAthleteRepository;
@@ -141,7 +142,8 @@ class GameResultReadsImpl implements GameResultReads {
                         change,
                         change.getNote() != null
                                 && (readsNotes || viewer != null && viewer.id().equals(change.getByUserId()))
-                                && !PersonDisplay.hides(change.getByUserId(), viewersBlocks)));
+                                && (change.getAction() == GameChangeAction.RESULT_REOPENED
+                                        || !PersonDisplay.hides(change.getByUserId(), viewersBlocks))));
     }
 
     private PermissionResource historyOf(GameAuthScope game) {
