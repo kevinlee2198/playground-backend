@@ -55,6 +55,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -254,7 +255,16 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
                         .toList());
         when(personResolver.accounts(anyList(), any(), any(), any()))
                 .thenAnswer(a -> a.<List<Object>>getArgument(0).stream()
-                        .collect(Collectors.toMap(source -> source, _ -> new PersonGraphQLDto("Sam", null))));
+                        .collect(Collectors.toMap(
+                                source -> source,
+                                source -> personWithAccount(
+                                        a.<Function<Object, Long>>getArgument(1).apply(source)))));
+    }
+
+    private static PersonGraphQLDto personWithAccount(Long userId) {
+        UserGraphQLDto account = new UserGraphQLDto();
+        account.setId(userId);
+        return new PersonGraphQLDto("Sam", account);
     }
 
     @Test
@@ -310,6 +320,10 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
         confirmed.setConfirmerId(43L);
         add(confirmed);
 
+        var confirmedByNobody = new GameResultConfirmedNotificationGraphQLDto();
+        confirmedByNobody.setGameId(200L);
+        add(confirmedByNobody);
+
         graphQlTester
                 .document("""
                         query {
@@ -317,18 +331,20 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
                             edges { node {
                               __typename
                               ... on InvitationReceivedNotification {
-                                community { id kind name } invitation { id } inviter { id }
+                                community { id kind name } invitation { id } inviter { user { id } }
                               }
                               ... on MemberJoinedNotification { community { id kind name } person { name } }
                               ... on MemberRemovedNotification {
-                                community { __typename id } communityName removedBy { id }
+                                community { __typename id } communityName removedBy { user { id } }
                               }
                               ... on SeasonStatusChangedNotification { season { id } previousStatus newStatus }
                               ... on GameScheduledNotification { game { id } }
                               ... on GameForfeitedNotification { game { id } }
-                              ... on GameIssueReportedNotification { game { id } reporter { id } concernType note }
-                              ... on GameResultReportedNotification { game { id } reporter { id } }
-                              ... on GameResultConfirmedNotification { game { id } confirmedBy { id } }
+                              ... on GameIssueReportedNotification {
+                                game { id } reporter { user { id } } concernType note
+                              }
+                              ... on GameResultReportedNotification { game { id } reporter { user { id } } }
+                              ... on GameResultConfirmedNotification { game { id } confirmedBy { user { id } } }
                             } }
                           }
                         }
@@ -342,7 +358,7 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("notifications.edges[0].node.invitation.id")
                 .entity(String.class)
                 .isEqualTo("5")
-                .path("notifications.edges[0].node.inviter.id")
+                .path("notifications.edges[0].node.inviter.user.id")
                 .entity(String.class)
                 .isEqualTo("1")
                 .path("notifications.edges[0].node.community.name")
@@ -372,7 +388,7 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("notifications.edges[2].node.communityName")
                 .entity(String.class)
                 .isEqualTo("League 10")
-                .path("notifications.edges[2].node.removedBy.id")
+                .path("notifications.edges[2].node.removedBy.user.id")
                 .entity(String.class)
                 .isEqualTo("1")
                 .path("notifications.edges[3].node.community.__typename")
@@ -401,7 +417,7 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("notifications.edges[6].node.__typename")
                 .entity(String.class)
                 .isEqualTo("GameForfeitedNotification")
-                .path("notifications.edges[7].node.reporter.id")
+                .path("notifications.edges[7].node.reporter.user.id")
                 .entity(String.class)
                 .isEqualTo("42")
                 .path("notifications.edges[7].node.concernType")
@@ -410,12 +426,14 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("notifications.edges[7].node.note")
                 .entity(String.class)
                 .isEqualTo("Final was 21-19")
-                .path("notifications.edges[8].node.reporter.id")
+                .path("notifications.edges[8].node.reporter.user.id")
                 .entity(String.class)
                 .isEqualTo("42")
-                .path("notifications.edges[9].node.confirmedBy.id")
+                .path("notifications.edges[9].node.confirmedBy.user.id")
                 .entity(String.class)
-                .isEqualTo("43");
+                .isEqualTo("43")
+                .path("notifications.edges[10].node.confirmedBy")
+                .valueIsNull();
     }
 
     @Test
@@ -447,7 +465,7 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
                               __typename
                               ... on SeasonStatusChangedNotification { season { id } }
                               ... on GameScheduledNotification { game { id } }
-                              ... on InvitationReceivedNotification { invitation { id } inviter { id } }
+                              ... on InvitationReceivedNotification { invitation { id } inviter { user { id } } }
                             } }
                           }
                         }
@@ -461,7 +479,7 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
                 .valueIsNull()
                 .path("notifications.edges[2].node.invitation")
                 .valueIsNull()
-                .path("notifications.edges[2].node.inviter.id")
+                .path("notifications.edges[2].node.inviter.user.id")
                 .entity(String.class)
                 .isEqualTo("1");
     }
@@ -528,7 +546,7 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
                             edges { node {
                               __typename
                               ... on LeagueArchivedNotification {
-                                league { id } leagueName archivedBy { id } cancelledGameCount
+                                league { id } leagueName archivedBy { user { id } } cancelledGameCount
                               }
                             } }
                           }
@@ -546,7 +564,7 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("notifications.edges[0].node.leagueName")
                 .entity(String.class)
                 .isEqualTo("League 10")
-                .path("notifications.edges[0].node.archivedBy.id")
+                .path("notifications.edges[0].node.archivedBy.user.id")
                 .entity(String.class)
                 .isEqualTo("1")
                 .path("notifications.edges[0].node.cancelledGameCount")

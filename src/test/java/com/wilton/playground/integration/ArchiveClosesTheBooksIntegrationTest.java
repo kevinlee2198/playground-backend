@@ -142,7 +142,7 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
                 "cancelledGameCount",
                 1,
                 "archivedBy",
-                Map.of("id", getCurrentUserId(admin).toString()));
+                Map.of("user", Map.of("id", getCurrentUserId(admin).toString())));
         for (HttpGraphQlTester recipient : List.of(member, homeCaptain, awayCaptain)) {
             assertThat(leagueArchivedNotifications(recipient)).containsExactly(expected);
         }
@@ -506,7 +506,7 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
                         query { notifications(first: 50) { edges { node {
                           __typename
                           ... on LeagueArchivedNotification {
-                            league { id } leagueName cancelledGameCount archivedBy { id }
+                            league { id } leagueName cancelledGameCount archivedBy { user { id } }
                           }
                         } } } }
                         """)

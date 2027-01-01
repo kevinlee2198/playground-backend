@@ -30,15 +30,18 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
               notifications(first: 50) { edges { node {
                 __typename
                 ... on InvitationReceivedNotification {
-                  community { id kind name } invitation { id } inviter { id }
+                  community { id kind name } invitation { id } inviter { name user { id } }
                 }
                 ... on MemberJoinedNotification { community { id kind name } person { user { id } } }
-                ... on MemberRemovedNotification { community { id } communityName removedBy { id } }
+                ... on MemberRemovedNotification { community { id } communityName removedBy { name user { id } } }
+                ... on LeagueArchivedNotification { leagueName archivedBy { name user { id } } }
                 ... on GameScheduledNotification { game { id } }
-                ... on GameIssueReportedNotification { game { id } reporter { id } concernType note }
-                ... on GameResultReportedNotification { game { id } reporter { id } }
-                ... on GameResultConfirmedNotification { game { id } confirmedBy { id } }
-                ... on GameResultDisputedNotification { game { id } note }
+                ... on GameIssueReportedNotification {
+                  game { id } reporter { name user { id } } concernType note
+                }
+                ... on GameResultReportedNotification { game { id } reporter { name user { id } } }
+                ... on GameResultConfirmedNotification { game { id } confirmedBy { name user { id } } }
+                ... on GameResultDisputedNotification { game { id } note disputedBy { name user { id } } }
                 ... on GameResultReopenedNotification { game { id } reason reopenedBy { name user { id } } }
               } } }
             }
@@ -67,7 +70,7 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
         assertThat(typenames(memberNotifications)).containsExactly("InvitationReceivedNotification");
         Map<String, Object> received = memberNotifications.getFirst();
         assertThat(id(received, "invitation")).isEqualTo(invitationId);
-        assertThat(id(received, "inviter")).isEqualTo(String.valueOf(adminId));
+        assertNames(received, "inviter", adminId);
         Map<String, Object> league = Map.of("id", leagueId.toString(), "kind", "LEAGUE", "name", "Invite League");
         assertThat(received.get("community")).isEqualTo(league);
 
@@ -103,7 +106,7 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
         Map<String, Object> removal = single(notifications(removed), "MemberRemovedNotification");
         assertThat(removal.get("community")).isNull();
         assertThat(removal.get("communityName")).isEqualTo("Remove League");
-        assertThat(id(removal, "removedBy")).isEqualTo(String.valueOf(adminId));
+        assertNames(removal, "removedBy", adminId);
 
         assertThat(typenames(notifications(leaver))).doesNotContain("MemberRemovedNotification");
         assertThat(typenames(notifications(admin)))
@@ -129,7 +132,7 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
         Map<String, Object> removal = single(notifications(removed), "MemberRemovedNotification");
         assertThat(removal.get("community")).isEqualTo(Map.of("id", organization));
         assertThat(removal.get("communityName")).isEqualTo("Metro");
-        assertThat(id(removal, "removedBy")).isEqualTo(String.valueOf(adminId));
+        assertNames(removal, "removedBy", adminId);
         assertThat(typenames(notifications(leaver))).doesNotContain("MemberRemovedNotification");
     }
 
@@ -267,7 +270,7 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
         awaitNoIncompletePublications();
         Map<String, Object> reported = single(notifications(morty), "GameResultReportedNotification");
         assertThat(id(reported, "game")).isEqualTo(String.valueOf(gameId));
-        assertThat(id(reported, "reporter")).isEqualTo(String.valueOf(rickId));
+        assertNames(reported, "reporter", rickId);
         assertThat(typenames(notifications(rick))).doesNotContain("GameResultReportedNotification");
         assertThat(typenames(notifications(admin))).doesNotContain("GameResultReportedNotification");
 
@@ -275,7 +278,7 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
         awaitNoIncompletePublications();
         Map<String, Object> confirmed = single(notifications(rick), "GameResultConfirmedNotification");
         assertThat(id(confirmed, "game")).isEqualTo(String.valueOf(gameId));
-        assertThat(id(confirmed, "confirmedBy")).isEqualTo(String.valueOf(mortyId));
+        assertNames(confirmed, "confirmedBy", mortyId);
         for (HttpGraphQlTester notTold : List.of(morty, admin)) {
             assertThat(typenames(notifications(notTold))).doesNotContain("GameResultConfirmedNotification");
         }
@@ -293,7 +296,7 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
         dispute(s.morty(), s.gameId(), "wrong score");
         Map<String, Object> disputed = awaitPush(reporterPushes, "GameResultDisputedNotification");
         assertThat(disputed.get("note")).isEqualTo("wrong score");
-        assertThat(id(disputed, "disputedBy")).isEqualTo(String.valueOf(s.mortyId()));
+        assertNames(disputed, "disputedBy", s.mortyId());
 
         reportWithScore(s.rick(), s.gameId());
         confirm(s.morty(), s.gameId());
@@ -323,7 +326,7 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
         assertThat(List.of(s.rick(), s.morty())).allSatisfy(captain -> {
             Map<String, Object> reopened = single(notifications(captain), "GameResultReopenedNotification");
             assertThat(reopened.get("reason")).isEqualTo("Wrong score");
-            assertThat(reopened.get("reopenedBy")).extracting("name", "user").containsExactly(null, null);
+            assertNamesNobody(reopened, "reopenedBy");
         });
     }
 
@@ -338,7 +341,7 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
                 .document("""
                         subscription { notificationEvents { notification {
                           __typename
-                          ... on LeagueArchivedNotification { leagueName cancelledGameCount archivedBy { id } }
+                          ... on LeagueArchivedNotification { leagueName cancelledGameCount archivedBy { name user { id } } }
                         } } }
                         """)
                 .executeSubscription()
@@ -363,7 +366,7 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(archived.get("leagueName")).isEqualTo("Archive League");
         assertThat(archived.get("cancelledGameCount")).isEqualTo(0);
-        assertThat(id(archived, "archivedBy")).isEqualTo(String.valueOf(adminId));
+        assertNames(archived, "archivedBy", adminId);
     }
 
     @Test
@@ -422,7 +425,7 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void blockMidSubscription_disputeNoteWithheldOnTheNextEvent() throws InterruptedException {
+    void blockMidSubscription_disputeNoteAndDisputerWithheldOnTheNextEvent() throws InterruptedException {
         DisputeScenario s = disputeScenario("n-mid");
         Long secondGameId = createScheduledGame(s.admin(), s.seasonId(), s.rickTeamId(), s.mortyTeamId());
         reportWithScore(s.rick(), s.gameId());
@@ -439,7 +442,125 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
                 push -> "GameResultDisputedNotification".equals(push.get("__typename")) && push != beforeBlock);
 
         assertThat(beforeBlock.get("note")).isEqualTo("first note");
+        assertNames(beforeBlock, "disputedBy", s.mortyId());
         assertThat(afterBlock.get("note")).isNull();
+        assertNamesNobody(afterBlock, "disputedBy");
+    }
+
+    @Test
+    void whoSentAScore_isNotNamedToACaptainInABlock() {
+        DisputeScenario s = disputeScenario("n-blk-sent");
+        Long secondGameId = createScheduledGame(s.admin(), s.seasonId(), s.rickTeamId(), s.mortyTeamId());
+        blockUser(s.rick(), s.mortyId());
+
+        reportWithScore(s.rick(), s.gameId());
+        reportWithScore(s.morty(), secondGameId);
+        awaitNoIncompletePublications();
+
+        Map<String, Object> toMorty = single(notifications(s.morty()), "GameResultReportedNotification");
+        assertThat(id(toMorty, "game")).isEqualTo(s.gameId().toString());
+        assertNamesNobody(toMorty, "reporter");
+        Map<String, Object> toRick = single(notifications(s.rick()), "GameResultReportedNotification");
+        assertThat(id(toRick, "game")).isEqualTo(secondGameId.toString());
+        assertNamesNobody(toRick, "reporter");
+    }
+
+    @Test
+    void theAdminWhoEnteredAScore_isNotNamedToCaptainsInABlock() {
+        DisputeScenario s = disputeScenario("n-blk-confirm");
+        blockUser(s.rick(), s.adminId());
+        blockUser(s.admin(), s.mortyId());
+
+        reportWithScore(s.admin(), s.gameId());
+        awaitNoIncompletePublications();
+
+        assertThat(List.of(s.rick(), s.morty())).allSatisfy(captain -> {
+            Map<String, Object> confirmed = single(notifications(captain), "GameResultConfirmedNotification");
+            assertThat(id(confirmed, "game")).isEqualTo(s.gameId().toString());
+            assertNamesNobody(confirmed, "confirmedBy");
+        });
+    }
+
+    @Test
+    void whoObjectedToAScore_isNotNamedInABlock() {
+        DisputeScenario s = disputeScenario("n-blk-object");
+        blockUser(s.rick(), s.mortyId());
+        blockUser(s.morty(), s.adminId());
+        reportWithScore(s.rick(), s.gameId());
+
+        dispute(s.morty(), s.gameId(), "wrong score");
+        awaitNoIncompletePublications();
+
+        assertThat(List.of(s.rick(), s.admin())).allSatisfy(told -> {
+            Map<String, Object> disputed = single(notifications(told), "GameResultDisputedNotification");
+            assertThat(id(disputed, "game")).isEqualTo(s.gameId().toString());
+            assertNamesNobody(disputed, "disputedBy");
+        });
+    }
+
+    @Test
+    void whoReportedAnIssue_isNotNamedToAnAdminInABlock() {
+        DisputeScenario s = disputeScenario("n-blk-issue");
+        new LeagueTestFixtures(s.admin()).changeRole(s.leagueId().toString(), s.mortyId(), "ADMIN");
+        blockUser(s.rick(), s.mortyId());
+        blockUser(s.admin(), s.rickId());
+
+        reportIssue(s.rick(), s.gameId());
+        awaitNoIncompletePublications();
+
+        assertThat(List.of(s.admin(), s.morty())).allSatisfy(told -> {
+            Map<String, Object> issue = single(notifications(told), "GameIssueReportedNotification");
+            assertThat(id(issue, "game")).isEqualTo(s.gameId().toString());
+            assertThat(issue.get("concernType")).isEqualTo("INCORRECT_SCORE");
+            assertNamesNobody(issue, "reporter");
+        });
+    }
+
+    @Test
+    void whoArchivedALeague_isNotNamedToMembersInABlock() {
+        DisputeScenario s = disputeScenario("n-blk-archive");
+        blockUser(s.rick(), s.adminId());
+        blockUser(s.admin(), s.mortyId());
+
+        MemberTestFixtures.does(s.admin(), "archiveLeague(leagueId: \"%d\")".formatted(s.leagueId()));
+        awaitNoIncompletePublications();
+
+        assertThat(List.of(s.rick(), s.morty())).allSatisfy(member -> {
+            Map<String, Object> archived = single(notifications(member), "LeagueArchivedNotification");
+            assertThat(archived.get("leagueName")).isEqualTo("n-blk-archive League");
+            assertNamesNobody(archived, "archivedBy");
+        });
+    }
+
+    @Test
+    void whoInvitedSomebody_isNotNamedToThemInABlock() {
+        DisputeScenario s = disputeScenario("n-blk-invite");
+        blockUser(s.rick(), s.adminId());
+        blockUser(s.admin(), s.mortyId());
+        awaitNoIncompletePublications();
+
+        assertThat(List.of(s.rick(), s.morty())).allSatisfy(member -> {
+            Map<String, Object> invited = single(notifications(member), "InvitationReceivedNotification");
+            assertThat(invited.get("community")).extracting("name").isEqualTo("n-blk-invite League");
+            assertNamesNobody(invited, "inviter");
+        });
+    }
+
+    @Test
+    void whoRemovedAMember_isNotNamedToThemInABlock() {
+        DisputeScenario s = disputeScenario("n-blk-remove");
+        LeagueTestFixtures leagues = new LeagueTestFixtures(s.admin());
+        leagues.removeMember(s.leagueId().toString(), s.rickId());
+        leagues.removeMember(s.leagueId().toString(), s.mortyId());
+        blockUser(s.rick(), s.adminId());
+        blockUser(s.admin(), s.mortyId());
+        awaitNoIncompletePublications();
+
+        assertThat(List.of(s.rick(), s.morty())).allSatisfy(member -> {
+            Map<String, Object> removal = single(notifications(member), "MemberRemovedNotification");
+            assertThat(removal.get("communityName")).isEqualTo("n-blk-remove League");
+            assertNamesNobody(removal, "removedBy");
+        });
     }
 
     @Test
@@ -512,7 +633,7 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
         awaitNoIncompletePublications();
 
         Map<String, Object> reported = single(notifications(s.admin()), "GameResultReportedNotification");
-        assertThat(id(reported, "reporter")).isEqualTo(String.valueOf(s.rickId()));
+        assertNames(reported, "reporter", s.rickId());
         assertThat(typenames(notifications(s.morty()))).doesNotContain("GameResultReportedNotification");
     }
 
@@ -533,7 +654,7 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
 
         for (HttpGraphQlTester captain : List.of(rick, morty)) {
             Map<String, Object> confirmed = single(notifications(captain), "GameResultConfirmedNotification");
-            assertThat(id(confirmed, "confirmedBy")).isEqualTo(String.valueOf(adminId));
+            assertNames(confirmed, "confirmedBy", adminId);
             assertThat(typenames(notifications(captain))).doesNotContain("GameResultReportedNotification");
         }
         assertThat(typenames(notifications(admin))).doesNotContain("GameResultConfirmedNotification");
@@ -561,21 +682,13 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
         Long reporterId = getCurrentUserId(reporter);
         acceptInvitation(reporter, sendInvitation(admin, leagueId, reporterId));
 
-        reporter.document("""
-                        mutation { reportGameIssue(input: {
-                          gameId: "%d", concernType: INCORRECT_SCORE, note: "Final was 90-80"
-                        }) { __typename } }
-                        """.formatted(gameId))
-                .execute()
-                .path("reportGameIssue.__typename")
-                .entity(String.class)
-                .isEqualTo("ReportGameIssueResponse");
+        reportIssue(reporter, gameId);
         awaitNoIncompletePublications();
 
         for (HttpGraphQlTester recipient : List.of(admin, coAdmin, editor)) {
             Map<String, Object> issue = single(notifications(recipient), "GameIssueReportedNotification");
             assertThat(id(issue, "game")).isEqualTo(String.valueOf(gameId));
-            assertThat(id(issue, "reporter")).isEqualTo(String.valueOf(reporterId));
+            assertNames(issue, "reporter", reporterId);
             assertThat(issue.get("concernType")).isEqualTo("INCORRECT_SCORE");
             assertThat(issue.get("note")).isEqualTo("Final was 90-80");
         }
@@ -597,7 +710,7 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
         Map<String, Object> removal = single(notifications(bob), "MemberRemovedNotification");
         assertThat(removal.get("community")).isNull();
         assertThat(removal.get("communityName")).isEqualTo("Evening Group");
-        assertThat(id(removal, "removedBy")).isEqualTo(String.valueOf(getCurrentUserId(admin)));
+        assertNames(removal, "removedBy", getCurrentUserId(admin));
     }
 
     private record DisputeScenario(
@@ -648,6 +761,18 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("DisputeGameResultResponse");
     }
 
+    private static void reportIssue(HttpGraphQlTester tester, Long gameId) {
+        tester.document("""
+                        mutation { reportGameIssue(input: {
+                          gameId: "%d", concernType: INCORRECT_SCORE, note: "Final was 90-80"
+                        }) { __typename } }
+                        """.formatted(gameId))
+                .execute()
+                .path("reportGameIssue.__typename")
+                .entity(String.class)
+                .isEqualTo("ReportGameIssueResponse");
+    }
+
     private void confirm(HttpGraphQlTester tester, Long gameId) {
         List<Long> sideIds = rosters.sidesOf(gameId);
         MemberTestFixtures.does(tester, LeagueTestFixtures.confirm(gameId, sideIds.get(0), 90, sideIds.get(1), 80));
@@ -669,7 +794,7 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
                 .document("""
                         subscription { notificationEvents { notification {
                           __typename
-                          ... on GameResultDisputedNotification { note disputedBy { id } }
+                          ... on GameResultDisputedNotification { note disputedBy { name user { id } } }
                           ... on GameResultReopenedNotification { reason reopenedBy { user { id } } }
                         } } }
                         """)
@@ -703,6 +828,18 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
                 .toList();
         assertThat(matches).as("%s notifications", typename).hasSize(1);
         return matches.getFirst();
+    }
+
+    private static void assertNames(Map<String, Object> notification, String field, Long userId) {
+        assertThat(notification.get(field))
+                .as(field)
+                .satisfies(person -> assertThat(person).extracting("name").isNotNull())
+                .extracting("user")
+                .isEqualTo(Map.of("id", userId.toString()));
+    }
+
+    private static void assertNamesNobody(Map<String, Object> notification, String field) {
+        assertThat(notification.get(field)).as(field).extracting("name", "user").containsExactly(null, null);
     }
 
     @SuppressWarnings("unchecked")

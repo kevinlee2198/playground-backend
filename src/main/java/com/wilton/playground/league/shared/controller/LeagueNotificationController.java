@@ -9,7 +9,6 @@ import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.league.casual.controller.dto.GroupGraphQLDto;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.service.GroupService;
-import com.wilton.playground.league.competition.controller.BatchUserResolver;
 import com.wilton.playground.league.competition.controller.dto.LeagueGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.OrganizationGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.SeasonGraphQLDto;
@@ -42,8 +41,6 @@ import com.wilton.playground.notification.controller.dto.MemberRemovedNotificati
 import com.wilton.playground.notification.controller.dto.NameTakenNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.SeasonStatusChangedNotificationGraphQLDto;
 import com.wilton.playground.user.controller.dto.PersonGraphQLDto;
-import com.wilton.playground.user.controller.dto.UserGraphQLDto;
-import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -60,7 +57,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 class LeagueNotificationController {
 
-    private final PlaygroundUserService playgroundUserService;
     private final GameService gameService;
     private final GameGraphQLDtoFactory gameGraphQLDtoFactory;
     private final LeagueService leagueService;
@@ -74,7 +70,6 @@ class LeagueNotificationController {
 
     @Autowired
     LeagueNotificationController(
-            PlaygroundUserService playgroundUserService,
             GameService gameService,
             GameGraphQLDtoFactory gameGraphQLDtoFactory,
             LeagueService leagueService,
@@ -85,7 +80,6 @@ class LeagueNotificationController {
             Communities communities,
             PersonResolver personResolver,
             ConversionService conversionService) {
-        this.playgroundUserService = playgroundUserService;
         this.gameService = gameService;
         this.gameGraphQLDtoFactory = gameGraphQLDtoFactory;
         this.leagueService = leagueService;
@@ -110,10 +104,12 @@ class LeagueNotificationController {
     }
 
     @BatchMapping(typeName = "InvitationReceivedNotification", field = "inviter")
-    public Map<InvitationReceivedNotificationGraphQLDto, UserGraphQLDto> invitationReceivedInviter(
+    public Map<InvitationReceivedNotificationGraphQLDto, PersonGraphQLDto> invitationReceivedInviter(
             List<InvitationReceivedNotificationGraphQLDto> notifications,
-            @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return users(notifications, InvitationReceivedNotificationGraphQLDto::getInviterId, principal);
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        return personResolver.accounts(
+                notifications, InvitationReceivedNotificationGraphQLDto::getInviterId, principal, blockedUserContext);
     }
 
     @BatchMapping(typeName = "InvitationReceivedNotification", field = "community")
@@ -183,10 +179,12 @@ class LeagueNotificationController {
     }
 
     @BatchMapping(typeName = "MemberRemovedNotification", field = "removedBy")
-    public Map<MemberRemovedNotificationGraphQLDto, UserGraphQLDto> memberRemovedBy(
+    public Map<MemberRemovedNotificationGraphQLDto, PersonGraphQLDto> memberRemovedBy(
             List<MemberRemovedNotificationGraphQLDto> notifications,
-            @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return users(notifications, MemberRemovedNotificationGraphQLDto::getActorId, principal);
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        return accountsIfAny(
+                notifications, MemberRemovedNotificationGraphQLDto::getActorId, principal, blockedUserContext);
     }
 
     @BatchMapping(typeName = "LeagueArchivedNotification", field = "league")
@@ -203,10 +201,12 @@ class LeagueNotificationController {
     }
 
     @BatchMapping(typeName = "LeagueArchivedNotification", field = "archivedBy")
-    public Map<LeagueArchivedNotificationGraphQLDto, UserGraphQLDto> leagueArchivedBy(
+    public Map<LeagueArchivedNotificationGraphQLDto, PersonGraphQLDto> leagueArchivedBy(
             List<LeagueArchivedNotificationGraphQLDto> notifications,
-            @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return users(notifications, LeagueArchivedNotificationGraphQLDto::getActorId, principal);
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        return accountsIfAny(
+                notifications, LeagueArchivedNotificationGraphQLDto::getActorId, principal, blockedUserContext);
     }
 
     @BatchMapping(typeName = "SeasonStatusChangedNotification", field = "season")
@@ -243,10 +243,12 @@ class LeagueNotificationController {
     }
 
     @BatchMapping(typeName = "GameIssueReportedNotification", field = "reporter")
-    public Map<GameIssueReportedNotificationGraphQLDto, UserGraphQLDto> gameIssueReporter(
+    public Map<GameIssueReportedNotificationGraphQLDto, PersonGraphQLDto> gameIssueReporter(
             List<GameIssueReportedNotificationGraphQLDto> notifications,
-            @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return users(notifications, GameIssueReportedNotificationGraphQLDto::getReporterId, principal);
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        return personResolver.accounts(
+                notifications, GameIssueReportedNotificationGraphQLDto::getReporterId, principal, blockedUserContext);
     }
 
     @BatchMapping(typeName = "GameResultReportedNotification", field = "game")
@@ -257,10 +259,12 @@ class LeagueNotificationController {
     }
 
     @BatchMapping(typeName = "GameResultReportedNotification", field = "reporter")
-    public Map<GameResultReportedNotificationGraphQLDto, UserGraphQLDto> gameResultReporter(
+    public Map<GameResultReportedNotificationGraphQLDto, PersonGraphQLDto> gameResultReporter(
             List<GameResultReportedNotificationGraphQLDto> notifications,
-            @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return users(notifications, GameResultReportedNotificationGraphQLDto::getReporterId, principal);
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        return personResolver.accounts(
+                notifications, GameResultReportedNotificationGraphQLDto::getReporterId, principal, blockedUserContext);
     }
 
     @BatchMapping(typeName = "GameResultConfirmedNotification", field = "game")
@@ -271,10 +275,15 @@ class LeagueNotificationController {
     }
 
     @BatchMapping(typeName = "GameResultConfirmedNotification", field = "confirmedBy")
-    public Map<GameResultConfirmedNotificationGraphQLDto, UserGraphQLDto> gameResultConfirmedBy(
+    public Map<GameResultConfirmedNotificationGraphQLDto, PersonGraphQLDto> gameResultConfirmedBy(
             List<GameResultConfirmedNotificationGraphQLDto> notifications,
-            @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return users(notifications, GameResultConfirmedNotificationGraphQLDto::getConfirmerId, principal);
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        return accountsIfAny(
+                notifications,
+                GameResultConfirmedNotificationGraphQLDto::getConfirmerId,
+                principal,
+                blockedUserContext);
     }
 
     @BatchMapping(typeName = "GameResultDisputedNotification", field = "game")
@@ -285,10 +294,15 @@ class LeagueNotificationController {
     }
 
     @BatchMapping(typeName = "GameResultDisputedNotification", field = "disputedBy")
-    public Map<GameResultDisputedNotificationGraphQLDto, UserGraphQLDto> gameResultDisputedBy(
+    public Map<GameResultDisputedNotificationGraphQLDto, PersonGraphQLDto> gameResultDisputedBy(
             List<GameResultDisputedNotificationGraphQLDto> notifications,
-            @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return users(notifications, GameResultDisputedNotificationGraphQLDto::getDisputedById, principal);
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        return personResolver.accounts(
+                notifications,
+                GameResultDisputedNotificationGraphQLDto::getDisputedById,
+                principal,
+                blockedUserContext);
     }
 
     @BatchMapping(typeName = "GameResultDisputedNotification", field = "note")
@@ -324,10 +338,15 @@ class LeagueNotificationController {
                 blockedUserContext);
     }
 
-    private <T> Map<T, UserGraphQLDto> users(
-            List<T> notifications, Function<T, Long> userId, PlaygroundPrincipal principal) {
-        return BatchUserResolver.resolveBatch(
-                notifications, userId, principal, playgroundUserService, conversionService);
+    private <T> Map<T, PersonGraphQLDto> accountsIfAny(
+            List<T> notifications,
+            Function<T, Long> userId,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext) {
+        List<T> byAPerson = notifications.stream()
+                .filter(notification -> userId.apply(notification) != null)
+                .toList();
+        return personResolver.accounts(byAPerson, userId, principal, blockedUserContext);
     }
 
     private <T> Map<T, GameGraphQLDto> games(

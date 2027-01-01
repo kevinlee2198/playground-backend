@@ -220,7 +220,14 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
 
     private static final String ON_SHARED_GAMES = "BlockedUsersOnSharedGamesIntegrationTest#";
 
-    private static final Set<String> PERSONS_WHO_MAY_NOT_EXIST = Set.of("GameAthlete.invitedBy", "GameChange.by");
+    private static final Set<String> PERSONS_WHO_MAY_NOT_EXIST = Set.of(
+            "GameAthlete.invitedBy",
+            "GameChange.by",
+            "GameResultConfirmedNotification.confirmedBy",
+            "LeagueArchivedNotification.archivedBy",
+            "MemberRemovedNotification.removedBy");
+
+    private static final String IN_A_LEAGUES_NOTICES = "LeagueNotificationIntegrationTest#";
 
     static final Map<String, UserFieldRule> USER_FIELDS = Map.ofEntries(
             pinned("GameAthlete.person", BlockTreatment.PERSON, ON_SIDES),
@@ -267,8 +274,40 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             pinned(
                     "GameResultReopenedNotification.reopenedBy",
                     BlockTreatment.PERSON,
-                    "LeagueNotificationIntegrationTest"
-                            + "#aCaptainInABlockWithTheAdmin_isToldWhyAResultWasReopened_withoutNameAndAccount"),
+                    IN_A_LEAGUES_NOTICES
+                            + "aCaptainInABlockWithTheAdmin_isToldWhyAResultWasReopened_withoutNameAndAccount"),
+            pinned(
+                    "GameResultReportedNotification.reporter",
+                    BlockTreatment.PERSON,
+                    IN_A_LEAGUES_NOTICES + "whoSentAScore_isNotNamedToACaptainInABlock"),
+            pinned(
+                    "GameResultConfirmedNotification.confirmedBy",
+                    BlockTreatment.PERSON,
+                    IN_A_LEAGUES_NOTICES + "theAdminWhoEnteredAScore_isNotNamedToCaptainsInABlock"),
+            pinned(
+                    "GameResultDisputedNotification.disputedBy",
+                    BlockTreatment.PERSON,
+                    IN_A_LEAGUES_NOTICES + "whoObjectedToAScore_isNotNamedInABlock"),
+            pinned(
+                    "GameIssueReportedNotification.reporter",
+                    BlockTreatment.PERSON,
+                    IN_A_LEAGUES_NOTICES + "whoReportedAnIssue_isNotNamedToAnAdminInABlock"),
+            pinned(
+                    "LeagueArchivedNotification.archivedBy",
+                    BlockTreatment.PERSON,
+                    IN_A_LEAGUES_NOTICES + "whoArchivedALeague_isNotNamedToMembersInABlock"),
+            pinned(
+                    "MemberRemovedNotification.removedBy",
+                    BlockTreatment.PERSON,
+                    IN_A_LEAGUES_NOTICES + "whoRemovedAMember_isNotNamedToThemInABlock"),
+            pinned(
+                    "InvitationReceivedNotification.inviter",
+                    BlockTreatment.PERSON,
+                    IN_A_LEAGUES_NOTICES + "whoInvitedSomebody_isNotNamedToThemInABlock"),
+            pinned(
+                    "AddedToGameNotification.addedBy",
+                    BlockTreatment.NULL_WHEN_HIDDEN,
+                    "AccountHoldersOnLoggedGamesIntegrationTest#whoAddedSomebody_isNotNamedToThemInABlock"),
             pinned(
                     "AthleteCannotComeNotification.user",
                     BlockTreatment.NULL_WHEN_HIDDEN,
@@ -325,24 +364,16 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             interfaceField("Edge.node"),
             interfaceField("HasUser.user"),
             interfaceField("GameMedia.addedBy"),
-            shown("AddedToGameNotification.addedBy"),
             shown("ChatRoomMember.user"),
             shown("FollowRequestApprovedNotification.approver"),
             shown("FollowRequestReceivedNotification.requester"),
             shown("GameInvitationReceivedNotification.inviter"),
-            shown("GameIssueReportedNotification.reporter"),
             shown("GameMember.user"),
-            shown("GameResultConfirmedNotification.confirmedBy"),
-            shown("GameResultDisputedNotification.disputedBy"),
-            shown("GameResultReportedNotification.reporter"),
             shown("Group.createdBy"),
-            shown("InvitationReceivedNotification.inviter"),
             shown("League.createdBy"),
-            shown("LeagueArchivedNotification.archivedBy"),
             shown("MediaChatMessage.user"),
             shown("MemberJoinedChatMessage.member"),
             shown("MemberLeftChatMessage.member"),
-            shown("MemberRemovedNotification.removedBy"),
             shown("NewFollowerNotification.follower"),
             shown("Organization.createdBy"),
             shown("TextChatMessage.user"),

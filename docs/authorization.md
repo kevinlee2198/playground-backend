@@ -962,7 +962,7 @@ This section documents the **exact behavior** for every query and nested field w
 
 **`notifications`** — User notifications
 
-- **Behavior:** **Unaffected** — all notifications are returned. `followUser` and `sendGameInvitations` leave out or refuse blocked users, so they create no notification in a block. People in a block can still share a game: `AthleteCannotComeNotification.user` and `YourAnswerChangedNotification.changedBy` are null then, and `GameResultReopenedNotification.reopenedBy` has no name and no account.
+- **Behavior:** **Unaffected** — all notifications are returned. `followUser` and `sendGameInvitations` leave out or refuse blocked users, so they create no notification in a block. People in a block can still share a game or a league. A notice about a game, a team, a league, a group or an organization then says what happened and not who did it: a `Person` has no name and no account, and a `User` is null. An invitation to a game, a new follower, a follow request and an approved one still show the person when the block came after the notice.
 
 **`chatEvents` subscription** — Chat event stream
 
@@ -1022,7 +1022,7 @@ The `id` belongs to this place in this one game and is not an account id. Whoeve
 | `followers(...)`                | **Filtered** — blocked users excluded from results                                                                                                                                                                 |
 | `following(...)`                | **Filtered** — blocked users excluded from results                                                                                                                                                                 |
 | `sendGameInvitations`           | **Filtered** — someone blocked in either direction gets no new invitation and is in `notInvited`, without a reason                                                                                                 |
-| `notifications`                 | **Unaffected** — all are returned; who cannot come and who changed your answer are null in a block, and who reopened a result has no name and no account                                                           |
+| `notifications`                 | **Unaffected** — all are returned; in a block they do not name who acted, except an invitation to a game and the notices about following                                                                           |
 | `followUser`                    | **Refused** — returns `RefusedError`, the same as for a missing user                                                                                                                                               |
 | `unfollowUser`                  | **Unaffected** — succeeds, the same as for a missing user                                                                                                                                                          |
 | `removeFollower`                | **Unaffected** — succeeds, the same as for a missing user                                                                                                                                                          |
