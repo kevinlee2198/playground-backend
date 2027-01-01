@@ -9,10 +9,12 @@ import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameChange;
 import com.wilton.playground.core.domain.GameChangeAction;
 import com.wilton.playground.core.domain.GameResult;
 import com.wilton.playground.core.domain.GameSide;
+import com.wilton.playground.core.domain.UnansweredScores;
 import com.wilton.playground.core.repository.GameAthleteRepository;
 import com.wilton.playground.core.repository.GameChangeRepository;
 import com.wilton.playground.core.repository.GameRepository;
@@ -22,6 +24,7 @@ import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameResultReads;
 import com.wilton.playground.core.service.GameResults;
+import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.dto.ShownGameChange;
 import com.wilton.playground.core.service.dto.WaitingScore;
 import com.wilton.playground.user.service.PersonDisplay;
@@ -46,6 +49,7 @@ class GameResultReadsImpl implements GameResultReads {
     private final GameResults gameResults;
     private final GameOwnershipResolver gameOwnershipResolver;
     private final GamePermissionPrincipals gamePermissionPrincipals;
+    private final GameWriteGate gameWriteGate;
     private final PermissionService permissionService;
 
     @Autowired
@@ -57,6 +61,7 @@ class GameResultReadsImpl implements GameResultReads {
             GameResults gameResults,
             GameOwnershipResolver gameOwnershipResolver,
             GamePermissionPrincipals gamePermissionPrincipals,
+            GameWriteGate gameWriteGate,
             PermissionService permissionService) {
         this.gameRepository = gameRepository;
         this.gameSideRepository = gameSideRepository;
@@ -65,6 +70,7 @@ class GameResultReadsImpl implements GameResultReads {
         this.gameResults = gameResults;
         this.gameOwnershipResolver = gameOwnershipResolver;
         this.gamePermissionPrincipals = gamePermissionPrincipals;
+        this.gameWriteGate = gameWriteGate;
         this.permissionService = permissionService;
     }
 
@@ -81,12 +87,18 @@ class GameResultReadsImpl implements GameResultReads {
         }
         List<GameSide> senders = gameSideRepository.findByIdIn(senderIds);
         Set<Long> seen = gamesWhoseWaitingScoreIsSeen(senders, viewer);
+        Set<Long> archived = gameWriteGate.readOnlyGameIds(
+                senders.stream().map(GameSide::getGame).toList());
         return senders.stream()
                 .filter(sender -> seen.contains(sender.getGame().getId()))
-                .collect(Collectors.toMap(
-                        sender -> sender.getGame().getId(),
-                        sender -> new WaitingScore(
-                                sender, results.get(sender.getGame().getId()).wasObjectedTo())));
+                .collect(Collectors.toMap(sender -> sender.getGame().getId(), sender -> {
+                    Game game = sender.getGame();
+                    GameResult result = results.get(game.getId());
+                    return new WaitingScore(
+                            sender,
+                            UnansweredScores.countsAt(game, result, archived.contains(game.getId())),
+                            result.wasObjectedTo());
+                }));
     }
 
     private Set<Long> gamesWhoseWaitingScoreIsSeen(List<GameSide> senders, PlaygroundPrincipal viewer) {

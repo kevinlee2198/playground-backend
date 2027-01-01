@@ -30,6 +30,8 @@ public interface SeasonService {
 
     boolean autoCompleteSeason(Long seasonId, Instant now);
 
+    List<Long> findGameIdsWithAnUnansweredScore(Instant now);
+
     void deleteSeason(Long seasonId, PlaygroundPrincipal principal);
 
     Map<SeasonQuestion, Boolean> can(Set<SeasonQuestion> questions, PlaygroundPrincipal principal);

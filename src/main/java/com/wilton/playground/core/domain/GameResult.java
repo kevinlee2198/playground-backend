@@ -147,6 +147,10 @@ public class GameResult extends AbstractAuditingEntity<Long> implements Persista
         return reportedSideId;
     }
 
+    public Instant getReportedAt() {
+        return reportedAt;
+    }
+
     public Instant getConfirmedAt() {
         return confirmedAt;
     }
