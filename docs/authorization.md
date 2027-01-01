@@ -479,6 +479,7 @@ Attempting to finalize a game that is not `COMPLETE` or is finalized already, or
 
 When results are finalized, the game is closed to its athletes:
 
+- **Score**: In a game of no league only the game owner, editors and admins can change it, or say who won without one ([Scores](#scores))
 - **Statistics**: Only the game owner, editors, admins and the league's scorekeepers can change them, under the rules above
 - **Sides and athletes**: Only the game owner, editors and admins can add or remove them. Nobody else can join, and an athlete cannot leave. An athlete of a league game cannot leave from the moment it begins ([Athletes](#athletes))
 - **Reads**: Participants and viewers can still read all data
@@ -1283,7 +1284,7 @@ An admin of the game's league or group may do what an editor may do here, and ma
 | Save statistics         | Yes             | Yes                | Own only                  | No                         | No                      |
 | Add/remove others       | Yes             | No                 | No                        | No                         | No                      |
 
-In a group everybody who plays in the game may save its score too ([Scores](#scores)). Saving statistics also depends on the game's status, and in a league its scorekeepers and the teams' captains save some too: see [Sport-Specific Statistics](#sport-specific-statistics).
+In a group everybody who plays in the game may save its score too, until it is finalized ([Scores](#scores)). Saving statistics also depends on the game's status, and in a league its scorekeepers and the teams' captains save some too: see [Sport-Specific Statistics](#sport-specific-statistics).
 
 ### Chat Operations
 
