@@ -15,6 +15,9 @@ class WhoRunsAGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static final List<String> RUNNING =
             List.of("UPDATE", "START", "INVITE", "ADD_PARTICIPANTS", "MODERATE_MEDIA", "DELETE");
+    private static final List<String> WITH_THE_TEAMS = List.of(
+            "START", "MANAGE_SIDES", "ADD_TEAM", "UPDATE", "INVITE", "ADD_PARTICIPANTS", "DELETE", "MANAGE_EDITORS");
+    private static final int MANY_GAMES = 6;
     private static final String MANAGING_EDITORS = "MANAGE_EDITORS";
     private static final String CHOOSING_WHO_SEES_IT = "SET_VISIBILITY";
 
@@ -111,7 +114,7 @@ class WhoRunsAGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
             for (Account member : List.of(owner, editor)) {
                 groups.addMember(groupId, member.tester(), member.id());
             }
-            String gameId = groups.firstGameOwnedBy(owner.id(), groups.createGameSeries(groupId));
+            String gameId = plannedInTheGroup();
             change(owner, "addGameEditor(input: { gameId: %s, userId: %d })".formatted(gameId, editor.id()));
             change(admin, "sendGameInvitations(input: { gameId: %s, userIds: [%d] })".formatted(gameId, invitee.id()));
             scene = sceneOf(
@@ -129,11 +132,135 @@ class WhoRunsAGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
         }
 
         @Test
-        void anAdmin_runsIt_andTheEditorsAreTheOwners() {
-            assertThat(offered(admin, scene, withEditors())).containsExactlyElementsOf(RUNNING);
+        void anAdmin_runsIt_andNamesEditors() {
+            assertThat(offered(admin, scene, withEditors())).containsExactlyElementsOf(withEditors());
             assertThat(invitationsSeenBy(admin, scene)).containsExactly(scene.invitedPlace());
-            assertRefused(admin, nameAnEditor(scene));
+            change(admin, nameAnEditor(scene));
             assertMayRun(admin, scene);
+        }
+
+        @Test
+        void anAdminWhoLeft_runsNothing() {
+            Account formerAdmin = groupMember("runs-former-admin");
+            groups.changeRole(groupId, formerAdmin.id(), "ADMIN");
+            change(formerAdmin, describe(scene));
+
+            change(formerAdmin, MemberTestFixtures.leave("groupId", groupId));
+
+            assertMayNotRun(formerAdmin, scene);
+            assertRefused(formerAdmin, nameAnEditor(scene));
+        }
+
+        @Test
+        void aMemberWhoPlays_makesTheTeams_startsIt_entersTheScore_andEndsIt() {
+            Account player = groupMember("runs-player");
+            Account teammate = groupMember("runs-teammate");
+            String gameId = plannedInTheGroup();
+            for (Account each : List.of(player, teammate)) {
+                change(each, RosterMutations.sayIn(gameId));
+            }
+            Long place = rosters.placeOf(gameId, teammate.id());
+
+            change(player, RosterMutations.addSide(gameId, "Dark", player.id()));
+            change(player, RosterMutations.addSide(gameId, "Light"));
+            Sides teams = sidesOf(gameId);
+            change(player, RosterMutations.moveAthlete(place, teams.first()));
+            change(player, RosterMutations.moveAthlete(place, teams.second()));
+            assertThat(rosters.membersOfTeam(teams.first())).containsExactly(player.id());
+            assertThat(rosters.membersOfTeam(teams.second())).containsExactly(teammate.id());
+
+            change(player, start(gameId));
+            change(player, saveGameScore(teams, "{ points: 21 }", "{ points: 15 }"));
+            change(player, end(gameId));
+        }
+
+        @Test
+        void aMemberWhoPlays_isOfferedToStartItAndToMakeTheTeams_andNoMore() {
+            Account player = groupMember("runs-player");
+            change(player, RosterMutations.sayIn(scene.gameId()));
+
+            assertThat(offered(player, scene, WITH_THE_TEAMS)).containsExactly("START", "MANAGE_SIDES", "ADD_TEAM");
+        }
+
+        @Test
+        void aMemberWhoPlays_putsNobodyIn_takesNobodyOff_andRunsNothingElse() {
+            Account player = groupMember("runs-player");
+            Account teammate = groupMember("runs-teammate");
+            String gameId = scene.gameId();
+            for (Account each : List.of(player, teammate)) {
+                change(each, RosterMutations.sayIn(gameId));
+            }
+            for (String guest : List.of("Dave", "Ed")) {
+                change(player, RosterMutations.addGuestToSingles(gameId, guest));
+            }
+
+            for (String call : List.of(
+                    RosterMutations.addGuestToSingles(gameId, "Third"),
+                    RosterMutations.addToTeam(gameId, scene.awayId(), newcomer.id()),
+                    RosterMutations.addSide(gameId, "New", newcomer.id()),
+                    RosterMutations.addSide(gameId, "New", teammate.id(), invitee.id()),
+                    RosterMutations.moveAthlete(scene.invitedPlace(), scene.awayId()),
+                    RosterMutations.removeAthletes(gameId, rosters.placeOf(gameId, teammate.id())),
+                    RosterMutations.removeSide(scene.awayId()),
+                    describe(scene),
+                    nameAnEditor(scene),
+                    delete(scene))) {
+                assertRefused(player, call);
+            }
+            assertThat(rosters.sidesOf(Long.valueOf(gameId))).containsExactly(Long.valueOf(scene.awayId()));
+        }
+
+        @Test
+        void whoDoesNotPlay_neitherStartsIt_norMakesTheTeams() {
+            Account absent = groupMember("runs-absent");
+            Account teammate = groupMember("runs-teammate");
+            change(absent, RosterMutations.sayCannot(scene.gameId()));
+            change(teammate, RosterMutations.sayIn(scene.gameId()));
+            change(invitee, RosterMutations.sayIn(scene.gameId()));
+            Long place = rosters.placeOf(scene.gameId(), teammate.id());
+
+            for (Account person : List.of(absent, invitee)) {
+                assertThat(offered(person, scene, WITH_THE_TEAMS)).isEmpty();
+                assertRefused(person, start(scene.gameId()));
+                assertRefused(person, RosterMutations.addSide(scene.gameId(), "New"));
+                assertRefused(person, RosterMutations.moveAthlete(place, scene.awayId()));
+            }
+        }
+
+        @Test
+        void inAList_whatAMemberWhoPlaysMayDo_costsNoMoreThanAnyOtherAction() {
+            Account player = groupMember("runs-player");
+            change(player, RosterMutations.sayIn(scene.gameId()));
+            for (int games = 1; games < MANY_GAMES; games++) {
+                change(player, RosterMutations.sayIn(plannedInTheGroup()));
+            }
+
+            assertThat(statementsToList(MANY_GAMES, player, WITH_THE_TEAMS))
+                    .isEqualTo(statementsToList(MANY_GAMES, player, List.of("UPDATE")));
+        }
+
+        private long statementsToList(int games, Account reader, List<String> actions) {
+            String selection = actions.stream()
+                    .map(action -> "%1$s: can(action: %1$s)".formatted(action))
+                    .collect(Collectors.joining(" ", "answers { cannot { id } } ", ""));
+            return StatementCounter.preparedStatements(() -> reader.tester()
+                            .document("{ group(id: %s) { games(first: 10) { edges { node { id %s } } } } }"
+                                    .formatted(groupId, selection))
+                            .execute()
+                            .path("group.games.edges")
+                            .entityList(Object.class)
+                            .hasSize(games))
+                    .count();
+        }
+
+        private Account groupMember(String sub) {
+            Account member = account(sub);
+            groups.addMember(groupId, member.tester(), member.id());
+            return member;
+        }
+
+        private String plannedInTheGroup() {
+            return new GroupTestFixtures(owner.tester()).planGame(groupId, BASKETBALL);
         }
 
         @Test
@@ -151,6 +278,7 @@ class WhoRunsAGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 change(member, MemberTestFixtures.leave("groupId", groupId));
 
                 assertThat(offered(member, scene, withEditors())).isEmpty();
+                assertThat(invitationsSeenBy(member, scene)).isEmpty();
                 assertMayNotRun(member, scene);
                 assertRefused(member, nameAnEditor(scene));
             }
@@ -207,10 +335,18 @@ class WhoRunsAGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
         }
         calls.addAll(List.of(
                 "deleteGameMedia(input: { id: %d })".formatted(scene.mediaId()),
-                "startGame(input: { id: %s })".formatted(scene.gameId()),
-                "endGame(input: { id: %s })".formatted(scene.gameId()),
+                start(scene.gameId()),
+                end(scene.gameId()),
                 delete(scene)));
         return calls;
+    }
+
+    private static String start(String gameId) {
+        return "startGame(input: { id: %s })".formatted(gameId);
+    }
+
+    private static String end(String gameId) {
+        return "endGame(input: { id: %s })".formatted(gameId);
     }
 
     private static String describe(Scene scene) {

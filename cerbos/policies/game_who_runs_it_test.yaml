@@ -1,0 +1,288 @@
+---
+name: GameWhoRunsItSuite
+description: A group's admins, and the owner and editors who are in the group, run its game. A member who plays in it does the small things that keep an evening going. Whoever left the group does nothing.
+
+principals:
+  owner:
+    id: "1"
+    roles: [user]
+    attr: &member
+      groupMemberIds: ["10"]
+      groupAdminIds: []
+      leagueAdminIds: []
+      leagueScorekeeperIds: []
+  editor:
+    id: "2"
+    roles: [user]
+    attr:
+      <<: *member
+  groupAdmin:
+    id: "3"
+    roles: [user]
+    attr:
+      <<: *member
+      groupAdminIds: ["10"]
+  memberWhoPlays:
+    id: "4"
+    roles: [user]
+    attr:
+      <<: *member
+  memberWhoCannotCome:
+    id: "5"
+    roles: [user]
+    attr:
+      <<: *member
+  ownerWhoLeft:
+    id: "1"
+    roles: [user]
+    attr: &nobody
+      groupMemberIds: []
+      groupAdminIds: []
+      leagueAdminIds: []
+      leagueScorekeeperIds: []
+  editorWhoLeft:
+    id: "2"
+    roles: [user]
+    attr:
+      <<: *nobody
+  adminWhoLeft:
+    id: "3"
+    roles: [user]
+    attr:
+      <<: *nobody
+  playerOutsideTheGroup:
+    id: "6"
+    roles: [user]
+    attr:
+      <<: *nobody
+      groupMemberIds: ["11"]
+  adminOfAnotherGroup:
+    id: "7"
+    roles: [user]
+    attr:
+      <<: *nobody
+      groupMemberIds: ["11"]
+      groupAdminIds: ["11"]
+  leagueAdmin:
+    id: "8"
+    roles: [user]
+    attr:
+      <<: *nobody
+      leagueAdminIds: ["20"]
+  scorekeeper:
+    id: "9"
+    roles: [user]
+    attr:
+      <<: *nobody
+      leagueScorekeeperIds: ["20"]
+  visitor:
+    id: anonymous
+    roles: [anonymous]
+
+principalGroups:
+  everybody:
+    principals:
+      - owner
+      - editor
+      - groupAdmin
+      - memberWhoPlays
+      - memberWhoCannotCome
+      - ownerWhoLeft
+      - editorWhoLeft
+      - adminWhoLeft
+      - playerOutsideTheGroup
+      - adminOfAnotherGroup
+      - leagueAdmin
+      - scorekeeper
+      - visitor
+
+resources:
+  groupsGame:
+    kind: game
+    id: groupsGame
+    attr: &groupsGame
+      game_owner_id: "1"
+      game_editor_ids: ["2"]
+      game_visibility: PRIVATE
+      game_participant_ids: ["4", "6"]
+      game_place_user_ids: ["4", "5", "6"]
+      link_access: false
+      result_confirmed: false
+      game_belongs_to: GROUP
+      game_group_id: "10"
+  closedGroupsGame:
+    kind: game
+    id: closedGroupsGame
+    attr:
+      <<: *groupsGame
+      result_confirmed: true
+  leaguesGame:
+    kind: game
+    id: leaguesGame
+    attr: &leaguesGame
+      game_owner_id: "1"
+      game_editor_ids: ["2"]
+      game_visibility: PRIVATE
+      game_participant_ids: ["4", "6"]
+      game_place_user_ids: ["4", "5", "6"]
+      link_access: false
+      result_confirmed: false
+      game_belongs_to: SEASON
+      game_league_id: "20"
+  pickupGame:
+    kind: game
+    id: pickupGame
+    attr:
+      game_owner_id: "1"
+      game_editor_ids: ["2"]
+      game_visibility: PRIVATE
+      game_participant_ids: ["4", "6"]
+      game_place_user_ids: ["4", "5", "6"]
+      link_access: false
+      result_confirmed: false
+      game_belongs_to: NOTHING
+  sideOfTheGroupsGame:
+    kind: game_side
+    id: sideOfTheGroupsGame
+    attr:
+      <<: *groupsGame
+      game_recorded: false
+      side_member_ids: ["4", "12"]
+      target_user_id: "12"
+
+tests:
+  - name: whoever runs a group's game, and a member who plays in it, starts and ends it and makes its teams
+    input:
+      principalGroups: [everybody]
+      resources: [groupsGame]
+      actions: [start, end, manage_sides]
+    expected:
+      - principals: [owner, editor, groupAdmin, memberWhoPlays]
+        resources: [groupsGame]
+        actions:
+          start: EFFECT_ALLOW
+          end: EFFECT_ALLOW
+          manage_sides: EFFECT_ALLOW
+
+  - name: once the game is closed for its players, only whoever runs it makes its teams
+    input:
+      principalGroups: [everybody]
+      resources: [closedGroupsGame]
+      actions: [manage_sides]
+    expected:
+      - principals: [owner, editor, groupAdmin]
+        resources: [closedGroupsGame]
+        actions:
+          manage_sides: EFFECT_ALLOW
+
+  - name: in a game that belongs to nothing, playing in it gives no right to run it
+    input:
+      principalGroups: [everybody]
+      resources: [pickupGame]
+      actions: [start, end, manage_sides]
+    expected:
+      - principals: [owner, editor, ownerWhoLeft, editorWhoLeft]
+        resources: [pickupGame]
+        actions:
+          start: EFFECT_ALLOW
+          end: EFFECT_ALLOW
+          manage_sides: EFFECT_ALLOW
+
+  - name: in a league its scorekeepers start and end the game, and only its admins make the teams
+    input:
+      principalGroups: [everybody]
+      resources: [leaguesGame]
+      actions: [start, end, manage_sides]
+    expected:
+      - principal: leagueAdmin
+        resource: leaguesGame
+        actions:
+          start: EFFECT_ALLOW
+          end: EFFECT_ALLOW
+          manage_sides: EFFECT_ALLOW
+      - principal: scorekeeper
+        resource: leaguesGame
+        actions:
+          start: EFFECT_ALLOW
+          end: EFFECT_ALLOW
+
+  - name: only whoever runs a group's game moves it and invites to it, and only its owner and the group's admins name editors and delete it
+    input:
+      principalGroups: [everybody]
+      resources: [groupsGame]
+      actions: [update, send_invitation, manage_editors, delete]
+    expected:
+      - principals: [owner, groupAdmin]
+        resources: [groupsGame]
+        actions:
+          update: EFFECT_ALLOW
+          send_invitation: EFFECT_ALLOW
+          manage_editors: EFFECT_ALLOW
+          delete: EFFECT_ALLOW
+      - principal: editor
+        resource: groupsGame
+        actions:
+          update: EFFECT_ALLOW
+          send_invitation: EFFECT_ALLOW
+
+  - name: only whoever runs a group's game puts somebody in, takes somebody off and removes a team
+    input:
+      principalGroups: [everybody]
+      resources: [sideOfTheGroupsGame]
+      actions: [create, delete, add_user, remove_user]
+    expected:
+      - principals: [owner, editor, groupAdmin]
+        resources: [sideOfTheGroupsGame]
+        actions:
+          create: EFFECT_ALLOW
+          delete: EFFECT_ALLOW
+          add_user: EFFECT_ALLOW
+          remove_user: EFFECT_ALLOW
+
+  - name: whoever plays in a group's game brings a guest
+    input:
+      principalGroups: [everybody]
+      resources: [groupsGame]
+      actions: [bring_guest]
+    expected:
+      - principals: [memberWhoPlays, playerOutsideTheGroup]
+        resources: [groupsGame]
+        actions:
+          bring_guest: EFFECT_ALLOW
+
+  - name: the members of a group answer its game, and so does whoever has a place in it
+    input:
+      principalGroups: [everybody]
+      resources: [groupsGame]
+      actions: [answer]
+    expected:
+      - principals: [owner, editor, groupAdmin, memberWhoPlays, memberWhoCannotCome, playerOutsideTheGroup]
+        resources: [groupsGame]
+        actions:
+          answer: EFFECT_ALLOW
+
+  - name: the members of a group see who cannot come to its game, whoever left it does not
+    input:
+      principalGroups: [everybody]
+      resources: [groupsGame]
+      actions: [read_answers]
+    expected:
+      - principals: [owner, editor, groupAdmin, memberWhoPlays, memberWhoCannotCome]
+        resources: [groupsGame]
+        actions:
+          read_answers: EFFECT_ALLOW
+
+  - name: in a game that belongs to nothing its owner and editors see who cannot come, in a league its admins do
+    input:
+      principalGroups: [everybody]
+      resources: [pickupGame, leaguesGame]
+      actions: [read_answers]
+    expected:
+      - principals: [owner, editor, ownerWhoLeft, editorWhoLeft]
+        resources: [pickupGame]
+        actions:
+          read_answers: EFFECT_ALLOW
+      - principal: leagueAdmin
+        resource: leaguesGame
+        actions:
+          read_answers: EFFECT_ALLOW
