@@ -112,11 +112,11 @@ class GroupServiceImpl implements GroupService {
             return replayed.get();
         }
 
-        CommunityNames.requireText(request.name());
+        String name = CommunityNames.stripped(request.name(), Group.MAX_NAME_LENGTH);
         validateTimezone(request.timezone());
 
         Group group = new Group();
-        group.setName(request.name());
+        group.setName(name);
         group.setSportType(request.sportType());
         group.setSportSubtype(request.sportSubtype());
         group.setDescription(request.description());
@@ -160,8 +160,7 @@ class GroupServiceImpl implements GroupService {
             group.setTimezone(request.timezone());
         }
         if (request.name() != null) {
-            CommunityNames.requireText(request.name());
-            group.setName(request.name());
+            group.setName(CommunityNames.stripped(request.name(), Group.MAX_NAME_LENGTH));
         }
         if (request.description() != null) {
             group.setDescription(request.description());
@@ -194,7 +193,7 @@ class GroupServiceImpl implements GroupService {
 
         if (!cancelled.isEmpty()) {
             eventPublisher.publishEvent(
-                    new GamesChangedEvent(groupId, principal.id(), Set.copyOf(cancelled), Set.of()));
+                    new GamesChangedEvent(groupId, principal.id(), Set.copyOf(cancelled), Set.of(), null));
         }
         eventPublisher.publishEvent(new GroupArchivedEvent(saved.getId()));
         return saved;

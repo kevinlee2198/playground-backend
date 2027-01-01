@@ -174,6 +174,11 @@ type GamesChangedNotification implements Notification & Node {
   deleted or are no longer visible to you.
   """
   games: [Game!]!
+  """
+  The weekly game that took over, when the group's weekly game ended because it got other days. Null for every other
+  change, and when it is not visible to you, as for somebody who was only invited to one of the games.
+  """
+  newSeries: GameSeries
 }
 
 """#11 — A league game you play in, or captain for, was forfeited."""

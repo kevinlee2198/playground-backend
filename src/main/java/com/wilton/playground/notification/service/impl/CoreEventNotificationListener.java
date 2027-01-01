@@ -125,11 +125,16 @@ class CoreEventNotificationListener {
 
     @ApplicationModuleListener
     public void onGamesChanged(GamesChangedEvent event) {
+        Map<String, Object> tokens = new HashMap<>();
+        tokens.put("groupId", event.groupId());
+        if (event.newSeriesId() != null) {
+            tokens.put("newSeriesId", event.newSeriesId());
+        }
         tellEachOfTheirGames(
                 event.eventId(),
                 NotificationTemplate.GAMES_CHANGED,
                 gameIdsByRecipient(event.gameIds(), event.gameIdsWithAnotherStart(), event.actorId()),
-                Map.of("groupId", event.groupId()));
+                tokens);
     }
 
     @ApplicationModuleListener

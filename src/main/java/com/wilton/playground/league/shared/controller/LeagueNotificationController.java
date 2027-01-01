@@ -6,8 +6,11 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.league.casual.controller.dto.GameSeriesGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.GroupGraphQLDto;
+import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.Group;
+import com.wilton.playground.league.casual.service.GameSeriesService;
 import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.competition.controller.dto.LeagueGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.LeagueTeamGraphQLDto;
@@ -65,6 +68,7 @@ class LeagueNotificationController {
     private final LeagueService leagueService;
     private final LeagueTeamService leagueTeamService;
     private final GroupService groupService;
+    private final GameSeriesService gameSeriesService;
     private final OrganizationService organizationService;
     private final SeasonRepository seasonRepository;
     private final InvitationRepository invitationRepository;
@@ -79,6 +83,7 @@ class LeagueNotificationController {
             LeagueService leagueService,
             LeagueTeamService leagueTeamService,
             GroupService groupService,
+            GameSeriesService gameSeriesService,
             OrganizationService organizationService,
             SeasonRepository seasonRepository,
             InvitationRepository invitationRepository,
@@ -90,6 +95,7 @@ class LeagueNotificationController {
         this.leagueService = leagueService;
         this.leagueTeamService = leagueTeamService;
         this.groupService = groupService;
+        this.gameSeriesService = gameSeriesService;
         this.organizationService = organizationService;
         this.seasonRepository = seasonRepository;
         this.invitationRepository = invitationRepository;
@@ -159,6 +165,18 @@ class LeagueNotificationController {
             List<GamesChangedNotificationGraphQLDto> notifications,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
         return groups(notifications, GamesChangedNotificationGraphQLDto::getGroupId, principal);
+    }
+
+    @BatchMapping(typeName = "GamesChangedNotification", field = "newSeries")
+    public Map<GamesChangedNotificationGraphQLDto, GameSeriesGraphQLDto> gamesChangedNewSeries(
+            List<GamesChangedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return aggregates(
+                notifications,
+                GamesChangedNotificationGraphQLDto::getNewSeriesId,
+                ids -> gameSeriesService.findReadableByIds(ids, principal).values(),
+                GameSeries::getId,
+                GameSeriesGraphQLDto.class);
     }
 
     @BatchMapping(typeName = "MemberRemovedNotification", field = "community")

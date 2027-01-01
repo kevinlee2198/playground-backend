@@ -94,6 +94,7 @@ class OneMessageForManyGamesIntegrationTest extends AbstractSeriesIntegrationTes
         assertThat(toldWith("GAME_CANCELLED")).isEmpty();
         assertThat(List.of(ann, ben, cat))
                 .allSatisfy(person -> assertThat(gamesTheyAreToldOf(person)).isEqualTo(cancelled));
+        assertThat(messagesOf(ann).getFirst()).containsEntry("newSeries", null);
     }
 
     @Test
@@ -152,23 +153,6 @@ class OneMessageForManyGamesIntegrationTest extends AbstractSeriesIntegrationTes
         return messagesOf(person).stream()
                 .flatMap(message -> listOf(message.get("games")).stream())
                 .map(game -> game.get("id"))
-                .toList();
-    }
-
-    private List<Map<String, Object>> messagesOf(Account person) {
-        awaitEventPublicationsDrained();
-        return person
-                .tester()
-                .document("""
-                        query { notifications(first: 50) { edges { node {
-                          __typename ... on GamesChangedNotification { group { id } games { id } }
-                        } } } }""")
-                .execute()
-                .path("notifications.edges[*].node")
-                .entityList(MAP)
-                .get()
-                .stream()
-                .filter(node -> "GamesChangedNotification".equals(node.get("__typename")))
                 .toList();
     }
 }
