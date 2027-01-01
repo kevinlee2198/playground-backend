@@ -2,11 +2,11 @@ package com.wilton.playground.league.competition.service.impl;
 
 import com.wilton.playground.common.exception.InputNotAcceptedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
-import com.wilton.playground.common.exception.SizeException;
 import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameStatus;
+import com.wilton.playground.common.util.Counts;
 import com.wilton.playground.common.util.TimeZones;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.GameCommands;
@@ -153,7 +153,8 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
     @Override
     @Transactional
     public Season cancelGames(List<Long> gameIds, String reason, PlaygroundPrincipal principal) {
-        GamesOfASeason locked = lockGames(gameIds, MAX_GAMES_TO_CANCEL, principal);
+        Counts.requireOneTo(MAX_GAMES_TO_CANCEL, gameIds.size());
+        GamesOfASeason locked = lockGames(gameIds, principal);
         gameCommands.cancel(locked.games(), reason);
         log.info(
                 "Season {} had {} game(s) cancelled",
@@ -165,7 +166,8 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
     @Override
     @Transactional
     public Season moveGames(List<Long> gameIds, LocalDate toDate, PlaygroundPrincipal principal) {
-        GamesOfASeason locked = lockGames(gameIds, MAX_GAMES_TO_MOVE, principal);
+        Counts.requireOneTo(MAX_GAMES_TO_MOVE, gameIds.size());
+        GamesOfASeason locked = lockGames(gameIds, principal);
         if (locked.games().stream().map(game -> dayOf(game.game())).distinct().count() > 1) {
             throw new WrongStateException();
         }
@@ -183,13 +185,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
 
     private record GamesOfASeason(Season season, List<LockedGame> games) {}
 
-    private GamesOfASeason lockGames(List<Long> gameIds, int most, PlaygroundPrincipal principal) {
-        if (gameIds.isEmpty()) {
-            throw new InputNotAcceptedException();
-        }
-        if (gameIds.size() > most) {
-            throw new SizeException();
-        }
+    private GamesOfASeason lockGames(List<Long> gameIds, PlaygroundPrincipal principal) {
         Set<Long> ids = Set.copyOf(gameIds);
         List<Long> seasonIds = seasonGameRepository.findSeasonIdsOfGames(ids);
         if (seasonIds.size() != 1 || seasonIds.getFirst() == null) {
