@@ -213,10 +213,16 @@ final class GameRowLockGate implements AutoCloseable {
     }
 
     List<String> runInQueueOrder(Callable<String> first, Callable<String> second) throws Exception {
+        return runInQueueOrder(first, second, () -> {});
+    }
+
+    List<String> runInQueueOrder(Callable<String> first, Callable<String> second, Runnable whileBothWait)
+            throws Exception {
         return runBehindTheHolder(first, second, (firstPid, queued) -> {
             awaitWaitersOr(2, queued::isDone);
             if (queued.state() != Future.State.FAILED) {
                 requireWaiterBehind(firstPid);
+                whileBothWait.run();
             }
         });
     }
