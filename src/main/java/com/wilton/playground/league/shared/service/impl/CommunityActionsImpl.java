@@ -21,13 +21,13 @@ import com.wilton.playground.league.shared.service.impl.CommunityRules.Community
 import com.wilton.playground.league.shared.service.impl.CommunityRules.CommunityState;
 import com.wilton.playground.league.shared.service.impl.CommunityRules.MemberRule;
 import com.wilton.playground.league.shared.service.impl.CommunityRules.MemberState;
+import com.wilton.playground.user.domain.Person;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
-import java.util.function.Predicate;
 import java.util.stream.Collector;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -113,31 +113,20 @@ class CommunityActionsImpl implements CommunityActions {
 
     private Map<MemberQuestion, PermissionActionsOnResource> possibleOnMembers(
             Set<MemberQuestion> questions, PlaygroundPrincipal principal) {
-        Map<Long, Membership> members = found(
-                idsAsked(questions, action -> action != MemberAction.RELEASE),
-                membershipRepository::findByIdInAndEndedAtIsNull);
-        Map<Long, Membership> takenNames = found(
-                idsAsked(questions, action -> action == MemberAction.RELEASE), membershipRepository::findTakenNames);
+        Map<MemberQuestion, Membership> members = membersAsked(questions);
         Set<Long> whoCanBeTheViewer = whoCanBe(
                 principal,
-                idsAsked(questions, action -> action == MemberAction.CLAIM).stream()
-                        .map(members::get)
-                        .filter(member -> member != null && member.getUserId() == null)
+                members.entrySet().stream()
+                        .filter(asked -> asked.getKey().action() == MemberAction.CLAIM)
+                        .map(Map.Entry::getValue)
+                        .filter(member -> member.getUserId() == null)
                         .toList());
-        Map<Long, Community> communities =
-                communities(Stream.concat(members.values().stream(), takenNames.values().stream())
-                        .map(Membership::getCommunityId));
+        Map<Long, Community> communities = communities(members.values().stream().map(Membership::getCommunityId));
         Set<Long> withOneAdmin = withOneAdmin(members.values());
-        Map<Long, Set<Long>> teamIds = teamsOf(Stream.concat(
-                members.values().stream().filter(member -> member.getUserId() == null), takenNames.values().stream()));
+        Map<Long, Set<Long>> teamIds = teamsOfTypedNames(members.values());
 
         Map<MemberQuestion, PermissionActionsOnResource> requests = new HashMap<>();
-        for (MemberQuestion question : questions) {
-            Membership member =
-                    (question.action() == MemberAction.RELEASE ? takenNames : members).get(question.memberId());
-            if (member == null) {
-                continue;
-            }
+        members.forEach((question, member) -> {
             Community community = communities.get(member.getCommunityId());
             MemberState state = new MemberState(
                     community.getKind(),
@@ -155,19 +144,25 @@ class CommunityActionsImpl implements CommunityActions {
                                         teamIds.getOrDefault(member.getPerson().getId(), Set.of())),
                                 rule.policyActions()));
             }
-        }
+        });
         return requests;
     }
 
-    private static Set<Long> idsAsked(Set<MemberQuestion> questions, Predicate<MemberAction> action) {
-        return questions.stream()
-                .filter(question -> action.test(question.action()))
-                .map(MemberQuestion::memberId)
-                .collect(Collectors.toSet());
-    }
-
-    private static Map<Long, Membership> found(Set<Long> ids, Function<Set<Long>, List<Membership>> finder) {
-        return ids.isEmpty() ? Map.of() : finder.apply(ids).stream().collect(byId(Membership::getId));
+    private Map<MemberQuestion, Membership> membersAsked(Set<MemberQuestion> questions) {
+        Map<Long, Membership> found = membershipRepository
+                .findActiveAndTakenNames(
+                        questions.stream().map(MemberQuestion::memberId).collect(Collectors.toSet()))
+                .stream()
+                .collect(byId(Membership::getId));
+        Map<MemberQuestion, Membership> asked = new HashMap<>();
+        for (MemberQuestion question : questions) {
+            Membership member = found.get(question.memberId());
+            boolean asksForATakenName = question.action() == MemberAction.RELEASE;
+            if (member != null && asksForATakenName == (member.getEndedAt() != null)) {
+                asked.put(question, member);
+            }
+        }
+        return asked;
     }
 
     private Set<Long> whoCanBe(PlaygroundPrincipal principal, Collection<Membership> typedNames) {
@@ -191,9 +186,12 @@ class CommunityActionsImpl implements CommunityActions {
                 .collect(Collectors.toSet());
     }
 
-    private Map<Long, Set<Long>> teamsOf(Stream<Membership> typedNames) {
-        Set<Long> personIds =
-                typedNames.map(member -> member.getPerson().getId()).collect(Collectors.toSet());
+    private Map<Long, Set<Long>> teamsOfTypedNames(Collection<Membership> members) {
+        Set<Long> personIds = members.stream()
+                .map(Membership::getPerson)
+                .filter(person -> person.getSource() != null)
+                .map(Person::getId)
+                .collect(Collectors.toSet());
         return personIds.isEmpty()
                 ? Map.of()
                 : teamPlayerRepository.findTeamsOfPlayers(personIds).stream()

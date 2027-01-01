@@ -56,8 +56,8 @@ public interface MembershipRepository extends JpaRepository<Membership, Long>, J
     @EntityGraph(attributePaths = "person")
     List<Membership> findByIdInAndEndedAtIsNull(Collection<Long> ids);
 
-    @Query("select m from Membership m join fetch m.person p where m.id in :ids and " + TAKEN_NAME)
-    List<Membership> findTakenNames(@Param("ids") Collection<Long> ids);
+    @Query("select m from Membership m join fetch m.person p where m.id = :id and " + TAKEN_NAME)
+    Optional<Membership> findTakenName(@Param("id") Long id);
 
     @Query("select m from Membership m join fetch m.person p where m.id in :ids and (m.endedAt is null or " + TAKEN_NAME
             + ")")

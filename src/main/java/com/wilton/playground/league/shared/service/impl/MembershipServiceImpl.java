@@ -163,12 +163,7 @@ class MembershipServiceImpl implements MembershipService {
     public Membership rename(Long membershipId, String name, PlaygroundPrincipal principal) {
         Community community = lockedCommunityOf(membershipId, principal);
         Membership membership = activeMembership(membershipId);
-        Set<Long> teamIds = teamPlayerRepository.findTeamIdsByPersonId(
-                membership.getPerson().getId());
-        permissionContext.assertAllowed(
-                principal,
-                LeaguePermissionContext.membershipResource(membership, teamIds),
-                PlaygroundResourceAction.UPDATE);
+        requireAllowedOnTypedName(membership, PlaygroundResourceAction.UPDATE, principal);
         if (membership.getUserId() != null) {
             throw new InvalidRequestException();
         }
@@ -215,7 +210,7 @@ class MembershipServiceImpl implements MembershipService {
     @Transactional
     public Membership claim(Long membershipId, PlaygroundPrincipal principal) {
         Community community = lockedCommunityOf(membershipId, principal);
-        Optional<Membership> taken = takenName(membershipId);
+        Optional<Membership> taken = membershipRepository.findTakenName(membershipId);
         if (taken.isPresent() && principal.id().equals(taken.get().getUserId())) {
             return taken.get();
         }
@@ -247,14 +242,9 @@ class MembershipServiceImpl implements MembershipService {
     @Transactional
     public Membership release(Long membershipId, PlaygroundPrincipal principal) {
         Community community = lockedCommunityOf(membershipId, principal);
-        Optional<Membership> taken = takenName(membershipId);
+        Optional<Membership> taken = membershipRepository.findTakenName(membershipId);
         Membership membership = taken.orElseGet(() -> activeMembership(membershipId));
-        Person typedName = membership.getPerson();
-        permissionContext.assertAllowed(
-                principal,
-                LeaguePermissionContext.membershipResource(
-                        membership, teamPlayerRepository.findTeamIdsByPersonId(typedName.getId())),
-                PlaygroundResourceAction.RELEASE);
+        requireAllowedOnTypedName(membership, PlaygroundResourceAction.RELEASE, principal);
         if (taken.isEmpty()) {
             if (membership.getUserId() != null) {
                 throw new WrongStateException();
@@ -262,6 +252,7 @@ class MembershipServiceImpl implements MembershipService {
             return membership;
         }
         Communities.requireNotArchived(community);
+        Person typedName = membership.getPerson();
         Long userId = membership.getUserId();
         personService.takeTypedNameBack(typedName);
         membership.resume();
@@ -271,11 +262,6 @@ class MembershipServiceImpl implements MembershipService {
         forgetOwnRoles(userId, principal);
         log.debug("User {} gave back the name of member {}", principal.id(), membershipId);
         return saved;
-    }
-
-    private Optional<Membership> takenName(Long membershipId) {
-        return membershipRepository.findTakenNames(Set.of(membershipId)).stream()
-                .findFirst();
     }
 
     @Override
@@ -445,6 +431,14 @@ class MembershipServiceImpl implements MembershipService {
 
     private void requireAllowed(Membership membership, PlaygroundResourceAction action, PlaygroundPrincipal principal) {
         permissionContext.assertAllowed(principal, LeaguePermissionContext.membershipResource(membership), action);
+    }
+
+    private void requireAllowedOnTypedName(
+            Membership membership, PlaygroundResourceAction action, PlaygroundPrincipal principal) {
+        Set<Long> teamIds = teamPlayerRepository.findTeamIdsByPersonId(
+                membership.getPerson().getId());
+        permissionContext.assertAllowed(
+                principal, LeaguePermissionContext.membershipResource(membership, teamIds), action);
     }
 
     private void requireNotTheOnlyAdmin(Community community, Membership membership) {
