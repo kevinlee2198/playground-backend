@@ -11,6 +11,7 @@ public class GamesChangedNotificationGraphQLDto extends NotificationGraphQLDto {
     private LocalDate toDate;
     private String reason;
     private Long actorId;
+    private Long newSeriesId;
 
     public Long getGroupId() {
         return groupId;
@@ -66,5 +67,13 @@ public class GamesChangedNotificationGraphQLDto extends NotificationGraphQLDto {
 
     public void setActorId(Long actorId) {
         this.actorId = actorId;
+    }
+
+    public Long getNewSeriesId() {
+        return newSeriesId;
+    }
+
+    public void setNewSeriesId(Long newSeriesId) {
+        this.newSeriesId = newSeriesId;
     }
 }

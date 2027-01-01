@@ -171,18 +171,23 @@ input CreateLeagueInput {
   requestId: ID!
   """Left out for a League of its own, which anyone signed in may create."""
   organizationId: ID
+  """1 to 60 characters. Spaces around it are left out."""
   name: String!
   sportSubtype: String
   description: String
   visibility: LeagueVisibility = PUBLIC
   """IANA timezone id. Required — drives season end-of-day transitions."""
   timezone: String!
-  """The name of the Season the League starts with. The Season is ACTIVE and has no dates; `updateSeason` sets them."""
+  """
+  The name of the Season the League starts with: 1 to 60 characters, spaces around it are left out. The Season is ACTIVE
+  and has no dates; `updateSeason` sets them.
+  """
   firstSeasonName: String!
 }
 
 input UpdateLeagueInput {
   leagueId: ID!
+  """1 to 60 characters. Spaces around it are left out."""
   name: String
   description: String
   """
@@ -260,13 +265,14 @@ extend type Mutation {
   `Member(ADMIN)` + creator's `ChatRoomMember(ADMIN)` all
   committed together, or rolled back together. Emits `MembershipChanged`.
   In an Organization its admins only, and refused once it is archived. Without one anyone signed in.
-  An empty name, of the League or of the Season, and an unknown timezone must be fixed.
+  An empty or too long name, of the League or of the Season, and an unknown timezone must be fixed.
   """
   createLeague(input: CreateLeagueInput!): CreateLeagueResult!
   """
   Edit the League's settings. League admins only. A field that is left out or null stays as it is. When two people
   edit different fields at once, both changes are kept; of the same field the last one is.
-  Refused once the League is archived, an empty input included. An empty name and an unknown timezone must be fixed.
+  Refused once the League is archived, an empty input included. An empty or too long name and an unknown timezone must be
+  fixed.
   """
   updateLeague(input: UpdateLeagueInput!): UpdateLeagueResult!
   """

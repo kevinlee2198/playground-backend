@@ -181,6 +181,7 @@ public class NotificationToNotificationGraphQLDto implements Converter<Notificat
                 dto.setToDate(toDate != null ? LocalDate.parse(toDate) : null);
                 dto.setReason(stringOrNull(source, "reason"));
                 dto.setActorId(longOrNull(source, "actorId"));
+                dto.setNewSeriesId(longOrNull(source, "newSeriesId"));
                 yield dto;
             }
             case YOUR_ANSWER_CHANGED -> {

@@ -65,15 +65,15 @@ class DivisionServiceImpl implements DivisionService {
     @Transactional
     public Division createDivision(CreateDivisionRequest request, PlaygroundPrincipal principal) {
         Long seasonId = request.seasonId();
-        League league = leagueSeasons.lockSeason(seasonId).league();
-        requireOrganizer(principal, seasonId, league);
+        SeasonInLeague season = leagueSeasons.lockSeason(seasonId);
+        requireOrganizer(principal, seasonId, season.league());
 
         Optional<Division> created = divisionRepository.findBySeasonIdAndRequestId(seasonId, request.requestId());
         if (created.isPresent()) {
             return created.get();
         }
 
-        Communities.requireNotArchived(league);
+        season.requireOpen();
         String name = accepted(request.name());
         if (divisionRepository.findByNameInAnyCase(seasonId, name).isPresent()) {
             throw new DuplicateException();

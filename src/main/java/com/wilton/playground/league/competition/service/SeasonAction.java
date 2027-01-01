@@ -5,5 +5,6 @@ public enum SeasonAction {
     PUBLISH_SCHEDULE,
     TAKE_BACK_SCHEDULE,
     UPDATE,
-    ADD_TEAMS
+    ADD_TEAMS,
+    ADD_DIVISIONS
 }

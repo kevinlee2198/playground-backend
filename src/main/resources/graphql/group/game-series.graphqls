@@ -216,8 +216,8 @@ extend type Mutation {
   the first must be fixed.
   With `replaces`, for other days, the old series ends in the same act, with everything that endGameSeries does and
   tells, and is refused or must be fixed where endGameSeries would be: either the new series is there and the old one has
-  its last day, or nothing changed. A series of another Group is refused like one that is gone. Who is always in the old
-  series is not always in the new one.
+  its last day, or nothing changed. Its GamesChangedNotification also has the new series, see newSeries. A series of
+  another Group is refused like one that is gone. Who is always in the old series is not always in the new one.
   """
   createGameSeries(input: CreateGameSeriesInput!): CreateGameSeriesResult!
   """

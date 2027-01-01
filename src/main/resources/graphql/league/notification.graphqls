@@ -188,6 +188,11 @@ type GamesChangedNotification implements Notification & Node {
   reason: String
   """Who changed the games of a Season. Null for games of a group. In a block, name and user are null."""
   by: Person
+  """
+  The weekly game that took over, when the group's weekly game ended because it got other days. Null for every other
+  change, and when it is not visible to you, as for somebody who was only invited to one of the games.
+  """
+  newSeries: GameSeries
 }
 
 """What an organizer did to several games of a Season."""
