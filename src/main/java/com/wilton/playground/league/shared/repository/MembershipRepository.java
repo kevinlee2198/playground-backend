@@ -2,6 +2,8 @@ package com.wilton.playground.league.shared.repository;
 
 import com.wilton.playground.league.shared.domain.Membership;
 import com.wilton.playground.league.shared.domain.MembershipRole;
+import com.wilton.playground.user.domain.Person;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -45,6 +47,15 @@ public interface MembershipRepository extends JpaRepository<Membership, Long>, J
     List<Membership> findByIdInAndEndedAtIsNull(Collection<Long> ids);
 
     boolean existsByCommunityIdAndPerson_UserIdAndEndedAtIsNull(Long communityId, Long userId);
+
+    @Query("""
+            select p from Membership m join m.person p
+            where m.communityId = :communityId and m.endedAt > :since
+              and not exists (
+                select 1 from Membership other join other.person o
+                where other.communityId = m.communityId and other.endedAt is null
+                  and (o.id = p.id or o.userId = p.userId))""")
+    List<Person> findPersonsWhoLeftSince(@Param("communityId") Long communityId, @Param("since") Instant since);
 
     @Query("select m.communityId from Membership m where m.id = :id")
     Optional<Long> findCommunityIdById(@Param("id") Long id);

@@ -1,0 +1,235 @@
+extend type Game {
+  """
+  How the game ended. Null while it is not over, and for a cancelled game. As visible as the game itself; its score is on
+  its sides.
+  """
+  result: GameResult
+  """
+  The side that won: the one that was stated, otherwise the one with the higher score. Null while the game is not over,
+  for a tie, when nobody won or nobody said who did, and when both teams forfeited.
+  """
+  winnerSide: GameSide
+  """
+  What was done to the result, newest first. Null when it is not for the viewer: it is for the people of the game and
+  the members of its League or Group. Ask it on the page of one game, not in a list.
+  """
+  changes(first: Int, after: String): GameChangeConnection
+}
+
+type GameResult {
+  state: GameResultState!
+  """Nobody counted: who won, or that a team forfeited, was stated without a score."""
+  isStated: Boolean!
+  """
+  A score that was sent and that nobody has confirmed yet. Null when none waits, and for everybody but the rosters of
+  the two teams and the League's admins and scorekeepers.
+  """
+  waiting: WaitingScore
+}
+
+"""The score that waits is the score on the game's sides."""
+type WaitingScore {
+  sentBy: GameSide!
+  """When the score counts although nobody confirmed it. Null when it counts only once somebody confirms it."""
+  countsAt: DateTime
+  """
+  One team said that the other's score was wrong, or sent a different one. Stays true for every later score of the game.
+  """
+  isDisputed: Boolean!
+}
+
+type GameChange implements Node {
+  id: ID!
+  action: GameChangeKind!
+  """Null when nobody did it, but the app itself."""
+  by: Person
+  changedAt: DateTime!
+  """The side that was stated as the winner. Null when none was, and when that side is gone from the game."""
+  winnerSide: GameSide
+  """
+  One total for each side the game had then, in the order of Game.sides. Null when there was no score, and for
+  RESULT_CONFIRMED and KIND_CHANGED, which leave the score as it was.
+  """
+  scoreBefore: [Int]
+  """As scoreBefore. Null when no score was left, and for KIND_CHANGED."""
+  scoreAfter: [Int]
+  """
+  What somebody wrote when they objected or reopened the result. Null when there is none, when you are neither a
+  captain, nor an admin, nor who wrote it, and when you and who wrote it have blocked each other in either direction.
+  """
+  note: String
+}
+
+enum GameChangeKind {
+  """A team sent a score, which then waited."""
+  RESULT_SENT
+  """The other team said that the score was wrong. The score was taken away."""
+  RESULT_OBJECTED
+  """The team that sent the score took it back."""
+  RESULT_TAKEN_BACK
+  RESULT_CONFIRMED
+  """An admin took the result away, so that the game can get a new one."""
+  RESULT_REOPENED
+  """Somebody whose score counts at once entered it or corrected it."""
+  SCORE_SET
+  """Somebody said who won without a score, or that nobody counted. Then there is no winnerSide."""
+  WINNER_STATED
+  """Without a winnerSide both teams forfeited, or the side that won is gone from the game."""
+  GAME_FORFEITED
+  """The kind of a league game was changed after its start."""
+  KIND_CHANGED
+}
+
+type GameChangeEdge implements Edge {
+  cursor: String!
+  node: GameChange!
+}
+
+type GameChangeConnection implements Connection {
+  edges: [GameChangeEdge!]!
+  pageInfo: PageInfo!
+}
+
+enum GameResultState {
+  """A league game that is over and whose result nobody has confirmed. It does not count in the table."""
+  NOT_CONFIRMED
+  FINAL
+  """One team, or both, did not play. In a League only."""
+  FORFEIT
+}
+
+extend type Mutation {
+  """
+  Sends the score of a league game that has begun, and ends the game (GameAction.REPORT_RESULT). From somebody who may
+  SETTLE_RESULT it counts at once, also in place of a confirmed one. From anybody else it waits for the other team, in
+  place of the score that waited: the same score again changes nothing, and the same score from the captain of the other
+  team confirms it.
+  Sets already entered stay when the totals are the same, and are removed otherwise.
+  Refused when the game is gone, has not begun, is cancelled or was forfeited, the caller may not report it, the totals
+  are not of its two teams, or its League is archived. Not accepted when a total cannot be used.
+  """
+  reportGameResult(input: ReportGameResultInput!): ReportGameResultResult!
+  """
+  Confirms the score that waits (GameAction.CONFIRM_RESULT), which then counts in the table.
+  Once it is confirmed, the same score again changes nothing.
+  Refused when there is no score any more or another one than the caller saw, the caller may not confirm it, or its
+  League is archived.
+  """
+  confirmGameResult(input: ConfirmGameResultInput!): ConfirmGameResultResult!
+  """
+  Says that the score the other team sent is wrong, without sending another one (GameAction.DISPUTE_RESULT). The score is
+  taken away, and whoever sent it, their captain and the admins of the League and its Organization are told.
+  Refused when no score waits, the caller may not object to it, or its League is archived.
+  """
+  disputeGameResult(input: DisputeGameResultInput!): DisputeGameResultResult!
+  """
+  Takes back the score that waits (GameAction.WITHDRAW_RESULT). When it is gone already, this changes nothing.
+  Refused when the result is confirmed or a forfeit, the game is being played or cancelled or has a score that nobody
+  sent, the caller may not take it back, or its League is archived.
+  """
+  withdrawGameResult(input: WithdrawGameResultInput!): WithdrawGameResultResult!
+  """
+  Takes a waiting or confirmed score, or a forfeit, away (GameAction.REOPEN_RESULT), so that the game can get a new
+  result. Both captains are told the reason, and while the game is still ahead everybody who plays in it too.
+  When the game has no result and no score, this changes nothing and nobody is told.
+  Refused when the game is being played or cancelled or has a score that nobody sent, the caller may not reopen it, or
+  its League is archived.
+  """
+  reopenGameResult(input: ReopenGameResultInput!): ReopenGameResultResult!
+  """
+  Ends a league game that one team, or both, did not play (GameAction.FORFEIT). A score that was entered is removed.
+  The same forfeit again changes nothing.
+  Refused when the game is gone or cancelled, has a confirmed result or another forfeit, the caller may not do this, the
+  winner is not one of its teams, or its League is archived.
+  """
+  forfeitGame(input: ForfeitGameInput!): ForfeitGameResult!
+  """
+  Says who won a game of no League without a score, or that nobody counted (GameAction.RECORD_WITHOUT_SCORE). A score that
+  was entered is removed. The game is then over, unless it is being played.
+  Refused when the game is gone, has not begun, is cancelled or belongs to a League, the caller may not do this, the
+  winner is not one of its sides, or its Group is archived.
+  """
+  recordGameWithoutScore(input: RecordGameWithoutScoreInput!): RecordGameWithoutScoreResult!
+}
+
+input ReportGameResultInput {
+  gameId: ID!
+  """The final totals of both teams."""
+  totals: [SideTotalInput!]!
+}
+
+input SideTotalInput {
+  sideId: ID!
+  """Points, 0 to 999, or sets won, 0 to 25, by the kind of score of the sport."""
+  total: Int!
+}
+
+input ConfirmGameResultInput {
+  gameId: ID!
+  """The totals the caller saw. Another score may have been sent since."""
+  totals: [SideTotalInput!]!
+}
+
+input DisputeGameResultInput {
+  gameId: ID!
+  """At most 1000 characters. For the captains and the admins of the League and its Organization."""
+  note: String
+}
+
+input WithdrawGameResultInput {
+  gameId: ID!
+}
+
+input ReopenGameResultInput {
+  gameId: ID!
+  """1 to 1000 characters. Shown to both captains, and while the game is still ahead to everybody who plays in it."""
+  reason: String!
+}
+
+input ForfeitGameInput {
+  gameId: ID!
+  """Null when both teams forfeit: both then lose."""
+  winnerSideId: ID
+}
+
+input RecordGameWithoutScoreInput {
+  gameId: ID!
+  """Null when nobody says who won."""
+  winnerSideId: ID
+}
+
+type ReportGameResultResponse {
+  game: Game!
+}
+
+type ConfirmGameResultResponse {
+  game: Game!
+}
+
+type DisputeGameResultResponse {
+  game: Game!
+}
+
+type WithdrawGameResultResponse {
+  game: Game!
+}
+
+type ReopenGameResultResponse {
+  game: Game!
+}
+
+type ForfeitGameResponse {
+  game: Game!
+}
+
+type RecordGameWithoutScoreResponse {
+  game: Game!
+}
+
+union ReportGameResultResult = ReportGameResultResponse | RefusedError | InputError | RateLimitedError
+union ConfirmGameResultResult = ConfirmGameResultResponse | RefusedError
+union DisputeGameResultResult = DisputeGameResultResponse | RefusedError | RateLimitedError
+union WithdrawGameResultResult = WithdrawGameResultResponse | RefusedError
+union ReopenGameResultResult = ReopenGameResultResponse | RefusedError
+union ForfeitGameResult = ForfeitGameResponse | RefusedError
+union RecordGameWithoutScoreResult = RecordGameWithoutScoreResponse | RefusedError

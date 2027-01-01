@@ -82,8 +82,6 @@ class PrivateGameSourcesIntegrationTest extends AbstractGameRecordingIntegration
                 .isEqualTo(RosterMutations.ANSWERED);
         assertThat(scheduledGames().contains(privateGame)).isTrue();
         leagues.removePlayerFromTeam(homeId, leagues.memberId(leagueId, player.id()));
-        assertThat(mutationTypename(admin, RosterMutations.refreshSide(leagues.sideId(privateGame, "Home"))))
-                .isEqualTo("RefreshSideResponse");
         assertThat(scheduledGames().contains(privateGame)).isTrue();
         leagues.removeMember(leagueId, player.id());
 
@@ -101,9 +99,11 @@ class PrivateGameSourcesIntegrationTest extends AbstractGameRecordingIntegration
                 "finalizeGameResults(input: { id: %s })",
                 "unfinalizeGameResults(input: { id: %s })",
                 "cancelGame(input: { gameId: %s })",
-                "confirmGameResult(input: { gameId: %s })",
+                "confirmGameResult(input: { gameId: %s, totals: [] })",
                 "disputeGameResult(input: { gameId: %s })",
-                "voidGameResult(input: { gameId: %s, reason: \"x\" })"
+                "withdrawGameResult(input: { gameId: %s })",
+                "reopenGameResult(input: { gameId: %s, reason: \"x\" })",
+                "recordGameWithoutScore(input: { gameId: %s })"
             })
     void aMutationByAMemberWhoIsNotInTheGame_doesNotAnswerWithIt(String mutation) {
         assertThat(mutationTypename(member, mutation.formatted(privateGame))).endsWith("Error");

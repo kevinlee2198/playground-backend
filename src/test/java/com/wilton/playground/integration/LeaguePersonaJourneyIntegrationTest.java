@@ -78,6 +78,7 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
         assertThat(vevent(afterMove, gameUid))
                 .contains("\r\nDTSTART:" + ICAL_UTC.format(movedStart) + "\r\n")
                 .doesNotContain(ICAL_UTC.format(firstStart));
+        rosters.letTheStartPass(gameId);
 
         List<Map<String, Object>> sides = maps(rick.document(RosterQueries.ofGame(gameId, "sides { id name }"))
                 .execute()
@@ -94,13 +95,6 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
                 .path("reportGameResult.__typename")
                 .entity(String.class)
                 .isEqualTo("ReportGameResultResponse");
-        rick.document("""
-                        mutation { confirmGameResult(input: { gameId: "%s" }) { __typename } }
-                        """.formatted(gameId))
-                .execute()
-                .path("confirmGameResult.__typename")
-                .entity(String.class)
-                .isEqualTo("ConfirmGameResultResponse");
         rick.document("""
                         query { league(idOrSlug: "%s") { currentSeason { id standings {
                           team { name } wins losses gamesPlayed

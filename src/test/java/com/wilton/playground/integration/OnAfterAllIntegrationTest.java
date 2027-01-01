@@ -7,7 +7,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.entry;
 
 import com.wilton.playground.common.exception.InputNotAcceptedException;
-import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameWriteGate;
@@ -256,18 +255,12 @@ class OnAfterAllIntegrationTest extends AbstractSeriesIntegrationTest {
     }
 
     @Test
-    void aGameWithAResult_orANewStartThatHasPassed_isNotOnAgain() {
+    void aNewStartThatHasPassed_isNotOnAgain() {
         String gameId = cancelledWithOneInAndBenWaiting(ann);
         LocalDateTime yesterday = LocalDate.now(NEW_YORK).minusDays(1).atTime(19, 0);
         assertThatThrownBy(() -> resumeAndMove(gameId, yesterday)).isInstanceOf(InputNotAcceptedException.class);
         startIs(gameId, yesterday);
         assertThatThrownBy(() -> resumeAndMove(gameId, yesterday)).isInstanceOf(InputNotAcceptedException.class);
-
-        jdbcTemplate.update(
-                "INSERT INTO game_result (id, reported_by_id, reported_at) VALUES (?, ?, now())",
-                Long.valueOf(gameId),
-                admin.id());
-        assertThatThrownBy(() -> resumeAndMove(gameId, yesterday.plusDays(8))).isInstanceOf(WrongStateException.class);
 
         assertThat(statusAndNote(gameId)).isEqualTo(statusAndNote("CANCELLED", null));
     }

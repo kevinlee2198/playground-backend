@@ -43,8 +43,9 @@ extend type Mutation {
   Schedules a new Game between two LeagueTeams; the home team is the first of
   `Game.sides`, the away team the second. The Game is in the League of the
   Season, and both teams must belong to that Season. Each side
-  gets the players who are on its team now (only those with an account). The
-  caller must be a league admin.
+  gets the players who are on its team now, and somebody on both teams plays at
+  home. Until the Game starts, whoever joins or leaves a team does so in the
+  Game too. The caller must be a league admin.
   Returns LeagueArchivedError once the League is archived.
   """
   createScheduledGame(input: CreateScheduledGameInput!): CreateScheduledGameResult!
@@ -59,28 +60,6 @@ extend type Mutation {
   A row whose League is archived returns LeagueArchivedError in its `result`.
   """
   createScheduledGames(input: CreateScheduledGamesBatchInput!): CreateScheduledGamesBatchResult!
-
-  """
-  Admin-forced forfeit. Sets `gameStatus = FORFEITED` and atomically writes a
-  GameResult with the admin as both reporter and confirmer (bypassing the
-  participant report → confirm flow). Refused when `winnerSideId` is not a
-  side of the game; the losing side is the other one. Already-forfeited
-  or cancelled games cannot be forfeited again. League admins only.
-  Returns LeagueArchivedError once the League is archived.
-  """
-  forfeitGame(input: ForfeitGameInput!): ForfeitGameResult!
-
-  """
-  Copies the LeagueTeam's name, color and players of now onto a Game's side
-  again. An athlete who already plays for the other side of that Game
-  stays there. Use when a team renames mid-season so freshly-rendered Games
-  reflect the change without rewriting historical Games. League admins only.
-  Refused when the side is gone or was not made from a LeagueTeam, or when
-  anybody in the Game, on either side, has a number in their stats. Stats
-  whose numbers were all cleared do not count.
-  Returns LeagueArchivedError once the League is archived.
-  """
-  refreshSideFromTeam(input: RefreshSideInput!): RefreshSideResult!
 }
 
 input CreateScheduledGameInput {
@@ -110,25 +89,8 @@ input CreateScheduledGamesBatchInput {
   games: [CreateScheduledGameInput!]!
 }
 
-input ForfeitGameInput {
-  gameId: ID!
-  winnerSideId: ID!
-}
-
-input RefreshSideInput {
-  sideId: ID!
-}
-
 type CreateScheduledGameResponse {
   game: Game!
-}
-
-type ForfeitGameResponse {
-  game: Game!
-}
-
-type RefreshSideResponse {
-  side: GameSide!
 }
 
 """
@@ -186,17 +148,3 @@ union CreateScheduledGameResult =
 union CreateScheduledGamesBatchResult =
     CreateScheduledGamesBatchResponse
   | BatchCapExceededError
-
-union ForfeitGameResult =
-    ForfeitGameResponse
-  | GameNotFoundError
-  | LeagueArchivedError
-  | InvalidGameStatusTransitionError
-  | InsufficientLeagueRoleError
-  | RefusedError
-
-union RefreshSideResult =
-    RefreshSideResponse
-  | LeagueArchivedError
-  | InsufficientLeagueRoleError
-  | RefusedError

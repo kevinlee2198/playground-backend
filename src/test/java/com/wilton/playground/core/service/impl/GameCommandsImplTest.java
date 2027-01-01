@@ -1,7 +1,6 @@
 package com.wilton.playground.core.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
@@ -10,37 +9,25 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.GameAnswer;
-import com.wilton.playground.core.domain.GameAthlete;
-import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.domain.LeagueOfGame;
-import com.wilton.playground.core.repository.GameAthleteRepository;
 import com.wilton.playground.core.repository.GameMediaRepository;
 import com.wilton.playground.core.repository.GameRepository;
-import com.wilton.playground.core.repository.GameResultRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameParentLocks;
-import com.wilton.playground.core.service.GameStatsPresence;
 import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.FileRemoval;
-import com.wilton.playground.user.domain.Person;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
-import java.util.Optional;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
@@ -66,10 +53,7 @@ class GameCommandsImplTest {
     private FileRemoval fileRemoval;
 
     @Mock
-    private GameAthleteRepository gameAthleteRepository;
-
-    @Mock
-    private GameAthleteAdder gameAthleteAdder;
+    private LineUps lineUps;
 
     @Mock
     private GameAnswers gameAnswers;
@@ -81,16 +65,10 @@ class GameCommandsImplTest {
     private GameReminderMarks gameReminderMarks;
 
     @Mock
-    private GameResultRepository gameResultRepository;
-
-    @Mock
     private ApplicationEventPublisher applicationEventPublisher;
 
     @Mock
     private GameEventPublisher gameEventPublisher;
-
-    @Mock
-    private GameStatsPresence gameStatsPresence;
 
     private GameCommands gameCommands;
 
@@ -102,14 +80,11 @@ class GameCommandsImplTest {
                 gameRepository,
                 gameSideRepository,
                 gameMediaRepository,
-                gameAthleteRepository,
-                gameAthleteAdder,
+                lineUps,
                 gameEventPublisher,
-                gameStatsPresence,
                 gameAnswers,
                 gameMover,
                 gameReminderMarks,
-                gameResultRepository,
                 applicationEventPublisher,
                 fileRemoval);
     }
@@ -131,106 +106,6 @@ class GameCommandsImplTest {
         Game game = new Game();
         game.setId(id);
         return GameParentLocks.locked(game);
-    }
-
-    @Nested
-    class RefreshSide {
-        private static final Long GAME_ID = 1L;
-        private static final Long SIDE_ID = 10L;
-        private static final Long OTHER_SIDE_ID = 11L;
-
-        private final GameSide side = new GameSide();
-        private final GameAthlete withoutASide = new GameAthlete(new Game(), Person.ofAccount(40L), null);
-        private LockedGame locked;
-
-        @BeforeEach
-        void setUpSide() {
-            locked = lockedGame(GAME_ID);
-            side.setId(SIDE_ID);
-            side.setName("Home");
-            side.setColor("blue");
-            GameSide otherSide = new GameSide();
-            otherSide.setId(OTHER_SIDE_ID);
-            when(gameSideRepository.findWithLockById(SIDE_ID)).thenReturn(Optional.of(side));
-            when(gameAthleteRepository.findByGame_IdOrderByIdAsc(GAME_ID))
-                    .thenReturn(List.of(
-                            new GameAthlete(side, Person.ofAccount(20L)),
-                            new GameAthlete(side, Person.ofAccount(21L)),
-                            new GameAthlete(side, Person.guest("Dave", 20L)),
-                            new GameAthlete(otherSide, Person.ofAccount(30L)),
-                            withoutASide));
-        }
-
-        @Test
-        void whoSaidSomethingBeforeTheTeamWasNamed_getsOnTheSide_withTheirAnswer() {
-            withoutASide.sayOut();
-
-            gameCommands.refreshSide(locked, SIDE_ID, "Home", "blue", Set.of(20L, 21L, 40L));
-
-            assertThat(withoutASide.getSide()).isSameAs(side);
-            assertThat(withoutASide.getAnswer()).isEqualTo(GameAnswer.OUT);
-            verify(gameAthleteAdder).addAccounts(side, Set.of());
-            verify(gameEventPublisher).pushGameChanged(GAME_ID);
-        }
-
-        @Test
-        void takesOffWhoIsNotNamed_addsWhoIsNew_andTellsTheOpenPagesOnce() {
-            GameSide refreshed = gameCommands.refreshSide(locked, SIDE_ID, "Home", "blue", Set.of(20L, 22L));
-
-            assertThat(refreshed).isSameAs(side);
-            verify(gameAthleteRepository).deleteBySideIdAndUserIdIn(SIDE_ID, Set.of(21L));
-            verify(gameAthleteAdder).addAccounts(side, Set.of(22L));
-            verify(gameEventPublisher).pushGameChanged(GAME_ID);
-        }
-
-        @Test
-        void anAthleteOfTheOtherSide_staysThere_andNothingIsNew() {
-            gameCommands.refreshSide(locked, SIDE_ID, "Home", "blue", Set.of(20L, 21L, 30L));
-
-            verify(gameAthleteAdder).addAccounts(side, Set.of());
-            assertNobodyIsTakenOff();
-        }
-
-        @ParameterizedTest
-        @CsvSource({"Renamed, blue", "Home, red", "Home,"})
-        void aNewNameOrColor_isSaid(String name, String color) {
-            gameCommands.refreshSide(locked, SIDE_ID, name, color, Set.of(20L, 21L));
-
-            assertThat(side.getName()).isEqualTo(name);
-            assertThat(side.getColor()).isEqualTo(color);
-            verify(gameEventPublisher).pushGameChanged(GAME_ID);
-        }
-
-        @Test
-        void nobodyNamed_leavesOnlyTheGuests() {
-            gameCommands.refreshSide(locked, SIDE_ID, "Home", "blue", Set.of());
-
-            verify(gameAthleteRepository).deleteBySideIdAndUserIdIn(SIDE_ID, Set.of(20L, 21L));
-            verify(gameEventPublisher).pushGameChanged(GAME_ID);
-        }
-
-        @Test
-        void nothingNew_isNotSaid() {
-            gameCommands.refreshSide(locked, SIDE_ID, "Home", "blue", Set.of(20L, 21L));
-
-            assertNobodyIsTakenOff();
-        }
-
-        @Test
-        void aGameWithNumbers_keepsEverybodyAndTheOldName() {
-            when(gameStatsPresence.hasNumbers(GAME_ID)).thenReturn(true);
-
-            assertThatThrownBy(() -> gameCommands.refreshSide(locked, SIDE_ID, "Renamed", "red", Set.of(20L)))
-                    .isInstanceOf(WrongStateException.class);
-
-            assertThat(side.getName()).isEqualTo("Home");
-            verifyNoInteractions(gameAthleteRepository, gameAthleteAdder, gameEventPublisher);
-        }
-
-        private void assertNobodyIsTakenOff() {
-            verify(gameAthleteRepository, never()).deleteBySideIdAndUserIdIn(any(), any());
-            verifyNoInteractions(gameEventPublisher);
-        }
     }
 
     @Nested

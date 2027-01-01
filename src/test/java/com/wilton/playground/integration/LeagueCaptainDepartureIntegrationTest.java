@@ -44,8 +44,8 @@ class LeagueCaptainDepartureIntegrationTest extends AbstractIntegrationTest {
         fixtures.addMember(leagueId, awayCaptain, awayId);
         fixtures.rosterAndCaptain(redsId, fixtures.memberId(leagueId, homeId), homeId);
         fixtures.rosterAndCaptain(bluesId, fixtures.memberId(leagueId, awayId), awayId);
-        reportedGameId = fixtures.scheduleGame(seasonId, redsId, bluesId, "PUBLIC");
-        unreportedGameId = fixtures.scheduleGame(seasonId, redsId, bluesId, "PUBLIC");
+        reportedGameId = fixtures.scheduleGameThatHasBegun(seasonId, redsId, bluesId, "PUBLIC");
+        unreportedGameId = fixtures.scheduleGameThatHasBegun(seasonId, redsId, bluesId, "PUBLIC");
 
         fixtures.reportWithScore(
                 awayCaptain,
@@ -74,22 +74,17 @@ class LeagueCaptainDepartureIntegrationTest extends AbstractIntegrationTest {
                 .isZero();
         assertThat(rosters.pointsOfTeams(Long.valueOf(homeSideId), Long.valueOf(awaySideId)))
                 .isEmpty();
-        homeCaptain
-                .document("""
-                        mutation { confirmGameResult(input: { gameId: "%s" }) { __typename } }
-                        """.formatted(reportedGameId))
-                .execute()
-                .path("confirmGameResult.__typename")
-                .entity(String.class)
-                .isEqualTo("InsufficientLeagueRoleError");
-        homeCaptain
-                .document("""
-                        mutation { disputeGameResult(input: { gameId: "%s", note: "wrong" }) { __typename } }
-                        """.formatted(reportedGameId))
-                .execute()
-                .path("disputeGameResult.__typename")
-                .entity(String.class)
-                .isEqualTo("InsufficientLeagueRoleError");
+        assertThat(MemberTestFixtures.answer(
+                        homeCaptain,
+                        LeagueTestFixtures.confirm(
+                                reportedGameId,
+                                fixtures.sideId(reportedGameId, "Reds"),
+                                90,
+                                fixtures.sideId(reportedGameId, "Blues"),
+                                80)))
+                .isEqualTo("RefusedError");
+        assertThat(MemberTestFixtures.answer(homeCaptain, LeagueTestFixtures.dispute(reportedGameId)))
+                .isEqualTo("RefusedError");
     }
 
     @Test

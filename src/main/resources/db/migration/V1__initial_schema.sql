@@ -46,7 +46,7 @@ CREATE SEQUENCE league_team_player_seq START WITH 1 INCREMENT BY 50;
 CREATE SEQUENCE game_series_seq START WITH 1 INCREMENT BY 50;
 CREATE SEQUENCE invitation_seq START WITH 1 INCREMENT BY 50;
 CREATE SEQUENCE invite_link_seq START WITH 1 INCREMENT BY 50;
-CREATE SEQUENCE game_result_audit_seq START WITH 1 INCREMENT BY 50;
+CREATE SEQUENCE game_change_seq START WITH 1 INCREMENT BY 50;
 CREATE SEQUENCE report_case_seq START WITH 1 INCREMENT BY 50;
 CREATE SEQUENCE report_action_seq START WITH 1 INCREMENT BY 50;
 CREATE SEQUENCE report_seq START WITH 1 INCREMENT BY 50;
@@ -381,7 +381,6 @@ CREATE TABLE game_side
     side_number        INTEGER NOT NULL,
     name               TEXT,
     description        TEXT,
-    color              TEXT,
     request_id         UUID,
     created_by         BIGINT,
     last_modified_by   BIGINT,
@@ -1664,45 +1663,59 @@ CREATE UNIQUE INDEX invite_link_team_not_revoked_uidx ON invite_link(team_id) WH
 
 CREATE TABLE game_result (
     id                     BIGINT PRIMARY KEY REFERENCES game(id) ON DELETE CASCADE,
-    reported_by_id         BIGINT NOT NULL REFERENCES playground_user(id),
-    reported_by_team_ids   BIGINT[] NOT NULL DEFAULT ARRAY[]::BIGINT[],
-    reported_at            TIMESTAMPTZ NOT NULL,
+    reported_by_id         BIGINT REFERENCES playground_user(id),
+    reported_side_id       BIGINT,
+    reported_at            TIMESTAMPTZ,
+    objected_at            TIMESTAMPTZ,
     confirmed_by_id        BIGINT REFERENCES playground_user(id),
     confirmed_at           TIMESTAMPTZ,
-    forfeit_winner_side_id BIGINT,
+    stated                 TEXT CHECK (stated IN ('WON_NOT_COUNTED', 'FORFEIT')),
+    stated_winner_side_id  BIGINT,
     created_date           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     last_modified_date     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     created_by             BIGINT,
     last_modified_by       BIGINT,
-    CONSTRAINT fk_game_result_forfeit_winner FOREIGN KEY (forfeit_winner_side_id, id)
-        REFERENCES game_side (id, game_id) DEFERRABLE INITIALLY DEFERRED
+    CONSTRAINT game_result_report_is_whole CHECK (num_nulls(reported_by_id, reported_side_id, reported_at) IN (0, 3)),
+    CONSTRAINT game_result_confirmer_has_a_moment CHECK (confirmed_by_id IS NULL OR confirmed_at IS NOT NULL),
+    CONSTRAINT game_result_winner_is_stated CHECK (stated_winner_side_id IS NULL OR stated IS NOT NULL),
+    CONSTRAINT game_result_not_counted_has_a_winner
+        CHECK (stated IS DISTINCT FROM 'WON_NOT_COUNTED' OR stated_winner_side_id IS NOT NULL),
+    CONSTRAINT game_result_forfeit_is_confirmed CHECK (stated IS DISTINCT FROM 'FORFEIT' OR confirmed_at IS NOT NULL),
+    CONSTRAINT game_result_says_something
+        CHECK (num_nonnulls(reported_at, objected_at, confirmed_at, stated) > 0),
+    CONSTRAINT fk_game_result_reported_side FOREIGN KEY (reported_side_id, id)
+        REFERENCES game_side (id, game_id) ON DELETE CASCADE,
+    CONSTRAINT fk_game_result_stated_winner FOREIGN KEY (stated_winner_side_id, id)
+        REFERENCES game_side (id, game_id) ON DELETE CASCADE
 );
-CREATE INDEX game_result_reported_by_idx    ON game_result (reported_by_id);
+CREATE INDEX game_result_reported_by_idx    ON game_result (reported_by_id) WHERE reported_by_id IS NOT NULL;
 CREATE INDEX game_result_confirmed_by_idx   ON game_result (confirmed_by_id) WHERE confirmed_by_id IS NOT NULL;
-CREATE INDEX game_result_forfeit_winner_idx ON game_result (forfeit_winner_side_id)
-    WHERE forfeit_winner_side_id IS NOT NULL;
+CREATE INDEX game_result_reported_side_idx  ON game_result (reported_side_id) WHERE reported_side_id IS NOT NULL;
+CREATE INDEX game_result_stated_winner_idx  ON game_result (stated_winner_side_id)
+    WHERE stated_winner_side_id IS NOT NULL;
 
-CREATE TABLE game_result_audit (
-    id                      BIGINT PRIMARY KEY DEFAULT nextval('game_result_audit_seq'),
-    game_id                 BIGINT NOT NULL REFERENCES game(id) ON DELETE CASCADE,
-    action                  TEXT NOT NULL,
-    actor_id                BIGINT NOT NULL REFERENCES playground_user(id),
-    reason                  TEXT,
-    winner_side_id          BIGINT,
-    snapshot                JSONB NOT NULL,
-    created_date            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    last_modified_date      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    created_by              BIGINT,
-    last_modified_by        BIGINT,
-    CONSTRAINT game_result_audit_action_chk CHECK (action IN ('DISPUTE','VOID','UNFINALIZE','SCORE_EDIT')),
-    CONSTRAINT game_result_audit_reason_chk CHECK (action <> 'VOID' OR reason IS NOT NULL),
-    CONSTRAINT game_result_audit_snapshot_chk CHECK (jsonb_typeof(snapshot) = 'object'),
-    CONSTRAINT fk_game_result_audit_winner FOREIGN KEY (winner_side_id, game_id)
-        REFERENCES game_side (id, game_id) ON DELETE SET NULL (winner_side_id)
+CREATE TABLE game_change (
+    id           BIGINT PRIMARY KEY DEFAULT nextval('game_change_seq'),
+    game_id      BIGINT NOT NULL REFERENCES game(id) ON DELETE CASCADE,
+    action       TEXT NOT NULL,
+    by_user_id   BIGINT REFERENCES playground_user(id),
+    side_id      BIGINT,
+    score_before INTEGER[],
+    score_after  INTEGER[],
+    note         TEXT,
+    changed_at   TIMESTAMPTZ NOT NULL,
+    CONSTRAINT game_change_action_known CHECK (action IN (
+        'RESULT_SENT', 'RESULT_OBJECTED', 'RESULT_TAKEN_BACK', 'RESULT_CONFIRMED', 'RESULT_REOPENED', 'SCORE_SET',
+        'WINNER_STATED', 'GAME_FORFEITED', 'KIND_CHANGED')),
+    CONSTRAINT game_change_note_length CHECK (char_length(note) BETWEEN 1 AND 1000),
+    CONSTRAINT game_change_note_has_a_place CHECK (note IS NULL OR action IN ('RESULT_OBJECTED', 'RESULT_REOPENED')),
+    CONSTRAINT game_change_reopening_has_a_reason CHECK (action <> 'RESULT_REOPENED' OR note IS NOT NULL),
+    CONSTRAINT fk_game_change_side FOREIGN KEY (side_id, game_id)
+        REFERENCES game_side (id, game_id) ON DELETE SET NULL (side_id)
 );
-CREATE INDEX game_result_audit_game_idx ON game_result_audit (game_id, created_date);
-CREATE INDEX game_result_audit_winner_idx ON game_result_audit (winner_side_id) WHERE winner_side_id IS NOT NULL;
-CREATE INDEX game_result_audit_actor_idx ON game_result_audit (actor_id);
+CREATE INDEX game_change_game_idx ON game_change (game_id, changed_at DESC, id DESC);
+CREATE INDEX game_change_side_idx ON game_change (side_id) WHERE side_id IS NOT NULL;
+CREATE INDEX game_change_by_user_idx ON game_change (by_user_id) WHERE by_user_id IS NOT NULL;
 
 CREATE TABLE game_reminder_sent (
     game_id BIGINT      NOT NULL REFERENCES game(id) ON DELETE CASCADE,
@@ -1744,7 +1757,8 @@ CREATE UNIQUE INDEX game_series_occurrence_uidx
 CREATE UNIQUE INDEX game_create_request_uidx ON game (created_by, create_request_id)
     WHERE create_request_id IS NOT NULL;
 
-ALTER TABLE game_side ADD COLUMN league_team_id BIGINT REFERENCES league_team(id) ON DELETE SET NULL;
+ALTER TABLE game_side ADD COLUMN league_team_id BIGINT REFERENCES league_team(id);
+ALTER TABLE game_side ADD CONSTRAINT game_side_named_by_its_league_team CHECK (league_team_id IS NULL OR name IS NULL);
 CREATE INDEX game_side_league_team_idx ON game_side(league_team_id) WHERE league_team_id IS NOT NULL;
 
 CREATE TABLE user_ical_token (

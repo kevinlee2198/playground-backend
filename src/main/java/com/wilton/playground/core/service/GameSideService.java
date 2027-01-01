@@ -5,6 +5,7 @@ import com.wilton.playground.core.domain.GameAthlete;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.service.dto.AddAthleteRequest;
 import com.wilton.playground.core.service.dto.AddSideRequest;
+import com.wilton.playground.user.domain.Person;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -16,7 +17,7 @@ public interface GameSideService {
 
     GameSide addSide(LockedGame locked, AddSideRequest request, PlaygroundPrincipal principal);
 
-    GameSide addAthlete(LockedGame locked, AddAthleteRequest request, PlaygroundPrincipal principal);
+    GameSide addAthlete(LockedGame locked, AddAthleteRequest request, Person member, PlaygroundPrincipal principal);
 
     GameSide putIn(LockedGame locked, GameAthlete athlete, PlaygroundPrincipal principal);
 
@@ -29,7 +30,7 @@ public interface GameSideService {
     Map<Long, List<GameSide>> getSidesByGameIds(Set<Long> gameIds);
 
     /** Each with its game. */
-    List<GameSide> getSidesByIds(Set<Long> ids);
+    Map<Long, GameSide> getSidesByIds(Collection<Long> ids);
 
     Map<Long, List<GameAthlete>> getAthletesBySideId(Set<Long> sideIds);
 

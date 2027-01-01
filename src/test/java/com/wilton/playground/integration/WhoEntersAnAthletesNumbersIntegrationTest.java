@@ -109,9 +109,9 @@ class WhoEntersAnAthletesNumbersIntegrationTest extends AbstractGameRecordingInt
     void onceTheResultIsConfirmed_theCaptainDoesNoMore_andTheOrganizersDo() {
         String home = leagues.sideId(gameId, "Home");
         String away = leagues.sideId(gameId, "Away");
-        change(admin, LeagueTestFixtures.report(gameId, home, 3, away, 1));
+        change(captain, LeagueTestFixtures.report(gameId, home, 3, away, 1));
         assertEnters(captain, Set.of(CAPTAIN, TYPED));
-        change(admin, "confirmGameResult(input: { gameId: %s })".formatted(gameId));
+        change(admin, LeagueTestFixtures.confirm(gameId, home, 3, away, 1));
 
         assertEnters(captain, Set.of());
         assertEnters(admin, EVERYBODY);

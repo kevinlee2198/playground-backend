@@ -50,7 +50,7 @@ class GameKindIntegrationTest extends AbstractGameRecordingIntegrationTest {
         redsWin(gameId);
 
         assertThat(standings()).containsExactlyElementsOf(NOTHING_PLAYED);
-        assertThat(this.<String>game(gameId, "outcome")).isEqualTo("CONFIRMED");
+        assertThat(this.<Map<String, Object>>game(gameId, "result { state }")).containsEntry("state", "FINAL");
     }
 
     @Test
@@ -91,6 +91,18 @@ class GameKindIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     @Test
+    void aKindChangedOnceTheGameHasBegun_isAChangeOfTheGame_andNoneIsBefore() {
+        String gameId = schedule("");
+        changeKind(gameId, "PLAYOFF");
+        assertThat(whoChangedTheKind(gameId)).isEmpty();
+
+        rosters.letTheStartPass(gameId);
+        changeKind(gameId, "FRIENDLY");
+        changeKind(gameId, "FRIENDLY");
+        assertThat(whoChangedTheKind(gameId)).containsExactly(admin.id());
+    }
+
+    @Test
     void aGameInNoSeason_hasNoKindAndTakesNone_andASeasonsGameKeepsOne() {
         String plannedId = startedGame(admin, "basketball", "format: FIVE_ON_FIVE");
         String leagueGameId = schedule("");
@@ -111,9 +123,18 @@ class GameKindIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     private void redsWin(String gameId) {
+        rosters.letTheStartPass(gameId);
         fixtures.reportWithScore(captain.tester(), gameId, side(gameId, "Reds"), 3, side(gameId, "Blues"), 1);
-        assertThat(mutationTypename(admin, "confirmGameResult(input: { gameId: %s })".formatted(gameId)))
+        assertThat(mutationTypename(
+                        admin, LeagueTestFixtures.confirm(gameId, side(gameId, "Reds"), 3, side(gameId, "Blues"), 1)))
                 .isEqualTo("ConfirmGameResultResponse");
+    }
+
+    private List<Long> whoChangedTheKind(String gameId) {
+        return jdbcTemplate.queryForList(
+                "SELECT by_user_id FROM game_change WHERE game_id = ? AND action = 'KIND_CHANGED'",
+                Long.class,
+                Long.valueOf(gameId));
     }
 
     private String side(String gameId, String team) {
@@ -153,7 +174,7 @@ class GameKindIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 .path("game")
                 .entity(Map.class)
                 .get()
-                .get(field);
+                .get(field.split(" ")[0]);
     }
 
     private List<String> standings() {

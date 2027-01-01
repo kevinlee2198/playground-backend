@@ -71,27 +71,31 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void finalizeGameResults_archived_completeGame_returnsRefusedError() {
-        Competition competition = competition("UNLISTED");
-        complete(competition);
-        archive(competition.leagueId());
+        GroupGame game = groupGame();
+        endedByItsOwner(game);
+        archiveGroup(game.groupId());
 
-        assertThat(typename(admin, finalizeGameResults(competition.gameId()), "finalizeGameResults"))
+        assertThat(typename(member, finalizeGameResults(game.gameId()), "finalizeGameResults"))
                 .isEqualTo("RefusedError");
-        assertThat(gameStatus(competition.gameId())).isEqualTo("COMPLETE");
+        assertThat(gameStatus(game.gameId())).isEqualTo("COMPLETE");
     }
 
     @Test
-    void unfinalizeGameResults_archived_confirmedGame_returnsRefusedError_confirmationKept() {
-        Competition competition = competition("UNLISTED");
-        confirmed(competition);
-        Map<String, Object> confirmedRow = resultRow(competition.gameId());
-        archive(competition.leagueId());
+    void unfinalizeGameResults_archived_finalizedGame_returnsRefusedError_gameStaysFinalized() {
+        GroupGame game = groupGame();
+        endedByItsOwner(game);
+        assertThat(typename(member, finalizeGameResults(game.gameId()), "finalizeGameResults"))
+                .isEqualTo("FinalizeGameResultsResponse");
+        archiveGroup(game.groupId());
 
-        assertThat(typename(admin, unfinalizeGameResults(competition.gameId()), "unfinalizeGameResults"))
+        assertThat(typename(member, unfinalizeGameResults(game.gameId()), "unfinalizeGameResults"))
                 .isEqualTo("RefusedError");
-        assertThat(gameStatus(competition.gameId())).isEqualTo("FINALIZED");
-        assertThat(resultRow(competition.gameId())).isEqualTo(confirmedRow);
-        assertThat(confirmedRow.get("confirmed_at")).isNotNull();
+        assertThat(gameStatus(game.gameId())).isEqualTo("FINALIZED");
+    }
+
+    private void endedByItsOwner(GroupGame game) {
+        assertThat(typename(member, startGame(game.gameId()), "startGame")).isEqualTo("StartGameResponse");
+        assertThat(typename(member, endGame(game.gameId()), "endGame")).isEqualTo("EndGameResponse");
     }
 
     @Test
@@ -229,6 +233,7 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     @Test
     void saveGameScore_activeLeague_admin_stillSaves() {
         Competition competition = competition("UNLISTED");
+        inProgress(competition);
 
         assertThat(saveGameScore(admin, competition, 5, 3)).isEqualTo("SaveGameScoreResponse");
         assertThat(points(competition)).containsExactly(5, 3);
@@ -530,7 +535,8 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
                 80);
         assertThat(typename(
                         awayCaptain,
-                        "confirmGameResult(input: { gameId: \"%d\" })".formatted(competition.gameId()),
+                        LeagueTestFixtures.confirm(
+                                competition.gameId(), competition.homeSideId(), 90, competition.awaySideId(), 80),
                         "confirmGameResult"))
                 .isEqualTo("ConfirmGameResultResponse");
         assertThat(gameStatus(competition.gameId())).isEqualTo("FINALIZED");
@@ -666,7 +672,7 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     private List<String> sideNames(Long gameId) {
-        return rosters.sidesOf(gameId).stream().map(rosters::nameOfTeam).toList();
+        return rosters.teamNamesOf(gameId);
     }
 
     private List<Long> roster(Long sideId) {

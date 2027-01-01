@@ -133,13 +133,12 @@ type LeagueArchivePreview {
   """Upcoming games that archiving cancels (see archiveLeague)."""
   gamesToCancelCount: Int!
   """
-  Reported results not yet confirmed, on games that are not cancelled and that archiving
-  does not cancel. They stay unconfirmed and do not count in standings.
+  Games whose score waits to be confirmed. They stay unconfirmed and do not count in standings.
   """
   unconfirmedResultCount: Int!
   """
-  Games, not cancelled, that were started or whose planned start has arrived, with no result
-  reported. They stay without a result.
+  Games, not cancelled, that were started or whose planned start has arrived, and whose score nobody
+  has sent. They stay without a result.
   """
   unreportedPastGameCount: Int!
   """ACTIVE seasons. Archiving completes them."""
@@ -286,8 +285,7 @@ extend type Mutation {
   Revokes every pending invitation and active invite link in the same
   transaction; inviters are not notified.
   Cancels the League's upcoming games in the same transaction: every
-  SCHEDULED game starting after the archive, whether or not a result was
-  reported on it; an early report stays on the cancelled game, unconfirmed.
+  SCHEDULED game starting after the archive.
   Their players get no message per game (members are told once). Games in
   progress, played, already cancelled, and past games that never started are
   left as they are; unconfirmed results stay unconfirmed and do not count in
@@ -302,8 +300,8 @@ extend type Mutation {
   Afterwards nobody can be added or invited, and no invitation or invite link
   can be used.
   Afterwards league competition writes are refused: result
-  reports, confirmations, disputes and voids, scheduling, forfeits,
-  side refreshes, and every season, team and player write.
+  reports, confirmations, objections and reopenings, scheduling, forfeits,
+  and every season, team and player write.
   Afterwards changes to its games are refused:
   editing, deleting, starting, ending, cancelling, finalizing and reopening
   them, score and stat edits, roster changes and new game invitations. Adding

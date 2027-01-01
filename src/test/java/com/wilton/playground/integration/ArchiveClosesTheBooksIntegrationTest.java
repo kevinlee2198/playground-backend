@@ -61,28 +61,27 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void archive_cancelsEveryUpcomingGame_reportedOrNot() {
+    void archive_cancelsTheUpcomingGame_andNoneThatIsOver() {
         Books books = books();
 
-        assertThat(archive(books.leagueId())).isEqualTo(2);
+        assertThat(archive(books.leagueId())).isEqualTo(1);
 
         assertThat(statuses(books))
                 .containsExactly(
                         Map.entry("upcoming", "CANCELLED"),
-                        Map.entry("upcomingReported", "CANCELLED"),
+                        Map.entry("upcomingReported", "COMPLETE"),
                         Map.entry("upcomingConfirmed", "FINALIZED"),
                         Map.entry("pastUnreported", "SCHEDULED"),
-                        Map.entry("pastReported", "SCHEDULED"),
+                        Map.entry("pastReported", "COMPLETE"),
                         Map.entry("cancelledBefore", "CANCELLED"));
     }
 
     @Test
-    void archive_leavesTheEarlyReportOnTheCancelledGame_unconfirmed() {
+    void archive_leavesTheReportOfAGameMovedAhead_unconfirmed() {
         Books books = books();
 
         archive(books.leagueId());
 
-        assertThat(gameStatus(books.upcomingReported())).isEqualTo("CANCELLED");
         Map<String, Object> result = resultRow(books.upcomingReported());
         assertThat(result.get("reported_at")).isNotNull();
         assertThat(result.get("confirmed_at")).isNull();
@@ -92,16 +91,16 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
     void archive_unconfirmedResultsStayUnconfirmed() {
         Books books = books();
 
-        assertThat(archive(books.leagueId())).isEqualTo(2);
+        assertThat(archive(books.leagueId())).isEqualTo(1);
 
         assertThat(resultRow(books.pastReported()).get("confirmed_at")).isNull();
-        assertThat(gameStatus(books.pastReported())).isEqualTo("SCHEDULED");
+        assertThat(gameStatus(books.pastReported())).isEqualTo("COMPLETE");
     }
 
     @Test
     void archive_twice_secondCancelsNothing() {
         Books books = books();
-        assertThat(archive(books.leagueId())).isEqualTo(2);
+        assertThat(archive(books.leagueId())).isEqualTo(1);
         Map<String, String> afterFirst = statuses(books);
 
         assertThat(archive(books.leagueId())).isZero();
@@ -113,7 +112,7 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
     void archive_sendsNoGameCancelledNotificationForTheGamesItCancels() {
         Books books = books();
 
-        assertThat(archive(books.leagueId())).isEqualTo(2);
+        assertThat(archive(books.leagueId())).isEqualTo(1);
         awaitNoIncompletePublications();
 
         for (HttpGraphQlTester captain : List.of(homeCaptain, awayCaptain)) {
@@ -130,7 +129,7 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
         MemberTestFixtures.does(
                 departed, MemberTestFixtures.leave("leagueId", books.leagueId().toString()));
 
-        assertThat(archive(books.leagueId())).isEqualTo(2);
+        assertThat(archive(books.leagueId())).isEqualTo(1);
         awaitNoIncompletePublications();
 
         Map<String, Object> expected = Map.of(
@@ -141,7 +140,7 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
                 "leagueName",
                 "Books",
                 "cancelledGameCount",
-                2,
+                1,
                 "archivedBy",
                 Map.of("id", getCurrentUserId(admin).toString()));
         for (HttpGraphQlTester recipient : List.of(member, homeCaptain, awayCaptain)) {
@@ -159,7 +158,7 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
         List<String> expected = new ArrayList<>(notificationTypenames(homeCaptain));
         expected.add("LeagueArchivedNotification");
 
-        assertThat(archive(books.leagueId())).isEqualTo(2);
+        assertThat(archive(books.leagueId())).isEqualTo(1);
         awaitNoIncompletePublications();
 
         assertThat(notificationTypenames(homeCaptain)).containsExactlyInAnyOrderElementsOf(expected);
@@ -168,7 +167,7 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
     @Test
     void archive_twice_secondNotifiesNobody() {
         Books books = books();
-        assertThat(archive(books.leagueId())).isEqualTo(2);
+        assertThat(archive(books.leagueId())).isEqualTo(1);
         awaitNoIncompletePublications();
 
         assertThat(archive(books.leagueId())).isZero();
@@ -256,7 +255,7 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
         reportAndConfirm(pastConfirmed, 1, 3);
         List<Map<String, Object>> before = standings(books);
 
-        assertThat(archive(books.leagueId())).isEqualTo(2);
+        assertThat(archive(books.leagueId())).isEqualTo(1);
 
         List<Map<String, Object>> after = standings(books);
         assertThat(after).containsExactlyInAnyOrderElementsOf(before);
@@ -355,8 +354,8 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
     }
 
     private static final Map<String, Object> BOOKS_PREVIEW = Map.of(
-            "gamesToCancelCount", 2,
-            "unconfirmedResultCount", 1,
+            "gamesToCancelCount", 1,
+            "unconfirmedResultCount", 2,
             "unreportedPastGameCount", 1,
             "activeSeasonCount", 2);
 
@@ -386,10 +385,13 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
         Instant pastStart = Instant.now().minus(1, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
 
         Long upcoming = scheduleGame(seasonId, homeTeamId, awayTeamId, upcomingStart);
-        Long upcomingReported = scheduleGame(seasonId, homeTeamId, awayTeamId, upcomingStart);
+        Long upcomingReported = scheduleGame(seasonId, homeTeamId, awayTeamId, pastStart);
         report(upcomingReported, 3, 1);
-        Long upcomingConfirmed = scheduleGame(seasonId, homeTeamId, awayTeamId, upcomingStart);
+        Long upcomingConfirmed = scheduleGame(seasonId, homeTeamId, awayTeamId, pastStart);
         reportAndConfirm(upcomingConfirmed, 3, 1);
+        for (Long movedAhead : List.of(upcomingReported, upcomingConfirmed)) {
+            rosters.startIn(movedAhead.toString(), Duration.ofDays(3));
+        }
         Long pastUnreported = scheduleGame(seasonId, homeTeamId, awayTeamId, pastStart);
         Long pastReported = scheduleGame(seasonId, homeTeamId, awayTeamId, pastStart);
         report(pastReported, 3, 1);
@@ -432,12 +434,11 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
 
     private void reportAndConfirm(Long gameId, int home, int away) {
         report(gameId, home, away);
-        awayCaptain
-                .document("mutation { confirmGameResult(input: { gameId: \"%d\" }) { __typename } }".formatted(gameId))
-                .execute()
-                .path("confirmGameResult.__typename")
-                .entity(String.class)
-                .isEqualTo("ConfirmGameResultResponse");
+        String game = gameId.toString();
+        MemberTestFixtures.does(
+                awayCaptain,
+                LeagueTestFixtures.confirm(
+                        game, leagues.sideId(game, "Home"), home, leagues.sideId(game, "Away"), away));
     }
 
     private int archive(Long leagueId) {

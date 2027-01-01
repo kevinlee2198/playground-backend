@@ -39,6 +39,7 @@ public class LogGameInputGraphQLDtoToLogGameRequest implements Converter<LogGame
     }
 
     private static LogGameAthleteRequest athlete(LogGameAthleteInputGraphQLDto athlete) {
-        return new LogGameAthleteRequest(athlete.userId(), athlete.guestId(), athlete.newGuestName());
+        return new LogGameAthleteRequest(
+                athlete.userId(), athlete.guestId(), athlete.newGuestName(), athlete.memberId());
     }
 }

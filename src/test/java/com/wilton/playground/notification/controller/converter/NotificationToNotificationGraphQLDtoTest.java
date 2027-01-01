@@ -14,8 +14,8 @@ import com.wilton.playground.notification.controller.dto.GameReminderNotificatio
 import com.wilton.playground.notification.controller.dto.GameRescheduledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultConfirmedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultDisputedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameResultReopenedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultReportedNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.GameResultVoidedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResumedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameScheduledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GamesChangedNotificationGraphQLDto;
@@ -289,12 +289,12 @@ class NotificationToNotificationGraphQLDtoTest {
         }
 
         @Test
-        void gameResultVoided() {
-            var dto = (GameResultVoidedNotificationGraphQLDto) convert(
-                    NotificationTemplate.GAME_RESULT_VOIDED,
-                    Map.of("gameId", 200, "voidedById", 43, "reason", "bad data"));
+        void gameResultReopened() {
+            var dto = (GameResultReopenedNotificationGraphQLDto) convert(
+                    NotificationTemplate.GAME_RESULT_REOPENED,
+                    Map.of("gameId", 200, "reopenedById", 43, "reason", "bad data"));
             assertThat(dto.getGameId()).isEqualTo(200L);
-            assertThat(dto.getVoidedById()).isEqualTo(43L);
+            assertThat(dto.getReopenedById()).isEqualTo(43L);
             assertThat(dto.getReason()).isEqualTo("bad data");
         }
 

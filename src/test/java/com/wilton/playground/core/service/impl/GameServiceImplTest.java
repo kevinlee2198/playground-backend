@@ -212,8 +212,9 @@ class GameServiceImplTest {
                 gameEventPublisher,
                 gameCommands,
                 gameActions,
-                new GameMover(placeTimeZones, gameAnswers, mock(), applicationEventPublisher),
+                new GameMover(placeTimeZones, gameAnswers, mock(), mock(), mock(), applicationEventPublisher),
                 gameAnswers,
+                mock(),
                 mock(),
                 mock());
 

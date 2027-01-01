@@ -378,22 +378,14 @@ class GameActionsImplTest {
     }
 
     @Test
-    void aReportedResult_isToldToThePolicy() {
-        game(GAME_ID, GameStatus.SCHEDULED);
-        game(OTHER_GAME_ID, GameStatus.SCHEDULED);
-        when(gameResultRepository.findAllByIdIn(Set.of(OTHER_GAME_ID))).thenReturn(List.of(resultOf(OTHER_GAME_ID)));
+    void whoSentTheResultThatWaits_isToldToThePolicy() {
+        game(GAME_ID, GameStatus.COMPLETE);
+        LeagueOfGame.setLeagueId(gamesById.get(GAME_ID), 20L);
+        when(gameResultRepository.findAllByIdIn(Set.of(GAME_ID))).thenReturn(List.of(sentBy(8L)));
 
-        answers(GameAction.ENTER_STATS);
-        gameActions.can(Set.of(GameQuestion.ofGame(OTHER_GAME_ID, GameAction.ENTER_STATS)), viewer);
+        assertThat(answers(GameAction.CONFIRM_RESULT)).containsEntry(GameAction.CONFIRM_RESULT, true);
 
-        assertThat(asked)
-                .extracting(request -> request.getResource()
-                        .getAttributes()
-                        .get("game_result_reported")
-                        .getAttributeValue()
-                        .toValue()
-                        .getBoolValue())
-                .containsExactly(false, true);
+        assertThat(told("game_result")).containsEntry("reported_by_id", "8");
     }
 
     @Test
@@ -567,21 +559,14 @@ class GameActionsImplTest {
         }
 
         @Test
-        void aReportedResult_isToldToThePolicy() {
-            game(GAME_ID, GameStatus.SCHEDULED);
-            when(gameResultRepository.findAllByIdIn(Set.of(GAME_ID))).thenReturn(List.of(resultOf(GAME_ID)));
+        void whoSentTheResultThatWaits_isToldToThePolicy() {
+            game(GAME_ID, GameStatus.COMPLETE);
+            LeagueOfGame.setLeagueId(gamesById.get(GAME_ID), 20L);
+            when(gameResultRepository.findAllByIdIn(Set.of(GAME_ID))).thenReturn(List.of(sentBy(8L)));
 
-            require(open(), GameQuestion.ofGame(GAME_ID, GameAction.ENTER_STATS));
+            require(open(), GameQuestion.ofGame(GAME_ID, GameAction.CONFIRM_RESULT));
 
-            assertThat(asked)
-                    .singleElement()
-                    .extracting(request -> request.getResource()
-                            .getAttributes()
-                            .get("game_result_reported")
-                            .getAttributeValue()
-                            .toValue()
-                            .getBoolValue())
-                    .isEqualTo(true);
+            assertThat(told("game_result")).containsEntry("reported_by_id", "8");
         }
 
         @Test
@@ -720,9 +705,9 @@ class GameActionsImplTest {
         when(gameWriteGate.readOnlyGameIds(anyCollection())).thenReturn(Set.of(gameIds));
     }
 
-    private static GameResult resultOf(Long gameId) {
-        GameResult result = new GameResult();
-        result.setId(gameId);
+    private static GameResult sentBy(Long userId) {
+        GameResult result = new GameResult(GAME_ID);
+        result.report(userId, TEAM_ID, Instant.now());
         return result;
     }
 

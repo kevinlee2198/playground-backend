@@ -51,7 +51,8 @@ class AdminStatEntryIntegrationTest extends AbstractIntegrationTest {
         String gameId = startedLeagueGame();
         Long player = rosters.placeOf(gameId, playerId);
         assertAssistsSaved(saveAssists(owner, player, gameId, 3), 3);
-        endAndFinalize(owner, gameId);
+        fixtures.reportWithScore(
+                owner, gameId, fixtures.sideId(gameId, "Reds"), 3, fixtures.sideId(gameId, "Blues"), 1);
 
         assertAssistsSaved(saveAssists(orgAdmin, player, gameId, 9), 9);
         assertAssistsSaved(saveAssists(orgAdmin, rosters.placeOf(gameId, otherPlayerId), gameId, 4), 4);

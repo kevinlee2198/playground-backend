@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
@@ -80,15 +81,24 @@ class AthletesAsShown {
                         && athlete.invitedById() != null
                         && viewer.id().equals(athlete.accountId()))
                 .toList();
-        Map<Long, UserGraphQLDto> accountsById = accounts(
-                invited.stream().map(GameAthleteGraphQLDto::invitedById).toList(), viewer, blockedUserContext);
-        Map<GameAthleteGraphQLDto, PersonGraphQLDto> inviters = new HashMap<>();
-        for (GameAthleteGraphQLDto athlete : invited) {
-            UserGraphQLDto account = accountsById.get(athlete.invitedById());
-            ShownPerson shown = personDisplay.inGame(toShow(null, athlete.invitedById(), account), blockedUserContext);
-            inviters.put(athlete, PersonGraphQLDto.of(shown, account));
+        return personsWithAccounts(invited, GameAthleteGraphQLDto::invitedById, viewer, blockedUserContext);
+    }
+
+    <S> Map<S, PersonGraphQLDto> personsWithAccounts(
+            List<S> sources,
+            Function<S, Long> accountId,
+            PlaygroundPrincipal viewer,
+            BlockedUserContext blockedUserContext) {
+        Map<Long, UserGraphQLDto> accountsById =
+                accounts(sources.stream().map(accountId).toList(), viewer, blockedUserContext);
+        Map<S, PersonGraphQLDto> persons = new HashMap<>();
+        for (S source : sources) {
+            UserGraphQLDto account = accountsById.get(accountId.apply(source));
+            ShownPerson shown =
+                    personDisplay.inGame(toShow(null, accountId.apply(source), account), blockedUserContext);
+            persons.put(source, PersonGraphQLDto.of(shown, account));
         }
-        return inviters;
+        return persons;
     }
 
     Map<Long, UserGraphQLDto> accounts(

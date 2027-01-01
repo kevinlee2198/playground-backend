@@ -13,26 +13,6 @@ public interface GameLifecycleService {
 
     Game unfinalizeGameResults(Long gameId, PlaygroundPrincipal principal);
 
-    /**
-     * Moves a game to FINALIZED because a league result was confirmed, and tells open game pages after commit. Call
-     * only after {@link GameActions} allowed CONFIRM_RESULT; no controller exposes this.
-     */
-    Game finalizeForConfirmedResult(Long gameId);
-
-    /**
-     * Moves a game to FORFEITED and tells open game pages after commit. Call only after {@link GameActions} allowed
-     * FORFEIT; no controller exposes this.
-     */
-    Game forfeit(Long gameId);
-
-    /**
-     * Runs the {@link GameFinalizationHook}s, then moves a FINALIZED game back to COMPLETE and tells open game pages
-     * after commit. Call only after {@link GameActions} allowed REOPEN_RESULT; no controller exposes this.
-     *
-     * @param actorId the user voiding the result
-     */
-    Game unfinalizeForVoidedResult(Long gameId, Long actorId);
-
     Game cancelGame(Long gameId, String note, PlaygroundPrincipal principal);
 
     Game resumeGame(Long gameId, PlaygroundPrincipal principal);

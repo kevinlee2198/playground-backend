@@ -13,8 +13,6 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
 
@@ -251,41 +249,27 @@ class PlacesInAGameIntegrationTest extends AbstractGameRecordingIntegrationTest 
             assertThat(rosters.membersOfTeam(second.second())).isEmpty();
         }
 
-        @ParameterizedTest
-        @ValueSource(booleans = {true, false})
-        void aRefreshOfEitherTeam_leavesAPlayerOfBothWhereTheyAre(boolean anOrganizerMovedThem) {
+        @Test
+        void joiningTheOtherTeamToo_leavesThePlayerWhereTheyAre() {
             Sides sides = sidesOf(schedule());
-            Long theirs = sides.first();
-            if (anOrganizerMovedThem) {
-                theirs = sides.second();
-                rosters.takeOffTeam(onBoth.id(), sides.first());
-                assertThat(add(owner, theirs, onBoth)).isEqualTo(RosterMutations.ATHLETE_ADDED);
-            }
-            Map<String, Object> place = rosters.memberRow(theirs, onBoth.id());
             Account joining = member("places-joining");
-            putOnLeagueTeam(homeTeamId, joining);
             putOnLeagueTeam(awayTeamId, joining);
+            Map<String, Object> place = rosters.memberRow(sides.second(), joining.id());
 
-            refresh(sides.second());
-            refresh(sides.first());
+            putOnLeagueTeam(homeTeamId, joining);
 
-            assertThat(rosters.memberRow(theirs, onBoth.id())).isEqualTo(place);
-            assertThat(rosters.sideOrNull(onBoth.id(), Long.valueOf(sides.gameId())))
-                    .isEqualTo(theirs);
-            assertThat(rosters.sideOrNull(joining.id(), Long.valueOf(sides.gameId())))
-                    .isEqualTo(sides.second());
+            assertThat(rosters.memberRow(sides.second(), joining.id())).isEqualTo(place);
         }
 
         @Test
-        void aRefresh_doesNotAddTheAccountOfAGuestASecondTime() {
+        void joining_doesNotAddTheAccountOfAGuestASecondTime() {
             Sides sides = sidesOf(schedule());
             rosters.putGuestOnTeam("Cy", owner.id(), sides.second());
             rosters.giveAnAccount("Cy", claimer.id());
             leagues.addMember(leagueId, claimer.tester(), claimer.id());
-            putOnLeagueTeam(homeTeamId, claimer);
             Map<String, Object> place = rosters.memberRow(sides.second(), claimer.id());
 
-            refresh(sides.first());
+            putOnLeagueTeam(homeTeamId, claimer);
 
             assertThat(rosters.membersOfTeam(sides.first())).containsExactly(onBoth.id());
             assertThat(rosters.memberRow(sides.second(), claimer.id())).isEqualTo(place);
@@ -329,11 +313,6 @@ class PlacesInAGameIntegrationTest extends AbstractGameRecordingIntegrationTest 
 
         private void putOnLeagueTeam(String teamId, Account member) {
             leagues.addPlayerToTeam(teamId, leagues.memberId(leagueId, member.id()));
-        }
-
-        private void refresh(Long side) {
-            assertThat(mutationTypename(owner, RosterMutations.refreshSide(side)))
-                    .isEqualTo("RefreshSideResponse");
         }
     }
 

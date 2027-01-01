@@ -1,10 +1,10 @@
 package com.wilton.playground.league.listener;
 
-import com.wilton.playground.league.competition.event.GameForfeitedEvent;
-import com.wilton.playground.league.competition.event.GameResultConfirmedEvent;
-import com.wilton.playground.league.competition.event.GameResultDisputedEvent;
-import com.wilton.playground.league.competition.event.GameResultReportedEvent;
-import com.wilton.playground.league.competition.event.GameResultVoidedEvent;
+import com.wilton.playground.core.service.dto.event.GameForfeitedEvent;
+import com.wilton.playground.core.service.dto.event.GameResultConfirmedEvent;
+import com.wilton.playground.core.service.dto.event.GameResultDisputedEvent;
+import com.wilton.playground.core.service.dto.event.GameResultReopenedEvent;
+import com.wilton.playground.core.service.dto.event.GameResultReportedEvent;
 import com.wilton.playground.league.competition.event.GameScheduledEvent;
 import com.wilton.playground.league.competition.event.LeagueArchivedEvent;
 import com.wilton.playground.league.competition.event.SeasonStatusChangedEvent;
@@ -18,6 +18,7 @@ import com.wilton.playground.league.shared.service.NotificationRecipients;
 import com.wilton.playground.notification.domain.NotificationTemplate;
 import com.wilton.playground.notification.service.NotificationPublisher;
 import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -178,14 +179,12 @@ class LeagueNotificationFanoutListener {
 
     @ApplicationModuleListener
     public void on(GameForfeitedEvent event) {
-        Set<Long> recipientIds = new HashSet<>(recipients.gameRosters(event.gameId()));
-        recipientIds.addAll(recipients.gameCaptains(event.gameId()));
         publish(
                 "game " + event.gameId(),
                 requests(
                         event.eventId(),
                         NotificationTemplate.GAME_FORFEITED,
-                        recipientIds,
+                        rostersAndCaptains(event.gameId()),
                         event.forfeitedById(),
                         Map.of("gameId", event.gameId())));
     }
@@ -217,60 +216,86 @@ class LeagueNotificationFanoutListener {
 
     @ApplicationModuleListener
     public void on(GameResultReportedEvent event) {
+        Set<Long> recipientIds =
+                new HashSet<>(recipients.captainsWhoMayConfirm(event.gameId(), event.reportedSideId()));
+        if (recipientIds.isEmpty() || event.afterAnObjection()) {
+            recipientIds.addAll(recipients.whoeverRuns(event.leagueId()));
+        }
         publish(
                 "game " + event.gameId(),
                 requests(
                         event.eventId(),
                         NotificationTemplate.GAME_RESULT_REPORTED,
-                        recipients.gameCaptains(event.gameId()),
+                        recipientIds,
                         event.reportedById(),
                         Map.of("gameId", event.gameId(), "reporterId", event.reportedById())));
     }
 
     @ApplicationModuleListener
     public void on(GameResultConfirmedEvent event) {
-        Set<Long> recipientIds = new HashSet<>(recipients.gameRosters(event.gameId()));
-        recipientIds.addAll(recipients.communityAdmins(event.leagueId()));
+        Map<String, Object> tokens = event.confirmedById() == null
+                ? Map.of("gameId", event.gameId())
+                : Map.of("gameId", event.gameId(), "confirmerId", event.confirmedById());
         publish(
                 "game " + event.gameId(),
                 requests(
                         event.eventId(),
                         NotificationTemplate.GAME_RESULT_CONFIRMED,
-                        recipientIds,
+                        rostersAndCaptains(event.gameId()),
                         event.confirmedById(),
-                        Map.of("gameId", event.gameId(), "confirmerId", event.confirmedById())));
-    }
-
-    @ApplicationModuleListener
-    public void on(GameResultDisputedEvent event) {
-        Set<Long> recipientIds = new HashSet<>(recipients.communityAdmins(event.leagueId()));
-        recipientIds.add(event.reportedById());
-        Map<String, Object> tokens = new HashMap<>();
-        tokens.put("gameId", event.gameId());
-        tokens.put("disputedById", event.disputedById());
-        if (event.note() != null) {
-            tokens.put("note", event.note());
-        }
-        publish(
-                "game " + event.gameId(),
-                requests(
-                        event.eventId(),
-                        NotificationTemplate.GAME_RESULT_DISPUTED,
-                        recipientIds,
-                        event.disputedById(),
                         tokens));
     }
 
     @ApplicationModuleListener
-    public void on(GameResultVoidedEvent event) {
+    public void on(GameResultDisputedEvent event) {
+        Set<Long> mayReadTheNote = new HashSet<>(recipients.whoeverRuns(event.leagueId()));
+        mayReadTheNote.addAll(recipients.sideCaptains(event.gameId(), event.reportedSideId()));
+        Map<String, Object> tokens = Map.of("gameId", event.gameId(), "disputedById", event.disputedById());
+        Map<String, Object> tokensWithNote = new HashMap<>(tokens);
+        if (event.note() != null) {
+            tokensWithNote.put("note", event.note());
+        }
+        List<CreateNotificationRequest> requests = new ArrayList<>(requests(
+                event.eventId(),
+                NotificationTemplate.GAME_RESULT_DISPUTED,
+                mayReadTheNote,
+                event.disputedById(),
+                tokensWithNote));
+        if (!mayReadTheNote.contains(event.reportedById())) {
+            requests.addAll(requests(
+                    event.eventId(),
+                    NotificationTemplate.GAME_RESULT_DISPUTED,
+                    Set.of(event.reportedById()),
+                    event.disputedById(),
+                    tokens));
+        }
+        publish("game " + event.gameId(), requests);
+    }
+
+    @ApplicationModuleListener
+    public void on(GameResultReopenedEvent event) {
         publish(
                 "game " + event.gameId(),
                 requests(
                         event.eventId(),
-                        NotificationTemplate.GAME_RESULT_VOIDED,
-                        recipients.gameCaptains(event.gameId()),
-                        event.actorId(),
-                        Map.of("gameId", event.gameId(), "voidedById", event.actorId(), "reason", event.reason())));
+                        NotificationTemplate.GAME_RESULT_REOPENED,
+                        event.stillAhead()
+                                ? rostersAndCaptains(event.gameId())
+                                : recipients.gameCaptains(event.gameId()),
+                        event.reopenedById(),
+                        Map.of(
+                                "gameId",
+                                event.gameId(),
+                                "reopenedById",
+                                event.reopenedById(),
+                                "reason",
+                                event.reason())));
+    }
+
+    private Set<Long> rostersAndCaptains(Long gameId) {
+        Set<Long> userIds = new HashSet<>(recipients.gameRosters(gameId));
+        userIds.addAll(recipients.gameCaptains(gameId));
+        return userIds;
     }
 
     private static Map<String, Object> withActor(String aggregateKey, Long aggregateId, Long actorUserId) {

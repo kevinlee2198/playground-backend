@@ -750,11 +750,7 @@ class AnswerGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
             leagues.addPlayerToTeam(homeTeam, leagues.memberId(leagueId, ann.id()));
             String gameId = leagues.scheduleGame(seasonId, homeTeam, leagues.createTeam(seasonId, "Away"), "PUBLIC");
             answers(ann, sayIn(gameId));
-            Long home = rosters.teamNamed("Home", Long.valueOf(gameId));
-            Long away = rosters.teamNamed("Away", Long.valueOf(gameId));
-            assertThat(mutationTypename(owner, LeagueTestFixtures.report(gameId, home, 3, away, 1)))
-                    .isEqualTo("ReportGameResultResponse");
-            assertThat(savesAssistsOf(ann, gameId)).containsEntry("__typename", StatsTestClient.SAVED);
+            rosters.enterAssists(rosters.placeOf(gameId, ann.id()), 3);
 
             assertThat(answersOnRows(owner, gameId)).containsExactly("IN", "IN");
             assertThat(answersOnRows(ann, gameId)).containsExactly("IN", "IN");

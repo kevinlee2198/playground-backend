@@ -487,13 +487,18 @@ type Mutation {
   Update a game. When a game that has not started gets another start, place or court, everybody who is in, waits or is
   asked and has not answered, except who changed it, is told with a GameRescheduledNotification; of another start also who
   said that they cannot come.
+  When a League's game that should have started is put off to a time that is still ahead, whoever joined or left one of
+  its teams since its old start is added or taken off, and whoever left the League since then is taken off.
   Refused when the game is gone, cancelled or forfeited, the caller may not edit it, its League or Group is archived,
-  or the game does not take the setting.
+  the game does not take the setting, or a game that is over or has a result, a score or anybody's stats is put off to a
+  time that is still ahead.
   """
   updateGame(input: UpdateGameInput!): UpdateGameResult!
   """
-  Saves the score of both sides at once, and replaces the one before.
-  Refused when the game is gone, cancelled or forfeited, the caller may not edit it, one of the sides is not on it, both
+  Saves the score of both sides at once, and replaces the one before, or a winner who was stated without a score. The
+  game is then over, unless it is being played.
+  Refused when the game is gone, has not begun, is cancelled, or is a League's game that is not being played (send its
+  score with reportGameResult), the caller may not enter it (GameAction.ENTER_RESULT), one of the sides is not on it, both
   are the same side, the score is of another kind than the sport's, or its League or Group is archived.
   Not accepted when a number or a set cannot be used.
   """
@@ -532,14 +537,16 @@ type Mutation {
   """
   answerGame(input: AnswerGameInput!): AnswerGameResult!
   """
-  Add one athlete to a game, an account or a guest. They are in without being asked. In a singles game the athlete gets
+  Add one athlete to a game: an account, a guest or a member of the Game's League or Group. This is for one game: in a
+  League nobody is put on a team by it. They are in without being asked. In a singles game the athlete gets
   a side of their own, unless Game.places is another number than 2.
   Before the start nobody adds themselves to a game that is not a League's: they say IN with answerGame. A caller who is
   in and may add others can still put themselves on a team.
   The people who run the Game (see GameAction) may add anybody else (GameAction.ADD_PARTICIPANTS),
   and from the start on themselves too. Everybody else may add themselves from the start on, where the Game lets them join
-  (GameAction.JOIN, or GameSideAction.JOIN on a team); bring a guest to a game they play in (GameAction.BRING_GUEST); and,
-  as the captain of a League's team, put in somebody of that team who has not answered (GameSideAction.ADD_PARTICIPANTS).
+  (GameAction.JOIN, or GameSideAction.JOIN on a team); and bring a guest to a game they play in (GameAction.BRING_GUEST).
+  The captain of a League's team may, on that team's side and until the result is final, put in who is on the side and has
+  not answered, and add a member of the League or a guest by name (GameSideAction.ADD_PARTICIPANTS).
   A guest who was brought never waits for a place, and until the Game has started leaves it with whoever brought them. A
   guest added by who may add anybody belongs to the Game and stays.
   Everybody on a team counts toward its size, guests included.
@@ -547,11 +554,12 @@ type Mutation {
   AddedToGameNotification the first time it is added to that game.
   Refused when the Game or the team is gone, the team or the singles game is full, the Game is cancelled or forfeited, a
   team is named in a singles game or none where one is needed, before the start when no place is free, the account
-  said they can't come or the caller has to answer themselves, the caller may not add the account, a caller who may add
-  only themselves joins while on another team of the Game, the caller has brought two guests already, the account took
+  said they can't come or the caller has to answer themselves, the caller may not add the account, the member is not in the
+  list of the Game's League or Group, somebody who is not one of the people who run the Game adds an account that is on
+  another team of it, themselves included, the caller has brought two guests already, the account took
   itself off a game whose result was entered after it was played, or the Game's League or Group is archived.
-  Not accepted when a caller who may add others adds an account that is on another team of the Game, their own
-  included, when the caller's guest is on another team, or the guest's name cannot be used.
+  Not accepted when one of the people who run the Game adds an account that is on another team of it, their own
+  included, when the guest or the member without an account is on another team, or the guest's name cannot be used.
   An account or a guest that is on the team, or in the singles game, already counts as added. If an account is on no side
   of a singles game that has started, it gets one from a caller who may add others, while there is room for a side and
   unless Game.places is another number than 2.
@@ -579,8 +587,8 @@ type Mutation {
   can be added again.
   The people who run the Game (see GameAction) may take off anybody (GameAction.ADD_PARTICIPANTS).
   Everybody else may take off themselves (GameAction.LEAVE; before the start this is the same as OUT with answerGame), the
-  guests they brought (GameAthlete.broughtByViewer) and, as the captain of a League's team, the people of that team until
-  the game starts (GameSideAction.ADD_PARTICIPANTS).
+  guests they brought (GameAthlete.broughtByViewer) and, as the captain of a League's team, the people on that team's side
+  until the result is final, themselves included (GameSideAction.ADD_PARTICIPANTS).
   The guests somebody brought go with them, unless the Game has started: then the guests stay, with their side, its score
   and their stats, and belong to the Game like guests an organizer added. A cancelled Game has not started.
   The stats of a place go with it: an athlete who is added again starts without any. Who keeps their place keeps them.
@@ -597,7 +605,8 @@ type Mutation {
   Before the start of a game that is not a League's, the athletes of a team stay in and are on no team, and the athlete
   of a singles side is taken off the game as with removeAthletes.
   Only the people who run the Game may (GameAction.ADD_PARTICIPANTS).
-  Refused when the side is gone, the caller may not remove it, the Game is forfeited, or its League or Group is archived.
+  Refused when the side is gone, the caller may not remove it, a League's Game has a result that waits, is confirmed or
+  is a forfeit, or its League or Group is archived.
   """
   removeSide(input: RemoveSideInput!): RemoveSideResult!
   """
@@ -620,14 +629,14 @@ type Mutation {
   Finalize the game. Transitions status from COMPLETE to FINALIZED.
   Participants can then no longer change statistics or rosters. The people who run the Game (see GameAction) can still
   change what they could while it was COMPLETE.
-  Refused when the game is not COMPLETE, its result was entered after it was played, the caller may not finalize it, or
-  its League or Group is archived.
+  Refused when the game is not COMPLETE, its result was entered after it was played, it belongs to a League, the caller
+  may not finalize it, or its Group is archived.
   """
   finalizeGameResults(input: FinalizeGameResultsInput!): FinalizeGameResultsResult!
   """
   Reverse finalization. Transitions status from FINALIZED back to COMPLETE,
   allowing participants to edit statistics again.
-  Refused when the game is not FINALIZED, the caller may not reopen it, or its League or Group is archived.
+  Refused when the game is not FINALIZED, it belongs to a League, the caller may not reopen it, or its Group is archived.
   """
   unfinalizeGameResults(input: UnfinalizeGameResultsInput!): UnfinalizeGameResultsResult!
   """

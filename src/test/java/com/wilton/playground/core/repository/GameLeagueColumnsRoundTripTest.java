@@ -150,13 +150,23 @@ class GameLeagueColumnsRoundTripTest extends AbstractDataJpaTest {
     class SideOfALeagueTeam {
 
         @Test
-        void colorAndLeagueTeamIdRoundTrip() {
+        void bearsTheNameTheTeamHasNow() {
             Long leagueTeamId = seedLeagueTeam();
             GameSide saved = saveSide(leagueTeamId);
 
+            jdbc.update("UPDATE league_team SET name = 'Crimson' WHERE id = ?", leagueTeamId);
+
             GameSide reloaded = reload(saved);
-            assertThat(reloaded.getColor()).isEqualTo("#FF0000");
+            assertThat(reloaded.getName()).isEqualTo("Crimson");
             assertThat(reloaded.getLeagueTeamId()).isEqualTo(leagueTeamId);
+        }
+
+        @Test
+        void hasNoNameOfItsOwn() {
+            GameSide saved = saveSide(seedLeagueTeam());
+
+            assertThatThrownBy(() -> jdbc.update("UPDATE game_side SET name = 'Home' WHERE id = ?", saved.getId()))
+                    .hasStackTraceContaining("game_side_named_by_its_league_team");
         }
 
         @Test
@@ -167,23 +177,18 @@ class GameLeagueColumnsRoundTripTest extends AbstractDataJpaTest {
         }
 
         @Test
-        void aDeletedLeagueTeam_leavesTheSide_withoutItsLink() {
+        void itsLeagueTeam_cannotBeDeleted() {
             Long leagueTeamId = seedLeagueTeam();
-            GameSide saved = saveSide(leagueTeamId);
+            saveSide(leagueTeamId);
 
-            jdbc.update("DELETE FROM league_team WHERE id = ?", leagueTeamId);
-
-            GameSide reloaded = reload(saved);
-            assertThat(reloaded.getName()).isEqualTo("Home");
-            assertThat(reloaded.getLeagueTeamId()).isNull();
+            assertThatThrownBy(() -> jdbc.update("DELETE FROM league_team WHERE id = ?", leagueTeamId))
+                    .hasStackTraceContaining("game_side_league_team_id_fkey");
         }
 
         private GameSide saveSide(Long leagueTeamId) {
             GameSide side = new GameSide();
             side.setGame(gameRepository.save(newGame()));
             side.setSideNumber(1);
-            side.setName("Home");
-            side.setColor("#FF0000");
             side.setLeagueTeamId(leagueTeamId);
             gameSideRepository.save(side);
             entityManager.flush();

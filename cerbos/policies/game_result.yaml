@@ -15,13 +15,18 @@ resourcePolicy:
           team, team in request.principal.attr.captainOfLeagueTeamIds
         )
       plays_for_the_reporting_team: >-
-        request.resource.attr.reported_by_league_team_ids.exists(
-          team, team in request.principal.attr.playsForLeagueTeamIds
-        )
-      reported_it_for_a_team: >-
+        has(request.resource.attr.reporting_league_team_id)
+        && request.resource.attr.reporting_league_team_id in request.principal.attr.playsForLeagueTeamIds
+      captains_the_reporting_team: >-
+        has(request.resource.attr.reporting_league_team_id)
+        && request.resource.attr.reporting_league_team_id in request.principal.attr.captainOfLeagueTeamIds
+      reported_it: >-
         has(request.resource.attr.reported_by_id)
         && request.resource.attr.reported_by_id == request.principal.id
-        && size(request.resource.attr.reported_by_league_team_ids) > 0
+      has_nothing_to_do_with_the_game: >-
+        !V.plays_for_a_side
+        && !(request.principal.id in request.resource.attr.game_participant_ids)
+        && !V.reported_it
   resource: "game_result"
   rules:
     - actions:
@@ -31,11 +36,41 @@ resourcePolicy:
         - system
 
     - actions:
+        - enter
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_organizer
+        - game_group_admin
+        - game_league_admin
+        - game_league_scorekeeper
+
+    - actions:
+        - enter
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_participant
+      condition:
+        match:
+          expr: request.resource.attr.game_belongs_to == "GROUP"
+
+    - actions:
         - report
+        - settle
+        - confirm
+        - reopen
+        - forfeit
       effect: EFFECT_ALLOW
       derivedRoles:
         - game_league_admin
+
+    - actions:
+        - report
+      effect: EFFECT_ALLOW
+      derivedRoles:
         - game_league_scorekeeper
+      condition:
+        match:
+          expr: "!request.resource.attr.result_confirmed"
 
     - actions:
         - report
@@ -44,20 +79,31 @@ resourcePolicy:
         - user
       condition:
         match:
-          expr: V.plays_for_a_side
+          all:
+            of:
+              - expr: V.plays_for_a_side
+              - expr: "!request.resource.attr.result_confirmed"
 
     - actions:
-        - confirm
+        - settle
       effect: EFFECT_ALLOW
       derivedRoles:
-        - game_league_admin
         - game_league_scorekeeper
       condition:
         match:
           all:
             of:
-              - expr: "!V.plays_for_a_side"
-              - expr: "!V.reported_it_for_a_team"
+              - expr: "!request.resource.attr.result_confirmed"
+              - expr: V.has_nothing_to_do_with_the_game
+
+    - actions:
+        - confirm
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_league_scorekeeper
+      condition:
+        match:
+          expr: V.has_nothing_to_do_with_the_game
 
     - actions:
         - confirm
@@ -70,7 +116,7 @@ resourcePolicy:
             of:
               - expr: V.captains_a_side
               - expr: "!V.plays_for_the_reporting_team"
-              - expr: "!has(request.resource.attr.reported_by_id) || request.resource.attr.reported_by_id != request.principal.id"
+              - expr: "!V.reported_it"
 
     - actions:
         - dispute
@@ -79,12 +125,64 @@ resourcePolicy:
         - user
       condition:
         match:
-          expr: V.captains_a_side
+          all:
+            of:
+              - expr: V.plays_for_a_side
+              - expr: "!V.plays_for_the_reporting_team"
 
     - actions:
-        - dispute
-        - reopen
-        - forfeit
+        - withdraw
+      effect: EFFECT_ALLOW
+      roles:
+        - user
+      condition:
+        match:
+          any:
+            of:
+              - expr: V.reported_it
+              - expr: V.captains_the_reporting_team
+
+    - actions:
+        - see_waiting
       effect: EFFECT_ALLOW
       derivedRoles:
         - game_league_admin
+        - game_league_scorekeeper
+
+    - actions:
+        - see_waiting
+      effect: EFFECT_ALLOW
+      roles:
+        - user
+      condition:
+        match:
+          expr: V.plays_for_a_side
+
+    - actions:
+        - see_changes
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_owner
+        - game_editor
+        - game_participant
+        - game_group_member
+        - game_group_admin
+        - game_league_member
+        - game_league_admin
+
+    - actions:
+        - read_notes
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_organizer
+        - game_group_admin
+        - game_league_admin
+
+    - actions:
+        - read_notes
+      effect: EFFECT_ALLOW
+      roles:
+        - user
+      condition:
+        match:
+          expr: V.captains_a_side

@@ -8,12 +8,12 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.GameLifecycleEvent;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameResult;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameEventPublisher;
-import com.wilton.playground.core.service.GameFinalizationHook;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameWriteGate;
@@ -21,8 +21,6 @@ import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
 import java.time.Instant;
-import java.util.Collections;
-import java.util.List;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,7 +37,7 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
     private final GameRepository gameRepository;
     private final ApplicationEventPublisher applicationEventPublisher;
     private final GameEventPublisher gameEventPublisher;
-    private final List<GameFinalizationHook> finalizationHooks;
+    private final GameResultWriter gameResultWriter;
     private final GameWriteGate gameWriteGate;
     private final GameActions gameActions;
     private final GameCommands gameCommands;
@@ -49,14 +47,14 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
             GameRepository gameRepository,
             ApplicationEventPublisher applicationEventPublisher,
             GameEventPublisher gameEventPublisher,
-            List<GameFinalizationHook> finalizationHooks,
+            GameResultWriter gameResultWriter,
             GameWriteGate gameWriteGate,
             GameActions gameActions,
             GameCommands gameCommands) {
         this.gameRepository = gameRepository;
         this.applicationEventPublisher = applicationEventPublisher;
         this.gameEventPublisher = gameEventPublisher;
-        this.finalizationHooks = finalizationHooks;
+        this.gameResultWriter = gameResultWriter;
         this.gameWriteGate = gameWriteGate;
         this.gameActions = gameActions;
         this.gameCommands = gameCommands;
@@ -109,8 +107,7 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
     public Game finalizeGameResults(Long gameId, PlaygroundPrincipal principal) {
         Game game = lockGameFor(GameAction.FINALIZE_RESULTS, gameId, principal);
 
-        game.setGameStatus(game.getGameStatus().next(GameLifecycleEvent.FINALIZE));
-        Game saved = gameRepository.save(game);
+        Game saved = gameResultWriter.settle(game, gameResultWriter.lockedOrNew(gameId), principal.id());
         gameEventPublisher.pushGameChanged(gameId);
         log.info("Game {} results finalized", saved.getId());
         return saved;
@@ -121,7 +118,12 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
     public Game unfinalizeGameResults(Long gameId, PlaygroundPrincipal principal) {
         Game game = lockGameFor(GameAction.UNFINALIZE_RESULTS, gameId, principal);
 
-        return unfinalize(game, principal.id());
+        GameResult result = gameResultWriter.lockedOrNew(gameId);
+        result.clearConfirmation();
+        Game saved = gameResultWriter.over(game, result);
+        gameEventPublisher.pushGameChanged(gameId);
+        log.info("Game {} results unfinalized", saved.getId());
+        return saved;
     }
 
     private static void requireNotInTheFuture(Instant moment) {
@@ -140,54 +142,6 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
         gameActions.require(Set.of(GameQuestion.ofGame(gameId, action)), locked, principal);
         return locked;
-    }
-
-    @Override
-    @Transactional
-    public Game finalizeForConfirmedResult(Long gameId) {
-        Game closed = closeForTheLeague(gameId, GameLifecycleEvent.CONFIRM_RESULT);
-        log.info("Game {} results finalized by confirmed result", gameId);
-        return closed;
-    }
-
-    @Override
-    @Transactional
-    public Game forfeit(Long gameId) {
-        Game closed = closeForTheLeague(gameId, GameLifecycleEvent.FORFEIT);
-        log.info("Game {} forfeited", gameId);
-        return closed;
-    }
-
-    private Game closeForTheLeague(Long gameId, GameLifecycleEvent event) {
-        Game game = gameRepository
-                .findWithLockById(gameId)
-                .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
-        game.setGameStatus(game.getGameStatus().next(event));
-        if (game.getStartedAt() != null && game.getEndedAt() == null) {
-            game.setEndedAt(Collections.max(List.of(game.getStartedAt(), Instant.now())));
-        }
-        Game saved = gameRepository.save(game);
-        gameEventPublisher.pushGameChanged(gameId);
-        return saved;
-    }
-
-    @Override
-    @Transactional
-    public Game unfinalizeForVoidedResult(Long gameId, Long actorId) {
-        Game game = gameRepository
-                .findWithLockById(gameId)
-                .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
-        return unfinalize(game, actorId);
-    }
-
-    private Game unfinalize(Game game, Long actorId) {
-        Long gameId = game.getId();
-        finalizationHooks.forEach(hook -> hook.beforeUnfinalize(gameId, actorId));
-        game.setGameStatus(game.getGameStatus().next(GameLifecycleEvent.UNFINALIZE));
-        Game saved = gameRepository.save(game);
-        gameEventPublisher.pushGameChanged(gameId);
-        log.info("Game {} results unfinalized", saved.getId());
-        return saved;
     }
 
     @Override
