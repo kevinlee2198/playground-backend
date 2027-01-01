@@ -126,9 +126,7 @@ class StatPolicyIntegrationTest extends AbstractIntegrationTest {
 
             softly.assertThat(permissionService.hasPermission(
                             principal, new PermissionActionsOnResource(row, READ, CREATE, UPDATE, DELETE)))
-                    .as(
-                            "%s on the row of %s, game of %s, %s, %s",
-                            caller, target, belongsTo, statEntryMode, column.gameStatus())
+                    .as("%s on the row of %s, game of %s, %s, %s", caller, target, belongsTo, statEntryMode, column)
                     .isEqualTo(Map.of(READ, true, CREATE, expected, UPDATE, expected, DELETE, false));
         }
 
@@ -140,6 +138,8 @@ class StatPolicyIntegrationTest extends AbstractIntegrationTest {
                                     List.of(Person.EDITOR.id),
                                     List.of(Person.PARTICIPANT.id, Person.OTHER_PARTICIPANT.id),
                                     column.gameStatus().name(),
+                                    column.resultConfirmed(),
+                                    column.resultForfeited(),
                                     statEntryMode,
                                     target.id),
                             belongsTo == GameBelongsTo.GROUP ? GROUP_ID : null,

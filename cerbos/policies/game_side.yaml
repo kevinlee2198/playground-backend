@@ -47,7 +47,7 @@ resourcePolicy:
         match:
           all:
             of:
-              - expr: request.resource.attr.game_status != "FINALIZED"
+              - expr: request.resource.attr.result_confirmed == false
               - expr: request.resource.attr.game_visibility == "PUBLIC" || (request.resource.attr.game_visibility == "LINK" && request.resource.attr.link_access == true)
               - expr: "!has(request.resource.attr.game_league_id)"
               - expr: has(request.resource.attr.target_user_id) && request.resource.attr.target_user_id == request.principal.id
@@ -62,7 +62,7 @@ resourcePolicy:
         match:
           all:
             of:
-              - expr: request.resource.attr.game_status != "FINALIZED"
+              - expr: request.resource.attr.result_confirmed == false
               - expr: request.resource.attr.game_visibility in ["PROTECTED", "LINK", "PRIVATE"]
               - expr: "!has(request.resource.attr.game_league_id)"
               - expr: has(request.resource.attr.target_user_id) && request.resource.attr.target_user_id == request.principal.id
@@ -77,7 +77,7 @@ resourcePolicy:
         match:
           all:
             of:
-              - expr: request.resource.attr.game_status != "FINALIZED"
+              - expr: request.resource.attr.result_confirmed == false
               - expr: request.principal.id in request.resource.attr.side_member_ids
               - expr: has(request.resource.attr.target_user_id) && request.resource.attr.target_user_id == request.principal.id
 

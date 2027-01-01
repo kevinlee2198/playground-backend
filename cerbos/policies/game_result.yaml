@@ -51,7 +51,10 @@ resourcePolicy:
         - game_participant
       condition:
         match:
-          expr: request.resource.attr.game_belongs_to == "GROUP"
+          all:
+            of:
+              - expr: request.resource.attr.game_belongs_to == "GROUP"
+              - expr: "!request.resource.attr.result_confirmed"
 
     - actions:
         - report

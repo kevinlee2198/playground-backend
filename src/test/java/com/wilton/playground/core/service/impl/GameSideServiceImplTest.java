@@ -464,7 +464,7 @@ class GameSideServiceImplTest {
 
     private record AuthRow(
             Long getId,
-            GameStatus getGameStatus,
+            boolean getResultConfirmed,
             GameVisibility getAudience,
             Long getLeagueId,
             Long getGroupId,
@@ -473,7 +473,7 @@ class GameSideServiceImplTest {
             implements GameAuthRow {
 
         AuthRow(Long id) {
-            this(id, GameStatus.SCHEDULED, GameVisibility.PUBLIC, null, null, null, null);
+            this(id, false, GameVisibility.PUBLIC, null, null, null, null);
         }
     }
 }

@@ -276,10 +276,10 @@ class GameWriteGateTest {
     }
 
     @Test
-    void aCancelledGame_mayBeDeletedWhenArchived_aForfeitedOneNot() {
+    void aCancelledGame_mayBeDeletedWhenArchived_oneThatIsOverNot() {
         assertThat(GameWriteGate.isRefusedWhenArchived(GameWriteKind.DELETE, GameStatus.CANCELLED))
                 .isFalse();
-        assertThat(GameWriteGate.isRefusedWhenArchived(GameWriteKind.DELETE, GameStatus.FORFEITED))
+        assertThat(GameWriteGate.isRefusedWhenArchived(GameWriteKind.DELETE, GameStatus.COMPLETE))
                 .isTrue();
         assertThat(GameWriteGate.isRefusedWhenArchived(GameWriteKind.ROSTER, GameStatus.CANCELLED))
                 .isTrue();

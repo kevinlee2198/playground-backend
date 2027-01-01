@@ -92,7 +92,7 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
             assertRefused(answer(person, confirm(competition), "confirmGameResult"));
         }
         assertThat(resultRow(competition.gameId())).isEqualTo(reportedRow).containsEntry("confirmed_at", null);
-        assertThat(gameStatus(competition.gameId())).isNotEqualTo("FINALIZED");
+        assertThat(gameStatus(competition.gameId())).isEqualTo("COMPLETE");
     }
 
     @Test
@@ -108,7 +108,7 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void reopen_archived_admin_isRefused_resultStaysConfirmed_gameStaysFinalized() {
+    void reopen_archived_admin_isRefused_resultStaysConfirmed() {
         Competition competition = competition("UNLISTED");
         reportAsHomeCaptain(competition);
         assertThat(answer(awayCaptain, confirm(competition), "confirmGameResult"))
@@ -117,8 +117,9 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         archive(competition.leagueId());
 
         assertRefused(answer(admin, LeagueTestFixtures.reopen(competition.gameId()), "reopenGameResult"));
+        assertThat(confirmedRow.get("confirmed_at")).isNotNull();
         assertThat(resultRow(competition.gameId())).isEqualTo(confirmedRow);
-        assertThat(gameStatus(competition.gameId())).isEqualTo("FINALIZED");
+        assertThat(gameStatus(competition.gameId())).isEqualTo("COMPLETE");
     }
 
     @Test

@@ -90,7 +90,7 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(typename(member, unfinalizeGameResults(game.gameId()), "unfinalizeGameResults"))
                 .isEqualTo("RefusedError");
-        assertThat(gameStatus(game.gameId())).isEqualTo("FINALIZED");
+        assertThat(resultRow(game.gameId()).get("confirmed_at")).isNotNull();
     }
 
     private void endedByItsOwner(GroupGame game) {
@@ -539,7 +539,7 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
                                 competition.gameId(), competition.homeSideId(), 90, competition.awaySideId(), 80),
                         "confirmGameResult"))
                 .isEqualTo("ConfirmGameResultResponse");
-        assertThat(gameStatus(competition.gameId())).isEqualTo("FINALIZED");
+        assertThat(resultRow(competition.gameId()).get("confirmed_at")).isNotNull();
     }
 
     private void archive(Long leagueId) {

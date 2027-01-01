@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
 import com.wilton.playground.common.repository.CommunityRows;
-import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameAudience;
@@ -256,26 +255,31 @@ class GameRepositoryTest extends AbstractDataJpaTest {
     class AuthRowLookup {
 
         @Test
-        void findAuthRowsByIdIn_returnsStatusAudienceAndParents() {
+        void findAuthRowsByIdIn_returnsWhetherTheResultIsConfirmed_audienceAndParents() {
             Long leagueGame = insertLeagueGame(NOW, "SCHEDULED");
+            Long disputedGame = insertLeagueGame(NOW, "SCHEDULED");
             Long groupGame = insertGame("group_id", groupId, NOW, "COMPLETE");
+            jdbc.update("INSERT INTO game_result (id, objected_at) VALUES (?, NOW())", disputedGame);
+            jdbc.update("INSERT INTO game_result (id, confirmed_at) VALUES (?, NOW())", groupGame);
             entityManager
                     .createNativeQuery("UPDATE game SET visibility = 'PRIVATE' WHERE id = :id")
                     .setParameter("id", groupGame)
                     .executeUpdate();
 
-            List<GameAuthRow> rows = gameRepository.findAuthRowsByIdIn(List.of(leagueGame, groupGame, 999_999L));
+            List<GameAuthRow> rows =
+                    gameRepository.findAuthRowsByIdIn(List.of(leagueGame, disputedGame, groupGame, 999_999L));
 
             assertThat(rows)
                     .extracting(
                             GameAuthRow::getId,
-                            GameAuthRow::getGameStatus,
+                            GameAuthRow::getResultConfirmed,
                             GameAuthRow::getAudience,
                             GameAuthRow::getLeagueId,
                             GameAuthRow::getGroupId)
                     .containsExactlyInAnyOrder(
-                            tuple(leagueGame, GameStatus.SCHEDULED, GameVisibility.PUBLIC, leagueId, null),
-                            tuple(groupGame, GameStatus.COMPLETE, GameVisibility.PRIVATE, null, groupId));
+                            tuple(leagueGame, false, GameVisibility.PUBLIC, leagueId, null),
+                            tuple(disputedGame, false, GameVisibility.PUBLIC, leagueId, null),
+                            tuple(groupGame, true, GameVisibility.PRIVATE, null, groupId));
         }
     }
 

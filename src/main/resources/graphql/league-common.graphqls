@@ -56,7 +56,10 @@ type ArchivedLeagueTeamError implements Error {
 
 """Which games of a Season or a Group. A game is listed when it matches every field that is given."""
 input GamesOfInput {
-  """Only games in one of these statuses. Null or empty: every status."""
+  """
+  Only games in one of these statuses. Null or empty: every status. COMPLETE is every game that is over, whatever its
+  result is, a forfeited one included.
+  """
   statuses: [GameStatus!]
   """
   Only games planned to start at or after this moment. Like SCHEDULED_AT_ASC, this goes by the planned start, also once

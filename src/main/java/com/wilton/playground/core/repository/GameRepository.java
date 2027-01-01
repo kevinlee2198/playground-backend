@@ -35,7 +35,7 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * <p>Transactions that write a {@code game} row load it here first, and so do those that decide on
      * {@code game_status} before they write rosters, scores, results or invitations; several games go through
      * {@link #findWithLockByIdInOrderByIdAsc}. Statistic saves take the share lock instead (below). Adding a media link
-     * and asking for and confirming an upload take no game lock: they decide on the {@code game_status} of a plain read.
+     * and asking for and confirming an upload take no game lock: they decide on a plain read of its status and result.
      * Asking and reminding the people of a game takes the share lock alone and then writes the game's rows in
      * {@code game_reminder_sent}, so that a move to another day never misses the mark of a reminder that is just being
      * sent, and nobody is asked for a place that is just being taken. Transactions that load the game here include
@@ -150,9 +150,10 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
     @Query("select g.id as id, g.leagueId as leagueId, g.groupId as groupId from Game g where g.id in :ids")
     List<GameParentRow> findParentsByIdIn(@Param("ids") Collection<Long> ids);
 
-    @Query("select g.id as id, g.gameStatus as gameStatus, g.audience as audience, g.leagueId as leagueId,"
-            + " g.groupId as groupId, g.resultRecordedAt as resultRecordedAt, g.shareToken as shareToken"
-            + " from Game g where g.id in :ids")
+    @Query("select g.id as id, g.audience as audience, g.leagueId as leagueId, g.groupId as groupId,"
+            + " g.resultRecordedAt as resultRecordedAt, g.shareToken as shareToken,"
+            + " r.confirmedAt is not null as resultConfirmed"
+            + " from Game g left join GameResult r on r.id = g.id where g.id in :ids")
     List<GameAuthRow> findAuthRowsByIdIn(@Param("ids") Collection<Long> ids);
 
     @Query("select g.id from Game g where g.id in :ids"

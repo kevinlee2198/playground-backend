@@ -17,7 +17,7 @@ class GameStatusTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"COMPLETE, START", "FINALIZED, START", "FINALIZED, FINISH"})
+    @CsvSource({"COMPLETE, START", "COMPLETE, FINISH"})
     void aGameThatIsOver_isNotStartedOrEnded(GameStatus from, GameLifecycleEvent event) {
         assertThatThrownBy(() -> from.next(event)).isInstanceOf(InvalidGameStatusTransitionException.class);
     }

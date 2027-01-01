@@ -94,7 +94,8 @@ class StatsSaveRetryIntegrationTest extends AbstractGameRecordingIntegrationTest
     @Test
     void repeatedRequest_isAnsweredAfterTheGameWasFinalized() {
         assertThat(assistsAfter(friend, row(friendsPlace, "assists: 2"))).containsExactly(2);
-        jdbcTemplate.update("update game set game_status = 'FINALIZED' where id = ?", Long.valueOf(gameId));
+        jdbcTemplate.update("update game set game_status = 'COMPLETE' where id = ?", Long.valueOf(gameId));
+        jdbcTemplate.update("insert into game_result (id, confirmed_at) values (?, now())", Long.valueOf(gameId));
 
         assertRefusedError(save(friend, UUID.randomUUID(), row(friendsPlace, "assists: 5")));
         assertThat(assistsAfter(friend, row(friendsPlace, "assists: 2"))).containsExactly(2);

@@ -54,14 +54,14 @@ class GameToGameGraphQLDtoTest {
     }
 
     @Test
-    void convert_mapsGameStatusFinalized() {
+    void convert_mapsGameStatusComplete() {
         Game game = createGame();
-        game.setGameStatus(GameStatus.FINALIZED);
+        game.setGameStatus(GameStatus.COMPLETE);
 
         GameGraphQLDto result = converter.convert(game);
 
         assertNotNull(result);
-        assertEquals(GameStatus.FINALIZED, result.getGameStatus());
+        assertEquals(GameStatus.COMPLETE, result.getGameStatus());
     }
 
     @Test

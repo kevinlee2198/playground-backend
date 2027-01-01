@@ -26,16 +26,15 @@ type GameMemberConnection implements Connection {
 }
 
 """
-What state a game is in.
+What state a game is in. How it ended is its result (Game.result).
 """
 enum GameStatus {
   SCHEDULED
   IN_PROGRESS
+  """Over: it was played, or it was forfeited, also when nobody played it."""
   COMPLETE
-  FINALIZED
   """Called off. Until its start it can be on after all, with resumeGame."""
   CANCELLED
-  FORFEITED
 }
 
 """What a game belongs to. A SEASON is a season of a League."""
@@ -70,9 +69,9 @@ enum GameVisibility {
 Which participants can enter a Game's statistics, next to the people who run it (see GameAction) and its League's
 scorekeepers, who can enter anyone's in every mode.
 
-Entry is open while the Game is IN_PROGRESS or COMPLETE, and while it is SCHEDULED once a result was reported, confirmed
-or not. While it is FINALIZED, only the people who run it and the scorekeepers can enter statistics. Nobody can while it
-is SCHEDULED without a result, CANCELLED or FORFEITED.
+Entry is open while the Game is IN_PROGRESS or COMPLETE. Once its result is confirmed, or finalizeGameResults closed it,
+only the people who run it and the scorekeepers can enter statistics. Nobody can while it is SCHEDULED or CANCELLED, or
+once it was forfeited.
 
 A save is checked in this order. It is refused at the first check that fails, with the same answer for each of them:
 1. The rules on the input alone.
@@ -642,7 +641,8 @@ enum GameAction {
   UNFINALIZE_RESULTS
   """
   Enter the score, with saveGameScore, from the start on. For whoever may UPDATE the game, in a Group for everybody who
-  plays in it, and in a League for its admins and scorekeepers, there only while the game is being played.
+  plays in it until finalizeGameResults closes the game for them, and in a League for its admins and scorekeepers, there
+  only while the game is being played.
   """
   ENTER_RESULT
   """Say who won without a score, with recordGameWithoutScore. For whoever may ENTER_RESULT, never in a League's game."""
@@ -718,8 +718,8 @@ enum GameAction {
   BRING_GUEST
   """
   Take oneself off a game that has begun or was cancelled. Before the start always false: a viewer who does not come says
-  OUT with answerGame. False in a league game that has begun: its start time has passed, or it was started, finalized or
-  forfeited before that. Whoever may ADD_PARTICIPANTS, to the game or to the side they are on, can take themselves off such
+  OUT with answerGame. False in a league game that has begun: its start time has passed, or it was started or got a
+  result before that. Whoever may ADD_PARTICIPANTS, to the game or to the side they are on, can take themselves off such
   a game, too.
   """
   LEAVE
@@ -771,9 +771,8 @@ input GameFilterInput {
   Only games that are current from this moment on:
   - every game that is IN_PROGRESS, however long ago it started;
   - a SCHEDULED game whose startDate is at or after this moment;
-  - a game that is over (COMPLETE, FINALIZED, CANCELLED or FORFEITED) and whose endedAt is at or after this moment, or
-    startDate when it was never started. A game cancelled ahead of its date is therefore listed until that date has
-    passed.
+  - a game that is COMPLETE or CANCELLED and whose endedAt is at or after this moment, or startDate when it was never
+    started. A game cancelled ahead of its date is therefore listed until that date has passed.
   """
   activeAfter: DateTime
   """
@@ -785,7 +784,10 @@ input GameFilterInput {
   Returns no games unless that user's game list is visible to the viewer (User.gameHistoryVisible); your own id always lists.
   """
   userId: ID
-  """Only games in one of these statuses. Null or empty: every status."""
+  """
+  Only games in one of these statuses. Null or empty: every status. COMPLETE is every game that is over, whatever its
+  result is, a forfeited one included.
+  """
   gameStatuses: [GameStatus!]
   """
   When true, only returns games where the current viewer is an OWNER or EDITOR.
@@ -1276,9 +1278,8 @@ type EndGameResponse {
 }
 
 """
-Finalize game results. Participants can then no longer change statistics or rosters. The people who
-run the Game (see GameAction) can still change what they could while it was COMPLETE, and can undo this with
-unfinalizeGameResults.
+Close a game that is over for its participants, who can then no longer change the score, statistics or rosters. The people
+who run the Game (see GameAction) can still change what they could before, and can undo this with unfinalizeGameResults.
 """
 input FinalizeGameResultsInput {
   id: ID!
@@ -1289,7 +1290,7 @@ type FinalizeGameResultsResponse {
 }
 
 """
-Reverse finalization, allowing participants to edit statistics again.
+Open a closed game again, so that participants can change the score, statistics and rosters.
 """
 input UnfinalizeGameResultsInput {
   id: ID!

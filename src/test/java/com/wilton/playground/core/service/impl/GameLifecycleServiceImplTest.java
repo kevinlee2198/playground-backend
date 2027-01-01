@@ -7,10 +7,9 @@ import static com.wilton.playground.core.service.GameParentLocks.lockedReadOnly;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doThrow;
@@ -308,9 +307,9 @@ class GameLifecycleServiceImplTest {
             when(gameWriteGate.lockForWrite(1L)).thenReturn(Optional.of(locked(game)));
             when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
 
-            Game result = lifecycleService.finalizeGameResults(1L, TestConstants.principal(1L));
+            lifecycleService.finalizeGameResults(1L, TestConstants.principal(1L));
 
-            assertTrue(result.isFinalized());
+            verify(gameResultRepository).save(argThat(GameResult::isConfirmed));
         }
 
         @Test
@@ -351,7 +350,7 @@ class GameLifecycleServiceImplTest {
 
             Game result = lifecycleService.finalizeGameResults(1L, TestConstants.principal(1L));
 
-            assertThat(result.getGameStatus()).isEqualTo(GameStatus.FINALIZED);
+            assertThat(result.getGameStatus()).isEqualTo(GameStatus.COMPLETE);
             verify(gameRepository).save(game);
             verify(gameEventPublisher).pushGameChanged(1L);
         }
@@ -362,7 +361,7 @@ class GameLifecycleServiceImplTest {
 
         @Test
         void unfinalizeGameResults_loadsWithLock() {
-            Game game = createGame(1L, 1L, GameStatus.FINALIZED);
+            Game game = createGame(1L, 1L, GameStatus.COMPLETE);
             when(gameWriteGate.lockForWrite(1L)).thenReturn(Optional.of(locked(game)));
             when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -374,13 +373,16 @@ class GameLifecycleServiceImplTest {
 
         @Test
         void organizer_canUnfinalizeResults() {
-            Game game = createGame(1L, 1L, GameStatus.FINALIZED);
+            Game game = createGame(1L, 1L, GameStatus.COMPLETE);
+            GameResult confirmed = new GameResult(1L);
+            confirmed.confirm(1L, Instant.parse("2025-06-01T15:00:00Z"));
             when(gameWriteGate.lockForWrite(1L)).thenReturn(Optional.of(locked(game)));
+            when(gameResultRepository.findWithLockById(1L)).thenReturn(Optional.of(confirmed));
             when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
 
-            Game result = lifecycleService.unfinalizeGameResults(1L, TestConstants.principal(1L));
+            lifecycleService.unfinalizeGameResults(1L, TestConstants.principal(1L));
 
-            assertFalse(result.isFinalized());
+            assertThat(confirmed.isConfirmed()).isFalse();
         }
 
         @Test
@@ -394,7 +396,7 @@ class GameLifecycleServiceImplTest {
 
         @Test
         void unfinalize_locksTheParentThenTheGame_thenRequiresUnfinalizeResults() {
-            Game game = createGame(1L, 1L, GameStatus.FINALIZED);
+            Game game = createGame(1L, 1L, GameStatus.COMPLETE);
             when(gameWriteGate.lockForWrite(1L)).thenReturn(Optional.of(locked(game)));
             when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -405,7 +407,7 @@ class GameLifecycleServiceImplTest {
 
         @Test
         void unfinalize_takesTheConfirmationAway_andLeavesNoEmptyRow() {
-            Game game = createGame(1L, 1L, GameStatus.FINALIZED);
+            Game game = createGame(1L, 1L, GameStatus.COMPLETE);
             GameResult result = new GameResult(1L) {
                 @Override
                 public boolean isNew() {
@@ -424,11 +426,11 @@ class GameLifecycleServiceImplTest {
 
         @Test
         void unfinalize_readOnly_changesNothing() {
-            Game game = readOnlyLeagueGame(1L, GameStatus.FINALIZED);
+            Game game = readOnlyLeagueGame(1L, GameStatus.COMPLETE);
 
             assertReadOnly(() -> lifecycleService.unfinalizeGameResults(1L, TestConstants.principal(1L)));
             verifyNoInteractions(gameResultRepository);
-            assertThat(game.getGameStatus()).isEqualTo(GameStatus.FINALIZED);
+            assertThat(game.getGameStatus()).isEqualTo(GameStatus.COMPLETE);
             verify(gameRepository, never()).save(any());
             verifyNoInteractions(applicationEventPublisher, gameEventPublisher);
         }

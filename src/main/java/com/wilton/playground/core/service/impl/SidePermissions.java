@@ -25,7 +25,7 @@ import org.springframework.stereotype.Component;
 @Component
 class SidePermissions {
 
-    record GameAccess(GameAuthScope scope, GameOwnership ownership, List<Long> placeUserIds) {}
+    record GameAccess(GameAuthScope scope, GameOwnership ownership, List<Long> placeUserIds, boolean resultConfirmed) {}
 
     private final GameRepository gameRepository;
     private final GameAthleteRepository gameAthleteRepository;
@@ -55,20 +55,21 @@ class SidePermissions {
     }
 
     Optional<GameAccess> beforeTheLock(Long gameId, String token) {
-        return gameRepository.findAuthRowsByIdIn(List.of(gameId)).stream()
-                .findFirst()
-                .map(row -> accessTo(GameAuthScope.of(row, token)));
+        return accessTo(gameId, token);
     }
 
     GameAccess behindTheLock(LockedGame locked) {
-        return accessTo(GameAuthScope.of(locked.game()));
+        return accessTo(locked.game().getId(), null).orElseThrow();
     }
 
-    private GameAccess accessTo(GameAuthScope scope) {
-        return new GameAccess(
-                scope,
-                gameOwnershipResolver.resolve(scope.gameId()),
-                List.copyOf(gameAthleteUserIdResolver.resolvePlaceUserIds(scope.gameId())));
+    private Optional<GameAccess> accessTo(Long gameId, String token) {
+        return gameRepository.findAuthRowsByIdIn(List.of(gameId)).stream()
+                .findFirst()
+                .map(row -> new GameAccess(
+                        GameAuthScope.of(row, token),
+                        gameOwnershipResolver.resolve(gameId),
+                        List.copyOf(gameAthleteUserIdResolver.resolvePlaceUserIds(gameId)),
+                        row.getResultConfirmed()));
     }
 
     void requireOrganizer(PlaygroundResourceAction action, GameAccess game, PlaygroundPrincipal principal) {
@@ -88,7 +89,8 @@ class SidePermissions {
         require(
                 RosterResources.GAME_SIDE,
                 action,
-                RosterResources.sideOfLeagueTeam(game.scope(), game.ownership(), game.placeUserIds(), leagueTeamId),
+                RosterResources.sideOfLeagueTeam(
+                        game.scope(), game.ownership(), game.placeUserIds(), game.resultConfirmed(), leagueTeamId),
                 leagueTeamId == null
                         ? gamePermissionPrincipals.build(principal)
                         : gamePermissionPrincipals.buildWithLeagueTeams(principal));
@@ -121,7 +123,13 @@ class SidePermissions {
     }
 
     private static ResourceAttributeEnricher side(GameAccess game, List<Long> memberUserIds, Long targetUserId) {
-        return RosterResources.side(game.scope(), game.ownership(), game.placeUserIds(), memberUserIds, targetUserId);
+        return RosterResources.side(
+                game.scope(),
+                game.ownership(),
+                game.placeUserIds(),
+                memberUserIds,
+                game.resultConfirmed(),
+                targetUserId);
     }
 
     private void require(

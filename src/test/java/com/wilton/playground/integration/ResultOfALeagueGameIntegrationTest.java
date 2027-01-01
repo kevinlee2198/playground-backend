@@ -67,7 +67,7 @@ class ResultOfALeagueGameIntegrationTest extends AbstractGameRecordingIntegratio
         void fromAnAdmin_countsAtOnce() {
             change(admin, report(3, 1));
 
-            assertGame("FINALIZED", "FINAL", "3-1", "Reds");
+            assertGame("COMPLETE", "FINAL", "3-1", "Reds");
             assertThat(history()).containsExactly("SCORE_SET none 3-1");
             assertThat(standings()).containsExactly("Reds 1-0-0", "Blues 0-1-0");
         }
@@ -133,7 +133,7 @@ class ResultOfALeagueGameIntegrationTest extends AbstractGameRecordingIntegratio
 
             change(bluesCaptain, report(3, 1));
 
-            assertGame("FINALIZED", "FINAL", "3-1", "Reds");
+            assertGame("COMPLETE", "FINAL", "3-1", "Reds");
             assertThat(history()).containsExactly("RESULT_SENT none 3-1", "RESULT_CONFIRMED none 3-1");
         }
 
@@ -170,11 +170,11 @@ class ResultOfALeagueGameIntegrationTest extends AbstractGameRecordingIntegratio
             assertThat(mutationTypename(scorekeeper, report(5, 1))).isEqualTo(REFUSED);
 
             change(adminWhoPlays, report(0, 1));
-            assertGame("FINALIZED", "FINAL", "0-1", "Blues");
+            assertGame("COMPLETE", "FINAL", "0-1", "Blues");
             assertThat(standings()).containsExactly("Blues 1-0-0", "Reds 0-1-0");
 
             change(admin, report(2, 2));
-            assertGame("FINALIZED", "FINAL", "2-2", null);
+            assertGame("COMPLETE", "FINAL", "2-2", null);
             assertThat(standings()).containsExactly("Blues 0-0-1", "Reds 0-0-1");
             assertThat(history()).containsExactly("SCORE_SET none 3-1", "SCORE_SET 3-1 0-1", "SCORE_SET 0-1 2-2");
         }
@@ -252,7 +252,7 @@ class ResultOfALeagueGameIntegrationTest extends AbstractGameRecordingIntegratio
 
             change(bluesCaptain, confirm(3, 1));
 
-            assertGame("FINALIZED", "FINAL", "3-1", "Reds");
+            assertGame("COMPLETE", "FINAL", "3-1", "Reds");
             assertThat(resultRow()).containsEntry("confirmed_by_id", bluesCaptain.id());
             assertThat(standings()).containsExactly("Reds 1-0-0", "Blues 0-1-0");
         }
@@ -263,7 +263,7 @@ class ResultOfALeagueGameIntegrationTest extends AbstractGameRecordingIntegratio
 
             change(bluesCaptain, confirm(2, 2));
 
-            assertGame("FINALIZED", "FINAL", "2-2", null);
+            assertGame("COMPLETE", "FINAL", "2-2", null);
         }
 
         @Test
@@ -486,7 +486,7 @@ class ResultOfALeagueGameIntegrationTest extends AbstractGameRecordingIntegratio
 
             change(admin, forfeit(blues));
 
-            assertGame("FORFEITED", "FORFEIT stated", "none", "Blues");
+            assertGame("COMPLETE", "FORFEIT stated", "none", "Blues");
             assertThat(standings()).containsExactly("Blues 1-0-0", "Reds 0-1-0");
             assertThat(history()).containsExactly("RESULT_SENT none 3-1", "GAME_FORFEITED 3-1 none for Blues");
         }
@@ -495,7 +495,7 @@ class ResultOfALeagueGameIntegrationTest extends AbstractGameRecordingIntegratio
         void byBothTeams_isALossForBoth() {
             change(admin, forfeit(null));
 
-            assertGame("FORFEITED", "FORFEIT stated", "none", null);
+            assertGame("COMPLETE", "FORFEIT stated", "none", null);
             assertThat(standings()).containsExactly("Blues 0-1-0", "Reds 0-1-0");
         }
 

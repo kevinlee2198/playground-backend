@@ -73,7 +73,7 @@ resources:
       game_belongs_to: NOTHING
       game_visibility: PUBLIC
       game_place_user_ids: ["7"]
-      game_status: SCHEDULED
+      result_confirmed: false
       game_recorded: false
       side_member_ids: ["5", "6"]
       target_user_id: "9"
@@ -86,7 +86,7 @@ resources:
       game_belongs_to: NOTHING
       game_visibility: PUBLIC
       game_place_user_ids: ["7"]
-      game_status: SCHEDULED
+      result_confirmed: false
       game_recorded: false
       side_member_ids: ["5", "6"]
       target_user_id: "6"
@@ -99,7 +99,7 @@ resources:
       game_belongs_to: NOTHING
       game_visibility: PUBLIC
       game_place_user_ids: ["7"]
-      game_status: SCHEDULED
+      result_confirmed: false
       game_recorded: false
       side_member_ids: ["5", "6"]
   pubFinalSelf9:
@@ -111,7 +111,7 @@ resources:
       game_belongs_to: NOTHING
       game_visibility: PUBLIC
       game_place_user_ids: ["7"]
-      game_status: FINALIZED
+      result_confirmed: true
       game_recorded: false
       side_member_ids: ["5", "6"]
       target_user_id: "9"
@@ -125,7 +125,7 @@ resources:
       game_visibility: LINK
       link_access: false
       game_place_user_ids: ["7"]
-      game_status: SCHEDULED
+      result_confirmed: false
       game_recorded: false
       side_member_ids: ["5", "6"]
       target_user_id: "9"
@@ -164,7 +164,7 @@ resources:
       game_belongs_to: NOTHING
       game_visibility: PRIVATE
       game_place_user_ids: ["7"]
-      game_status: SCHEDULED
+      result_confirmed: false
       game_recorded: false
       side_member_ids: ["5", "6"]
       target_user_id: "7"
@@ -177,7 +177,7 @@ resources:
       game_belongs_to: NOTHING
       game_visibility: PRIVATE
       game_place_user_ids: ["7"]
-      game_status: SCHEDULED
+      result_confirmed: false
       game_recorded: false
       side_member_ids: ["5", "6"]
       target_user_id: "6"
@@ -190,7 +190,7 @@ resources:
       game_belongs_to: NOTHING
       game_visibility: PROTECTED
       game_place_user_ids: ["7"]
-      game_status: SCHEDULED
+      result_confirmed: false
       game_recorded: false
       side_member_ids: ["5", "6"]
       target_user_id: "6"
@@ -203,7 +203,7 @@ resources:
       game_belongs_to: SEASON
       game_visibility: PUBLIC
       game_place_user_ids: ["7"]
-      game_status: SCHEDULED
+      result_confirmed: false
       game_recorded: false
       game_league_id: "40"
       side_member_ids: ["5", "6"]
@@ -217,7 +217,7 @@ resources:
       game_belongs_to: SEASON
       game_visibility: PUBLIC
       game_place_user_ids: ["7"]
-      game_status: SCHEDULED
+      result_confirmed: false
       game_recorded: false
       game_league_id: "40"
       side_member_ids: ["5", "6"]
@@ -231,7 +231,7 @@ resources:
       game_belongs_to: SEASON
       game_visibility: PRIVATE
       game_place_user_ids: ["7"]
-      game_status: SCHEDULED
+      result_confirmed: false
       game_recorded: false
       game_league_id: "40"
       side_member_ids: ["5", "6"]
@@ -245,7 +245,7 @@ resources:
       game_belongs_to: NOTHING
       game_visibility: PUBLIC
       game_place_user_ids: ["7"]
-      game_status: SCHEDULED
+      result_confirmed: false
       game_recorded: false
       side_member_ids: ["5", "6"]
       target_user_id: "5"
@@ -258,7 +258,7 @@ resources:
       game_belongs_to: NOTHING
       game_visibility: PUBLIC
       game_place_user_ids: ["7"]
-      game_status: SCHEDULED
+      result_confirmed: false
       game_recorded: true
       side_member_ids: ["5", "6"]
       target_user_id: "9"
@@ -271,7 +271,7 @@ resources:
       game_belongs_to: NOTHING
       game_visibility: PRIVATE
       game_place_user_ids: ["7"]
-      game_status: SCHEDULED
+      result_confirmed: false
       game_recorded: true
       side_member_ids: ["5", "6"]
       target_user_id: "7"
@@ -284,7 +284,7 @@ resources:
       game_belongs_to: NOTHING
       game_visibility: PUBLIC
       game_place_user_ids: ["7"]
-      game_status: SCHEDULED
+      result_confirmed: false
       side_member_ids: ["5", "6"]
       target_user_id: "9"
   privSelf7NoRecordedAttr:
@@ -296,7 +296,7 @@ resources:
       game_belongs_to: NOTHING
       game_visibility: PRIVATE
       game_place_user_ids: ["7"]
-      game_status: SCHEDULED
+      result_confirmed: false
       side_member_ids: ["5", "6"]
       target_user_id: "7"
   protSelf7:
@@ -308,7 +308,7 @@ resources:
       game_belongs_to: NOTHING
       game_visibility: PROTECTED
       game_place_user_ids: ["7"]
-      game_status: SCHEDULED
+      result_confirmed: false
       game_recorded: false
       side_member_ids: ["5", "6"]
       target_user_id: "7"
@@ -321,7 +321,7 @@ resources:
       game_belongs_to: NOTHING
       game_visibility: PROTECTED
       game_place_user_ids: ["7"]
-      game_status: SCHEDULED
+      result_confirmed: false
       game_recorded: false
       side_member_ids: ["5", "6"]
       target_user_id: "9"
@@ -334,7 +334,7 @@ resources:
       game_belongs_to: NOTHING
       game_visibility: PRIVATE
       game_place_user_ids: ["7"]
-      game_status: SCHEDULED
+      result_confirmed: false
       game_recorded: false
       side_member_ids: ["5", "6"]
       target_user_id: "9"
@@ -347,7 +347,7 @@ resources:
       game_belongs_to: NOTHING
       game_visibility: PRIVATE
       game_place_user_ids: ["7"]
-      game_status: FINALIZED
+      result_confirmed: true
       game_recorded: false
       side_member_ids: ["5", "6"]
       target_user_id: "7"
@@ -360,7 +360,7 @@ resources:
       game_belongs_to: NOTHING
       game_visibility: PUBLIC
       game_place_user_ids: ["7"]
-      game_status: FINALIZED
+      result_confirmed: true
       game_recorded: false
       side_member_ids: ["5", "6"]
       target_user_id: "5"
@@ -373,7 +373,7 @@ resources:
       game_belongs_to: NOTHING
       game_visibility: PRIVATE
       game_place_user_ids: []
-      game_status: COMPLETE
+      result_confirmed: false
       game_recorded: true
       side_member_ids: ["5", "6"]
       target_user_id: "5"
@@ -386,7 +386,7 @@ resources:
       game_belongs_to: SEASON
       game_visibility: PUBLIC
       game_place_user_ids: []
-      game_status: SCHEDULED
+      result_confirmed: false
       game_recorded: false
       game_league_id: "40"
       side_member_ids: ["5", "6"]
@@ -400,7 +400,7 @@ resources:
       game_belongs_to: GROUP
       game_visibility: PRIVATE
       game_place_user_ids: []
-      game_status: SCHEDULED
+      result_confirmed: false
       game_recorded: false
       game_group_id: "30"
       side_member_ids: ["5", "6"]
@@ -414,7 +414,7 @@ resources:
       game_belongs_to: NOTHING
       game_visibility: PUBLIC
       game_place_user_ids: ["7"]
-      game_status: SCHEDULED
+      result_confirmed: false
       game_recorded: false
       side_member_ids: []
       target_user_id: "9"
@@ -427,7 +427,7 @@ resources:
       game_belongs_to: NOTHING
       game_visibility: PUBLIC
       game_place_user_ids: ["7"]
-      game_status: SCHEDULED
+      result_confirmed: false
       game_recorded: false
       side_member_ids: []
       target_user_id: "6"
@@ -440,7 +440,7 @@ resources:
       game_belongs_to: NOTHING
       game_visibility: PUBLIC
       game_place_user_ids: ["7"]
-      game_status: SCHEDULED
+      result_confirmed: false
       game_recorded: false
       side_member_ids: []
   singlesPrivJoin7:
@@ -452,7 +452,7 @@ resources:
       game_belongs_to: NOTHING
       game_visibility: PRIVATE
       game_place_user_ids: ["7"]
-      game_status: SCHEDULED
+      result_confirmed: false
       game_recorded: false
       side_member_ids: []
       target_user_id: "7"
@@ -465,7 +465,7 @@ resources:
       game_belongs_to: NOTHING
       game_visibility: PRIVATE
       game_place_user_ids: ["7"]
-      game_status: SCHEDULED
+      result_confirmed: false
       game_recorded: false
       side_member_ids: []
       target_user_id: "6"
@@ -478,7 +478,7 @@ resources:
       game_belongs_to: NOTHING
       game_visibility: PROTECTED
       game_place_user_ids: ["7"]
-      game_status: SCHEDULED
+      result_confirmed: false
       game_recorded: false
       side_member_ids: []
       target_user_id: "6"
@@ -491,7 +491,7 @@ resources:
       game_belongs_to: NOTHING
       game_visibility: PUBLIC
       game_place_user_ids: ["7"]
-      game_status: SCHEDULED
+      result_confirmed: false
       game_recorded: true
       side_member_ids: []
       target_user_id: "9"
@@ -504,7 +504,7 @@ resources:
       game_belongs_to: NOTHING
       game_visibility: PRIVATE
       game_place_user_ids: ["7"]
-      game_status: SCHEDULED
+      result_confirmed: false
       game_recorded: true
       side_member_ids: []
       target_user_id: "7"
@@ -517,7 +517,7 @@ resources:
       game_belongs_to: NOTHING
       game_visibility: PUBLIC
       game_place_user_ids: ["7"]
-      game_status: SCHEDULED
+      result_confirmed: false
       side_member_ids: []
       target_user_id: "9"
   singlesPrivJoin7NoRecordedAttr:
@@ -529,7 +529,7 @@ resources:
       game_belongs_to: NOTHING
       game_visibility: PRIVATE
       game_place_user_ids: ["7"]
-      game_status: SCHEDULED
+      result_confirmed: false
       side_member_ids: []
       target_user_id: "7"
   singlesPubPlayer9:
@@ -541,7 +541,7 @@ resources:
       game_belongs_to: NOTHING
       game_visibility: PUBLIC
       game_place_user_ids: ["7"]
-      game_status: SCHEDULED
+      result_confirmed: false
       game_recorded: false
       side_member_ids: ["9"]
       target_user_id: "9"
@@ -554,7 +554,7 @@ resources:
       game_belongs_to: NOTHING
       game_visibility: PUBLIC
       game_place_user_ids: ["7"]
-      game_status: SCHEDULED
+      result_confirmed: false
       game_recorded: false
       side_member_ids: ["6"]
       target_user_id: "6"
@@ -567,7 +567,7 @@ resources:
       game_belongs_to: NOTHING
       game_visibility: PUBLIC
       game_place_user_ids: ["7"]
-      game_status: FINALIZED
+      result_confirmed: true
       game_recorded: false
       side_member_ids: ["9"]
       target_user_id: "9"
@@ -580,7 +580,7 @@ resources:
       game_belongs_to: NOTHING
       game_visibility: PRIVATE
       game_place_user_ids: []
-      game_status: COMPLETE
+      result_confirmed: false
       game_recorded: true
       side_member_ids: []
   sideOfTeam60:
@@ -593,7 +593,7 @@ resources:
       game_visibility: PUBLIC
       game_place_user_ids: []
       game_league_id: "40"
-      game_status: SCHEDULED
+      result_confirmed: false
       game_recorded: false
       side_member_ids: []
       side_league_team_id: "60"
@@ -607,7 +607,7 @@ resources:
       game_visibility: PUBLIC
       game_place_user_ids: []
       game_league_id: "40"
-      game_status: SCHEDULED
+      result_confirmed: false
       game_recorded: false
       side_member_ids: []
 
