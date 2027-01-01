@@ -13,7 +13,8 @@ extend type Game {
   What the score of this game waits for from the viewer, however long ago it was played. Null when it waits for nothing
   from them, and for a visitor. GameFilterInput.resultWaitsForMe lists the games of the last 14 days that have one.
   It is narrower than Game.can: an admin may also enter a score while the players still can, and confirm one while the
-  other captain still can, and a scorekeeper may too, but it does not wait for them.
+  other captain still can, and so may a scorekeeper; whoever plays in a Group's game may enter its score. It does not
+  wait for them.
   """
   viewerScoreStep: ScoreStep
   """

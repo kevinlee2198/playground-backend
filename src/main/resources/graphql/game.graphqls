@@ -812,8 +812,9 @@ input GameFilterInput {
   notAnsweredByMe: Boolean
   """
   When true, returns games the current viewer runs or has a place in: who plays, waits or was invited. Also a game of
-  their Groups that they have not answered, for as long as expectsMe has it: until a day after its start, and until the
-  end of its day when it is CANCELLED. Not a game they said they can't come to, unless they run it.
+  their Groups that they have not answered, for as long as expectsMe has it: until it is COMPLETE, at most until a day
+  after its start, and until the end of its day when it is CANCELLED. Not a game they said they can't come to, unless
+  they run it.
   """
   myGames: Boolean
   """
