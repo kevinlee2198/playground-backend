@@ -58,11 +58,15 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * season ({@code FOR UPDATE}) → the season's games (id order), deletes these like {@code deleteGame}, and then
      * takes the season's {@code league_team} rows and their rosters, which its delete cascades to. Scheduling a league
      * game takes league (share) → season ({@code FOR KEY SHARE}) before it inserts the game, so it waits for a
-     * {@code deleteSeason} of that season. Writing a side of a league game takes {@code FOR KEY SHARE} on its
-     * {@code league_team} row, also after the game. A league archive locks league → games (id order) → seasons, the
-     * inverse of {@code deleteSeason}'s season → games; that is safe because {@code deleteSeason} takes the league
-     * share lock first. A group archive locks group → active series (id order) → games (id order); leaving a group
-     * locks group → the person's rows in {@code series_regular} → their games ahead (id order), and no series: nobody
+     * {@code deleteSeason} of that season. Publishing a schedule and taking one back take league (share) → season
+     * ({@code FOR UPDATE}), so that the second of two organizers finds what the first made; publishing then locks the
+     * persons of the teams ({@code FOR SHARE}, ascending id) before it inserts games nobody else can lock yet, and
+     * taking back locks the games (id order) and deletes them like {@code deleteSeason}. Writing a side of a league
+     * game takes {@code FOR KEY SHARE} on its {@code league_team} row, also after the game. A league archive locks
+     * league → games (id order) → seasons, the inverse of {@code deleteSeason}'s season → games; that is
+     * safe because {@code deleteSeason} takes the league share lock first. A group archive locks
+     * group → active series (id order) → games (id order); leaving a group locks group → the person's rows in
+     * {@code series_regular} → their games ahead (id order), and no series: nobody
      * changes one without the share lock on its group. Closing an account takes no lock on a group: in one transaction
      * for each series it locks the series → the person's row in {@code series_regular}, and in a last one it leaves the
      * games ahead (id order). Whoever becomes a regular of a series locks group (share) → the

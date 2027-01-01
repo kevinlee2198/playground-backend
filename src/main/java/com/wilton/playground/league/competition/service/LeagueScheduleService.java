@@ -2,16 +2,15 @@ package com.wilton.playground.league.competition.service;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGameRequest;
-import com.wilton.playground.league.competition.service.dto.CreateScheduledGamesServiceResult;
-import java.util.List;
+import com.wilton.playground.league.competition.service.dto.PublishScheduleRequest;
 
 public interface LeagueScheduleService {
 
     Game createScheduledGame(CreateScheduledGameRequest request, PlaygroundPrincipal principal);
 
-    CreateScheduledGamesServiceResult createScheduledGames(
-            List<CreateScheduledGameRequest> requests, PlaygroundPrincipal principal);
+    Season publishSchedule(PublishScheduleRequest request, PlaygroundPrincipal principal);
 
-    int MAX_SCHEDULED_GAMES_BATCH = 50;
+    Season takeBackSchedule(Long seasonId, Long divisionId, PlaygroundPrincipal principal);
 }

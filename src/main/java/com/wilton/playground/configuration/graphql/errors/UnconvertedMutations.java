@@ -4,7 +4,7 @@ import java.util.Set;
 
 final class UnconvertedMutations {
 
-    static final Set<String> NAMES = Set.of("createScheduledGame", "createScheduledGames");
+    static final Set<String> NAMES = Set.of("createScheduledGame");
 
     private UnconvertedMutations() {}
 }

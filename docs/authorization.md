@@ -490,6 +490,17 @@ When results are finalized, the game is closed to its athletes:
 - **Reads**: Participants and viewers can still read all data
 - **Reversible**: The game owner, an editor or a group admin can unfinalize at any time with `unfinalizeGameResults` to make corrections; in a league an admin sends the right score or reopens the result
 
+### League Schedule
+
+Only an admin of the league or of its organization plans its games. The rules are in `cerbos/policies/season.yaml`; a division has none of its own and asks for the same right on its season. Every row is refused once the league is archived. `Season.can` and `Division.can` answer from the right and from the state in this table.
+
+| Operation | When | GraphQL |
+| --------- | ---- | ------- |
+| Publish a schedule for a division | At least two active teams stand in it, and none of its teams have a coming game against each other | `publishSchedule` |
+| Publish a schedule for the whole season | It has at least two active teams, none of them in a division, and no coming game | `publishSchedule` |
+| Take back a division's coming games | Two of its teams have a coming game against each other | `takeBackSchedule` |
+| Take back the season's coming games | It has one, and no division has one between two of its own teams | `takeBackSchedule` |
+
 ### League Teams
 
 "Admin" is an admin of the league or of its organization. The rules are in `cerbos/policies/league_team.yaml`, `league_team_player.yaml` and `membership.yaml`.

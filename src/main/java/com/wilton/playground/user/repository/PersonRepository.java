@@ -13,6 +13,9 @@ public interface PersonRepository extends JpaRepository<Person, Long> {
     List<Person> findByUserIdInAndSourceIsNull(Collection<Long> userIds);
 
     @Lock(LockModeType.PESSIMISTIC_READ)
+    List<Person> findWithShareLockByIdInOrderByIdAsc(Collection<Long> ids);
+
+    @Lock(LockModeType.PESSIMISTIC_READ)
     List<Person> findWithShareLockByIdInAndAddedByUserIdAndSourceOrderByIdAsc(
             Collection<Long> ids, Long addedByUserId, PersonSource source);
 }

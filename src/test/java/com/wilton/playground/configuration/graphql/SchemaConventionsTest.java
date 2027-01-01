@@ -442,10 +442,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             "VideoMedia", () -> gameMediaOfType(MediaType.VIDEO),
             "LinkMedia", () -> gameMediaOfType(MediaType.LINK));
 
-    static final Map<String, String> DENIAL_HANDLED_MUTATIONS = Map.of(
-            "createScheduledGames",
-            "typed per row: each CreateScheduledGameResult row carries InsufficientLeagueRoleError");
-
     private static final List<String> LEAGUE_GROUP_INVITE_SCHEMA_DIRECTORIES = List.of("league", "group", "invite");
 
     private static final String DTO_SUFFIX = "GraphQLDto";
@@ -1176,12 +1172,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                             + " `*Response`")
                     .isEmpty();
         }
-
-        @Test
-        void createScheduledGameRowOutcomeReplacesTheResultSuffixedType() {
-            assertThat(graphQlSource.schema().getObjectType("CreateScheduledGameRowOutcome"))
-                    .isNotNull();
-        }
     }
 
     @Nested
@@ -1283,40 +1273,19 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             int checked = 0;
             for (GraphQLFieldDefinition mutation : leagueGroupInviteMutations(schema)) {
                 checked++;
-                String name = mutation.getName();
-                if (DENIAL_HANDLED_MUTATIONS.containsKey(name)) {
-                    continue;
-                }
                 if (!(GraphQLTypeUtil.unwrapAll(mutation.getType()) instanceof GraphQLUnionType union)
                         || union.getTypes().stream()
                                 .map(GraphQLNamedType::getName)
                                 .noneMatch(member ->
                                         member.equals("RefusedError") || authorizationErrors.contains(member))) {
-                    offenders.add(name);
+                    offenders.add(mutation.getName());
                 }
             }
 
             assertThat(checked).as("league/group/invite mutations were found").isPositive();
             assertThat(offenders)
                     .as("Every league/group/invite mutation's result union needs RefusedError or an AuthorizationError"
-                            + " member (e.g. InsufficientLeagueRoleError). Only DENIAL_HANDLED_MUTATIONS may skip"
-                            + " it; B4-B8 add no entries")
-                    .isEmpty();
-        }
-
-        @Test
-        void everyExemptedMutationStillExists() {
-            Set<String> existing = leagueGroupInviteMutations(graphQlSource.schema()).stream()
-                    .map(GraphQLFieldDefinition::getName)
-                    .collect(Collectors.toSet());
-
-            List<String> stale = DENIAL_HANDLED_MUTATIONS.entrySet().stream()
-                    .filter(entry -> !existing.contains(entry.getKey()))
-                    .map(entry -> entry.getKey() + " (" + entry.getValue() + ")")
-                    .toList();
-
-            assertThat(stale)
-                    .as("Remove exemptions whose mutation no longer exists in a league/, group/ or invite/ schema")
+                            + " member (e.g. InsufficientLeagueRoleError)")
                     .isEmpty();
         }
 

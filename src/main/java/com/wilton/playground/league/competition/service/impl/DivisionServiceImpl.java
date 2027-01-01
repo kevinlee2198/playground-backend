@@ -12,10 +12,12 @@ import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.repository.DivisionRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
+import com.wilton.playground.league.competition.service.DivisionAction;
 import com.wilton.playground.league.competition.service.DivisionQuestion;
 import com.wilton.playground.league.competition.service.DivisionService;
 import com.wilton.playground.league.competition.service.dto.CreateDivisionRequest;
 import com.wilton.playground.league.competition.service.impl.LeagueSeasons.SeasonInLeague;
+import com.wilton.playground.league.competition.service.impl.SeasonSchedules.SeasonSchedule;
 import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
@@ -39,6 +41,7 @@ class DivisionServiceImpl implements DivisionService {
     private final DivisionRepository divisionRepository;
     private final LeagueTeamRepository teamRepository;
     private final LeagueSeasons leagueSeasons;
+    private final SeasonSchedules seasonSchedules;
     private final Communities communities;
     private final LeaguePermissionContext permissionContext;
 
@@ -47,11 +50,13 @@ class DivisionServiceImpl implements DivisionService {
             DivisionRepository divisionRepository,
             LeagueTeamRepository teamRepository,
             LeagueSeasons leagueSeasons,
+            SeasonSchedules seasonSchedules,
             Communities communities,
             LeaguePermissionContext permissionContext) {
         this.divisionRepository = divisionRepository;
         this.teamRepository = teamRepository;
         this.leagueSeasons = leagueSeasons;
+        this.seasonSchedules = seasonSchedules;
         this.communities = communities;
         this.permissionContext = permissionContext;
     }
@@ -124,8 +129,10 @@ class DivisionServiceImpl implements DivisionService {
         Map<Long, Division> divisions = divisionRepository.findAllById(divisionIds).stream()
                 .collect(Collectors.toMap(Division::getId, Function.identity()));
         Set<Long> withATeam = teamRepository.findDivisionIdsWithAnActiveTeam(divisionIds);
-        Map<Long, SeasonInLeague> seasons = leagueSeasons.findSeasons(
-                divisions.values().stream().map(Division::getSeasonId).collect(Collectors.toSet()));
+        Set<Long> seasonIds =
+                divisions.values().stream().map(Division::getSeasonId).collect(Collectors.toSet());
+        Map<Long, SeasonInLeague> seasons = leagueSeasons.findSeasons(seasonIds);
+        Map<Long, SeasonSchedule> schedules = seasonSchedules.findBySeasonIds(seasonIds);
 
         Map<DivisionQuestion, PermissionActionsOnResource> requests = new HashMap<>();
         for (DivisionQuestion question : questions) {
@@ -134,19 +141,30 @@ class DivisionServiceImpl implements DivisionService {
                 continue;
             }
             League league = seasons.get(division.getSeasonId()).league();
-            boolean possibleNow =
-                    switch (question.action()) {
-                        case DELETE -> !league.isArchived() && !withATeam.contains(division.getId());
+            SeasonSchedule schedule = schedules.get(division.getSeasonId());
+            boolean possibleNow = !league.isArchived()
+                    && switch (question.action()) {
+                        case DELETE -> !withATeam.contains(division.getId());
+                        case PUBLISH_SCHEDULE -> schedule.canBePublished(league, division.getId());
+                        case TAKE_BACK_SCHEDULE -> schedule.canBeTakenBack(division.getId());
                     };
             if (possibleNow) {
                 requests.put(
                         question,
                         new PermissionActionsOnResource(
                                 LeaguePermissionContext.seasonResource(division.getSeasonId(), league),
-                                PlaygroundResourceAction.UPDATE));
+                                onTheSeason(question.action())));
             }
         }
         return requests;
+    }
+
+    private static PlaygroundResourceAction onTheSeason(DivisionAction action) {
+        return switch (action) {
+            case DELETE -> PlaygroundResourceAction.UPDATE;
+            case PUBLISH_SCHEDULE -> PlaygroundResourceAction.PUBLISH_SCHEDULE;
+            case TAKE_BACK_SCHEDULE -> PlaygroundResourceAction.TAKE_BACK_SCHEDULE;
+        };
     }
 
     @Override

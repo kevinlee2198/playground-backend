@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -97,6 +98,18 @@ public interface GameAthleteRepository extends JpaRepository<GameAthlete, Long> 
                 where other.game = p.game and other.person.id <> p.person.id and other.person.userId = :userId)""")
     List<GameAthlete> findInGamesWithAnotherRowOf(
             @Param("userId") Long userId, @Param("personIds") Collection<Long> personIds);
+
+    @Modifying
+    @Query(
+            value = "INSERT INTO game_athlete (game_id, side_id, person_id,"
+                    + " created_by, last_modified_by, created_date, last_modified_date)"
+                    + " SELECT s.game_id, s.id, player.person_id, :addedBy, :addedBy, now(), now()"
+                    + " FROM unnest(cast(:sideIds AS bigint[]), cast(:personIds AS bigint[]))"
+                    + " WITH ORDINALITY AS player(side_id, person_id, position)"
+                    + " JOIN game_side s ON s.id = player.side_id ORDER BY player.position",
+            nativeQuery = true)
+    void insertPlayers(
+            @Param("sideIds") Long[] sideIds, @Param("personIds") Long[] personIds, @Param("addedBy") Long addedBy);
 
     long countBySide_IdAndPlaysTrue(Long sideId);
 

@@ -3,6 +3,7 @@ package com.wilton.playground.core.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -77,6 +78,7 @@ class GameCommandsImplTest {
         MockitoAnnotations.openMocks(this);
         gameCommands = new GameCommandsImpl(
                 gameCreation,
+                mock(),
                 gameRepository,
                 gameSideRepository,
                 gameMediaRepository,

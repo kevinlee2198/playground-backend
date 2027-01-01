@@ -31,4 +31,7 @@ public interface PersonService {
      * them is given to an account, so that {@link Person#getUserId} stays true.
      */
     List<Person> lockOwnGuests(Collection<Long> ids, Long addedByUserId);
+
+    /** Until the caller's transaction ends, none of these changes or goes to an account. */
+    void lockForShare(Collection<Long> ids);
 }

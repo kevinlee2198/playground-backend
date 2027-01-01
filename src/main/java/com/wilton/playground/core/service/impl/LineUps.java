@@ -169,20 +169,22 @@ class LineUps {
     }
 
     private List<Game> openToTheRoster(List<Long> gameIds, Instant now) {
-        List<Game> ahead = locked(gameIds).stream()
-                .filter(game -> ComingGames.isComingOrCancelled(game, now))
+        return lockOpenToTheRoster(gameIds, now).stream().map(LockedGame::game).toList();
+    }
+
+    List<LockedGame> lockOpenToTheRoster(Collection<Long> gameIds, Instant now) {
+        List<LockedGame> ahead = gameWriteGate.lockForWrite(gameIds).stream()
+                .filter(locked -> ComingGames.isComingOrCancelled(locked.game(), now))
                 .toList();
-        return without(playedGames.among(idsOf(ahead)), ahead);
+        Set<Long> played = playedGames.among(
+                ahead.stream().map(locked -> locked.game().getId()).toList());
+        return ahead.stream()
+                .filter(locked -> !played.contains(locked.game().getId()))
+                .toList();
     }
 
     private static List<Game> without(Set<Long> gameIds, List<Game> games) {
         return games.stream().filter(game -> !gameIds.contains(game.getId())).toList();
-    }
-
-    private List<Game> locked(List<Long> gameIds) {
-        return gameWriteGate.lockForWrite(gameIds).stream()
-                .map(LockedGame::game)
-                .toList();
     }
 
     private void change(List<Game> lockedGames, Consumer<LineUp> change) {
