@@ -473,6 +473,8 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
     @Nested
     class EditAgainstDelete {
 
+        private static final String MESSAGE_ROW_LOCK = "id=$1 for no key update";
+
         @Test
         void deleteQueuedBeforeEdit_refusesTheEdit_andTheMessageStaysErased() throws Exception {
             HttpGraphQlTester user1 = authenticatedTester(USER1_SUB + "-race-de");
@@ -515,7 +517,7 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
                             "select id from chat_message where id = ? for update",
                             Long.class,
                             Long.valueOf(messageId)))) {
-                return gate.runInQueueOrder(first, second);
+                return gate.runInQueueOrder(first, second, () -> gate.awaitWaitersOn(MESSAGE_ROW_LOCK, 2));
             }
         }
     }
