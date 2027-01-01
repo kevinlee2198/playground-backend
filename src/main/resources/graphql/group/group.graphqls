@@ -109,16 +109,6 @@ type ArchiveGroupResponse {
   group: Group!
 }
 
-type GroupNotFoundError implements Error {
-  message: String!
-  groupId: ID
-}
-
-type InsufficientGroupRoleError implements Error & AuthorizationError {
-  message: String!
-  groupId: ID!
-}
-
 union CreateGroupResult = CreateGroupResponse | InputError | RefusedError
 
 union UpdateGroupResult = UpdateGroupResponse | InputError | RefusedError

@@ -624,6 +624,47 @@ class GameSeriesServiceImplTest {
         }
 
         @Test
+        void add_aDateOnWhichNoGameIsToCome_isNotAccepted_andTheDatesBesideItAre() {
+            GameSeries existing = series();
+            existing.setDays(new DayOfWeek[] {DayOfWeek.MONDAY, DayOfWeek.TUESDAY});
+            existing.setLastDay(date);
+            stubSeries(existing);
+            LocalDate startedToday = TODAY_IN_NEW_YORK;
+            LocalDate aWednesday = date.minusDays(6);
+            LocalDate afterTheLastDay = later;
+
+            for (LocalDate notComing : List.of(startedToday, aWednesday, afterTheLastDay)) {
+                assertThatThrownBy(() -> service.addGameSeriesSkipDate(SERIES_ID, notComing, principal()))
+                        .as(notComing.toString())
+                        .isInstanceOf(InputNotAcceptedException.class);
+            }
+            verify(gameSeriesRepository, never()).save(any());
+
+            service.addGameSeriesSkipDate(SERIES_ID, TODAY_IN_NEW_YORK.plusDays(1), principal());
+            service.addGameSeriesSkipDate(SERIES_ID, date, principal());
+            assertThat(existing.getSkipDates()).containsExactly(TODAY_IN_NEW_YORK.plusDays(1), date);
+        }
+
+        @Test
+        void afterTheLastDay_onlyWhatIsSoAlreadySucceeds() {
+            LocalDate skipped = TODAY_IN_NEW_YORK.minusDays(6);
+            GameSeries ended = series();
+            ended.setSkipDates(new LocalDate[] {skipped});
+            ended.setLastDay(TODAY_IN_NEW_YORK.minusDays(1));
+            stubSeries(ended);
+
+            assertThat(service.addGameSeriesSkipDate(SERIES_ID, skipped, principal()))
+                    .isSameAs(ended);
+            assertThat(service.removeGameSeriesSkipDate(SERIES_ID, date, principal()))
+                    .isSameAs(ended);
+            assertThatThrownBy(() -> service.addGameSeriesSkipDate(SERIES_ID, date, principal()))
+                    .isInstanceOf(GameSeriesEndedException.class);
+            assertThatThrownBy(() -> service.removeGameSeriesSkipDate(SERIES_ID, skipped, principal()))
+                    .isInstanceOf(GameSeriesEndedException.class);
+            verify(gameSeriesRepository, never()).save(any());
+        }
+
+        @Test
         void remove_dropsDate_andThenMakesItsGame() {
             GameSeries existing = series();
             existing.setSkipDates(new LocalDate[] {date, later});

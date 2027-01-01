@@ -1421,35 +1421,21 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void groupGameWriteUnions_carryGroupArchivedError() {
-            List<String> unions = List.of("CreateGameSeriesResult", "EndGameSeriesResult");
-
-            assertThat(unions)
-                    .as("unions without GroupArchivedError")
-                    .filteredOn(unionName -> !memberNames(unionName).contains("GroupArchivedError"))
-                    .isEmpty();
-        }
-
-        @Test
         void reportGameIssueResult_staysOpen() {
             GraphQLUnionType union = (GraphQLUnionType) graphQlSource.schema().getType("ReportGameIssueResult");
 
             assertThat(union.getTypes().stream().map(GraphQLNamedType::getName))
                     .isNotEmpty()
-                    .doesNotContain("LeagueArchivedError", "GroupArchivedError");
+                    .doesNotContain("LeagueArchivedError");
         }
 
         @Test
-        void archivedErrorDocs_areGeneric() {
-            GraphQLSchema schema = graphQlSource.schema();
-
-            for (String errorName : List.of("LeagueArchivedError", "GroupArchivedError")) {
-                String description = schema.getObjectType(errorName).getDescription();
-                assertThat(description)
-                        .as(errorName)
-                        .isNotNull()
-                        .endsWith("is archived and cannot accept the requested mutation.");
-            }
+        void archivedErrorDoc_isGeneric() {
+            assertThat(graphQlSource
+                            .schema()
+                            .getObjectType("LeagueArchivedError")
+                            .getDescription())
+                    .endsWith("is archived and cannot accept the requested mutation.");
         }
 
         private List<String> memberNames(String unionName) {

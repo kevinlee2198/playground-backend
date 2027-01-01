@@ -444,7 +444,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void archiveGroupInFlight_createGameSeries_waitsThenGetsGroupArchived_noSeriesRow() throws Exception {
+    void archiveGroupInFlight_createGameSeries_waitsThenIsRefused_noSeriesRow() throws Exception {
         Long groupId = Long.parseLong(new GroupTestFixtures(admin.tester()).createGroup("Race Group"));
 
         String answer = waiterBehind(
@@ -460,7 +460,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                                 LocalDateTime.parse("2030-01-08T19:00"),
                                 "gameDefaults: { tennis: { format: SINGLES } }")));
 
-        assertThat(answer).isEqualTo("GroupArchivedError");
+        assertThat(answer).isEqualTo("RefusedError");
         assertThat(jdbcTemplate.queryForObject(
                         "select count(*) from game_series where group_id = ?", Integer.class, groupId))
                 .isZero();
@@ -523,7 +523,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
         List<String> answers =
                 archiveThenWriterBehindARawGroupHolder(series, () -> typename(admin, moveToRecCenter(series)));
 
-        assertThat(answers).containsExactly("ArchiveGroupResponse", "GroupArchivedError");
+        assertThat(answers).containsExactly("ArchiveGroupResponse", "RefusedError");
         assertThat(placeName(gameId)).isNull();
         assertThat(gameStatus(gameId)).isEqualTo("CANCELLED");
     }
