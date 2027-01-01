@@ -227,7 +227,7 @@ class OneMessageForAnEveningIntegrationTest extends AbstractGameRecordingIntegra
     }
 
     private List<String> gameIds() {
-        return jdbcTemplate.queryForList("SELECT id::text FROM game ORDER BY id", String.class);
+        return jdbcTemplate.queryForList("SELECT id::text FROM game ORDER BY game.id", String.class);
     }
 
     private List<String> reasons() {
