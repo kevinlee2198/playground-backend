@@ -58,6 +58,7 @@ class FollowingActivityFeedServiceImpl implements FollowingActivityFeedService {
               g.id IN (SELECT gp.game_id FROM game_athlete gp
                        JOIN person p ON p.id = gp.person_id
                        WHERE gp.plays AND p.user_id = :userId)
+              %s
               OR (%s
                   AND (g.result_recorded_by_id IS NULL OR g.result_recorded_by_id NOT IN (:blockedUserIds)))
             )
@@ -116,9 +117,14 @@ class FollowingActivityFeedServiceImpl implements FollowingActivityFeedService {
         parameters.put("userId", principal.id());
         String acrossBlocks = "";
         if (!blockedUserIds.isEmpty()) {
-            SqlFragment ownerNotInABlock = GameQueryBuilder.ownerNotInABlock(
-                    "", communityAccessLookup.load(principal).memberGroupIds(), blockedUserIds);
-            acrossBlocks = VIEWER_PLAYS_OR_NOT_ACROSS_A_BLOCK.formatted(ownerNotInABlock.sql());
+            Set<Long> groupIds = communityAccessLookup.load(principal).memberGroupIds();
+            String inAGroupOfTheViewer = "";
+            if (!groupIds.isEmpty()) {
+                inAGroupOfTheViewer = "OR g.group_id IN (:viewerGroupIds)";
+                parameters.put("viewerGroupIds", groupIds);
+            }
+            SqlFragment ownerNotInABlock = GameQueryBuilder.ownerNotInABlock("", Set.of(), blockedUserIds);
+            acrossBlocks = VIEWER_PLAYS_OR_NOT_ACROSS_A_BLOCK.formatted(inAGroupOfTheViewer, ownerNotInABlock.sql());
             parameters.putAll(ownerNotInABlock.parameters());
         }
         String sql = FEED_QUERY + "AND " + readable.sql() + "\n" + acrossBlocks;

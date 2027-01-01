@@ -261,6 +261,24 @@ class GroupAndFeedGamesVisibilityIntegrationTest extends AbstractGameRecordingIn
         }
 
         @Test
+        void aGameAddedToAGroup_bySomebodyInABlockWithAMember_isInTheMembersFeed() {
+            Account reader = account("game-reads-reader");
+            followUser(reader.tester(), followed.id());
+            involve(reader, FeedViewer.GROUP_MEMBER);
+            block(owner, reader);
+            String added = loggedGameId(logGameRaw(
+                    owner,
+                    input(
+                            TENNIS_SINGLES,
+                            yesterdayInChicago(),
+                            side(owner, me(), null),
+                            side(owner, player(followed), null),
+                            "groupId: " + groupId)));
+
+            assertThat(feed(reader)).contains(added);
+        }
+
+        @Test
         void aStrangersFeed_isEmpty_andAVisitorHasNone() {
             assertThat(feed(account("game-reads-reader")).isEmpty()).isTrue();
 

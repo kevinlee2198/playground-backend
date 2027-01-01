@@ -833,7 +833,7 @@ This section documents the **exact behavior** for every query and nested field w
 
 **`followingActivityFeed`** — Activity feed
 
-- **Behavior:** **Games of a blocked owner are left out**, and so are games whose result a blocked user entered after they were played, except games the viewer plays in. A block with the owner alone does not leave out a game of a group the viewer is a member of. `game(id)` still opens the ones left out for whoever may read them. Games that only have blocked users as players still appear.
+- **Behavior:** **Games of a blocked owner are left out**, and so are games whose result a blocked user entered after they were played, except games the viewer plays in and games of a group the viewer is a member of. `game(id)` still opens the ones left out for whoever may read them. Games that only have blocked users as players still appear.
 
 **`Season.games`, `Group.games` and the calendar feeds** — The games of one season, league or group
 
@@ -978,7 +978,7 @@ The `id` belongs to this place in this one game and is not an account id. Whoeve
 | `games(...)`                    | **Hidden** — games of a blocked owner left out, unless the viewer plays in them, waits for them, has said they can't come or is a member of their group                                                            |
 | `placeSearch(input)`            | **Hidden** — a venue is not offered by its name when all its games have a blocked owner, with the exceptions of `games(...)`                                                                                        |
 | `Venue.sports`                  | **Hidden** — a sport is not listed when all its games at the venue have a blocked owner, with the exceptions of `games(...)`                                                                                        |
-| `followingActivityFeed`         | **Hidden** — games left out when their owner, or whoever entered the result afterwards, is blocked, unless the viewer plays in them; a blocked owner hides no game of the viewer's groups                           |
+| `followingActivityFeed`         | **Hidden** — games left out when their owner, or whoever entered the result afterwards, is blocked, unless the viewer plays in them or is a member of their group                                                   |
 | `GameSide.athletes`             | **Anonymized** — a blocked athlete stays in the list, last, without a name and an account                                                                                                                          |
 | `Game.media`                    | **Hidden** — blocked users' media excluded                                                                                                                                                                         |
 | Statistics queries (all sports) | **Anonymized** — every row stays, a blocked athlete's without a name and an account; a `userIds` filter finds nothing for them                                                                                     |
