@@ -336,7 +336,7 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
             LeagueTeam team = row.getTeam();
             List<LeagueTeam> asked =
                     teams.get(new PlayerInSeason(row.getLeagueId(), team.getSeasonId(), row.getPersonId()));
-            if (asked != null) {
+            if (asked != null && !asked.contains(team)) {
                 asked.add(team);
             }
         }

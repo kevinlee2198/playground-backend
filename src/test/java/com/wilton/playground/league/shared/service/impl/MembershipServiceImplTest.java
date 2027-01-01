@@ -128,6 +128,8 @@ class MembershipServiceImplTest {
                 mock(SeriesRegulars.class),
                 mock(),
                 teamPlaces,
+                mock(),
+                mock(),
                 eventPublisher,
                 transactionManager);
         when(membershipRepository.save(any(Membership.class))).thenAnswer(inv -> inv.getArgument(0));

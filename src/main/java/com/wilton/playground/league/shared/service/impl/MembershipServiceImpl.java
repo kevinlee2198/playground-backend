@@ -3,9 +3,11 @@ package com.wilton.playground.league.shared.service.impl;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameDepartures;
 import com.wilton.playground.league.casual.service.SeriesRegulars;
 import com.wilton.playground.league.competition.repository.LeagueTeamPlayerRepository;
@@ -23,6 +25,9 @@ import com.wilton.playground.league.shared.repository.MembershipRepository;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.Communities;
+import com.wilton.playground.league.shared.service.CommunityActions;
+import com.wilton.playground.league.shared.service.MemberAction;
+import com.wilton.playground.league.shared.service.MemberQuestion;
 import com.wilton.playground.league.shared.service.MembershipService;
 import com.wilton.playground.user.domain.Person;
 import com.wilton.playground.user.service.PersonService;
@@ -63,6 +68,8 @@ class MembershipServiceImpl implements MembershipService {
     private final SeriesRegulars seriesRegulars;
     private final GameDepartures gameDepartures;
     private final TeamPlaces teamPlaces;
+    private final GameCommands gameCommands;
+    private final CommunityActions communityActions;
     private final ApplicationEventPublisher eventPublisher;
     private final TransactionTemplate transaction;
 
@@ -77,6 +84,8 @@ class MembershipServiceImpl implements MembershipService {
             SeriesRegulars seriesRegulars,
             GameDepartures gameDepartures,
             TeamPlaces teamPlaces,
+            GameCommands gameCommands,
+            CommunityActions communityActions,
             ApplicationEventPublisher eventPublisher,
             PlatformTransactionManager transactionManager) {
         this.membershipRepository = membershipRepository;
@@ -88,6 +97,8 @@ class MembershipServiceImpl implements MembershipService {
         this.seriesRegulars = seriesRegulars;
         this.gameDepartures = gameDepartures;
         this.teamPlaces = teamPlaces;
+        this.gameCommands = gameCommands;
+        this.communityActions = communityActions;
         this.eventPublisher = eventPublisher;
         this.transaction = new TransactionTemplate(transactionManager);
     }
@@ -201,6 +212,90 @@ class MembershipServiceImpl implements MembershipService {
 
     @Override
     @Transactional
+    public Membership claim(Long membershipId, PlaygroundPrincipal principal) {
+        Community community = lockedCommunityOf(membershipId, principal);
+        Optional<Membership> taken = takenName(membershipId);
+        if (taken.isPresent() && principal.id().equals(taken.get().getUserId())) {
+            return taken.get();
+        }
+        Membership membership = activeMembership(membershipId);
+        requireAllowed(membership, PlaygroundResourceAction.CLAIM, principal);
+        Communities.requireNotArchived(community);
+        if (membership.getUserId() != null
+                || !membershipRepository.existsByCommunityIdAndPerson_UserIdAndEndedAtIsNull(
+                        community.getId(), principal.id())) {
+            throw new WrongStateException();
+        }
+        Person typedName = membership.getPerson();
+        Person account = personService.getOwnPersons(List.of(principal.id())).getFirst();
+        Instant now = Instant.now();
+        if (community.getKind() == CommunityKind.LEAGUE) {
+            teamPlaces.passToAccount(community.getId(), typedName, account, now);
+        }
+        gameCommands.sameAccount(typedName, account);
+        personService.giveTypedName(typedName, principal.id());
+        membership.end(now, MembershipEndReason.CLAIMED);
+        Membership saved = membershipRepository.save(membership);
+        forgetOwnRoles(principal.id(), principal);
+        log.debug("User {} took the name of member {}", principal.id(), membershipId);
+        return saved;
+    }
+
+    @Override
+    @Transactional
+    public Membership release(Long membershipId, PlaygroundPrincipal principal) {
+        Community community = lockedCommunityOf(membershipId, principal);
+        Optional<Membership> taken = takenName(membershipId);
+        Membership membership = taken.orElseGet(() -> activeMembership(membershipId));
+        Person typedName = membership.getPerson();
+        permissionContext.assertAllowed(
+                principal,
+                LeaguePermissionContext.membershipResource(
+                        membership, teamPlayerRepository.findTeamIdsByPersonId(typedName.getId())),
+                PlaygroundResourceAction.RELEASE);
+        if (taken.isEmpty()) {
+            if (membership.getUserId() != null) {
+                throw new WrongStateException();
+            }
+            return membership;
+        }
+        Communities.requireNotArchived(community);
+        Long userId = membership.getUserId();
+        personService.takeTypedNameBack(typedName);
+        membership.resume();
+        Membership saved = membershipRepository.save(membership);
+        teamPlaces.returnToTypedName(typedName);
+        gameCommands.personLooksDifferent(typedName);
+        forgetOwnRoles(userId, principal);
+        log.debug("User {} gave back the name of member {}", principal.id(), membershipId);
+        return saved;
+    }
+
+    private Optional<Membership> takenName(Long membershipId) {
+        return membershipRepository.findTakenNames(Set.of(membershipId)).stream()
+                .findFirst();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Membership> findNamesToGiveBack(
+            Collection<Long> communityIds, Collection<Long> userIds, PlaygroundPrincipal principal) {
+        List<Membership> taken =
+                userIds.isEmpty() ? List.of() : membershipRepository.findTakenNames(communityIds, userIds);
+        if (taken.isEmpty()) {
+            return taken;
+        }
+        Map<MemberQuestion, Boolean> can = communityActions.canOnMembers(
+                taken.stream().map(MembershipServiceImpl::toRelease).collect(Collectors.toSet()), principal);
+        return taken.stream().filter(name -> can.get(toRelease(name))).toList();
+    }
+
+    private static MemberQuestion toRelease(Membership takenName) {
+        return new MemberQuestion(takenName.getId(), MemberAction.RELEASE);
+    }
+
+    @Override
+    @Transactional
     public Membership leave(CommunityKind kind, Long communityId, PlaygroundPrincipal principal) {
         Community community = communities.lock(kind, communityId);
         Membership membership = membershipRepository
@@ -281,7 +376,7 @@ class MembershipServiceImpl implements MembershipService {
     public List<Membership> findActive(Collection<Long> communityIds, Collection<Long> personIds) {
         return communityIds.isEmpty() || personIds.isEmpty()
                 ? List.of()
-                : membershipRepository.findByCommunityIdInAndPerson_IdInAndEndedAtIsNull(communityIds, personIds);
+                : membershipRepository.findActiveOfSamePersons(communityIds, personIds);
     }
 
     @Override

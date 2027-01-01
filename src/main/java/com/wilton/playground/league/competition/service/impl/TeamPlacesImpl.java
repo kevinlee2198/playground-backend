@@ -15,6 +15,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
@@ -64,8 +65,7 @@ class TeamPlacesImpl implements TeamPlaces {
     @Transactional(propagation = Propagation.MANDATORY)
     public void leaveLeague(Long leagueId, Person person, Instant endedAt, Long actorUserId) {
         List<LeagueTeamPlayer> places = playerRepository.findActiveInLeague(person.getId(), leagueId);
-        Map<Long, TeamInLeague> teams = leagueSeasons.findTeams(
-                places.stream().map(LeagueTeamPlayer::getTeamId).collect(Collectors.toSet()));
+        Map<Long, TeamInLeague> teams = teamsOf(places);
         for (LeagueTeamPlayer place : places) {
             end(place, endedAt, null, actorUserId);
             if (teams.get(place.getTeamId()).isOpen()) {
@@ -73,6 +73,54 @@ class TeamPlacesImpl implements TeamPlaces {
             }
         }
         gameCommands.leftLeague(leagueId, person);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void passToAccount(Long leagueId, Person typedName, Person account, Instant now) {
+        List<LeagueTeamPlayer> places = playerRepository.findActiveInLeague(typedName.getId(), leagueId);
+        Map<Long, TeamInLeague> teams = teamsOf(places);
+        List<LeagueTeamPlayer> openPlaces = places.stream()
+                .filter(place -> teams.get(place.getTeamId()).isOpen())
+                .toList();
+        Map<Long, Set<Long>> ownTeamIdsBySeason = openPlaces.stream()
+                .map(place -> teams.get(place.getTeamId()).team().getSeasonId())
+                .distinct()
+                .collect(Collectors.toMap(Function.identity(), seasonId -> teamIdsOf(account, seasonId)));
+        for (LeagueTeamPlayer place : openPlaces) {
+            Long teamId = place.getTeamId();
+            place.end(now, MembershipEndReason.CLAIMED);
+            playerRepository.save(place);
+            Set<Long> ownTeamIds =
+                    ownTeamIdsBySeason.get(teams.get(teamId).team().getSeasonId());
+            if (ownTeamIds.isEmpty()) {
+                LeagueTeamPlayer own = new LeagueTeamPlayer(teamId, account, now);
+                own.setNumber(place.getNumber());
+                playerRepository.save(own);
+            } else if (!ownTeamIds.contains(teamId)) {
+                gameCommands.left(teamId, typedName, ownTeamIds);
+            }
+        }
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void returnToTypedName(Person typedName) {
+        List<LeagueTeamPlayer> places =
+                playerRepository.findByPerson_IdAndEndReason(typedName.getId(), MembershipEndReason.CLAIMED);
+        Map<Long, TeamInLeague> teams = teamsOf(places);
+        for (LeagueTeamPlayer place : places) {
+            if (teams.get(place.getTeamId()).isOpen()) {
+                place.resume();
+                playerRepository.save(place);
+                gameCommands.joined(place.getTeamId(), typedName);
+            }
+        }
+    }
+
+    private Map<Long, TeamInLeague> teamsOf(List<LeagueTeamPlayer> places) {
+        return leagueSeasons.findTeams(
+                places.stream().map(LeagueTeamPlayer::getTeamId).collect(Collectors.toSet()));
     }
 
     private Set<Long> teamIdsOf(Person person, Long seasonId) {

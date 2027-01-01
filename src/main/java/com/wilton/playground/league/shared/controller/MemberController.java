@@ -12,11 +12,13 @@ import com.wilton.playground.league.competition.service.LeagueTeamService;
 import com.wilton.playground.league.competition.service.dto.PlayerInSeason;
 import com.wilton.playground.league.shared.controller.dto.AddMemberResponseGraphQLDto;
 import com.wilton.playground.league.shared.controller.dto.ChangeMemberRoleResponseGraphQLDto;
+import com.wilton.playground.league.shared.controller.dto.ClaimMemberResponseGraphQLDto;
 import com.wilton.playground.league.shared.controller.dto.CommunityGraphQLDto;
 import com.wilton.playground.league.shared.controller.dto.CommunityRefInputGraphQLDto;
 import com.wilton.playground.league.shared.controller.dto.LeaveCommunityResponseGraphQLDto;
 import com.wilton.playground.league.shared.controller.dto.MemberFilterInputGraphQLDto;
 import com.wilton.playground.league.shared.controller.dto.MemberGraphQLDto;
+import com.wilton.playground.league.shared.controller.dto.ReleaseMemberResponseGraphQLDto;
 import com.wilton.playground.league.shared.controller.dto.RemoveMemberResponseGraphQLDto;
 import com.wilton.playground.league.shared.controller.dto.RenameMemberResponseGraphQLDto;
 import com.wilton.playground.league.shared.domain.Membership;
@@ -24,10 +26,12 @@ import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.service.MembershipService;
 import com.wilton.playground.league.shared.service.MembershipService.MemberFilter;
 import com.wilton.playground.user.controller.dto.PersonGraphQLDto;
+import com.wilton.playground.user.service.PersonDisplay;
 import graphql.schema.DataFetchingEnvironment;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
@@ -121,6 +125,36 @@ class MemberController {
                 members, MemberGraphQLDto::userId, MemberGraphQLDto::typedName, principal, blockedUserContext);
     }
 
+    @SchemaMapping(typeName = "Member", field = "typedName")
+    public String typedName(
+            MemberGraphQLDto member, @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        boolean hidden = member.userId() != null && PersonDisplay.hides(member.userId(), blockedUserContext);
+        return hidden ? null : member.typedName();
+    }
+
+    @BatchMapping(typeName = "Member", field = "takenNames")
+    public Map<MemberGraphQLDto, List<MemberGraphQLDto>> takenNames(
+            List<MemberGraphQLDto> members, @ContextValue(required = false) PlaygroundPrincipal principal) {
+        List<Membership> names = membershipService.findNamesToGiveBack(
+                members.stream().map(MemberGraphQLDto::communityId).collect(Collectors.toSet()),
+                members.stream()
+                        .map(MemberGraphQLDto::userId)
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toSet()),
+                principal);
+        Map<MemberGraphQLDto, List<MemberGraphQLDto>> result = new HashMap<>();
+        for (MemberGraphQLDto member : members) {
+            result.put(
+                    member,
+                    names.stream()
+                            .filter(name -> name.getCommunityId().equals(member.communityId())
+                                    && name.getUserId().equals(member.userId()))
+                            .map(MemberGraphQLDto::of)
+                            .toList());
+        }
+        return result;
+    }
+
     @SchemaMapping(typeName = "Member", field = "teams")
     public CompletableFuture<List<LeagueTeamGraphQLDto>> teams(
             MemberGraphQLDto member, @Argument Long seasonId, DataFetchingEnvironment environment) {
@@ -178,6 +212,18 @@ class MemberController {
     public Object removeMember(@Argument Long memberId, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         return new RemoveMemberResponseGraphQLDto(
                 membershipService.remove(memberId, principal).getId());
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public Object claimMember(@Argument Long memberId, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        return new ClaimMemberResponseGraphQLDto(MemberGraphQLDto.of(membershipService.claim(memberId, principal)));
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public Object releaseMember(@Argument Long memberId, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        return new ReleaseMemberResponseGraphQLDto(MemberGraphQLDto.of(membershipService.release(memberId, principal)));
     }
 
     @PreAuthorize("isAuthenticated()")

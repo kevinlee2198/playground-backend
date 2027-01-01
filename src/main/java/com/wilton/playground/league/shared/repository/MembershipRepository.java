@@ -17,6 +17,9 @@ import org.springframework.data.repository.query.Param;
 
 public interface MembershipRepository extends JpaRepository<Membership, Long>, JpaSpecificationExecutor<Membership> {
 
+    String TAKEN_NAME = "m.endReason = com.wilton.playground.league.shared.domain.MembershipEndReason.CLAIMED"
+            + " and p.userId is not null and p.name is not null";
+
     @EntityGraph(attributePaths = "person")
     Optional<Membership> findByCommunityIdAndPerson_UserIdAndEndedAtIsNull(Long communityId, Long userId);
 
@@ -37,6 +40,13 @@ public interface MembershipRepository extends JpaRepository<Membership, Long>, J
     List<Membership> findByCommunityIdInAndPerson_IdInAndEndedAtIsNull(
             Collection<Long> communityIds, Collection<Long> personIds);
 
+    @Query("""
+            select distinct m from Membership m join fetch m.person p, Person given
+            where m.communityId in :communityIds and m.endedAt is null
+              and given.id in :personIds and (p.id = given.id or p.userId = given.userId)""")
+    List<Membership> findActiveOfSamePersons(
+            @Param("communityIds") Collection<Long> communityIds, @Param("personIds") Collection<Long> personIds);
+
     @EntityGraph(attributePaths = "person")
     Optional<Membership> findByCommunityIdAndRequestId(Long communityId, UUID requestId);
 
@@ -45,6 +55,14 @@ public interface MembershipRepository extends JpaRepository<Membership, Long>, J
 
     @EntityGraph(attributePaths = "person")
     List<Membership> findByIdInAndEndedAtIsNull(Collection<Long> ids);
+
+    @Query("select m from Membership m join fetch m.person p where m.id in :ids and " + TAKEN_NAME)
+    List<Membership> findTakenNames(@Param("ids") Collection<Long> ids);
+
+    @Query("select m from Membership m join fetch m.person p"
+            + " where m.communityId in :communityIds and p.userId in :userIds and " + TAKEN_NAME + " order by m.id")
+    List<Membership> findTakenNames(
+            @Param("communityIds") Collection<Long> communityIds, @Param("userIds") Collection<Long> userIds);
 
     boolean existsByCommunityIdAndPerson_UserIdAndEndedAtIsNull(Long communityId, Long userId);
 

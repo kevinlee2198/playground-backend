@@ -116,26 +116,50 @@ class CommunityRulesTest {
                     .containsExactly(PlaygroundResourceAction.REMOVE);
             assertThat(CommunityRules.MEMBER_RULES.get(MemberAction.CHANGE_ROLE).policyActions())
                     .containsExactly(PlaygroundResourceAction.CHANGE_ROLE);
+            assertThat(CommunityRules.MEMBER_RULES.get(MemberAction.CLAIM).policyActions())
+                    .containsExactly(PlaygroundResourceAction.CLAIM);
+            assertThat(CommunityRules.MEMBER_RULES.get(MemberAction.RELEASE).policyActions())
+                    .containsExactly(PlaygroundResourceAction.RELEASE);
         }
 
         @Test
         void aNewName_isForATypedNameThatIsNotInAnArchivedOne() {
-            assertThat(possible(MemberAction.UPDATE, new MemberState(CommunityKind.LEAGUE, false, false, false)))
+            assertThat(possible(MemberAction.UPDATE, member(CommunityKind.LEAGUE, false, false, false)))
                     .isTrue();
-            assertThat(possible(MemberAction.UPDATE, new MemberState(CommunityKind.LEAGUE, true, false, false)))
+            assertThat(possible(MemberAction.UPDATE, member(CommunityKind.LEAGUE, true, false, false)))
                     .isFalse();
-            assertThat(possible(MemberAction.UPDATE, new MemberState(CommunityKind.LEAGUE, false, true, false)))
+            assertThat(possible(MemberAction.UPDATE, member(CommunityKind.LEAGUE, false, true, false)))
+                    .isFalse();
+        }
+
+        @Test
+        void takingAName_isForATypedNameThatCanBeTheViewer_andNotInAnArchivedOne() {
+            assertThat(possible(MemberAction.CLAIM, new MemberState(CommunityKind.GROUP, false, false, false, true)))
+                    .isTrue();
+            assertThat(possible(MemberAction.CLAIM, new MemberState(CommunityKind.GROUP, false, false, false, false)))
+                    .isFalse();
+            assertThat(possible(MemberAction.CLAIM, new MemberState(CommunityKind.GROUP, false, true, false, true)))
+                    .isFalse();
+            assertThat(possible(MemberAction.CLAIM, new MemberState(CommunityKind.GROUP, true, false, false, true)))
+                    .isFalse();
+        }
+
+        @Test
+        void givingANameBack_isNotInAnArchivedOne() {
+            assertThat(possible(MemberAction.RELEASE, member(CommunityKind.LEAGUE, false, true, false)))
+                    .isTrue();
+            assertThat(possible(MemberAction.RELEASE, member(CommunityKind.LEAGUE, true, true, false)))
                     .isFalse();
         }
 
         @ParameterizedTest
         @EnumSource(CommunityKind.class)
         void removing_isForAnybodyButTheOnlyAdministrator_alsoWhenArchived(CommunityKind kind) {
-            assertThat(possible(MemberAction.REMOVE, new MemberState(kind, false, true, false)))
+            assertThat(possible(MemberAction.REMOVE, member(kind, false, true, false)))
                     .isTrue();
-            assertThat(possible(MemberAction.REMOVE, new MemberState(kind, true, false, false)))
+            assertThat(possible(MemberAction.REMOVE, member(kind, true, false, false)))
                     .isTrue();
-            assertThat(possible(MemberAction.REMOVE, new MemberState(kind, false, true, true)))
+            assertThat(possible(MemberAction.REMOVE, member(kind, false, true, true)))
                     .isFalse();
         }
 
@@ -144,19 +168,23 @@ class CommunityRulesTest {
                 value = CommunityKind.class,
                 names = {"LEAGUE", "GROUP"})
         void changingARole_needsAnAccount_andAnotherAdministrator(CommunityKind kind) {
-            assertThat(possible(MemberAction.CHANGE_ROLE, new MemberState(kind, false, true, false)))
+            assertThat(possible(MemberAction.CHANGE_ROLE, member(kind, false, true, false)))
                     .isTrue();
-            assertThat(possible(MemberAction.CHANGE_ROLE, new MemberState(kind, false, false, false)))
+            assertThat(possible(MemberAction.CHANGE_ROLE, member(kind, false, false, false)))
                     .isFalse();
-            assertThat(possible(MemberAction.CHANGE_ROLE, new MemberState(kind, false, true, true)))
+            assertThat(possible(MemberAction.CHANGE_ROLE, member(kind, false, true, true)))
                     .isFalse();
         }
 
         @Test
         void inAnOrganization_thereIsNoOtherRole() {
-            assertThat(possible(
-                            MemberAction.CHANGE_ROLE, new MemberState(CommunityKind.ORGANIZATION, false, true, false)))
+            assertThat(possible(MemberAction.CHANGE_ROLE, member(CommunityKind.ORGANIZATION, false, true, false)))
                     .isFalse();
+        }
+
+        private static MemberState member(
+                CommunityKind kind, boolean inAnArchived, boolean hasAccount, boolean theOnlyAdmin) {
+            return new MemberState(kind, inAnArchived, hasAccount, theOnlyAdmin, false);
         }
 
         private static boolean possible(MemberAction action, MemberState state) {

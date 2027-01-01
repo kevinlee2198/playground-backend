@@ -80,6 +80,10 @@ public class Membership extends AbstractAuditingEntity<Long> {
         this.endReason = endReason;
     }
 
+    public void resume() {
+        end(null, null);
+    }
+
     public Long getId() {
         return id;
     }

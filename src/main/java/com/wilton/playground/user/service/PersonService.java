@@ -21,6 +21,12 @@ public interface PersonService {
 
     void rename(Person person, String name);
 
+    /** Everything under this typed name belongs to the account from now on. The name itself stays as it was typed. */
+    void giveTypedName(Person typedName, Long userId);
+
+    /** The typed name belongs to nobody again. */
+    void takeTypedNameBack(Person typedName);
+
     /**
      * The guests among these ids that this account typed in for a game. Until the caller's transaction ends, none of
      * them is given to an account, so that {@link Person#getUserId} stays true.

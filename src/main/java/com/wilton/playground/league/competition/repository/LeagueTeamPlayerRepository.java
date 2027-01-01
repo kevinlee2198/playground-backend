@@ -1,6 +1,7 @@
 package com.wilton.playground.league.competition.repository;
 
 import com.wilton.playground.league.competition.domain.LeagueTeamPlayer;
+import com.wilton.playground.league.shared.domain.MembershipEndReason;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -47,10 +48,13 @@ public interface LeagueTeamPlayerRepository extends JpaRepository<LeagueTeamPlay
             @Param("seasonId") Long seasonId, @Param("personId") Long personId, @Param("userId") Long userId);
 
     @Query("""
-            select p from LeagueTeamPlayer p, LeagueTeam t, Season s
-            where p.person.id = :personId and p.endedAt is null
-              and t.id = p.teamId and s.id = t.seasonId and s.leagueId = :leagueId""")
+            select p from LeagueTeamPlayer p, LeagueTeam t, Season s, Person given
+            where p.endedAt is null and t.id = p.teamId and s.id = t.seasonId and s.leagueId = :leagueId
+              and given.id = :personId and (p.person.id = given.id or p.person.userId = given.userId)
+            order by p.id""")
     List<LeagueTeamPlayer> findActiveInLeague(@Param("personId") Long personId, @Param("leagueId") Long leagueId);
+
+    List<LeagueTeamPlayer> findByPerson_IdAndEndReason(Long personId, MembershipEndReason endReason);
 
     @Query("""
             select distinct s.leagueId from LeagueTeamPlayer p, LeagueTeam t, Season s, Person given
@@ -84,7 +88,9 @@ public interface LeagueTeamPlayerRepository extends JpaRepository<LeagueTeamPlay
 
     @Query("""
             select p.teamId from LeagueTeamPlayer p join LeagueTeam t on t.id = p.teamId
-            where p.person.id = :personId and p.endedAt is null and t.archivedAt is null""")
+            where p.person.id = :personId and t.archivedAt is null
+              and (p.endedAt is null
+                or p.endReason = com.wilton.playground.league.shared.domain.MembershipEndReason.CLAIMED)""")
     Set<Long> findTeamIdsByPersonId(@Param("personId") Long personId);
 
     @Query("select p.teamId from LeagueTeamPlayer p"
@@ -92,9 +98,10 @@ public interface LeagueTeamPlayerRepository extends JpaRepository<LeagueTeamPlay
     Set<Long> findTeamIdsWherePlayer(@Param("teamIds") Collection<Long> teamIds, @Param("userId") Long userId);
 
     @Query("""
-            select s.leagueId as leagueId, p.person.id as personId, t as team
-            from LeagueTeamPlayer p, LeagueTeam t, Season s
-            where p.person.id in :personIds
+            select s.leagueId as leagueId, given.id as personId, t as team
+            from LeagueTeamPlayer p, LeagueTeam t, Season s, Person given
+            where given.id in :personIds
+              and (p.person.id = given.id or p.person.userId = given.userId)
               and s.id in :seasonIds
               and p.teamId = t.id
               and t.seasonId = s.id
@@ -111,7 +118,8 @@ public interface LeagueTeamPlayerRepository extends JpaRepository<LeagueTeamPlay
             where p.person.id in :personIds
               and p.teamId = t.id
               and t.seasonId = s.id
-              and p.endedAt is null
+              and (p.endedAt is null
+                or p.endReason = com.wilton.playground.league.shared.domain.MembershipEndReason.CLAIMED)
               and t.archivedAt is null
             """)
     List<TeamOfPlayerRow> findTeamsOfPlayers(@Param("personIds") Collection<Long> personIds);

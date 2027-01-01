@@ -274,14 +274,15 @@ class LeagueTeamPlayerController {
         Map<PersonInLeague, MemberGraphQLDto> memberByPerson = new HashMap<>();
         for (Membership member : members) {
             memberByPerson.put(
-                    new PersonInLeague(member.getPerson().getId(), member.getCommunityId()),
+                    PersonInLeague.of(member.getUserId(), member.getPerson().getId(), member.getCommunityId()),
                     MemberGraphQLDto.of(member));
         }
         Map<LeagueTeamPlayerGraphQLDto, MemberGraphQLDto> result = new HashMap<>();
         for (LeagueTeamPlayerGraphQLDto player : players) {
             result.put(
                     player,
-                    memberByPerson.get(new PersonInLeague(player.personId(), leagueByTeam.get(player.teamId()))));
+                    memberByPerson.get(
+                            PersonInLeague.of(player.userId(), player.personId(), leagueByTeam.get(player.teamId()))));
         }
         return result;
     }
@@ -302,5 +303,10 @@ class LeagueTeamPlayerController {
         return teams.stream().map(LeagueTeamGraphQLDto::getId).collect(Collectors.toSet());
     }
 
-    private record PersonInLeague(Long personId, Long leagueId) {}
+    private record PersonInLeague(Long userId, Long typedNameId, Long leagueId) {
+
+        private static PersonInLeague of(Long userId, Long personId, Long leagueId) {
+            return new PersonInLeague(userId, userId == null ? personId : null, leagueId);
+        }
+    }
 }

@@ -90,6 +90,14 @@ public interface GameAthleteRepository extends JpaRepository<GameAthlete, Long> 
     @EntityGraph(attributePaths = "person")
     List<GameAthlete> findByGame_IdAndIdIn(Long gameId, Collection<Long> ids);
 
+    @Query("""
+            select p from GameAthlete p join fetch p.game
+            where p.person.id in :personIds and exists (
+                select 1 from GameAthlete other
+                where other.game = p.game and other.person.id <> p.person.id and other.person.userId = :userId)""")
+    List<GameAthlete> findInGamesWithAnotherRowOf(
+            @Param("userId") Long userId, @Param("personIds") Collection<Long> personIds);
+
     long countBySide_IdAndPlaysTrue(Long sideId);
 
     long countByGame_IdAndPlaysTrue(Long gameId);

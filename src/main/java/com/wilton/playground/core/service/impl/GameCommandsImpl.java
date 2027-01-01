@@ -135,6 +135,12 @@ class GameCommandsImpl implements GameCommands {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
+    public void personLooksDifferent(Person person) {
+        gameRepository.findIdsByPersonId(person.getId()).forEach(gameEventPublisher::pushGameChanged);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
     public void teamLooksDifferent(Long leagueTeamId) {
         gameSideRepository.findGameIdsByLeagueTeamId(leagueTeamId).forEach(gameEventPublisher::pushGameChanged);
     }

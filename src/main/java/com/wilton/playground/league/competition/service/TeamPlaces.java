@@ -11,5 +11,14 @@ public interface TeamPlaces {
 
     void leaveLeague(Long leagueId, Person person, Instant endedAt, Long actorUserId);
 
+    /**
+     * The places of a typed name on the teams of this league that are open become the account's, in the seasons where
+     * the account is on no team yet. In the others the name's place only ends, and its games ahead go with it.
+     */
+    void passToAccount(Long leagueId, Person typedName, Person account, Instant now);
+
+    /** Takes back {@link #passToAccount} for the name, on the teams that are open. The account stays where it is. */
+    void returnToTypedName(Person typedName);
+
     void endCaptaincy(LeagueTeamPlayer captain, Long actorUserId);
 }
