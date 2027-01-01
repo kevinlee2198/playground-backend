@@ -120,7 +120,7 @@ class GameSeriesIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 jdbcTemplate,
                 "series inserts",
                 () -> jdbcTemplate.execute("lock table game_series in share row exclusive mode"))) {
-            answers = gate.runInQueueOrder(press, press);
+            answers = gate.runBothAtOnceInAnyOrder(press, press);
         }
 
         assertThat(answers.getFirst()).isEqualTo(answers.getLast());

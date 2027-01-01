@@ -15,6 +15,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import org.awaitility.Awaitility;
 import org.awaitility.core.ConditionTimeoutException;
@@ -29,13 +30,13 @@ final class GameRowLockGate implements AutoCloseable {
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(8);
 
     /**
-     * Counts the sessions in the transitive blocking chain behind the holder. A second queued writer is
+     * The sessions in the transitive blocking chain behind a session. A second queued writer is
      * blocked by the first writer's tuple lock, not by the holder, so direct blockers alone undercount.
      */
-    private static final String BLOCKED_BEHIND_HOLDER_SQL = "with recursive chain(pid) as ("
+    private static final String WAITERS_BEHIND_SQL = "with recursive chain(pid) as ("
             + " select ? union"
             + " select a.pid from pg_stat_activity a join chain c on c.pid = any(pg_blocking_pids(a.pid)))"
-            + " select count(*) - 1 from chain";
+            + " select pid from chain where pid <> ?";
 
     private static final String LOCK_WAITS_BEHIND_HOLDER_SQL = "with recursive chain(pid) as ("
             + " select ? union"
@@ -169,8 +170,11 @@ final class GameRowLockGate implements AutoCloseable {
         Awaitility.await()
                 .atMost(TIMEOUT)
                 .pollInterval(Duration.ofMillis(20))
-                .until(() -> enough.getAsBoolean()
-                        || jdbcTemplate.queryForObject(BLOCKED_BEHIND_HOLDER_SQL, Long.class, holderPid) >= n);
+                .until(() -> enough.getAsBoolean() || waitersBehind(holderPid).size() >= n);
+    }
+
+    private List<Integer> waitersBehind(Integer pid) {
+        return jdbcTemplate.queryForList(WAITERS_BEHIND_SQL, Integer.class, pid, pid);
     }
 
     void awaitWaiterOn(String sqlFragment) {
@@ -209,15 +213,36 @@ final class GameRowLockGate implements AutoCloseable {
     }
 
     List<String> runInQueueOrder(Callable<String> first, Callable<String> second) throws Exception {
-        return runBehindTheHolder(first, second, false);
+        return runBehindTheHolder(first, second, (firstPid, queued) -> {
+            awaitWaitersOr(2, queued::isDone);
+            requireWaiterBehind(firstPid);
+        });
     }
 
     List<String> runSecondWhileFirstWaits(Callable<String> first, Callable<String> second) throws Exception {
-        return runBehindTheHolder(first, second, true);
+        return runBehindTheHolder(first, second, (firstPid, queued) -> {
+            awaitWaitersOr(2, queued::isDone);
+            if (!queued.isDone()) {
+                requireWaiterBehind(firstPid);
+            }
+        });
+    }
+
+    List<String> runBothAtOnceInAnyOrder(Callable<String> one, Callable<String> other) throws Exception {
+        return runBehindTheHolder(one, other, (_, _) -> awaitWaiters(2));
+    }
+
+    private void requireWaiterBehind(Integer firstPid) {
+        if (waitersBehind(firstPid).isEmpty()) {
+            throw new AssertionError(label + ": the second request does not wait behind the first, so either can have"
+                    + " its turn first. Hold the row where the product decides between the two, or use"
+                    + " runBothAtOnceInAnyOrder if the test accepts either order.");
+        }
     }
 
     private List<String> runBehindTheHolder(
-            Callable<String> first, Callable<String> second, boolean secondMayFinishBeforeRelease) throws Exception {
+            Callable<String> first, Callable<String> second, BiConsumer<Integer, Future<String>> awaitSecond)
+            throws Exception {
         try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
             Future<String> firstResult;
             Future<String> secondResult;
@@ -226,9 +251,9 @@ final class GameRowLockGate implements AutoCloseable {
                 hold();
                 firstResult = pool.submit(first);
                 awaitWaiters(1);
+                Integer firstPid = waitersBehind(holderPid).getFirst();
                 secondResult = pool.submit(second);
-                Future<String> queued = secondResult;
-                awaitWaitersOr(2, () -> secondMayFinishBeforeRelease && queued.isDone());
+                awaitSecond.accept(firstPid, secondResult);
             } finally {
                 release();
             }

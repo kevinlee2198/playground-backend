@@ -280,8 +280,11 @@ class AsksAndRemindsIntegrationTest extends AbstractSeriesIntegrationTest {
             String gameId = gameNextWeek("places: 4");
             Instant line = startOf(gameId).minus(THREE_DAYS);
 
-            assertThat(whileTheGameIsBusy(gameId, () -> remindAt(gameId, line), () -> remindAt(gameId, line)))
-                    .containsExactlyInAnyOrder("true", "false");
+            try (GameRowLockGate gate =
+                    new GameRowLockGate(transactionManager, gameRepository, jdbcTemplate, Long.valueOf(gameId))) {
+                assertThat(gate.runBothAtOnceInAnyOrder(() -> remindAt(gameId, line), () -> remindAt(gameId, line)))
+                        .containsExactlyInAnyOrder("true", "false");
+            }
 
             assertThat(asked()).containsExactlyElementsOf(ids(admin, ann, ben, cat));
         }
