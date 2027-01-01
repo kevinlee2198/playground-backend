@@ -130,7 +130,8 @@ input ReplacedGameSeriesInput {
   seriesId: ID!
   """
   Its last day, a date in its own time zone, as in endGameSeries. The new series starts on its own firstDay: with this
-  day plus one, no day is without a series and none has two.
+  day plus one, no day is without a series and none has two. For a series every second week, the week of firstDay also
+  says which weeks count: when the day after this one is in a week between, the Monday after it keeps the old weeks.
   """
   lastDay: Date!
 }
