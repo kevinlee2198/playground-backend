@@ -95,7 +95,7 @@ class GameIssueReportServiceImpl implements GameIssueReportService {
                 .map(GameSide::getLeagueTeamId)
                 .filter(captained::contains)
                 .findFirst()
-                .orElse(null);
+                .orElseThrow();
     }
 
     private static UUID eventIdOf(ReportGameIssueRequest request, PlaygroundPrincipal principal) {
