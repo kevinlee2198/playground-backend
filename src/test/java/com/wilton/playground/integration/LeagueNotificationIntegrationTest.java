@@ -39,7 +39,7 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
                 ... on GameResultReportedNotification { game { id } reporter { id } }
                 ... on GameResultConfirmedNotification { game { id } confirmedBy { id } }
                 ... on GameResultDisputedNotification { game { id } note }
-                ... on GameResultReopenedNotification { game { id } reason }
+                ... on GameResultReopenedNotification { game { id } reason reopenedBy { name user { id } } }
               } } }
             }
             """;
@@ -300,9 +300,31 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
         MemberTestFixtures.does(s.admin(), LeagueTestFixtures.reopen(s.gameId()));
         Map<String, Object> reopened = awaitPush(captainPushes, "GameResultReopenedNotification");
         assertThat(reopened.get("reason")).isEqualTo("Wrong score");
-        assertThat(id(reopened, "reopenedBy")).isEqualTo(String.valueOf(s.adminId()));
+        assertThat(reopened.get("reopenedBy"))
+                .extracting("user")
+                .isEqualTo(Map.of("id", s.adminId().toString()));
         assertThat(awaitPush(reporterPushes, "GameResultReopenedNotification").get("reason"))
                 .isEqualTo("Wrong score");
+    }
+
+    @Test
+    void aCaptainInABlockWithTheAdmin_isToldWhyAResultWasReopened_withoutNameAndAccount() {
+        DisputeScenario s = disputeScenario("n-blk-reopen");
+        blockUser(s.rick(), s.adminId());
+        blockUser(s.admin(), s.mortyId());
+        MemberTestFixtures.does(
+                s.admin(),
+                LeagueTestFixtures.forfeit(
+                        s.gameId(), rosters.sidesOf(s.gameId()).getFirst()));
+
+        MemberTestFixtures.does(s.admin(), LeagueTestFixtures.reopen(s.gameId()));
+        awaitNoIncompletePublications();
+
+        assertThat(List.of(s.rick(), s.morty())).allSatisfy(captain -> {
+            Map<String, Object> reopened = single(notifications(captain), "GameResultReopenedNotification");
+            assertThat(reopened.get("reason")).isEqualTo("Wrong score");
+            assertThat(reopened.get("reopenedBy")).extracting("name", "user").containsExactly(null, null);
+        });
     }
 
     @Test
@@ -648,7 +670,7 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
                         subscription { notificationEvents { notification {
                           __typename
                           ... on GameResultDisputedNotification { note disputedBy { id } }
-                          ... on GameResultReopenedNotification { reason reopenedBy { id } }
+                          ... on GameResultReopenedNotification { reason reopenedBy { user { id } } }
                         } } }
                         """)
                 .executeSubscription()
