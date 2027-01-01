@@ -18,7 +18,7 @@ public interface GameResultReads {
 
     Map<Long, WaitingScore> waitingScores(Collection<Long> gameIds, PlaygroundPrincipal viewer);
 
-    Map<Long, ScoreStep> nextSteps(Collection<Long> gameIds, PlaygroundPrincipal viewer);
+    Map<Long, ScoreStep> scoreSteps(Collection<Long> gameIds, PlaygroundPrincipal viewer);
 
     Window<ShownGameChange> changes(
             Long gameId, Scrollable scrollable, PlaygroundPrincipal viewer, BlockedUserContext viewersBlocks);

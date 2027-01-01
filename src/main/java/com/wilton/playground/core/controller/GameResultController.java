@@ -191,7 +191,7 @@ class GameResultController {
     @BatchMapping(typeName = "Game", field = "viewerScoreStep")
     public Map<GameGraphQLDto, ScoreStep> viewerScoreStep(
             List<GameGraphQLDto> games, @ContextValue(required = false) PlaygroundPrincipal principal) {
-        Map<Long, ScoreStep> steps = gameResultReads.nextSteps(
+        Map<Long, ScoreStep> steps = gameResultReads.scoreSteps(
                 games.stream().map(GameGraphQLDto::getId).collect(Collectors.toSet()), principal);
         Map<GameGraphQLDto, ScoreStep> out = new HashMap<>();
         games.forEach(game -> out.put(game, steps.get(game.getId())));

@@ -152,7 +152,7 @@ class GameResultReadsImpl implements GameResultReads {
 
     @Override
     @Transactional(readOnly = true)
-    public Map<Long, ScoreStep> nextSteps(Collection<Long> gameIds, PlaygroundPrincipal viewer) {
+    public Map<Long, ScoreStep> scoreSteps(Collection<Long> gameIds, PlaygroundPrincipal viewer) {
         if (viewer == null || gameIds.isEmpty()) {
             return Map.of();
         }

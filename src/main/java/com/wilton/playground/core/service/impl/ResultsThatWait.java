@@ -23,7 +23,7 @@ final class ResultsThatWait {
 
     private static final String LATELY = GameQueryBuilder.PLAYED_AT + " >= :resultsSince";
 
-    private static final String PLAYED_LATELY = "SELECT g.id FROM game g WHERE " + LATELY;
+    private static final String GAMES_PLAYED_LATELY = "SELECT g.id FROM game g WHERE " + LATELY;
 
     private static final String BEGUN = "g.game_status <> 'CANCELLED' AND NOT (" + ComingGames.SQL + ")";
 
@@ -52,9 +52,10 @@ final class ResultsThatWait {
 
     private ResultsThatWait() {}
 
-    static SqlFragment forTheViewer(SqlFragment runByThem, CommunityAccess runs, Set<Long> teamIds, Instant now) {
+    static SqlFragment forTheViewer(
+            SqlFragment runByThem, CommunityAccess access, Set<Long> playsForTeamIds, Instant now) {
         SqlFragment step = stepOfTheViewer(runByThem, now);
-        SqlFragment theirs = gamesOf(runs, teamIds);
+        SqlFragment theirs = gamesTheyRunOrHaveATeamIn(access, playsForTeamIds);
         Map<String, Object> parameters = new HashMap<>(step.parameters());
         parameters.putAll(theirs.parameters());
         parameters.put("resultsSince", now.minus(REMINDED_FOR));
@@ -79,22 +80,22 @@ final class ResultsThatWait {
     }
 
     // Changes no answer: without it PostgreSQL asks the rest of every game of the last two weeks, whoever plays in it.
-    private static SqlFragment gamesOf(CommunityAccess runs, Set<Long> teamIds) {
+    private static SqlFragment gamesTheyRunOrHaveATeamIn(CommunityAccess access, Set<Long> playsForTeamIds) {
         Map<String, Object> parameters = new HashMap<>();
         List<String> games = new ArrayList<>();
         games.add("SELECT gm.game_id FROM game_member gm WHERE gm.user_id = :viewerUserId");
-        if (!teamIds.isEmpty()) {
+        if (!playsForTeamIds.isEmpty()) {
             games.add("SELECT s.game_id FROM game_side s WHERE s.league_team_id IN (:viewerTeamIds)");
-            parameters.put("viewerTeamIds", teamIds);
+            parameters.put("viewerTeamIds", playsForTeamIds);
         }
-        if (!runs.adminLeagueIds().isEmpty()) {
-            games.add(PLAYED_LATELY + " AND g.season_id IN"
+        if (!access.adminLeagueIds().isEmpty()) {
+            games.add(GAMES_PLAYED_LATELY + " AND g.season_id IN"
                     + " (SELECT s.id FROM season s WHERE s.league_id IN (:leagueIdsTheViewerRuns))");
-            parameters.put("leagueIdsTheViewerRuns", runs.adminLeagueIds());
+            parameters.put("leagueIdsTheViewerRuns", access.adminLeagueIds());
         }
-        if (!runs.adminGroupIds().isEmpty()) {
-            games.add(PLAYED_LATELY + " AND g.group_id IN (:groupIdsTheViewerRuns)");
-            parameters.put("groupIdsTheViewerRuns", runs.adminGroupIds());
+        if (!access.adminGroupIds().isEmpty()) {
+            games.add(GAMES_PLAYED_LATELY + " AND g.group_id IN (:groupIdsTheViewerRuns)");
+            parameters.put("groupIdsTheViewerRuns", access.adminGroupIds());
         }
         return new SqlFragment(String.join(" UNION ALL ", games), parameters);
     }
