@@ -52,6 +52,7 @@ class LeagueTeamPlayerRepositoryTest extends AbstractDataJpaTest {
         place(archived, CAPTAIN, true, false);
         jdbc.update("update league_team set archived_at = now() where id = ?", archived);
 
+        assertThat(playerRepository.findUserIdsOfCaptains(List.of(archived))).isEmpty();
         assertThat(playerRepository.findTeamIdsWhereCaptain(CAPTAIN)).containsExactly(captained);
         assertThat(playerRepository.findTeamIdsWherePlayer(CAPTAIN)).containsExactlyInAnyOrder(captained, playedFor);
         assertThat(playerRepository.findTeamIdsWherePlayer(List.of(playedFor, left), CAPTAIN))
