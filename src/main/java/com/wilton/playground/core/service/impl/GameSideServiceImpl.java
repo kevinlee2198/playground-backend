@@ -126,7 +126,7 @@ class GameSideServiceImpl implements GameSideService {
         GameQuestion joining = sideId == null
                 ? GameQuestion.ofGame(game.getId(), GameAction.JOIN)
                 : GameQuestion.ofSide(game.getId(), sideId, GameSideAction.JOIN);
-        Set<GameQuestion> anyOf = mayAdd(userId, joining, principal);
+        Set<GameQuestion> anyOf = joiningOr(GameAction.ADD_PARTICIPANTS, userId, joining, principal);
         if (game.getLeagueId() != null && sideId != null) {
             anyOf.add(GameQuestion.ofSide(game.getId(), sideId, GameSideAction.ADD_PARTICIPANTS));
         }
@@ -204,7 +204,9 @@ class GameSideServiceImpl implements GameSideService {
     public GameSide moveAthlete(Long athleteId, Long sideId, String token, PlaygroundPrincipal principal) {
         Long gameId = gameSideRepository.findGameIdById(sideId).orElseThrow(() -> sideNotFound(sideId));
         GameAccess unlocked = sidePermissions.beforeTheLock(gameId, token).orElseThrow(() -> gameNotFound(gameId));
-        sidePermissions.requireAdding(accountAt(athleteId, gameId), unlocked, principal);
+        if (!sidePermissions.managesSides(unlocked, principal)) {
+            sidePermissions.requireAdding(accountAt(athleteId, gameId), unlocked, principal);
+        }
 
         LockedGame locked = gameWriteGate.lockForWrite(gameId).orElseThrow(() -> gameNotFound(gameId));
         if (gameSides.ruleOf(locked.game()).isSingles()) {
@@ -225,7 +227,10 @@ class GameSideServiceImpl implements GameSideService {
         }
         GameQuestion joining = GameQuestion.ofSide(gameId, sideId, GameSideAction.JOIN);
         gameActions.requireWithLink(
-                mayAdd(athlete.getPerson().getUserId(), joining, principal), locked, token, principal);
+                joiningOr(GameAction.MANAGE_SIDES, athlete.getPerson().getUserId(), joining, principal),
+                locked,
+                token,
+                principal);
 
         athlete.moveTo(side);
 
@@ -440,9 +445,10 @@ class GameSideServiceImpl implements GameSideService {
         return recordedGameAthletes.selfRemovedVisibleTo(gameIds, SecurityUtil.signedInId(principal));
     }
 
-    private static Set<GameQuestion> mayAdd(Long userId, GameQuestion joining, PlaygroundPrincipal principal) {
+    private static Set<GameQuestion> joiningOr(
+            GameAction forAnybody, Long userId, GameQuestion joining, PlaygroundPrincipal principal) {
         Set<GameQuestion> anyOf = new HashSet<>();
-        anyOf.add(GameQuestion.ofGame(joining.gameId(), GameAction.ADD_PARTICIPANTS));
+        anyOf.add(GameQuestion.ofGame(joining.gameId(), forAnybody));
         if (principal.id().equals(userId)) {
             anyOf.add(joining);
         }

@@ -1,6 +1,7 @@
 package com.wilton.playground.integration;
 
 import java.time.DayOfWeek;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
@@ -79,6 +80,16 @@ final class GroupTestFixtures {
                   requestId: "%s", groupId: %s, days: %s, firstDay: "%s", startTime: "%s", durationMinutes: 90, %s
                 })""".formatted(
                 UUID.randomUUID(), groupId, days, firstStart.toLocalDate(), firstStart.toLocalTime(), otherFields);
+    }
+
+    String planGame(String groupId, String sport) {
+        String planning = AbstractGameRecordingIntegrationTest.createGame(sport, "PRIVATE", Duration.ofHours(1), null)
+                .replace("places: null", "groupId: " + groupId);
+        return creator.document("mutation { %s { ... on CreateGameResponse { game { id } } } }".formatted(planning))
+                .execute()
+                .path("createGame.game.id")
+                .entity(String.class)
+                .get();
     }
 
     String firstGame(String seriesId) {

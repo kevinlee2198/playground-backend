@@ -4,6 +4,7 @@ import static com.wilton.playground.core.security.GameVisibilityAttributeMaps.GA
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.ResourceAttributeEnricher;
+import com.wilton.playground.common.security.ResourceAttributeEnrichers;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
@@ -97,13 +98,31 @@ class SidePermissions {
     }
 
     void requireBringingAGuest(GameAccess game, PlaygroundPrincipal principal) {
-        List<Long> playing = List.copyOf(
-                gameAthleteRepository.findUserIdsByGameId(game.scope().gameId()));
         require(
                 GAME_RESOURCE_NAME,
                 PlaygroundResourceAction.BRING_GUEST,
-                RosterResources.gameWithAthletes(game.scope(), game.ownership(), playing),
+                whoPlaysIn(game),
                 gamePermissionPrincipals.build(principal));
+    }
+
+    void requireManagingSides(GameAccess game, PlaygroundPrincipal principal) {
+        if (!managesSides(game, principal)) {
+            throw new AccessDeniedException("User cannot manage the sides of the game");
+        }
+    }
+
+    boolean managesSides(GameAccess game, PlaygroundPrincipal principal) {
+        return allows(
+                GAME_RESOURCE_NAME,
+                PlaygroundResourceAction.MANAGE_SIDES,
+                ResourceAttributeEnrichers.withResultConfirmed(whoPlaysIn(game), game.resultConfirmed()),
+                gamePermissionPrincipals.build(principal));
+    }
+
+    private ResourceAttributeEnricher whoPlaysIn(GameAccess game) {
+        List<Long> playing = List.copyOf(
+                gameAthleteRepository.findUserIdsByGameId(game.scope().gameId()));
+        return RosterResources.gameWithAthletes(game.scope(), game.ownership(), playing);
     }
 
     void requireAdding(Long userId, GameAccess game, PlaygroundPrincipal principal) {
