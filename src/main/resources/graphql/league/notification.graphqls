@@ -243,8 +243,8 @@ type GameIssueReportedNotification implements Notification & Node {
 }
 
 """
-#16 — The other team of a league game you captain for sent its score. To the League's admins when no captain may
-confirm it, and after somebody said that a score was wrong.
+#16 — The other team of a league game you captain for sent its score. To the admins of the League and its Organization
+when no captain may confirm it, and after somebody said that a score was wrong.
 """
 type GameResultReportedNotification implements Notification & Node {
   id: ID!
@@ -278,7 +278,10 @@ type GameResultDisputedNotification implements Notification & Node {
   note: String
 }
 
-"""An admin of the League took the result of a game away that your team played."""
+"""
+An admin of the League took the result of a game away that you captain for. While the game is still ahead, as after a
+forfeit, to everybody who plays in it too: it is on again.
+"""
 type GameResultReopenedNotification implements Notification & Node {
   id: ID!
   isRead: Boolean!

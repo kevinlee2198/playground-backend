@@ -12,6 +12,9 @@ public interface GameActions {
 
     void require(Set<GameQuestion> anyOf, LockedGame lockedGame, PlaygroundPrincipal principal);
 
+    boolean requirePermissionAndAskIfPossible(
+            GameQuestion question, LockedGame lockedGame, PlaygroundPrincipal principal);
+
     void requireWithLink(Set<GameQuestion> anyOf, LockedGame lockedGame, String token, PlaygroundPrincipal principal);
 
     /**

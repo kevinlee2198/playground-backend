@@ -23,6 +23,10 @@ resourcePolicy:
       reported_it: >-
         has(request.resource.attr.reported_by_id)
         && request.resource.attr.reported_by_id == request.principal.id
+      has_nothing_to_do_with_the_game: >-
+        !V.plays_for_a_side
+        && !(request.principal.id in request.resource.attr.game_participant_ids)
+        && !V.reported_it
   resource: "game_result"
   rules:
     - actions:
@@ -82,7 +86,6 @@ resourcePolicy:
 
     - actions:
         - settle
-        - confirm
       effect: EFFECT_ALLOW
       derivedRoles:
         - game_league_scorekeeper
@@ -91,9 +94,16 @@ resourcePolicy:
           all:
             of:
               - expr: "!request.resource.attr.result_confirmed"
-              - expr: "!V.plays_for_a_side"
-              - expr: "!(request.principal.id in request.resource.attr.game_participant_ids)"
-              - expr: "!V.reported_it"
+              - expr: V.has_nothing_to_do_with_the_game
+
+    - actions:
+        - confirm
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_league_scorekeeper
+      condition:
+        match:
+          expr: V.has_nothing_to_do_with_the_game
 
     - actions:
         - confirm
