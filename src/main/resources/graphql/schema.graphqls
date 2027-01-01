@@ -505,8 +505,9 @@ type Mutation {
   saveGameScore(input: SaveGameScoreInput!): SaveGameScoreResult!
   """
   Delete a game.
-  Refused when the game is gone, the caller may not delete it, a weekly series made it, it is a League's game whose result
-  is confirmed or a forfeit, or its League or Group is archived and the game is not cancelled.
+  Refused when the game is gone, the caller may not delete it, a weekly series made it and it is planned or cancelled, it
+  is a League's game whose result is confirmed or a forfeit, or its League or Group is archived and the game is not
+  cancelled. When the date of a weekly series' game is still ahead, the series makes its game anew, without the answers.
   """
   deleteGame(input: DeleteGameInput!): DeleteGameResult!
   """

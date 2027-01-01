@@ -172,7 +172,7 @@ Every check about a game sends `game_belongs_to` (`NOTHING`, `GROUP` or `SEASON`
 | Save the score          | Game owner, editor or admin | `saveGameScore`          |
 | Start, end              | Game owner, editor or admin, a member of its group who plays in it, a scorekeeper of its league | `startGame`, `endGame` |
 | Cancel                  | Game owner, editor or admin | `cancelGame`             |
-| Delete                  | Game owner or admin; nobody when a weekly series made the game | `deleteGame` |
+| Delete                  | Game owner or admin; nobody while the game is planned or cancelled and a weekly series made it | `deleteGame` |
 | Add editor              | Game owner, an admin of its group (1) | `addGameEditor` |
 | Remove editor           | Game owner, an admin of its group (1) | `removeGameEditor` |
 | Transfer ownership      | Game owner, an admin of its group (1) | `transferGameOwnership` |
@@ -201,7 +201,7 @@ When each operation is possible is in the table of actions below.
 | `UPDATE` | Owner, editor or admin; the game is not cancelled or forfeited | `updateGame` |
 | `SET_VISIBILITY` | Owner or editor of a game that belongs to nothing; an admin; the game is not cancelled or forfeited, and its league is not `UNLISTED` | `updateGame` with `visibility`, together with `UPDATE` |
 | `CHANGE_GROUP` | The owner of a game that belongs to nothing, to move it into a group; an admin of the game's group, to take it out, while the game has an owner. The game is not cancelled or forfeited and was not made by a weekly series. `false` in a league. Moving in also needs `Group.can(ADD_GAME)`, see [Games of a group](#games-of-a-group) | `updateGame` with `groupId`, together with `UPDATE` |
-| `DELETE` | Owner or admin; any status, but not a game made by a weekly series, which can be cancelled instead until it is started, nor a league's game once its result is final or it was forfeited | `deleteGame` |
+| `DELETE` | Owner or admin; any status, but not a game made by a weekly series while it is planned or cancelled, nor a league's game once its result is final or it was forfeited. A planned game of a series is cancelled instead. If a started one is deleted while its date is still ahead, the series makes that date's game anew, without the answers | `deleteGame` |
 | `START` | Owner, editor or admin, a member of its group who plays in it, or a scorekeeper of its league; the game is `SCHEDULED` | `startGame` |
 | `END` | Whoever may `START`; the game is `IN_PROGRESS` | `endGame` |
 | `CANCEL` | Whoever may `UPDATE`, by the same policy action; the game is `SCHEDULED` | `cancelGame` |

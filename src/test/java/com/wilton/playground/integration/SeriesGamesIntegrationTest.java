@@ -109,6 +109,50 @@ class SeriesGamesIntegrationTest extends AbstractSeriesIntegrationTest {
     }
 
     @Test
+    void aGameStartedBeforeItsDay_isDeletedByAnAdmin_andItsDateGetsANewOneToAnswer() {
+        String seriesId = weekly("places: 4");
+        Account owner = member("owner");
+        Account player = member("player");
+        String gameId = groups.firstGameOwnedBy(owner.id(), seriesId);
+        says(player, sayIn(gameId));
+        assertNobodyDeletes(gameId, admin, owner, player);
+        does(admin, "cancelGame(input: { gameId: %s })".formatted(gameId));
+        assertNobodyDeletes(gameId, admin, owner, player);
+        does(admin, "resumeGame(input: { gameId: %s })".formatted(gameId));
+
+        does(player, "startGame(input: { id: %s })".formatted(gameId));
+
+        assertThat(canDelete(admin, gameId)).isTrue();
+        assertThat(canDelete(owner, gameId)).isTrue();
+        assertNobodyDeletes(gameId, player);
+        does(admin, delete(gameId));
+        makeAhead(seriesId);
+        String madeAgain = groups.firstGame(seriesId);
+        assertThat(madeAgain).isNotEqualTo(gameId);
+        assertThat(datesOf(seriesId)).containsExactly(tomorrow, tomorrow.plusWeeks(1));
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT count(*) FROM game_athlete WHERE game_id = ?", Long.class, Long.valueOf(madeAgain)))
+                .isZero();
+        says(player, sayIn(madeAgain));
+    }
+
+    private static void assertNobodyDeletes(String gameId, Account... people) {
+        for (Account person : people) {
+            assertThat(canDelete(person, gameId)).isFalse();
+            assertRefused(person, delete(gameId));
+        }
+    }
+
+    private static boolean canDelete(Account person, String gameId) {
+        return (boolean) field(body(person, RosterQueries.ofGame(gameId, "can(action: DELETE)")), "game")
+                .get("can");
+    }
+
+    private static String delete(String gameId) {
+        return "deleteGame(input: { id: %s })".formatted(gameId);
+    }
+
+    @Test
     void aDate_isOneEntryInTheCalendar_beforeItsGameIsMade_withIt_andOnceItStarted() {
         String seriesId = weekly("places: 4");
         String gameId = groups.firstGameOwnedBy(admin.id(), seriesId);

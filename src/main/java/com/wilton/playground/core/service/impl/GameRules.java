@@ -66,7 +66,8 @@ final class GameRules {
                     GameAction.DELETE,
                     game(PlaygroundResourceAction.DELETE),
                     DELETE,
-                    when(state -> !state.ofSeries() && !state.hasASettledLeagueResult())),
+                    when(state -> !state.hasASettledLeagueResult())
+                            .and(during(IN_PROGRESS, COMPLETE).or(when(state -> !state.ofSeries())))),
             rule(GameAction.START, amongAthletes(GAME, PlaygroundResourceAction.START), START, during(SCHEDULED)),
             rule(GameAction.END, amongAthletes(GAME, PlaygroundResourceAction.END), END, during(IN_PROGRESS)),
             rule(GameAction.CANCEL, game(PlaygroundResourceAction.UPDATE), CANCEL, during(SCHEDULED)),

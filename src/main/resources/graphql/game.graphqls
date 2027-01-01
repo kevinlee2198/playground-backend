@@ -624,8 +624,8 @@ enum GameAction {
   CHANGE_GROUP
   """
   For the owner, and for the admins of the game's League or Group. In a League only for its admins, and for nobody once
-  the result is final or the game was forfeited. False for a game made by a weekly series: until it is started it can be
-  cancelled instead.
+  the result is final or the game was forfeited. A game made by a weekly series can be cancelled while it is planned, and
+  deleted once it is started: while it is planned or cancelled, this is false.
   """
   DELETE
   """

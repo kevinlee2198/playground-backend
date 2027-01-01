@@ -187,6 +187,13 @@ class GameRulesTest {
                     .isFalse();
         }
 
+        @ParameterizedTest
+        @CsvSource({"SCHEDULED, false", "CANCELLED, false", "IN_PROGRESS, true", "COMPLETE, true"})
+        void aWeeklyGamesGame_isDeletedOnlyOnceItWasStarted(GameStatus status, boolean expected) {
+            assertThat(possible(GameAction.DELETE, ofASeries(teamGame(status, false, null, Map.of()))))
+                    .isEqualTo(expected);
+        }
+
         @Test
         void whatALeagueGamesResultIs_decidesWhatCanBeDoneWithIt() {
             GameState begun = ofALeague(teamGame(GameStatus.COMPLETE, false, null, Map.of()));
@@ -953,6 +960,25 @@ class GameRulesTest {
                 state.placeOpen(),
                 state.rule(),
                 attendance,
+                state.sideIds(),
+                state.leagueTeamIdBySideId(),
+                state.athletes(),
+                state.result(),
+                state.viewerId());
+    }
+
+    private static GameState ofASeries(GameState state) {
+        return new GameState(
+                state.status(),
+                state.recorded(),
+                true,
+                state.inLeague(),
+                state.closedByItsLeague(),
+                state.begun(),
+                state.startAhead(),
+                state.placeOpen(),
+                state.rule(),
+                state.attendance(),
                 state.sideIds(),
                 state.leagueTeamIdBySideId(),
                 state.athletes(),
