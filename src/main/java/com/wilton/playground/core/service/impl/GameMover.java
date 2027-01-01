@@ -28,6 +28,8 @@ import org.springframework.stereotype.Component;
 @Component
 class GameMover {
 
+    private static final Set<GameStatus> OVER = Set.of(GameStatus.COMPLETE, GameStatus.FINALIZED);
+
     private final PlaceTimeZones placeTimeZones;
     private final GameAnswers gameAnswers;
     private final GameReminderMarks gameReminderMarks;
@@ -73,13 +75,17 @@ class GameMover {
                     localStart -> changeStart(game, TimeZones.momentOf(localStart, game.getTimeZone())),
                     "localStart");
         });
-        if (game.getStartDate().isAfter(oldStart) && game.getStartDate().isAfter(Instant.now())) {
+        if (isPutOff(oldStart, game.getStartDate())) {
             putOff(locked, oldStart, wasComing);
         }
         if (movement.isNews()) {
             applicationEventPublisher.publishEvent(new GameMovedEvent(game.getId(), actorId, movement.previousStart()));
         }
         return movement;
+    }
+
+    private static boolean isPutOff(Instant oldStart, Instant newStart) {
+        return newStart.isAfter(oldStart) && newStart.isAfter(Instant.now());
     }
 
     private void putOff(LockedGame locked, Instant oldStart, boolean wasComing) {
@@ -185,6 +191,9 @@ class GameMover {
     }
 
     private static void changeStart(Game game, Instant start) {
+        if (OVER.contains(game.getGameStatus()) && isPutOff(game.getStartDate(), start)) {
+            throw new WrongStateException();
+        }
         Instant end = game.getEndDate();
         if (end != null && game.getGameStatus() == GameStatus.SCHEDULED) {
             game.setEndDate(start.plus(Duration.between(game.getStartDate(), end)));

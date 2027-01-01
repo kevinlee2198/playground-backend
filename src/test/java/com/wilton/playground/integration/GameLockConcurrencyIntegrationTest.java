@@ -217,6 +217,48 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
         assertThat(pointsOfTheHomeTeam()).containsExactly(10);
     }
 
+    @Test
+    void confirmedTwiceAtOnce_countsOnce() throws Exception {
+        reportThatWaits();
+
+        List<String> outcome = race(
+                () -> confirm(),
+                () -> MemberTestFixtures.answer(
+                        owner, LeagueTestFixtures.confirm(gameId, homeSideId, 3, awaySideId, 1)));
+
+        assertThat(outcome).containsOnly("ConfirmGameResultResponse");
+        assertThat(changes()).containsExactly("RESULT_SENT", "RESULT_CONFIRMED");
+    }
+
+    @Test
+    void takenBackTwiceAtOnce_isTakenBackOnce() throws Exception {
+        reportThatWaits();
+
+        List<String> outcome = race(() -> takeBack(), () -> takeBack());
+
+        assertThat(outcome).containsOnly("WithdrawGameResultResponse");
+        assertThat(changes()).containsExactly("RESULT_SENT", "RESULT_TAKEN_BACK");
+    }
+
+    @Test
+    void reopenedTwiceAtOnce_isReopenedOnce() throws Exception {
+        reportThatWaits();
+
+        List<String> outcome =
+                race(() -> reopen(), () -> MemberTestFixtures.answer(owner, LeagueTestFixtures.reopen(gameId)));
+
+        assertThat(outcome).containsOnly("ReopenGameResultResponse");
+        assertThat(changes()).containsExactly("RESULT_SENT", "RESULT_REOPENED");
+    }
+
+    @Test
+    void forfeitedTwiceAtOnce_isForfeitedOnce() throws Exception {
+        List<String> outcome = race(() -> forfeit(), () -> forfeit());
+
+        assertThat(outcome).containsOnly("ForfeitGameResponse");
+        assertThat(changes()).containsExactly("GAME_FORFEITED");
+    }
+
     private String takeBack() {
         return MemberTestFixtures.answer(homeCaptain, LeagueTestFixtures.withdraw(gameId));
     }

@@ -277,10 +277,35 @@ class ResultOfALeagueGameIntegrationTest extends AbstractGameRecordingIntegratio
         }
 
         @Test
-        void whenNothingWaits_isRefused() {
+        void beforeAScoreWasSent_isRefused() {
             assertThat(mutationTypename(admin, confirm(3, 1))).isEqualTo(REFUSED);
-            change(admin, report(3, 1));
-            assertThat(mutationTypename(admin, confirm(3, 1))).isEqualTo(REFUSED);
+        }
+
+        @Test
+        void theSameScoreAgain_changesNothing_andAnotherOneIsRefused() {
+            change(redsPlayer, report(3, 1));
+            change(scorekeeper, confirm(3, 1));
+            List<Long> told = toldWith("GAME_RESULT_CONFIRMED");
+            Map<String, Object> before = resultRow();
+
+            for (Account again : List.of(scorekeeper, bluesCaptain, admin)) {
+                change(again, confirm(3, 1));
+                assertThat(mutationTypename(again, confirm(4, 1))).isEqualTo(REFUSED);
+            }
+
+            assertThat(resultRow()).isEqualTo(before);
+            assertThat(history()).containsExactly("RESULT_SENT none 3-1", "RESULT_CONFIRMED none 3-1");
+            assertThat(told).isNotEmpty();
+            assertThat(toldWith("GAME_RESULT_CONFIRMED")).isEqualTo(told);
+        }
+
+        @Test
+        void aForfeit_isRefused() {
+            change(admin, forfeit(reds));
+
+            assertThat(mutationTypename(
+                            admin, "confirmGameResult(input: { gameId: %s, totals: [] })".formatted(gameId)))
+                    .isEqualTo(REFUSED);
         }
     }
 
@@ -316,10 +341,43 @@ class ResultOfALeagueGameIntegrationTest extends AbstractGameRecordingIntegratio
         }
 
         @Test
-        void whenNothingWaits_isRefused() {
-            assertThat(mutationTypename(bluesCaptain, LeagueTestFixtures.dispute(gameId)))
+        void takenBackTwice_changesNothingTheSecondTime() {
+            change(redsPlayer, report(3, 1));
+            change(redsPlayer, LeagueTestFixtures.withdraw(gameId));
+
+            change(redsPlayer, LeagueTestFixtures.withdraw(gameId));
+            change(redsCaptain, LeagueTestFixtures.withdraw(gameId));
+
+            assertGame("SCHEDULED", NO_RESULT, "none", null);
+            assertThat(history()).containsExactly("RESULT_SENT none 3-1", "RESULT_TAKEN_BACK 3-1 none");
+        }
+
+        @Test
+        void whileAScoreIsCounted_orOnceCancelled_nothingIsTakenBack() {
+            change(admin, "startGame(input: { id: %s })".formatted(gameId));
+            assertThat(savePoints(admin.tester(), gameId, reds, 1, blues, 0)).isEqualTo("SaveGameScoreResponse");
+            assertThat(mutationTypename(redsPlayer, LeagueTestFixtures.withdraw(gameId)))
                     .isEqualTo(REFUSED);
-            assertThat(mutationTypename(redsCaptain, LeagueTestFixtures.withdraw(gameId)))
+            assertThat(mutationTypename(admin, LeagueTestFixtures.reopen(gameId)))
+                    .isEqualTo(REFUSED);
+
+            change(admin, "endGame(input: { id: %s })".formatted(gameId));
+            assertThat(mutationTypename(redsPlayer, LeagueTestFixtures.withdraw(gameId)))
+                    .isEqualTo(REFUSED);
+            assertThat(mutationTypename(admin, LeagueTestFixtures.reopen(gameId)))
+                    .isEqualTo(REFUSED);
+
+            aNewGame();
+            change(admin, "cancelGame(input: { gameId: %s })".formatted(gameId));
+            assertThat(mutationTypename(redsPlayer, LeagueTestFixtures.withdraw(gameId)))
+                    .isEqualTo(REFUSED);
+            assertThat(mutationTypename(admin, LeagueTestFixtures.reopen(gameId)))
+                    .isEqualTo(REFUSED);
+        }
+
+        @Test
+        void anObjectionWhenNothingWaits_orTakingBackOnceConfirmed_isRefused() {
+            assertThat(mutationTypename(bluesCaptain, LeagueTestFixtures.dispute(gameId)))
                     .isEqualTo(REFUSED);
             change(redsPlayer, report(3, 1));
             change(bluesCaptain, confirm(3, 1));
@@ -335,8 +393,8 @@ class ResultOfALeagueGameIntegrationTest extends AbstractGameRecordingIntegratio
             change(redsPlayer, report(3, 1));
             change(bluesPlayer, LeagueTestFixtures.dispute(gameId));
             Object objectedAt = objectedAt();
-            assertThat(mutationTypename(adminWhoPlays, LeagueTestFixtures.reopen(gameId)))
-                    .isEqualTo(REFUSED);
+            change(adminWhoPlays, LeagueTestFixtures.reopen(gameId));
+            assertThat(objectedAt()).isEqualTo(objectedAt);
 
             change(adminWhoPlays, forfeit(reds));
             change(adminWhoPlays, LeagueTestFixtures.reopen(gameId));
@@ -383,10 +441,44 @@ class ResultOfALeagueGameIntegrationTest extends AbstractGameRecordingIntegratio
             assertThat(standings()).containsExactly("Blues 0-0-0", "Reds 0-0-0");
             change(redsPlayer, report(5, 2));
         }
+
+        @Test
+        void aSecondTime_changesNothing_andNobodyIsToldAgain() {
+            change(admin, report(3, 1));
+            change(admin, LeagueTestFixtures.reopen(gameId));
+            List<Long> told = toldWith("GAME_RESULT_REOPENED");
+
+            change(admin, LeagueTestFixtures.reopen(gameId));
+            change(adminWhoPlays, LeagueTestFixtures.reopen(gameId));
+
+            assertThat(history()).containsExactly("SCORE_SET none 3-1", "RESULT_REOPENED 3-1 none Wrong score");
+            assertThat(told).containsExactlyInAnyOrder(redsCaptain.id(), bluesCaptain.id());
+            assertThat(toldWith("GAME_RESULT_REOPENED")).isEqualTo(told);
+        }
     }
 
     @Nested
     class Forfeiting {
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void theSameAgain_changesNothing_andAnotherOneIsRefused(boolean byBothTeams) {
+            String winner = byBothTeams ? null : reds;
+            change(admin, forfeit(winner));
+            Map<String, Object> before = resultRow();
+            List<Long> told = toldWith("GAME_FORFEITED");
+
+            change(admin, forfeit(winner));
+            change(adminWhoPlays, forfeit(winner));
+            assertThat(mutationTypename(admin, forfeit(blues))).isEqualTo(REFUSED);
+            assertThat(mutationTypename(admin, forfeit(byBothTeams ? reds : null)))
+                    .isEqualTo(REFUSED);
+
+            assertThat(resultRow()).isEqualTo(before);
+            assertThat(history()).hasSize(1);
+            assertThat(told).isNotEmpty();
+            assertThat(toldWith("GAME_FORFEITED")).isEqualTo(told);
+        }
 
         @Test
         void takesTheScoreAway_andCountsForTheOtherTeam() {
@@ -411,6 +503,14 @@ class ResultOfALeagueGameIntegrationTest extends AbstractGameRecordingIntegratio
         void aSettledGame_orForATeamThatDoesNotPlay_isRefused() {
             assertThat(mutationTypename(admin, forfeit("999999999"))).isEqualTo(REFUSED);
             change(admin, report(3, 1));
+            assertThat(mutationTypename(admin, forfeit(reds))).isEqualTo(REFUSED);
+        }
+
+        @Test
+        void theSameAgain_onceTheLeagueIsArchived_isRefused() {
+            change(admin, forfeit(reds));
+            change(admin, "archiveLeague(leagueId: %s)".formatted(leagueId));
+
             assertThat(mutationTypename(admin, forfeit(reds))).isEqualTo(REFUSED);
         }
     }

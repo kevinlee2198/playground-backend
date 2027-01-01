@@ -421,6 +421,65 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void aForfeitTakenBack_isToldToThePlayersWhileTheGameIsAhead_andLaterOnlyToTheCaptains() {
+        DisputeScenario s = disputeScenario("n-on-again");
+        LeagueTestFixtures leagues = new LeagueTestFixtures(s.admin());
+        HttpGraphQlTester player = provisionedTester("n-on-again-player");
+        Long playerId = getCurrentUserId(player);
+        String leagueId = s.leagueId().toString();
+        leagues.addMember(leagueId, player, playerId);
+        leagues.addPlayerToTeam(s.rickTeamId().toString(), leagues.memberId(leagueId, playerId));
+        String season = s.seasonId().toString();
+        String ahead = leagues.scheduleGame(
+                season, s.rickTeamId().toString(), s.mortyTeamId().toString(), "PUBLIC");
+        String begun = leagues.scheduleGameThatHasBegun(
+                season, s.rickTeamId().toString(), s.mortyTeamId().toString(), "PUBLIC");
+
+        for (String gameId : List.of(ahead, begun)) {
+            MemberTestFixtures.does(s.admin(), LeagueTestFixtures.forfeit(gameId, leagues.sideId(gameId, "Reds")));
+            MemberTestFixtures.does(s.admin(), LeagueTestFixtures.reopen(gameId));
+        }
+        awaitNoIncompletePublications();
+
+        assertThat(typenames(notifications(player)))
+                .filteredOn("GameForfeitedNotification"::equals)
+                .hasSize(2);
+        assertThat(id(single(notifications(player), "GameResultReopenedNotification"), "game"))
+                .isEqualTo(ahead);
+        for (HttpGraphQlTester captain : List.of(s.rick(), s.morty())) {
+            assertThat(typenames(notifications(captain)))
+                    .filteredOn("GameResultReopenedNotification"::equals)
+                    .hasSize(2);
+        }
+    }
+
+    @Test
+    void anAdminOfTheOrganization_hearsOfAnObjection_andOfAScoreNoCaptainMayConfirm() {
+        DisputeScenario s = disputeScenario("n-org");
+        LeagueTestFixtures leagues = new LeagueTestFixtures(s.admin());
+        HttpGraphQlTester organizer = provisionedTester("n-org-organizer");
+        String organizationId = jdbcTemplate.queryForObject(
+                "SELECT organization_id::text FROM league WHERE id = ?", String.class, s.leagueId());
+        leagues.addOrgAdmin(organizationId, organizer, getCurrentUserId(organizer));
+        reportWithScore(s.rick(), s.gameId());
+        dispute(s.morty(), s.gameId(), "wrong score");
+        leagues.addPlayerToTeam(
+                s.rickTeamId().toString(), leagues.memberId(s.leagueId().toString(), s.mortyId()));
+        Long nobodyConfirms = createScheduledGame(s.admin(), s.seasonId(), s.rickTeamId(), s.mortyTeamId());
+
+        reportWithScore(s.rick(), nobodyConfirms);
+        awaitNoIncompletePublications();
+
+        for (HttpGraphQlTester told : List.of(organizer, s.admin())) {
+            assertThat(single(notifications(told), "GameResultDisputedNotification")
+                            .get("note"))
+                    .isEqualTo("wrong score");
+            assertThat(id(single(notifications(told), "GameResultReportedNotification"), "game"))
+                    .isEqualTo(nobodyConfirms.toString());
+        }
+    }
+
+    @Test
     void theOnlyOtherCaptainAlsoPlaysForTheReportingTeam_theAdminsAreToldInstead() {
         DisputeScenario s = disputeScenario("n-both-teams");
         LeagueTestFixtures leagues = new LeagueTestFixtures(s.admin());

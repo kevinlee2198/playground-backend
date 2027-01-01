@@ -116,11 +116,7 @@ final class GameRules {
                     result(PlaygroundResourceAction.DISPUTE),
                     RESULT,
                     when(GameState::hasAWaitingResult)),
-            rule(
-                    GameAction.WITHDRAW_RESULT,
-                    result(PlaygroundResourceAction.WITHDRAW),
-                    RESULT,
-                    when(GameState::hasAWaitingResult)),
+            rule(GameAction.WITHDRAW_RESULT, GameRules::withdraw, RESULT, when(GameState::hasAWaitingResult)),
             rule(
                     GameAction.REOPEN_RESULT,
                     result(PlaygroundResourceAction.REOPEN),
@@ -360,6 +356,12 @@ final class GameRules {
     private static PolicyOf result(PlaygroundResourceAction action) {
         return (question, facts, state) ->
                 aboutTheResult(question, action, facts.scope().leagueId(), resultContext(state));
+    }
+
+    private static PermissionActionsOnResource withdraw(GameQuestion question, PolicyFacts facts, GameState state) {
+        PlaygroundResourceAction action =
+                state.hasAWaitingResult() ? PlaygroundResourceAction.WITHDRAW : PlaygroundResourceAction.REPORT;
+        return result(action).of(question, facts, state);
     }
 
     private static ResourceAttributeEnricher resultContext(GameState state) {

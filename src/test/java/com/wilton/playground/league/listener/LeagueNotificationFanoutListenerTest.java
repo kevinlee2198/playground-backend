@@ -275,7 +275,7 @@ class LeagueNotificationFanoutListenerTest {
         @Test
         void aSentResult_goesToTheOtherCaptainOnly() {
             when(recipients.captainsWhoMayConfirm(GAME_ID, SIDE_ID)).thenReturn(Set.of(8L));
-            when(recipients.communityAdmins(LEAGUE_ID)).thenReturn(Set.of(1L));
+            when(recipients.whoeverRuns(LEAGUE_ID)).thenReturn(Set.of(1L));
 
             listener.on(new GameResultReportedEvent(GAME_ID, LEAGUE_ID, 7L, SIDE_ID, false));
 
@@ -286,7 +286,7 @@ class LeagueNotificationFanoutListenerTest {
         @Test
         void aSentResult_goesToTheAdmins_whenNoCaptainMayConfirmIt() {
             when(recipients.captainsWhoMayConfirm(GAME_ID, SIDE_ID)).thenReturn(Set.of());
-            when(recipients.communityAdmins(LEAGUE_ID)).thenReturn(Set.of(1L));
+            when(recipients.whoeverRuns(LEAGUE_ID)).thenReturn(Set.of(1L));
 
             listener.on(new GameResultReportedEvent(GAME_ID, LEAGUE_ID, 7L, SIDE_ID, false));
 
@@ -297,7 +297,7 @@ class LeagueNotificationFanoutListenerTest {
         @Test
         void aResultSentAfterAnObjection_goesToTheOtherCaptainAndTheAdmins() {
             when(recipients.captainsWhoMayConfirm(GAME_ID, SIDE_ID)).thenReturn(Set.of(8L));
-            when(recipients.communityAdmins(LEAGUE_ID)).thenReturn(Set.of(1L));
+            when(recipients.whoeverRuns(LEAGUE_ID)).thenReturn(Set.of(1L));
 
             listener.on(new GameResultReportedEvent(GAME_ID, LEAGUE_ID, 7L, SIDE_ID, true));
 
@@ -327,7 +327,7 @@ class LeagueNotificationFanoutListenerTest {
 
         @Test
         void anObjection_goesToWhoSentIt_theirCaptainAndTheAdmins_andOnlyTheLastTwoReadTheNote() {
-            when(recipients.communityAdmins(LEAGUE_ID)).thenReturn(Set.of(1L));
+            when(recipients.whoeverRuns(LEAGUE_ID)).thenReturn(Set.of(1L));
             when(recipients.sideCaptains(GAME_ID, SIDE_ID)).thenReturn(Set.of(6L));
 
             listener.on(new GameResultDisputedEvent(GAME_ID, LEAGUE_ID, 8L, 7L, SIDE_ID, "wrong score"));
@@ -340,7 +340,7 @@ class LeagueNotificationFanoutListenerTest {
 
         @Test
         void aCaptainWhoSentTheScore_readsTheNote_andIsToldOnce() {
-            when(recipients.communityAdmins(LEAGUE_ID)).thenReturn(Set.of(8L));
+            when(recipients.whoeverRuns(LEAGUE_ID)).thenReturn(Set.of(8L));
             when(recipients.sideCaptains(GAME_ID, SIDE_ID)).thenReturn(Set.of(7L));
 
             listener.on(new GameResultDisputedEvent(GAME_ID, LEAGUE_ID, 8L, 7L, SIDE_ID, "wrong score"));
@@ -352,13 +352,25 @@ class LeagueNotificationFanoutListenerTest {
 
         @Test
         void aReopenedResult_goesToBothCaptains_minusActor() {
+            when(recipients.gameRosters(GAME_ID)).thenReturn(Set.of(2L));
             when(recipients.gameCaptains(GAME_ID)).thenReturn(Set.of(7L, 8L));
 
-            listener.on(new GameResultReopenedEvent(GAME_ID, LEAGUE_ID, 8L, "bad data"));
+            listener.on(new GameResultReopenedEvent(GAME_ID, LEAGUE_ID, 8L, "bad data", false));
 
             assertPublished(
                     NotificationTemplate.GAME_RESULT_REOPENED,
                     Map.of(7L, Map.of("gameId", GAME_ID, "reopenedById", 8L, "reason", "bad data")));
+        }
+
+        @Test
+        void aResultReopenedWhileTheGameIsAhead_goesToTheRostersToo() {
+            when(recipients.gameRosters(GAME_ID)).thenReturn(Set.of(2L));
+            when(recipients.gameCaptains(GAME_ID)).thenReturn(Set.of(7L, 8L));
+
+            listener.on(new GameResultReopenedEvent(GAME_ID, LEAGUE_ID, 8L, "bad data", true));
+
+            Map<String, Object> tokens = Map.of("gameId", GAME_ID, "reopenedById", 8L, "reason", "bad data");
+            assertPublished(NotificationTemplate.GAME_RESULT_REOPENED, Map.of(2L, tokens, 7L, tokens));
         }
     }
 

@@ -266,6 +266,48 @@ class WhoSettlesAResultIntegrationTest extends AbstractGameRecordingIntegrationT
     }
 
     @Test
+    void whatIsAlreadySo_isASuccessOnlyForWhoMayDoIt_andNobodyHasTheButton() {
+        SoftAssertions.assertSoftly(softly -> {
+            reportedBy(Person.REDS_CAPTAIN);
+            change(of(Person.BLUES_CAPTAIN), confirm());
+            assertOnlySucceedsAgain(softly, with(ADMINS, Person.SCOREKEEPER, Person.BLUES_CAPTAIN), CONFIRM, confirm());
+
+            change(of(Person.LEAGUE_ADMIN), LeagueTestFixtures.reopen(gameId));
+            assertOnlySucceedsAgain(softly, ADMINS, REOPEN, LeagueTestFixtures.reopen(gameId));
+
+            reportedBy(Person.REDS_PLAYER);
+            change(of(Person.REDS_PLAYER), LeagueTestFixtures.withdraw(gameId));
+            assertOnlySucceedsAgain(
+                    softly,
+                    with(
+                            ADMINS,
+                            Person.SCOREKEEPER,
+                            Person.SCOREKEEPER_WHO_PLAYS_FOR_THE_REDS,
+                            Person.REDS_CAPTAIN,
+                            Person.REDS_PLAYER,
+                            Person.BLUES_CAPTAIN,
+                            Person.BLUES_PLAYER,
+                            Person.PLAYER_OF_BOTH),
+                    WITHDRAW,
+                    LeagueTestFixtures.withdraw(gameId));
+
+            change(of(Person.LEAGUE_ADMIN), forfeit());
+            assertOnlySucceedsAgain(softly, ADMINS, FORFEIT, forfeit());
+        });
+    }
+
+    private void assertOnlySucceedsAgain(SoftAssertions softly, Set<Person> allowed, String action, String mutation) {
+        for (Person person : Person.values()) {
+            softly.assertThat(can(of(person), gameId, action))
+                    .as("%s: the button of %s", person, action)
+                    .isFalse();
+            softly.assertThat(mutationTypename(of(person), mutation).endsWith("Response"))
+                    .as("%s: %s again", person, action)
+                    .isEqualTo(allowed.contains(person));
+        }
+    }
+
+    @Test
     void inAGroupsGame_nobodyHasTheseActs() {
         GroupTestFixtures groups =
                 new GroupTestFixtures(of(Person.ORGANIZATION_ADMIN).tester());
