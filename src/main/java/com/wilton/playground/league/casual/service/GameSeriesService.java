@@ -39,7 +39,8 @@ public interface GameSeriesService {
 
     Optional<GameSeries> findInGroup(Long seriesId, Long groupId);
 
-    Window<GameSeries> findForGroup(Long groupId, Scrollable scrollable, PlaygroundPrincipal principal);
+    Window<GameSeries> findForGroup(
+            Long groupId, boolean onlyRunning, Scrollable scrollable, PlaygroundPrincipal principal);
 
     Map<Long, GameSeries> findReadableByIds(Collection<Long> seriesIds, PlaygroundPrincipal principal);
 

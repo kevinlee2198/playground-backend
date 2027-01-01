@@ -93,7 +93,7 @@ class GameSeriesConvertersTest {
             UpdateGameSeriesRequest request = new UpdateGameSeriesInputGraphQLDtoToUpdateGameSeriesRequest()
                     .convert(new UpdateGameSeriesInputGraphQLDto(
                             300L,
-                            "Renamed",
+                            ArgumentValue.omitted(),
                             null,
                             null,
                             ArgumentValue.omitted(),
@@ -104,7 +104,7 @@ class GameSeriesConvertersTest {
             assertThat(request)
                     .isEqualTo(new UpdateGameSeriesRequest(
                             300L,
-                            "Renamed",
+                            ArgumentValue.omitted(),
                             null,
                             null,
                             ArgumentValue.omitted(),
@@ -137,7 +137,7 @@ class GameSeriesConvertersTest {
                 ArgumentValue<Integer> places, ArgumentValue<PlaceInputGraphQLDto> place, ArgumentValue<String> court) {
             return new UpdateGameSeriesInputGraphQLDtoToUpdateGameSeriesRequest()
                     .convert(new UpdateGameSeriesInputGraphQLDto(
-                            300L, null, SEVEN, 60, places, place, court, BASKETBALL_INPUT));
+                            300L, ArgumentValue.omitted(), SEVEN, 60, places, place, court, BASKETBALL_INPUT));
         }
     }
 

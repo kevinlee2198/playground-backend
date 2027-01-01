@@ -1,5 +1,7 @@
 package com.wilton.playground.integration;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -65,6 +67,25 @@ class CommunityNamesIntegrationTest extends AbstractIntegrationTest {
                         """.formatted(UUID.randomUUID(), organizationId))
                         .execute(),
                 "createLeague");
+    }
+
+    @Test
+    void aTeamsName_hasAtMostSixtyCharacters_whenCreatingAndWhenEditing() {
+        LeagueTestFixtures leagues = new LeagueTestFixtures(founder);
+        String seasonId = leagues.createSeason(leagues.createLeague(organizationId, "Hoops", "PUBLIC"));
+        String longest = "x".repeat(60);
+        String teamId = leagues.createTeam(seasonId, "Reds");
+        String rename = "updateLeagueTeam(input: { teamId: %s, name: \"%s\" })";
+
+        assertThat(MemberTestFixtures.answer(
+                        founder, LeagueTestFixtures.createTeamCall(seasonId, longest + "x", UUID.randomUUID())))
+                .isEqualTo("InputError");
+        assertThat(MemberTestFixtures.answer(founder, rename.formatted(teamId, longest + "x")))
+                .isEqualTo("InputError");
+
+        MemberTestFixtures.does(
+                founder, LeagueTestFixtures.createTeamCall(seasonId, " " + longest + " ", UUID.randomUUID()));
+        MemberTestFixtures.does(founder, rename.formatted(teamId, longest));
     }
 
     private HttpGraphQlTester.Response create(String kind, String name) {

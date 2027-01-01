@@ -1530,6 +1530,7 @@ CREATE TABLE league_team (
     created_by         BIGINT,
     last_modified_by   BIGINT,
     request_id         UUID,
+    CONSTRAINT league_team_name_length CHECK (char_length(name) <= 60),
     CONSTRAINT league_team_division_of_its_season FOREIGN KEY (division_id, season_id) REFERENCES division(id, season_id)
 );
 CREATE INDEX league_team_season_idx ON league_team(season_id);

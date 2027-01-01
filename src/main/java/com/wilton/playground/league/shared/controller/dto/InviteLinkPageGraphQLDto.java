@@ -6,6 +6,7 @@ public record InviteLinkPageGraphQLDto(
         CommunityPreviewGraphQLDto community,
         SportType sport,
         boolean namesArePublic,
+        boolean viewerIsIn,
         InviteLinkTeamGraphQLDto team,
         InviteLinkTeamGraphQLDto viewerTeam,
         boolean canBeCaptain) {}

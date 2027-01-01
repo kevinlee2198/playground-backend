@@ -125,10 +125,13 @@ class InviteLinkController {
                         preview,
                         league.getSportType(),
                         league.getVisibility() == LeagueVisibility.PUBLIC,
+                        destination.viewerIsIn(),
                         InviteLinkTeamGraphQLDto.of(destination.team()),
                         InviteLinkTeamGraphQLDto.of(destination.viewerTeam()),
                         destination.canBeCaptain());
-            case Group group -> new InviteLinkPageGraphQLDto(preview, group.getSportType(), false, null, null, false);
+            case Group group ->
+                new InviteLinkPageGraphQLDto(
+                        preview, group.getSportType(), false, destination.viewerIsIn(), null, null, false);
             default -> throw new IllegalStateException("No link leads to a " + community.getKind());
         };
     }
