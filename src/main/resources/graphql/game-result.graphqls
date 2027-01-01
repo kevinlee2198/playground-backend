@@ -56,6 +56,7 @@ type GameChange implements Node {
   """
   What somebody wrote when they objected or reopened the result. Null when there is none, when you are neither a
   captain, nor an admin, nor who wrote it, and when you and who wrote it have blocked each other in either direction.
+  Such a block does not hide the reason of RESULT_REOPENED.
   """
   note: String
 }

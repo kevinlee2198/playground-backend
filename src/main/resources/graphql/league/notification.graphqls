@@ -288,6 +288,8 @@ type GameResultReopenedNotification implements Notification & Node {
   createdDate: DateTime!
   """The game. Null if deleted or no longer visible to you."""
   game: Game
-  reopenedBy: User!
+  """In a block, name and user are null."""
+  reopenedBy: Person!
+  """What the admin wrote. Shown to you also when you and the admin have blocked each other in either direction."""
   reason: String!
 }
