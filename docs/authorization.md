@@ -535,6 +535,16 @@ A scorekeeper "has nothing to do with the game" when they are on the roster of n
 - Once a result is confirmed, only an admin changes it: they send the right score, or reopen the result.
 - One person sends or objects at most ten times a day in one game.
 
+**Who reads what of a result.** Whoever sees a game sees its score, `Game.result` and `Game.winnerSide`, also while the score waits. The rest is for some only, and null for everybody else:
+
+| What | Who Reads It | GraphQL |
+| ---- | ------------ | ------- |
+| That a score waits, who sent it, and whether the teams disagree | Whoever is on the roster of either team, the league's admins and scorekeepers. Not a stand-in | `GameResult.waiting` |
+| The history: who did what to the result, and when, in every kind of game | Owner, editors and whoever plays in the game, the members and admins of its league or group | `Game.changes` |
+| A note in the history | Whoever wrote it, the captains of both teams, and the admins. Nobody reads the note of somebody they are in a block with | `GameChange.note` |
+
+In the history somebody in a block with the viewer has no name and no account. An admin who has no place in the game is named like anybody else.
+
 ---
 
 ## Game Media

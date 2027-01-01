@@ -131,3 +131,48 @@ resourcePolicy:
             of:
               - expr: V.reported_it
               - expr: V.captains_the_reporting_team
+
+    - actions:
+        - see_waiting
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_league_admin
+        - game_league_scorekeeper
+
+    - actions:
+        - see_waiting
+      effect: EFFECT_ALLOW
+      roles:
+        - user
+      condition:
+        match:
+          expr: V.plays_for_a_side
+
+    - actions:
+        - see_changes
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_owner
+        - game_editor
+        - game_participant
+        - game_group_member
+        - game_group_admin
+        - game_league_member
+        - game_league_admin
+
+    - actions:
+        - read_notes
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_organizer
+        - game_group_admin
+        - game_league_admin
+
+    - actions:
+        - read_notes
+      effect: EFFECT_ALLOW
+      roles:
+        - user
+      condition:
+        match:
+          expr: V.captains_a_side

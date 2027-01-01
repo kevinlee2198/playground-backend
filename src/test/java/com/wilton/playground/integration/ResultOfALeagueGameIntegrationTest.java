@@ -502,6 +502,43 @@ class ResultOfALeagueGameIntegrationTest extends AbstractGameRecordingIntegratio
                 .isEqualTo(6);
     }
 
+    @Test
+    void theScoreThatWaits_saysWhoSentIt_andWhetherTheTeamsDisagree_untilItIsConfirmed() {
+        change(redsPlayer, report(3, 1));
+        assertThat(waiting()).isEqualTo(Map.of("sentBy", Map.of("name", "Reds"), "isDisputed", false));
+
+        change(bluesPlayer, report(1, 3));
+        assertThat(waiting()).isEqualTo(Map.of("sentBy", Map.of("name", "Blues"), "isDisputed", true));
+
+        change(redsCaptain, confirm(1, 3));
+        assertThat(waiting()).isNull();
+    }
+
+    @Test
+    void theScoresThatWait_costAListTheSame_howeverManyGames() {
+        change(redsPlayer, report(3, 1));
+        Statements one = cards(1, "result { waiting { sentBy { name } isDisputed countsAt } }");
+        for (int more = 0; more < 19; more++) {
+            aNewGame();
+            change(more % 2 == 0 ? bluesPlayer : redsPlayer, report(3, 1));
+        }
+
+        Statements twenty = cards(20, "result { waiting { sentBy { name } isDisputed countsAt } }");
+        Statements without = cards(20, "result { state }");
+
+        assertThat(twenty.count()).as("%s\n%s", one, twenty).isEqualTo(one.count());
+        assertThat(twenty.count() - without.count())
+                .as("%s\n%s", without, twenty)
+                .isEqualTo(4);
+    }
+
+    private Map<String, Object> waiting() {
+        Map<String, Object> game = field(body(bluesPlayer, """
+                        { game(id: %s) { result { waiting { sentBy { name } isDisputed } } } }
+                        """.formatted(gameId)), "game");
+        return map(map(game.get("result")).get("waiting"));
+    }
+
     private Statements cards(int games, String asked) {
         return StatementCounter.preparedStatements(() -> bluesPlayer
                 .tester()

@@ -533,3 +533,149 @@ tests:
       - principal: scorekeeper
         resource: notSent
         actions: { enter: EFFECT_ALLOW }
+
+  - name: both teams, the admins and the scorekeepers see the score that waits, a stand-in and the rest do not
+    input:
+      principals: *everybody
+      resources: [sentByTheReds]
+      actions: [see_waiting]
+    expected:
+      - principal: reporter
+        resource: sentByTheReds
+        actions: { see_waiting: EFFECT_ALLOW }
+      - principal: redsCaptain
+        resource: sentByTheReds
+        actions: { see_waiting: EFFECT_ALLOW }
+      - principal: redsPlayer
+        resource: sentByTheReds
+        actions: { see_waiting: EFFECT_ALLOW }
+      - principal: bluesCaptain
+        resource: sentByTheReds
+        actions: { see_waiting: EFFECT_ALLOW }
+      - principal: bluesPlayer
+        resource: sentByTheReds
+        actions: { see_waiting: EFFECT_ALLOW }
+      - principal: captainOfBoth
+        resource: sentByTheReds
+        actions: { see_waiting: EFFECT_ALLOW }
+      - principal: playerOfBoth
+        resource: sentByTheReds
+        actions: { see_waiting: EFFECT_ALLOW }
+      - principal: bluesCaptainWhoPlaysForTheReds
+        resource: sentByTheReds
+        actions: { see_waiting: EFFECT_ALLOW }
+      - principal: admin
+        resource: sentByTheReds
+        actions: { see_waiting: EFFECT_ALLOW }
+      - principal: adminWhoPlaysForTheReds
+        resource: sentByTheReds
+        actions: { see_waiting: EFFECT_ALLOW }
+      - principal: adminWhoCaptainsTheBlues
+        resource: sentByTheReds
+        actions: { see_waiting: EFFECT_ALLOW }
+      - principal: adminWhoseTeamsAreNotKnown
+        resource: sentByTheReds
+        actions: { see_waiting: EFFECT_ALLOW }
+      - principal: scorekeeper
+        resource: sentByTheReds
+        actions: { see_waiting: EFFECT_ALLOW }
+      - principal: scorekeeperWhoPlaysForTheReds
+        resource: sentByTheReds
+        actions: { see_waiting: EFFECT_ALLOW }
+      - principal: scorekeeperWhoCaptainsTheBlues
+        resource: sentByTheReds
+        actions: { see_waiting: EFFECT_ALLOW }
+      - principal: scorekeeperWhoStandsIn
+        resource: sentByTheReds
+        actions: { see_waiting: EFFECT_ALLOW }
+
+  - name: the people of a league's game and the league's members read its history, captains and admins the notes too
+    input:
+      principals:
+        - redsCaptain
+        - bluesCaptain
+        - bluesPlayer
+        - admin
+        - adminWhoseTeamsAreNotKnown
+        - adminOfAnotherLeague
+        - captainOfAnotherTeam
+        - scorekeeper
+        - scorekeeperOfAnotherLeague
+        - member
+        - standIn
+        - gamePlayer
+        - gameOwner
+        - gameEditor
+        - groupAdmin
+        - stranger
+        - visitor
+      resources: [notSent]
+      actions: [see_changes, read_notes]
+    expected:
+      - principal: redsCaptain
+        resource: notSent
+        actions: { see_changes: EFFECT_ALLOW, read_notes: EFFECT_ALLOW }
+      - principal: bluesCaptain
+        resource: notSent
+        actions: { see_changes: EFFECT_ALLOW, read_notes: EFFECT_ALLOW }
+      - principal: bluesPlayer
+        resource: notSent
+        actions: { see_changes: EFFECT_ALLOW, read_notes: EFFECT_DENY }
+      - principal: admin
+        resource: notSent
+        actions: { see_changes: EFFECT_ALLOW, read_notes: EFFECT_ALLOW }
+      - principal: adminWhoseTeamsAreNotKnown
+        resource: notSent
+        actions: { see_changes: EFFECT_ALLOW, read_notes: EFFECT_ALLOW }
+      - principal: captainOfAnotherTeam
+        resource: notSent
+        actions: { see_changes: EFFECT_ALLOW, read_notes: EFFECT_DENY }
+      - principal: scorekeeper
+        resource: notSent
+        actions: { see_changes: EFFECT_ALLOW, read_notes: EFFECT_DENY }
+      - principal: member
+        resource: notSent
+        actions: { see_changes: EFFECT_ALLOW, read_notes: EFFECT_DENY }
+      - principal: standIn
+        resource: notSent
+        actions: { see_changes: EFFECT_ALLOW, read_notes: EFFECT_DENY }
+      - principal: gamePlayer
+        resource: notSent
+        actions: { see_changes: EFFECT_ALLOW, read_notes: EFFECT_DENY }
+      - principal: gameOwner
+        resource: notSent
+        actions: { see_changes: EFFECT_ALLOW, read_notes: EFFECT_DENY }
+      - principal: gameEditor
+        resource: notSent
+        actions: { see_changes: EFFECT_ALLOW, read_notes: EFFECT_DENY }
+
+  - name: outside a league the people of the game and of its group read the history, who runs the game the notes too
+    input:
+      principals: [gameOwner, gameEditor, groupAdmin, gamePlayer, groupMember, member, stranger, visitor]
+      resources: [friendly, gameOfAGroup]
+      actions: [see_changes, read_notes]
+    expected:
+      - principal: gameOwner
+        resource: friendly
+        actions: { see_changes: EFFECT_ALLOW, read_notes: EFFECT_ALLOW }
+      - principal: gameEditor
+        resource: friendly
+        actions: { see_changes: EFFECT_ALLOW, read_notes: EFFECT_ALLOW }
+      - principal: gamePlayer
+        resource: friendly
+        actions: { see_changes: EFFECT_ALLOW, read_notes: EFFECT_DENY }
+      - principal: gameOwner
+        resource: gameOfAGroup
+        actions: { see_changes: EFFECT_ALLOW, read_notes: EFFECT_ALLOW }
+      - principal: gameEditor
+        resource: gameOfAGroup
+        actions: { see_changes: EFFECT_ALLOW, read_notes: EFFECT_ALLOW }
+      - principal: groupAdmin
+        resource: gameOfAGroup
+        actions: { see_changes: EFFECT_ALLOW, read_notes: EFFECT_ALLOW }
+      - principal: gamePlayer
+        resource: gameOfAGroup
+        actions: { see_changes: EFFECT_ALLOW, read_notes: EFFECT_DENY }
+      - principal: groupMember
+        resource: gameOfAGroup
+        actions: { see_changes: EFFECT_ALLOW, read_notes: EFFECT_DENY }

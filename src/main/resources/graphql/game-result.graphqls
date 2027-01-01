@@ -9,12 +9,82 @@ extend type Game {
   for a tie, when nobody won or nobody said who did, and when both teams forfeited.
   """
   winnerSide: GameSide
+  """
+  What was done to the result, newest first. Null when it is not for the viewer: it is for the people of the game and
+  the members of its League or Group. Ask it on the page of one game, not in a list.
+  """
+  changes(first: Int, after: String): GameChangeConnection
 }
 
 type GameResult {
   state: GameResultState!
   """Nobody counted: who won, or that a team forfeited, was stated without a score."""
   isStated: Boolean!
+  """
+  A score that was sent and that nobody has confirmed yet. Null when none waits, and for everybody but the rosters of
+  the two teams and the League's admins and scorekeepers.
+  """
+  waiting: WaitingScore
+}
+
+"""The score that waits is the score on the game's sides."""
+type WaitingScore {
+  sentBy: GameSide!
+  """When the score counts although nobody confirmed it. Null when it counts only once somebody confirms it."""
+  countsAt: DateTime
+  """
+  One team said that the other's score was wrong, or sent a different one. Stays true for every later score of the game.
+  """
+  isDisputed: Boolean!
+}
+
+type GameChange implements Node {
+  id: ID!
+  action: GameChangeKind!
+  """Null when nobody did it, but the app itself."""
+  by: Person
+  changedAt: DateTime!
+  """The side that was stated as the winner. Null when none was, and when that side is gone from the game."""
+  winnerSide: GameSide
+  """One total for each side, in the order of Game.sides. Null when there was no score."""
+  scoreBefore: [Int]
+  """As scoreBefore. Null when no score was left."""
+  scoreAfter: [Int]
+  """
+  What somebody wrote when they objected or reopened the result. Null when there is none, when you are neither a
+  captain, nor an admin, nor who wrote it, and when you and who wrote it have blocked each other in either direction.
+  """
+  note: String
+}
+
+enum GameChangeKind {
+  """A team sent a score, which then waited."""
+  RESULT_SENT
+  """The other team said that the score was wrong. The score was taken away."""
+  RESULT_OBJECTED
+  """The team that sent the score took it back."""
+  RESULT_TAKEN_BACK
+  RESULT_CONFIRMED
+  """An admin took the result away, so that the game can get a new one."""
+  RESULT_REOPENED
+  """Somebody whose score counts at once entered it or corrected it."""
+  SCORE_SET
+  """Somebody said who won without a score, or that nobody counted. Then there is no winnerSide."""
+  WINNER_STATED
+  """Without a winnerSide both teams forfeited."""
+  GAME_FORFEITED
+  """The kind of a league game was changed after its start."""
+  KIND_CHANGED
+}
+
+type GameChangeEdge implements Edge {
+  cursor: String!
+  node: GameChange!
+}
+
+type GameChangeConnection implements Connection {
+  edges: [GameChangeEdge!]!
+  pageInfo: PageInfo!
 }
 
 enum GameResultState {

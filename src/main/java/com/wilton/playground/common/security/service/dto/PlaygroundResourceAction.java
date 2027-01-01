@@ -47,6 +47,9 @@ public enum PlaygroundResourceAction {
     DECIDE,
     REOPEN,
     FORFEIT,
+    SEE_WAITING,
+    SEE_CHANGES,
+    READ_NOTES,
     ADD_SKIP_DATE,
     REMOVE_SKIP_DATE,
     ALWAYS_IN;
