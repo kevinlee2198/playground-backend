@@ -4,6 +4,7 @@ import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.LeagueTeamPlayer;
+import com.wilton.playground.league.competition.domain.SeasonStatus;
 import com.wilton.playground.league.competition.event.TeamPlayerChanged;
 import com.wilton.playground.league.competition.repository.LeagueTeamPlayerRepository;
 import com.wilton.playground.league.competition.service.TeamPlaces;
@@ -67,8 +68,10 @@ class TeamPlacesImpl implements TeamPlaces {
         List<LeagueTeamPlayer> places = playerRepository.findActiveInLeague(person.getId(), leagueId);
         Map<Long, TeamInLeague> teams = teamsOf(places);
         for (LeagueTeamPlayer place : places) {
-            end(place, endedAt, null, actorUserId);
-            if (teams.get(place.getTeamId()).isOpen()) {
+            TeamInLeague team = teams.get(place.getTeamId());
+            boolean ofATakenName = !place.getPerson().getId().equals(person.getId());
+            end(place, endedAt, ofATakenName && isSeasonOver(team) ? MembershipEndReason.CLAIMED : null, actorUserId);
+            if (team.isOpen()) {
                 eventPublisher.publishEvent(TeamPlayerChanged.left(leagueId, place, actorUserId));
             }
         }
@@ -106,17 +109,25 @@ class TeamPlacesImpl implements TeamPlaces {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void returnToTypedName(Person typedName) {
+    public void returnToTypedName(Person typedName, Long userId) {
         List<LeagueTeamPlayer> places =
                 playerRepository.findByPerson_IdAndEndReason(typedName.getId(), MembershipEndReason.CLAIMED);
         Map<Long, TeamInLeague> teams = teamsOf(places);
+        Set<Long> teamIdsOfTheAccount = playerRepository.findTeamIdsWherePlayer(teams.keySet(), userId);
         for (LeagueTeamPlayer place : places) {
-            if (teams.get(place.getTeamId()).isOpen()) {
+            TeamInLeague team = teams.get(place.getTeamId());
+            if (team.isOpen() || isSeasonOver(team) && !teamIdsOfTheAccount.contains(place.getTeamId())) {
                 place.resume();
                 playerRepository.save(place);
+            }
+            if (team.isOpen()) {
                 gameCommands.joined(place.getTeamId(), typedName);
             }
         }
+    }
+
+    private static boolean isSeasonOver(TeamInLeague team) {
+        return team.season().season().getStatus() == SeasonStatus.COMPLETED;
     }
 
     private Map<Long, TeamInLeague> teamsOf(List<LeagueTeamPlayer> places) {

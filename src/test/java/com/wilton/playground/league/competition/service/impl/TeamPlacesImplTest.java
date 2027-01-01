@@ -17,6 +17,7 @@ import com.wilton.playground.league.competition.event.TeamPlayerChanged;
 import com.wilton.playground.league.competition.repository.LeagueTeamPlayerRepository;
 import com.wilton.playground.league.competition.service.impl.LeagueSeasons.SeasonInLeague;
 import com.wilton.playground.league.competition.service.impl.LeagueSeasons.TeamInLeague;
+import com.wilton.playground.league.shared.domain.MembershipEndReason;
 import com.wilton.playground.league.shared.repository.InviteLinkRepository;
 import com.wilton.playground.user.domain.Person;
 import java.time.Instant;
@@ -25,6 +26,8 @@ import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.context.ApplicationEventPublisher;
@@ -94,6 +97,23 @@ class TeamPlacesImplTest {
 
         assertThat(place.getEndedAt()).isEqualTo(ENDED_AT);
         verifyNoInteractions(eventPublisher);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"COMPLETED, true, CLAIMED", "ACTIVE, true,", "COMPLETED, false,"})
+    void leavingTheLeague_keepsForTheRelease_onlyThePlaceOfATakenName_inASeasonThatIsOver(
+            SeasonStatus status, boolean ofATakenName, MembershipEndReason reason) {
+        seasonIs(status);
+        Person takenName = Person.member("Sam", ADMIN_ID);
+        takenName.setId(41L);
+        takenName.setUserId(person.getUserId());
+        LeagueTeamPlayer left = new LeagueTeamPlayer(TEAM_ID, ofATakenName ? takenName : person, Instant.EPOCH);
+        when(playerRepository.findActiveInLeague(PERSON_ID, LEAGUE_ID)).thenReturn(List.of(left));
+
+        teamPlaces.leaveLeague(LEAGUE_ID, person, ENDED_AT, ADMIN_ID);
+
+        assertThat(left.getEndedAt()).isEqualTo(ENDED_AT);
+        assertThat(left.getEndReason()).isEqualTo(reason);
     }
 
     private void seasonIs(SeasonStatus status) {

@@ -1164,7 +1164,7 @@ A league or a group has members who were only typed in by name. Whoever it is ta
 - Nobody has to agree first. The captain of the name's team is told (`NameTakenNotification`), or the admins when it is on no team or its team has no captain, and can give the name back.
 - Taking a name is refused when somebody else has it, or when the name and the account are both in a game that was played. The person is told this like any other refusal.
 - The games played under the name are the account's from then on, and the name's again once it is given back. A private game that was taken out of the group and still has the name in it is among them: the account sees it as long as it has the name.
-- Giving a name back does not undo what the account did meanwhile. It stays on the teams and in the coming games it came into by the name, until somebody takes it off. A game it took itself off stays without the name, and the name's numbers in it are gone. A place on a team of a season that was over is gone too, once the account has left the league or was taken out of it.
+- Giving a name back does not undo what the account did meanwhile. It stays on the teams and in the coming games it came into by the name, until somebody takes it off. A game it took itself off stays without the name, and the name's numbers in it are gone. On a team of a season that is over, the name is back in its place, also after the account has left the league or was taken out of it, unless the account still has a place of its own on that team.
 - Both are refused once the league or the group is archived. A season that is over does not stop them.
 
 ---

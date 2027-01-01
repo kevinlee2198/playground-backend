@@ -257,7 +257,7 @@ class MembershipServiceImpl implements MembershipService {
         personService.takeTypedNameBack(typedName);
         membership.resume();
         Membership saved = membershipRepository.save(membership);
-        teamPlaces.returnToTypedName(typedName);
+        teamPlaces.returnToTypedName(typedName, userId);
         gameCommands.personLooksDifferent(typedName);
         forgetOwnRoles(userId, principal);
         log.debug("User {} gave back the name of member {}", principal.id(), membershipId);

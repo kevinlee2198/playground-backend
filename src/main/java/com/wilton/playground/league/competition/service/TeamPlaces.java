@@ -14,7 +14,7 @@ public interface TeamPlaces {
 
     Set<Long> passToAccount(Long leagueId, Person typedName, Person account, Instant now);
 
-    void returnToTypedName(Person typedName);
+    void returnToTypedName(Person typedName, Long userId);
 
     void endCaptaincy(LeagueTeamPlayer captain, Long actorUserId);
 }

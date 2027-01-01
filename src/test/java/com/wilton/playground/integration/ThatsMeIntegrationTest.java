@@ -312,6 +312,86 @@ class ThatsMeIntegrationTest extends AbstractGameRecordingIntegrationTest {
             assertThat(onTeam(homeTeamId)).containsExactlyInAnyOrder("captain", "me");
         }
 
+        @ParameterizedTest
+        @CsvSource({"true, true", "true, false", "false, true", "false, false"})
+        void givenBackAfterTheAccountIsOut_samIsOnLastSeasonsTeamAgain(boolean takenOut, boolean takenInTheSeason) {
+            jdbcTemplate.update("update league_team_player set number = '07' where id = ?", Long.valueOf(samsPlace));
+            Sides played = playedWithNumbers();
+            List<Map<String, Object>> rows = savedStats();
+            if (takenInTheSeason) {
+                assertThat(claim(me, sam)).isEqualTo(CLAIMED);
+                endTheSeason();
+            } else {
+                endTheSeason();
+                assertThat(claim(me, sam)).isEqualTo(CLAIMED);
+            }
+            assertThat(mayReport(me, played)).isTrue();
+
+            if (takenOut) {
+                does(admin, MemberTestFixtures.remove(memberId(me)));
+            } else {
+                does(me, MemberTestFixtures.leave("leagueId", leagueId));
+            }
+
+            assertThat(shownOnTeam(homeTeamId)).containsExactly("thats-me-captain null");
+            assertThat(mayReport(me, played)).isFalse();
+            assertThat(mutationTypename(
+                            me, LeagueTestFixtures.report(played.gameId(), played.first(), 3, played.second(), 1)))
+                    .isEqualTo(REFUSED);
+
+            assertThat(release(takenOut ? admin : captain, sam)).isEqualTo(RELEASED);
+
+            assertThat(onTeam(homeTeamId)).containsExactlyInAnyOrder("captain", "Sam 07");
+            assertThat(shownOnTeam(homeTeamId)).containsExactlyInAnyOrder("thats-me-captain null", "Sam 07");
+            assertThat(rosters.membersOfTeam(played.first())).containsExactly(captain.id());
+            assertThat(rosters.guestNamesOnTeam(played.first())).containsExactly("Sam");
+            assertThat(numbersOnTheFirstSide(played)).containsExactlyInAnyOrder(null, "07");
+            assertThat(savedStats()).isEqualTo(rows);
+            assertThat(gameIds(me, "myGames: true")).isEmpty();
+            assertThat(gamesWithNumbersOf(me)).isEmpty();
+            assertThat(mayReport(me, played)).isFalse();
+        }
+
+        @Test
+        void givenBackAfterTheAccountIsOut_samIsCopiedWithTheTeams() {
+            endTheSeason();
+            assertThat(claim(me, sam)).isEqualTo(CLAIMED);
+            does(admin, MemberTestFixtures.remove(memberId(me)));
+            assertThat(release(admin, sam)).isEqualTo(RELEASED);
+            String autumn = leagues.createSeason(leagueId, "Autumn");
+
+            does(admin, "copyTeams(fromSeasonId: %s, toSeasonId: %s)".formatted(seasonId, autumn));
+
+            String copiedHome = jdbcTemplate.queryForObject(
+                    "select id from league_team where season_id = ? and name = 'Home'",
+                    String.class,
+                    Long.valueOf(autumn));
+            assertThat(onTeam(copiedHome)).containsExactlyInAnyOrder("captain", "Sam");
+        }
+
+        @Test
+        void givenBackAfterTheSeason_whileIPlayForAnotherTeam_samIsOnHisOldTeamAgain() {
+            leagues.addPlayerToTeam(awayTeamId, memberId(me));
+            assertThat(claim(me, sam)).isEqualTo(CLAIMED);
+            endTheSeason();
+
+            assertThat(release(me, sam)).isEqualTo(RELEASED);
+
+            assertThat(onTeam(homeTeamId)).containsExactlyInAnyOrder("captain", "Sam");
+            assertThat(onTeam(awayTeamId)).containsExactly("me");
+        }
+
+        @Test
+        void givenBackAfterTheSeason_whileIHaveMyOwnPlaceOnTheTeam_onlyMineIsLeft() {
+            leagues.addPlayerToTeam(homeTeamId, memberId(me));
+            assertThat(claim(me, sam)).isEqualTo(CLAIMED);
+            endTheSeason();
+
+            assertThat(release(admin, sam)).isEqualTo(RELEASED);
+
+            assertThat(onTeam(homeTeamId)).containsExactlyInAnyOrder("captain", "me");
+        }
+
         @Test
         void whoMayNotTakeTheName_isRefused_andHasNoButton() {
             String organizer = "thats-me-organizer";
@@ -567,6 +647,42 @@ class ThatsMeIntegrationTest extends AbstractGameRecordingIntegrationTest {
                     me.id(),
                     captain.id(),
                     Long.valueOf(teamId));
+        }
+
+        private void endTheSeason() {
+            does(admin, "setSeasonStatus(input: { seasonId: %s, status: COMPLETED })".formatted(seasonId));
+        }
+
+        private List<String> shownOnTeam(String teamId) {
+            return admin
+                    .tester()
+                    .document("{ league(idOrSlug: %s) { team(id: %s) { players { number person { name } } } } }"
+                            .formatted(leagueId, teamId))
+                    .execute()
+                    .path("league.team.players[*]")
+                    .entityList(MAP)
+                    .get()
+                    .stream()
+                    .map(player -> map(player.get("person")).get("name") + " " + player.get("number"))
+                    .toList();
+        }
+
+        private boolean mayReport(Account viewer, Sides game) {
+            return viewer.tester()
+                    .document("{ game(id: %s) { report: can(action: REPORT_RESULT) } }".formatted(game.gameId()))
+                    .execute()
+                    .path("game.report")
+                    .entity(Boolean.class)
+                    .get();
+        }
+
+        private List<String> numbersOnTheFirstSide(Sides game) {
+            return admin.tester()
+                    .document("{ game(id: %s) { sides { athletes { number } } } }".formatted(game.gameId()))
+                    .execute()
+                    .path("game.sides[0].athletes[*].number")
+                    .entityList(String.class)
+                    .get();
         }
 
         private List<String> placesInGame(Sides sides) {
