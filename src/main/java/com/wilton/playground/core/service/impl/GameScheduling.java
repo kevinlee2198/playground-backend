@@ -15,6 +15,7 @@ import com.wilton.playground.core.service.PlaceTimeZones;
 import com.wilton.playground.core.service.dto.GamesToSchedule;
 import com.wilton.playground.core.service.dto.GamesToSchedule.GameToSchedule;
 import com.wilton.playground.core.service.dto.GamesToSchedule.LineUp;
+import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import com.wilton.playground.user.domain.Person;
 import com.wilton.playground.user.service.PersonService;
 import jakarta.persistence.EntityManager;
@@ -82,18 +83,22 @@ class GameScheduling {
             players.addAll(playersOnce(home, toSchedule.home(), away, toSchedule.away()));
         }
 
-        Session session = entityManager.unwrap(Session.class);
-        session.setJdbcBatchSize(ROWS_IN_ONE_STATEMENT);
-        gameRepository.saveAll(games);
-        games.forEach(game -> gameMetadataService.createGameMetadata(game, schedule.metadata()));
-        gameSideRepository.saveAllAndFlush(sides);
-        session.setJdbcBatchSize(null);
+        saveInBatches(games, schedule.metadata(), sides);
         gameAthleteRepository.insertPlayers(
                 players.stream().map(player -> player.side().getId()).toArray(Long[]::new),
                 players.stream().map(player -> player.person().getId()).toArray(Long[]::new),
                 schedule.organizerId());
         games.forEach(gameReminderMarks::gameMade);
         return games.stream().map(Game::getId).toList();
+    }
+
+    private void saveInBatches(List<Game> games, GameMetadataRequest metadata, List<GameSide> sides) {
+        Session session = entityManager.unwrap(Session.class);
+        session.setJdbcBatchSize(ROWS_IN_ONE_STATEMENT);
+        gameRepository.saveAll(games);
+        games.forEach(game -> gameMetadataService.createGameMetadata(game, metadata));
+        gameSideRepository.saveAllAndFlush(sides);
+        session.setJdbcBatchSize(null);
     }
 
     private List<Game> gamesOf(GamesToSchedule schedule) {

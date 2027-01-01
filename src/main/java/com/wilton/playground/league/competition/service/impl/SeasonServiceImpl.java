@@ -370,14 +370,18 @@ class SeasonServiceImpl implements SeasonService {
                         question,
                         new PermissionActionsOnResource(
                                 LeaguePermissionContext.seasonResource(season.getId(), league),
-                                switch (question.action()) {
-                                    case DELETE -> PlaygroundResourceAction.DELETE;
-                                    case PUBLISH_SCHEDULE -> PlaygroundResourceAction.PUBLISH_SCHEDULE;
-                                    case TAKE_BACK_SCHEDULE -> PlaygroundResourceAction.TAKE_BACK_SCHEDULE;
-                                }));
+                                permissionFor(question.action())));
             }
         }
         return requests;
+    }
+
+    private static PlaygroundResourceAction permissionFor(SeasonAction action) {
+        return switch (action) {
+            case DELETE -> PlaygroundResourceAction.DELETE;
+            case PUBLISH_SCHEDULE -> PlaygroundResourceAction.PUBLISH_SCHEDULE;
+            case TAKE_BACK_SCHEDULE -> PlaygroundResourceAction.TAKE_BACK_SCHEDULE;
+        };
     }
 
     private static Set<Long> idsIn(Set<SeasonQuestion> questions, Predicate<SeasonAction> asked) {

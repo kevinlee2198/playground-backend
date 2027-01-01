@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
 @Component
 class SeasonSchedules {
 
-    private static final int MIN_TEAMS = 2;
+    static final int MIN_TEAMS = 2;
 
     private final SeasonGameRepository seasonGameRepository;
     private final LeagueTeamRepository teamRepository;

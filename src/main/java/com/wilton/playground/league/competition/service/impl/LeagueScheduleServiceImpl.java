@@ -26,6 +26,7 @@ import com.wilton.playground.league.competition.service.LeagueScheduleService;
 import com.wilton.playground.league.competition.service.LeagueTeamPlayerService;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGameRequest;
 import com.wilton.playground.league.competition.service.dto.PublishScheduleRequest;
+import com.wilton.playground.league.competition.service.impl.LeagueSeasons.SeasonInLeague;
 import com.wilton.playground.league.competition.service.impl.SeasonSchedules.SeasonSchedule;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
@@ -100,13 +101,13 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
     public Season publishSchedule(PublishScheduleRequest request, PlaygroundPrincipal principal) {
         requireSize(request.games(), MAX_GAMES_OF_A_SCHEDULE);
         Long seasonId = request.seasonId();
-        LockedSeason locked = lockFor(PlaygroundResourceAction.PUBLISH_SCHEDULE, seasonId, principal);
+        SeasonInLeague locked = lockFor(PlaygroundResourceAction.PUBLISH_SCHEDULE, seasonId, principal);
         requireInSeason(request.divisionId(), seasonId);
         if (!scheduleOf(seasonId).canBePublished(locked.league(), request.divisionId())) {
             throw new WrongStateException();
         }
 
-        Map<Long, LineUp> lineUps = lineUpsOf(request);
+        Map<Long, LineUp> lineUps = lineUpsOf(requireTeams(request));
         List<Long> gameIds = gameCommands.scheduleGames(new GamesToSchedule(
                 seasonId,
                 principal.id(),
@@ -127,7 +128,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
     @Override
     @Transactional
     public Season takeBackSchedule(Long seasonId, Long divisionId, PlaygroundPrincipal principal) {
-        LockedSeason locked = lockFor(PlaygroundResourceAction.TAKE_BACK_SCHEDULE, seasonId, principal);
+        SeasonInLeague locked = lockFor(PlaygroundResourceAction.TAKE_BACK_SCHEDULE, seasonId, principal);
         requireInSeason(divisionId, seasonId);
         if (!scheduleOf(seasonId).canBeTakenBack(divisionId)) {
             throw new WrongStateException();
@@ -143,9 +144,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
         return locked.season();
     }
 
-    private record LockedSeason(Season season, League league) {}
-
-    private LockedSeason lockFor(PlaygroundResourceAction action, Long seasonId, PlaygroundPrincipal principal) {
+    private SeasonInLeague lockFor(PlaygroundResourceAction action, Long seasonId, PlaygroundPrincipal principal) {
         Long leagueId =
                 seasonRepository.findLeagueIdById(seasonId).orElseThrow(() -> new SeasonNotFoundException(seasonId));
         boolean leagueArchived = ownerArchiveGate.lockArchived(leagueId);
@@ -162,7 +161,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
         if (leagueArchived) {
             throw new LeagueArchivedException(leagueId);
         }
-        return new LockedSeason(season, league);
+        return new SeasonInLeague(season, league);
     }
 
     private SeasonSchedule scheduleOf(Long seasonId) {
@@ -175,7 +174,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
         }
     }
 
-    private Map<Long, LineUp> lineUpsOf(PublishScheduleRequest request) {
+    private Set<Long> requireTeams(PublishScheduleRequest request) {
         if (request.games().stream().anyMatch(game -> game.homeTeamId().equals(game.awayTeamId()))) {
             throw new InputNotAcceptedException();
         }
@@ -188,6 +187,10 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
         if (playable < teamIds.size()) {
             throw new WrongStateException();
         }
+        return teamIds;
+    }
+
+    private Map<Long, LineUp> lineUpsOf(Set<Long> teamIds) {
         Map<Long, List<LeagueTeamPlayer>> players = leagueTeamPlayerService.findPlayers(teamIds);
         return teamIds.stream()
                 .collect(Collectors.toMap(
