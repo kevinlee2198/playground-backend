@@ -36,6 +36,7 @@ import com.wilton.playground.notification.controller.dto.TeamPlayerNotificationG
 import com.wilton.playground.notification.controller.dto.YourAnswerChangedNotificationGraphQLDto;
 import com.wilton.playground.notification.domain.Notification;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import org.springframework.core.convert.converter.Converter;
@@ -173,7 +174,13 @@ public class NotificationToNotificationGraphQLDto implements Converter<Notificat
                 GamesChangedNotificationGraphQLDto dto = new GamesChangedNotificationGraphQLDto();
                 setCommonFields(dto, source);
                 dto.setGroupId(longOrNull(source, "groupId"));
+                dto.setSeasonId(longOrNull(source, "seasonId"));
+                dto.setChange(stringOrNull(source, "change"));
                 dto.setGameIds(gameIds(source));
+                String toDate = stringOrNull(source, "toDate");
+                dto.setToDate(toDate != null ? LocalDate.parse(toDate) : null);
+                dto.setReason(stringOrNull(source, "reason"));
+                dto.setActorId(longOrNull(source, "actorId"));
                 yield dto;
             }
             case YOUR_ANSWER_CHANGED -> {
