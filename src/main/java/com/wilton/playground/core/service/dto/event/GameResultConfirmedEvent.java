@@ -2,9 +2,9 @@ package com.wilton.playground.core.service.dto.event;
 
 import java.util.UUID;
 
-public record GameResultConfirmedEvent(UUID eventId, Long gameId, Long leagueId, Long confirmedById) {
+public record GameResultConfirmedEvent(UUID eventId, Long gameId, Long confirmedById) {
 
-    public GameResultConfirmedEvent(Long gameId, Long leagueId, Long confirmedById) {
-        this(UUID.randomUUID(), gameId, leagueId, confirmedById);
+    public GameResultConfirmedEvent(Long gameId, Long confirmedById) {
+        this(UUID.randomUUID(), gameId, confirmedById);
     }
 }

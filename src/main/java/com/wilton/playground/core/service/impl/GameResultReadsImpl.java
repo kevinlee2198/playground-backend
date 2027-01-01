@@ -15,15 +15,17 @@ import com.wilton.playground.core.domain.GameChangeAction;
 import com.wilton.playground.core.domain.GameResult;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.domain.UnansweredScores;
+import com.wilton.playground.core.domain.score.GameScoreResult.Winner;
 import com.wilton.playground.core.repository.GameAthleteRepository;
 import com.wilton.playground.core.repository.GameChangeRepository;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.repository.GameResultRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.repository.SideIdRow;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameResultReads;
-import com.wilton.playground.core.service.GameResults;
+import com.wilton.playground.core.service.GameScoreService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.dto.ShownGameChange;
 import com.wilton.playground.core.service.dto.WaitingScore;
@@ -31,9 +33,11 @@ import com.wilton.playground.user.service.PersonDisplay;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Window;
@@ -47,7 +51,8 @@ class GameResultReadsImpl implements GameResultReads {
     private final GameSideRepository gameSideRepository;
     private final GameAthleteRepository gameAthleteRepository;
     private final GameChangeRepository gameChangeRepository;
-    private final GameResults gameResults;
+    private final GameResultRepository gameResultRepository;
+    private final GameScoreService gameScoreService;
     private final GameOwnershipResolver gameOwnershipResolver;
     private final GamePermissionPrincipals gamePermissionPrincipals;
     private final GameWriteGate gameWriteGate;
@@ -59,7 +64,8 @@ class GameResultReadsImpl implements GameResultReads {
             GameSideRepository gameSideRepository,
             GameAthleteRepository gameAthleteRepository,
             GameChangeRepository gameChangeRepository,
-            GameResults gameResults,
+            GameResultRepository gameResultRepository,
+            GameScoreService gameScoreService,
             GameOwnershipResolver gameOwnershipResolver,
             GamePermissionPrincipals gamePermissionPrincipals,
             GameWriteGate gameWriteGate,
@@ -68,7 +74,8 @@ class GameResultReadsImpl implements GameResultReads {
         this.gameSideRepository = gameSideRepository;
         this.gameAthleteRepository = gameAthleteRepository;
         this.gameChangeRepository = gameChangeRepository;
-        this.gameResults = gameResults;
+        this.gameResultRepository = gameResultRepository;
+        this.gameScoreService = gameScoreService;
         this.gameOwnershipResolver = gameOwnershipResolver;
         this.gamePermissionPrincipals = gamePermissionPrincipals;
         this.gameWriteGate = gameWriteGate;
@@ -77,8 +84,37 @@ class GameResultReadsImpl implements GameResultReads {
 
     @Override
     @Transactional(readOnly = true)
+    public Map<Long, GameResult> resultsOf(Collection<Long> gameIds) {
+        return gameIds.isEmpty()
+                ? Map.of()
+                : gameResultRepository.findAllByIdIn(gameIds).stream()
+                        .collect(Collectors.toMap(GameResult::getId, Function.identity()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, Long> winnerSideIdsOf(Collection<Long> gameIds) {
+        Map<Long, GameResult> results = resultsOf(gameIds);
+        Set<Long> scored = new HashSet<>(gameIds);
+        Map<Long, Long> winners = new HashMap<>();
+        results.values().stream().filter(GameResult::isStated).forEach(result -> {
+            scored.remove(result.getId());
+            if (result.getStatedWinnerSideId() != null) {
+                winners.put(result.getId(), result.getStatedWinnerSideId());
+            }
+        });
+        gameScoreService.resultsOf(scored).forEach((gameId, score) -> {
+            if (score instanceof Winner(Long sideId)) {
+                winners.put(gameId, sideId);
+            }
+        });
+        return winners;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Map<Long, WaitingScore> waitingScores(Collection<Long> gameIds, PlaygroundPrincipal viewer) {
-        Map<Long, GameResult> results = gameResults.resultsOf(gameIds);
+        Map<Long, GameResult> results = resultsOf(gameIds);
         List<Long> senderIds = results.values().stream()
                 .filter(GameResult::isWaiting)
                 .map(GameResult::getReportedSideId)

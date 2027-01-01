@@ -11,7 +11,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
-class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
+class ConfirmedResultIntegrationTest extends AbstractIntegrationTest {
 
     private static final String BASKETBALL = "basketball: { format: FIVE_ON_FIVE, periods: 4 }";
 
