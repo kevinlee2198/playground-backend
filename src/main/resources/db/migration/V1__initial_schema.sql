@@ -1557,6 +1557,7 @@ CREATE UNIQUE INDEX league_team_player_active_uidx
 CREATE UNIQUE INDEX league_team_player_captain_uidx
     ON league_team_player(team_id) WHERE ended_at IS NULL AND captain;
 CREATE INDEX league_team_player_active_person_idx ON league_team_player(person_id) WHERE ended_at IS NULL;
+CREATE INDEX league_team_player_claimed_person_idx ON league_team_player(person_id) WHERE end_reason = 'CLAIMED';
 CREATE INDEX league_team_player_team_person_idx ON league_team_player(team_id, person_id, id);
 
 CREATE TABLE casual_group (
