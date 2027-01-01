@@ -8,28 +8,23 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-class LeagueScheduleErrorMessageIntegrationTest extends AbstractIntegrationTest {
+class SinglesLeagueScheduleIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
     @Test
-    void createScheduledGame_singlesLeague_returnsInvalidScheduleInputError_noGameRow() {
+    void createScheduledGame_singlesLeague_isRefused_noGameRow() {
         HttpGraphQlTester admin = provisionedTester("lsbu-singles-single-admin");
         LeagueTestFixtures fixtures = new LeagueTestFixtures(admin);
         League singles = singlesLeague(fixtures, fixtures.createOrganization("Singles Single Org"));
 
         admin.document("""
-                        mutation { createScheduledGame(input: %s) {
-                          __typename ... on Error { message }
-                        } }""".formatted(row(singles, 3)))
+                        mutation { createScheduledGame(input: %s) { __typename } }""".formatted(row(singles, 3)))
                 .execute()
                 .path("createScheduledGame.__typename")
                 .entity(String.class)
-                .isEqualTo("InvalidScheduleInputError")
-                .path("createScheduledGame.message")
-                .entity(String.class)
-                .isEqualTo("Scheduled league games need a team format");
+                .isEqualTo("RefusedError");
         assertThat(gameRows(singles.id())).isZero();
     }
 

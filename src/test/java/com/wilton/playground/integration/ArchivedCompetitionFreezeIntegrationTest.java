@@ -157,11 +157,11 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void createScheduledGame_archived_admin_returnsLeagueArchivedError_noNewGameRow() {
+    void createScheduledGame_archived_admin_isRefused_noNewGameRow() {
         Competition competition = competition("UNLISTED");
         archive(competition.leagueId());
 
-        assertLeagueArchived(answer(admin, createScheduledGame(competition), "createScheduledGame"), competition);
+        assertRefused(answer(admin, createScheduledGame(competition), "createScheduledGame"));
         assertThat(gameRows(competition.leagueId())).isOne();
     }
 
@@ -459,12 +459,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
 
     private static void assertRefused(Map<String, Object> answer) {
         assertThat(answer).containsEntry("__typename", "RefusedError");
-    }
-
-    private static void assertLeagueArchived(Map<String, Object> answer, Competition competition) {
-        assertThat(answer)
-                .containsEntry("__typename", "LeagueArchivedError")
-                .containsEntry("message", "League " + competition.leagueId() + " is archived");
     }
 
     private static String report(Competition competition) {

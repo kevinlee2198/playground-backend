@@ -88,7 +88,7 @@ class SeasonDeletionRaceIntegrationTest extends AbstractIntegrationTest {
     @Test
     void aGameScheduledAfterTheDelete_isRefused_andNotKept() throws Exception {
         assertThat(whileTheSeasonIsHeld(this::deleteSeason, this::scheduleGame))
-                .containsExactly("DeleteSeasonResponse", "SeasonNotFoundError");
+                .containsExactly("DeleteSeasonResponse", "RefusedError");
 
         assertThat(gameRows()).isZero();
     }

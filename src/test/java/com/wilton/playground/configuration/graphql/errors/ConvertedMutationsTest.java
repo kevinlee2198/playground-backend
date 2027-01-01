@@ -54,25 +54,20 @@ class ConvertedMutationsTest extends AbstractIntegrationTest {
     private GraphQlSource graphQlSource;
 
     @Test
-    void everyListedMutationExists() {
-        assertThat(mutations()).extracting(GraphQLFieldDefinition::getName).containsAll(UnconvertedMutations.NAMES);
-    }
-
-    @Test
-    void everyConvertedMutation_answersRefusals() {
-        assertThat(convertedMutations()).isNotEmpty();
-        assertThat(convertedMutations().stream()
+    void everyMutation_answersRefusals() {
+        assertThat(mutations()).isNotEmpty();
+        assertThat(mutations().stream()
                         .filter(mutation -> !answersRefusals(mutation))
                         .map(GraphQLFieldDefinition::getName))
-                .as("Convert these mutations: a union with RefusedError, and no error types but %s", REFUSALS)
+                .as("Give these mutations a union with RefusedError, and no error types but %s", REFUSALS)
                 .isEmpty();
     }
 
     @Test
-    void everyConvertedMutation_returnsObject() {
+    void everyMutation_returnsObject() {
         Set<String> returningObject = methodsReturningObject();
 
-        assertThat(convertedMutations().stream()
+        assertThat(mutations().stream()
                         .map(GraphQLFieldDefinition::getName)
                         .filter(name -> !returningObject.contains(name)))
                 .as("The interceptor skips a method that does not return Object")
@@ -80,8 +75,8 @@ class ConvertedMutationsTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void noConvertedMutation_namesAnErrorTypeInItsDescription() {
-        assertThat(convertedMutations().stream()
+    void noMutation_namesAnErrorTypeInItsDescription() {
+        assertThat(mutations().stream()
                         .filter(mutation -> ERROR_TYPE_NAME
                                 .matcher(mutation.getDescription())
                                 .find())
@@ -91,22 +86,22 @@ class ConvertedMutationsTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void onlyTheListedConvertedMutations_catchAnything() {
-        List<JavaMethod> converted = new ClassFileImporter()
+    void onlyTheListedMutations_catchAnything() {
+        List<JavaMethod> handlers = new ClassFileImporter()
                         .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
                         .importPackages("com.wilton.playground")
                         .stream()
                         .flatMap(type -> type.getMethods().stream())
-                        .filter(method -> isConvertedMutation(method) || isResolveUrl(method) || isSaveStats(method))
+                        .filter(method -> isMutation(method) || isResolveUrl(method) || isSaveStats(method))
                         .toList();
 
-        assertThat(converted).filteredOn(this::isConvertedMutation).isNotEmpty();
-        assertThat(converted).filteredOn(this::isResolveUrl).hasSize(1);
-        assertThat(converted).filteredOn(ConvertedMutationsTest::isSaveStats).hasSize(1);
-        assertThat(converted)
+        assertThat(handlers).filteredOn(ConvertedMutationsTest::isMutation).isNotEmpty();
+        assertThat(handlers).filteredOn(this::isResolveUrl).hasSize(1);
+        assertThat(handlers).filteredOn(ConvertedMutationsTest::isSaveStats).hasSize(1);
+        assertThat(handlers)
                 .filteredOn(ConvertedMutationsTest::catchesAnything)
                 .extracting(JavaMethod::getName)
-                .as("The interceptor answers and logs refusals: do not catch in a converted mutation,"
+                .as("The interceptor answers and logs refusals: do not catch in a mutation,"
                         + " or list it in MUTATIONS_THAT_CATCH with its reason")
                 .containsExactlyInAnyOrderElementsOf(MUTATIONS_THAT_CATCH.keySet());
     }
@@ -116,8 +111,8 @@ class ConvertedMutationsTest extends AbstractIntegrationTest {
                 .anyMatch(block -> !block.getCaughtThrowables().isEmpty());
     }
 
-    private boolean isConvertedMutation(JavaMethod method) {
-        return method.isAnnotatedWith(MutationMapping.class) && !UnconvertedMutations.NAMES.contains(method.getName());
+    private static boolean isMutation(JavaMethod method) {
+        return method.isAnnotatedWith(MutationMapping.class);
     }
 
     private boolean isResolveUrl(JavaMethod method) {
@@ -131,12 +126,6 @@ class ConvertedMutationsTest extends AbstractIntegrationTest {
 
     private List<GraphQLFieldDefinition> mutations() {
         return graphQlSource.schema().getMutationType().getFieldDefinitions();
-    }
-
-    private List<GraphQLFieldDefinition> convertedMutations() {
-        return mutations().stream()
-                .filter(mutation -> !UnconvertedMutations.NAMES.contains(mutation.getName()))
-                .toList();
     }
 
     private boolean answersRefusals(GraphQLFieldDefinition mutation) {
