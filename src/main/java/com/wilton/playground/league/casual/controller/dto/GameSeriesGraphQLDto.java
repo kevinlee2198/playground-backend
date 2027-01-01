@@ -20,6 +20,7 @@ public class GameSeriesGraphQLDto {
     private Integer durationMinutes;
     private Integer places;
     private Place place;
+    private String placeTimeZone;
     private SportType sportType;
     private GameMetadataRequest gameDefaults;
     private List<LocalDate> skipDates;
@@ -114,6 +115,14 @@ public class GameSeriesGraphQLDto {
 
     public String getCourt() {
         return place == null ? null : place.court();
+    }
+
+    public String getPlaceTimeZone() {
+        return placeTimeZone;
+    }
+
+    public void setPlaceTimeZone(String placeTimeZone) {
+        this.placeTimeZone = placeTimeZone;
     }
 
     public SportType getSportType() {

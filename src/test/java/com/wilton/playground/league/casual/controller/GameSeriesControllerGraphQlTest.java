@@ -319,5 +319,21 @@ class GameSeriesControllerGraphQlTest extends AbstractGraphQlTest {
                             ]
                             """);
         }
+
+        @Test
+        void eachSeries_saysTheTimeZoneAtItsPlace_orTheGroupsWhenThePlaceHasNone() {
+            GameSeries onTheMap = series();
+            onTheMap.setId(301L);
+            onTheMap.setTimeZone("America/Los_Angeles");
+            when(gameSeriesService.findForGroup(eq(GROUP_ID), eq(false), any(Scrollable.class), any()))
+                    .thenReturn(Window.from(List.of(series(), onTheMap), ScrollPosition::offset, false));
+
+            graphQlTester
+                    .document("query { group(id: \"99\") { gameSeries(first: 10) { edges { node { timeZone } } } } }")
+                    .execute()
+                    .path("group.gameSeries.edges[*].node.timeZone")
+                    .entityList(String.class)
+                    .containsExactly("America/New_York", "America/Los_Angeles");
+        }
     }
 }
