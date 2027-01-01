@@ -29,11 +29,14 @@ class GameResultWriter {
 
     Game settle(Game game, GameResult result, Long confirmedById) {
         result.confirm(confirmedById, Instant.now());
-        return close(game, result, result.isForfeit() ? GameStatus.FORFEITED : GameStatus.FINALIZED);
+        return over(game, result);
     }
 
     Game over(Game game, GameResult result) {
-        return close(game, result, GameStatus.COMPLETE);
+        if (game.getStartedAt() != null && game.getEndedAt() == null) {
+            game.setEndedAt(Collections.max(List.of(game.getStartedAt(), Instant.now())));
+        }
+        return save(game, result, GameStatus.COMPLETE);
     }
 
     void overIfScheduled(Game game, GameResult result) {
@@ -54,13 +57,6 @@ class GameResultWriter {
         } else if (!result.isNew()) {
             gameResultRepository.delete(result);
         }
-    }
-
-    private Game close(Game game, GameResult result, GameStatus status) {
-        if (game.getStartedAt() != null && game.getEndedAt() == null) {
-            game.setEndedAt(Collections.max(List.of(game.getStartedAt(), Instant.now())));
-        }
-        return save(game, result, status);
     }
 
     private Game save(Game game, GameResult result, GameStatus status) {

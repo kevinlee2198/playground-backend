@@ -27,9 +27,13 @@ final class RosterResources {
     }
 
     static ResourceAttributeEnricher sideOfLeagueTeam(
-            GameAuthScope scope, GameOwnership ownership, List<Long> placeUserIds, Long leagueTeamId) {
+            GameAuthScope scope,
+            GameOwnership ownership,
+            List<Long> placeUserIds,
+            boolean resultConfirmed,
+            Long leagueTeamId) {
         return ResourceAttributeEnrichers.withSideLeagueTeam(
-                side(scope, ownership, placeUserIds, List.of(), null), leagueTeamId);
+                side(scope, ownership, placeUserIds, List.of(), resultConfirmed, null), leagueTeamId);
     }
 
     static ResourceAttributeEnricher side(
@@ -37,6 +41,7 @@ final class RosterResources {
             GameOwnership ownership,
             List<Long> placeUserIds,
             List<Long> memberUserIds,
+            boolean resultConfirmed,
             Long targetUserId) {
         return ResourceAttributeEnrichers.withGameScope(
                 ResourceAttributeEnrichers.gameSideContext(
@@ -45,7 +50,7 @@ final class RosterResources {
                         scope.audience(),
                         memberUserIds,
                         placeUserIds,
-                        scope.status().name(),
+                        resultConfirmed,
                         targetUserId,
                         scope.recorded(),
                         scope.linkAccess()),

@@ -21,6 +21,9 @@ import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -130,19 +133,29 @@ class GameLeagueColumnsRoundTripTest extends AbstractDataJpaTest {
     }
 
     @Nested
-    class ForfeitedStatus {
+    class Status {
 
-        @Test
-        void persistsAndReloads() {
+        @ParameterizedTest
+        @EnumSource
+        void everyStatus_persistsAndReloads(GameStatus status) {
             Game game = newGame();
-            game.setGameStatus(GameStatus.FORFEITED);
+            game.setGameStatus(status);
             Game saved = gameRepository.save(game);
 
             entityManager.flush();
             entityManager.clear();
 
             Game reloaded = gameRepository.findById(saved.getId()).orElseThrow();
-            assertThat(reloaded.getGameStatus()).isEqualTo(GameStatus.FORFEITED);
+            assertThat(reloaded.getGameStatus()).isEqualTo(status);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"FINALIZED", "FORFEITED"})
+        void howAGameEnded_isNoStatus(String word) {
+            Long gameId = gameRepository.saveAndFlush(newGame()).getId();
+
+            assertThatThrownBy(() -> jdbc.update("UPDATE game SET game_status = ? WHERE id = ?", word, gameId))
+                    .hasStackTraceContaining("game_status_chk");
         }
     }
 

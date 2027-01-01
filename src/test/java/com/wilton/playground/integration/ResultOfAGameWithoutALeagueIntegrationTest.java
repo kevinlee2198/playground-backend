@@ -1,14 +1,26 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.ArchiveRaceSupport.withoutWaiting;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.wilton.playground.core.repository.GameRepository;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.PlatformTransactionManager;
 
 class ResultOfAGameWithoutALeagueIntegrationTest extends AbstractGameRecordingIntegrationTest {
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private GameRepository gameRepository;
 
     private Account owner;
     private Sides sides;
@@ -84,13 +96,66 @@ class ResultOfAGameWithoutALeagueIntegrationTest extends AbstractGameRecordingIn
         change("startGame(input: { id: %s })");
         change("endGame(input: { id: %s })");
         change("finalizeGameResults(input: { id: %s })");
-        assertThat(shown()).containsExactly("FINALIZED", "FINAL", "nobody");
+        assertThat(shown()).containsExactly("COMPLETE", "FINAL", "nobody");
+        assertThat(mayReopen()).isTrue();
 
         change("unfinalizeGameResults(input: { id: %s })");
 
         assertThat(shown()).containsExactly("COMPLETE", "FINAL", "nobody");
+        assertThat(mayReopen()).isFalse();
         assertThat(resultRows()).isZero();
         assertThat(history()).isEmpty();
+    }
+
+    @Test
+    void aClosedGame_letsNobodyJoinOrLeave_andSaysSoWithoutWaiting_untilItIsOpenedAgain() throws Exception {
+        Account player = account("friendly-result-player");
+        Account friend = account("friendly-result-friend");
+        change(RosterMutations.addToTeam(sides.gameId(), sides.first(), player.id()));
+        Long place = rosters.placeOf(sides.gameId(), player.id());
+        String leaving = RosterMutations.removeAthletes(sides.gameId(), place);
+        String changingTeams = RosterMutations.moveAthlete(place, sides.second());
+        String joining = RosterMutations.addToTeam(sides.gameId(), sides.first(), friend.id());
+        change(theWinnerIs(sides.first()));
+        change("finalizeGameResults(input: { id: %s })");
+
+        try (ExecutorService pool = Executors.newSingleThreadExecutor();
+                GameRowLockGate gate = new GameRowLockGate(
+                        transactionManager, gameRepository, jdbcTemplate, Long.valueOf(sides.gameId()))) {
+            gate.hold();
+
+            assertThat(withoutWaiting(pool.submit(() -> mutationTypename(friend, joining)), "joining"))
+                    .isEqualTo("RefusedError");
+            assertThat(withoutWaiting(pool.submit(() -> mutationTypename(player, leaving)), "leaving"))
+                    .isEqualTo("RefusedError");
+        }
+
+        assertRefused(player, changingTeams);
+        change("unfinalizeGameResults(input: { id: %s })");
+        assertThat(mutationTypename(player, changingTeams)).isEqualTo(RosterMutations.ATHLETE_MOVED);
+        assertThat(mutationTypename(player, leaving)).isEqualTo(RosterMutations.ATHLETES_REMOVED);
+    }
+
+    @Test
+    void aClosedGame_staysClosed_whenTheTeamThatWonIsTakenAway() {
+        Account player = account("friendly-result-player");
+        change(RosterMutations.addToTeam(sides.gameId(), sides.second(), player.id()));
+        change(theWinnerIs(sides.first()));
+        change("finalizeGameResults(input: { id: %s })");
+
+        change(RosterMutations.removeSide(sides.first()));
+
+        assertThat(shown()).containsExactly("COMPLETE", "FINAL", "nobody");
+        assertThat(mayReopen()).isTrue();
+        assertRefused(
+                player, RosterMutations.removeAthletes(sides.gameId(), rosters.placeOf(sides.gameId(), player.id())));
+    }
+
+    private boolean mayReopen() {
+        return (boolean) field(
+                        body(owner, "{ game(id: %s) { can(action: UNFINALIZE_RESULTS) } }".formatted(sides.gameId())),
+                        "game")
+                .get("can");
     }
 
     @Test

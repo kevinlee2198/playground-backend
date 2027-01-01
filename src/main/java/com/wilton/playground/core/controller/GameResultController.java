@@ -37,8 +37,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 class GameResultController {
 
-    private static final Set<GameStatus> OVER = Set.of(GameStatus.COMPLETE, GameStatus.FINALIZED, GameStatus.FORFEITED);
-
     private final GameResults gameResults;
     private final GameResultReads gameResultReads;
     private final GameSideService gameSideService;
@@ -203,7 +201,7 @@ class GameResultController {
     }
 
     private static boolean isOver(GameGraphQLDto game) {
-        return OVER.contains(game.getGameStatus());
+        return game.getGameStatus() == GameStatus.COMPLETE;
     }
 
     private static Map<Long, Integer> totalsBySide(List<SideTotalInput> totals) {

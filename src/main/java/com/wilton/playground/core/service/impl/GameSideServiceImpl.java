@@ -345,6 +345,7 @@ class GameSideServiceImpl implements GameSideService {
         }
         if (!sideIds.isEmpty()) {
             requireNoLeagueResult(game);
+            keepAClosedGameClosedWithout(sideIds, game);
         }
         gameSideRepository.deleteAllByIdInBatch(sideIds);
         gameAthleteRepository.deleteAllByIdInBatch(athleteIds);
@@ -371,6 +372,7 @@ class GameSideServiceImpl implements GameSideService {
             if (!gameAnswers.hasBegun(game)) {
                 removeGuests(gameAthleteRepository.findIdsOfGuestsOfSide(id), game, principal);
             }
+            keepAClosedGameClosedWithout(Set.of(id), game);
             gameSideRepository.delete(side);
             recordLeaves(game, before, principal);
         }
@@ -387,6 +389,18 @@ class GameSideServiceImpl implements GameSideService {
                         .isPresent()) {
             throw new WrongStateException();
         }
+    }
+
+    private void keepAClosedGameClosedWithout(Set<Long> sideIds, Game game) {
+        gameResultRepository
+                .findById(game.getId())
+                .filter(result -> result.isConfirmed()
+                        && result.getStatedWinnerSideId() != null
+                        && sideIds.contains(result.getStatedWinnerSideId()))
+                .ifPresent(result -> {
+                    result.clearStated();
+                    gameResultRepository.saveAndFlush(result);
+                });
     }
 
     private static ResourceNotFoundException gameNotFound(Long id) {

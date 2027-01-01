@@ -34,6 +34,14 @@ record GameState(
         return inLeague && result.isConfirmed();
     }
 
+    boolean isConfirmed() {
+        return result.isConfirmed();
+    }
+
+    boolean isForfeited() {
+        return result.isForfeit();
+    }
+
     boolean takesAScore() {
         return hasBeenPlayed() && (!inLeague || status == GameStatus.IN_PROGRESS);
     }

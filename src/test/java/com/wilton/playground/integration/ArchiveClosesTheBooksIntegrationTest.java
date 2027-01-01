@@ -70,7 +70,7 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
                 .containsExactly(
                         Map.entry("upcoming", "CANCELLED"),
                         Map.entry("upcomingReported", "COMPLETE"),
-                        Map.entry("upcomingConfirmed", "FINALIZED"),
+                        Map.entry("upcomingConfirmed", "COMPLETE"),
                         Map.entry("pastUnreported", "SCHEDULED"),
                         Map.entry("pastReported", "COMPLETE"),
                         Map.entry("cancelledBefore", "CANCELLED"));

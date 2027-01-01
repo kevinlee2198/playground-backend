@@ -107,7 +107,7 @@ class GameResultEventsSubscriptionIntegrationTest extends AbstractIntegrationTes
     }
 
     @Test
-    void subscriber_receivesGameChangedEvent_onForfeit_withStatusForfeited() throws InterruptedException {
+    void subscriber_receivesGameChangedEvent_onForfeit_withTheForfeitAsItsResult() throws InterruptedException {
         BlockingQueue<GraphQlTester.Response> pushes = new LinkedBlockingQueue<>();
         Disposable subscription = subscribe(AWAY_CAPTAIN_SUB, "game { gameStatus result { state } }", pushes);
         try {
@@ -129,7 +129,7 @@ class GameResultEventsSubscriptionIntegrationTest extends AbstractIntegrationTes
                     .isEqualTo("GameChangedEvent")
                     .path("gameEvents.game.gameStatus")
                     .entity(String.class)
-                    .isEqualTo("FORFEITED")
+                    .isEqualTo("COMPLETE")
                     .path("gameEvents.game.result.state")
                     .entity(String.class)
                     .isEqualTo("FORFEIT");

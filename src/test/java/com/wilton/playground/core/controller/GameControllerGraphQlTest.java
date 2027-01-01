@@ -723,7 +723,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
         Game game = new Game();
         game.setId(80L);
         game.setSportType(SportType.BASKETBALL);
-        game.setGameStatus(GameStatus.FINALIZED);
+        game.setGameStatus(GameStatus.COMPLETE);
         game.setStartDate(Instant.parse("2026-03-09T10:00:00Z"));
         game.setVisibility(GameVisibility.PUBLIC);
         game.setStatEntryMode(StatEntryMode.OPEN);
@@ -731,7 +731,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
         GameGraphQLDto dto = new GameGraphQLDto();
         dto.setId(80L);
         dto.setSportType(SportType.BASKETBALL);
-        dto.setGameStatus(GameStatus.FINALIZED);
+        dto.setGameStatus(GameStatus.COMPLETE);
         dto.setStartDate(Instant.parse("2026-03-09T10:00:00Z"));
         dto.setVisibility(GameVisibility.PUBLIC);
         dto.setStatEntryMode(StatEntryMode.OPEN);
@@ -758,7 +758,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("80")
                 .path("finalizeGameResults.game.gameStatus")
                 .entity(String.class)
-                .isEqualTo("FINALIZED");
+                .isEqualTo("COMPLETE");
     }
 
     @Test

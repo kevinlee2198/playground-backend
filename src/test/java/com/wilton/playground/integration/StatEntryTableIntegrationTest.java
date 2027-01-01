@@ -24,9 +24,9 @@ class StatEntryTableIntegrationTest extends AbstractIntegrationTest {
         RESULT_SENT(GameStatus.COMPLETE, true, true),
         IN_PROGRESS(GameStatus.IN_PROGRESS, true, true),
         COMPLETE(GameStatus.COMPLETE, true, true),
-        FINALIZED(GameStatus.FINALIZED, true, false),
+        CONFIRMED(GameStatus.COMPLETE, true, false),
         CANCELLED(GameStatus.CANCELLED, false, false),
-        FORFEITED(GameStatus.FORFEITED, false, false);
+        FORFEITED(GameStatus.COMPLETE, false, false);
 
         private final GameStatus gameStatus;
         private final boolean staffMayEnter;
@@ -40,6 +40,14 @@ class StatEntryTableIntegrationTest extends AbstractIntegrationTest {
 
         GameStatus gameStatus() {
             return gameStatus;
+        }
+
+        boolean resultConfirmed() {
+            return this == CONFIRMED || this == FORFEITED;
+        }
+
+        boolean resultForfeited() {
+            return this == FORFEITED;
         }
 
         boolean staffMayEnter() {
@@ -184,7 +192,7 @@ class StatEntryTableIntegrationTest extends AbstractIntegrationTest {
                 driveTo(Column.IN_PROGRESS);
                 mutate("endGame(input: { id: %s })".formatted(gameId), "EndGameResponse");
             }
-            case FINALIZED -> report(owner);
+            case CONFIRMED -> report(owner);
             case CANCELLED -> mutate("cancelGame(input: { gameId: %s })".formatted(gameId), "CancelGameResponse");
             case FORFEITED ->
                 mutate(

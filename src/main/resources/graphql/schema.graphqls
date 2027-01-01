@@ -505,8 +505,8 @@ type Mutation {
   saveGameScore(input: SaveGameScoreInput!): SaveGameScoreResult!
   """
   Delete a game.
-  Refused when the game is gone, the caller may not delete it, it is a League's game that was finalized or forfeited, or
-  its League or Group is archived and the game is not cancelled.
+  Refused when the game is gone, the caller may not delete it, it is a League's game whose result is confirmed or a
+  forfeit, or its League or Group is archived and the game is not cancelled.
   """
   deleteGame(input: DeleteGameInput!): DeleteGameResult!
   """
@@ -626,17 +626,16 @@ type Mutation {
   """
   endGame(input: EndGameInput!): EndGameResult!
   """
-  Finalize the game. Transitions status from COMPLETE to FINALIZED.
-  Participants can then no longer change statistics or rosters. The people who run the Game (see GameAction) can still
-  change what they could while it was COMPLETE.
-  Refused when the game is not COMPLETE, its result was entered after it was played, it belongs to a League, the caller
-  may not finalize it, or its Group is archived.
+  Close a game that is over for its participants: they can then no longer change statistics or rosters. The people who run
+  the Game (see GameAction) can still change what they could before. Its status stays COMPLETE;
+  can(action: UNFINALIZE_RESULTS) tells them that it is closed.
+  Refused when the game is not COMPLETE or is closed already, its result was entered after it was played, it belongs to a
+  League, the caller may not finalize it, or its Group is archived.
   """
   finalizeGameResults(input: FinalizeGameResultsInput!): FinalizeGameResultsResult!
   """
-  Reverse finalization. Transitions status from FINALIZED back to COMPLETE,
-  allowing participants to edit statistics again.
-  Refused when the game is not FINALIZED, it belongs to a League, the caller may not reopen it, or its Group is archived.
+  Open a game again that finalizeGameResults closed, so that participants can change statistics and rosters.
+  Refused when the game is not closed, it belongs to a League, the caller may not reopen it, or its Group is archived.
   """
   unfinalizeGameResults(input: UnfinalizeGameResultsInput!): UnfinalizeGameResultsResult!
   """
@@ -908,8 +907,8 @@ type Mutation {
   Confirm a game media upload. Creates the GameMedia record.
   Phase 2 of the upload flow for game media specifically.
   Confirming again answers with the same GameMedia, as long as it is there and the caller may see the game. Otherwise
-  refused when the game is gone or is not IN_PROGRESS, COMPLETE or FINALIZED, the caller may not add media to it, or the
-  upload is gone, is not the caller's or was not requested for game media.
+  refused when the game is gone, is not IN_PROGRESS or COMPLETE, or was forfeited, the caller may not add media to it, or
+  the upload is gone, is not the caller's or was not requested for game media.
   The stored bytes are verified, and a photo is cleaned, as for confirmUpload.
   """
   confirmGameMediaUpload(input: ConfirmGameMediaUploadInput!): ConfirmGameMediaUploadResult!

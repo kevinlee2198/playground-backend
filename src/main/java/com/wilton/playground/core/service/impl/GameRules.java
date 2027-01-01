@@ -2,7 +2,6 @@ package com.wilton.playground.core.service.impl;
 
 import static com.wilton.playground.common.shared.GameStatus.CANCELLED;
 import static com.wilton.playground.common.shared.GameStatus.COMPLETE;
-import static com.wilton.playground.common.shared.GameStatus.FINALIZED;
 import static com.wilton.playground.common.shared.GameStatus.IN_PROGRESS;
 import static com.wilton.playground.common.shared.GameStatus.SCHEDULED;
 import static com.wilton.playground.core.service.GameWriteKind.CANCEL;
@@ -80,12 +79,12 @@ final class GameRules {
                     GameAction.FINALIZE_RESULTS,
                     game(PlaygroundResourceAction.UPDATE),
                     FINALIZE,
-                    during(COMPLETE).and(notLogged()).and(outsideALeague())),
+                    during(COMPLETE).and(notConfirmed()).and(notLogged()).and(outsideALeague())),
             rule(
                     GameAction.UNFINALIZE_RESULTS,
                     game(PlaygroundResourceAction.UPDATE),
                     UNFINALIZE,
-                    during(FINALIZED).and(outsideALeague())),
+                    when(GameState::isConfirmed).and(outsideALeague())),
             rule(
                     GameAction.ENTER_RESULT,
                     amongAthletes(GAME_RESULT, PlaygroundResourceAction.ENTER),
@@ -141,7 +140,7 @@ final class GameRules {
                     GameAction.ADD_MEDIA,
                     amongAthletes(GAME_MEDIA, PlaygroundResourceAction.CREATE),
                     MEDIA,
-                    during(IN_PROGRESS, COMPLETE, FINALIZED)),
+                    during(IN_PROGRESS, COMPLETE).and(notForfeited())),
             rule(
                     GameAction.MODERATE_MEDIA,
                     amongAthletes(GAME_MEDIA, PlaygroundResourceAction.DELETE),
@@ -255,7 +254,15 @@ final class GameRules {
     }
 
     private static BiPredicate<GameQuestion, GameState> notCalledOff() {
-        return during(SCHEDULED, IN_PROGRESS, COMPLETE, FINALIZED);
+        return during(SCHEDULED, IN_PROGRESS, COMPLETE).and(notForfeited());
+    }
+
+    private static BiPredicate<GameQuestion, GameState> notForfeited() {
+        return when(state -> !state.isForfeited());
+    }
+
+    private static BiPredicate<GameQuestion, GameState> notConfirmed() {
+        return when(state -> !state.isConfirmed());
     }
 
     private static BiPredicate<GameQuestion, GameState> notLogged() {
@@ -268,6 +275,7 @@ final class GameRules {
 
     private static BiPredicate<GameQuestion, GameState> openForJoining() {
         return during(SCHEDULED, IN_PROGRESS, COMPLETE)
+                .and(notConfirmed())
                 .and(when(GameState::begun))
                 .and(notLogged());
     }
@@ -322,7 +330,12 @@ final class GameRules {
                 GAME,
                 PlaygroundResourceAction.READ_WHOLE_PLACE,
                 RosterResources.side(
-                        facts.scope(), facts.ownership(), state.placeUserIds(), List.of(), state.viewerId()));
+                        facts.scope(),
+                        facts.ownership(),
+                        state.placeUserIds(),
+                        List.of(),
+                        state.isConfirmed(),
+                        state.viewerId()));
     }
 
     private static PermissionActionsOnResource changeSide(GameQuestion question, PolicyFacts facts, GameState state) {
@@ -331,7 +344,11 @@ final class GameRules {
                 RosterResources.GAME_SIDE,
                 PlaygroundResourceAction.ADD_USER,
                 RosterResources.sideOfLeagueTeam(
-                        facts.scope(), facts.ownership(), state.placeUserIds(), leagueTeamAskedAbout(question, state)));
+                        facts.scope(),
+                        facts.ownership(),
+                        state.placeUserIds(),
+                        state.isConfirmed(),
+                        leagueTeamAskedAbout(question, state)));
     }
 
     static boolean asksAboutALeagueTeam(GameQuestion question, GameState state) {
@@ -372,7 +389,7 @@ final class GameRules {
                 state.athleteUserIds(),
                 result.getReportedById(),
                 reportedSideId == null ? null : state.leagueTeamIdBySideId().get(reportedSideId),
-                result.isConfirmed());
+                state.isConfirmed());
     }
 
     static PermissionActionsOnResource reportBeforeTheLock(
@@ -423,7 +440,12 @@ final class GameRules {
                 RosterResources.GAME_SIDE,
                 action,
                 RosterResources.side(
-                        facts.scope(), facts.ownership(), state.placeUserIds(), memberUserIds, targetUserId));
+                        facts.scope(),
+                        facts.ownership(),
+                        state.placeUserIds(),
+                        memberUserIds,
+                        state.isConfirmed(),
+                        targetUserId));
     }
 
     private static PermissionActionsOnResource enterAnyStats(
@@ -449,6 +471,8 @@ final class GameRules {
                 facts.ownership().editorIds(),
                 state.athleteUserIds(),
                 state.status().name(),
+                state.isConfirmed(),
+                state.isForfeited(),
                 facts.statEntryMode().name(),
                 targetUserId);
         return ask(

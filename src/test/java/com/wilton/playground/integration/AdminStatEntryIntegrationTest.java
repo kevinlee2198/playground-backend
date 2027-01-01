@@ -129,14 +129,14 @@ class AdminStatEntryIntegrationTest extends AbstractIntegrationTest {
         tester.document("""
                         mutation {
                           finalizeGameResults(input: { id: %s }) {
-                            ... on FinalizeGameResultsResponse { game { gameStatus } }
+                            ... on FinalizeGameResultsResponse { game { can(action: UNFINALIZE_RESULTS) } }
                           }
                         }
                         """.formatted(gameId))
                 .execute()
-                .path("finalizeGameResults.game.gameStatus")
-                .entity(String.class)
-                .isEqualTo("FINALIZED");
+                .path("finalizeGameResults.game.can")
+                .entity(Boolean.class)
+                .isEqualTo(true);
     }
 
     private HttpGraphQlTester provisionedTester(String keycloakSub) {

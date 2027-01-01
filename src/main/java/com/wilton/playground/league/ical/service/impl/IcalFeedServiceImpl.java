@@ -10,10 +10,12 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameResult;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.service.GamePlaces;
+import com.wilton.playground.core.service.GameResults;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.Venues;
 import com.wilton.playground.league.casual.domain.GameSeries;
@@ -45,6 +47,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
@@ -77,6 +80,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
     private final Venues venues;
     private final GameRepository gameRepository;
     private final GameSideRepository gameSideRepository;
+    private final GameResults gameResults;
     private final LeaguePermissionContext permissionContext;
     private final String webBaseUrl;
     private final Clock clock;
@@ -95,6 +99,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
             Venues venues,
             GameRepository gameRepository,
             GameSideRepository gameSideRepository,
+            GameResults gameResults,
             LeaguePermissionContext permissionContext,
             @Value("${playground.web-base-url}") String webBaseUrl) {
         this(
@@ -110,6 +115,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
                 venues,
                 gameRepository,
                 gameSideRepository,
+                gameResults,
                 permissionContext,
                 webBaseUrl,
                 Clock.systemUTC());
@@ -128,6 +134,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
             Venues venues,
             GameRepository gameRepository,
             GameSideRepository gameSideRepository,
+            GameResults gameResults,
             LeaguePermissionContext permissionContext,
             String webBaseUrl,
             Clock clock) {
@@ -143,6 +150,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
         this.venues = venues;
         this.gameRepository = gameRepository;
         this.gameSideRepository = gameSideRepository;
+        this.gameResults = gameResults;
         this.permissionContext = permissionContext;
         this.webBaseUrl = webBaseUrl;
         this.clock = clock;
@@ -168,6 +176,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
 
         Map<Long, PlaceDetails> places = placesOf(games, reader);
         Map<Long, List<String>> teamNamesByGameId = teamNamesByGameId(games);
+        Set<Long> forfeitedGameIds = forfeitedGameIds(games);
 
         List<IcalEvent> events = new ArrayList<>();
         for (Game game : games) {
@@ -176,7 +185,13 @@ class IcalFeedServiceImpl implements IcalFeedService {
                     ? teams.get(0) + " vs " + teams.get(1)
                     : league.getName();
             String context = league.getName() + " · " + seasonNames.get(game.getSeasonId());
-            events.add(gameEvent(game, gameUid(game), title, context, formatPlace(places.get(game.getId()))));
+            events.add(gameEvent(
+                    game,
+                    forfeitedGameIds.contains(game.getId()),
+                    gameUid(game),
+                    title,
+                    context,
+                    formatPlace(places.get(game.getId()))));
         }
         return new IcalCalendar(league.getName(), league.getTimezone(), events);
     }
@@ -211,10 +226,11 @@ class IcalFeedServiceImpl implements IcalFeedService {
             GameSeries series = seriesById.get(game.getSourceSeriesId());
             String location = formatPlace(places.get(game.getId()));
             if (series == null) {
-                events.add(gameEvent(game, gameUid(game), group.getName(), group.getName(), location));
+                events.add(gameEvent(game, false, gameUid(game), group.getName(), group.getName(), location));
             } else {
                 events.add(gameEvent(
                         game,
+                        false,
                         seriesUid(series, game.getSourceOccurrenceDate()),
                         seriesTitle(series, group),
                         group.getName(),
@@ -293,20 +309,23 @@ class IcalFeedServiceImpl implements IcalFeedService {
                         side -> side.getGame().getId(), Collectors.mapping(GameSide::getName, Collectors.toList())));
     }
 
-    private IcalEvent gameEvent(Game game, String uid, String title, String context, String location) {
+    private Set<Long> forfeitedGameIds(List<Game> games) {
+        return gameResults.resultsOf(games.stream().map(Game::getId).toList()).values().stream()
+                .filter(GameResult::isForfeit)
+                .map(GameResult::getId)
+                .collect(Collectors.toSet());
+    }
+
+    private IcalEvent gameEvent(
+            Game game, boolean forfeited, String uid, String title, String context, String location) {
         Instant start = game.getStartDate();
         Instant end = game.getEndDate();
         if (end == null || !end.isAfter(start)) {
             end = start.plus(DEFAULT_DURATION);
         }
         String url = webBaseUrl + "/game/" + game.getId();
-        GameStatus status = game.getGameStatus();
-        String prefix =
-                switch (status) {
-                    case CANCELLED -> "Cancelled: ";
-                    case FORFEITED -> "Forfeited: ";
-                    default -> "";
-                };
+        boolean cancelled = game.getGameStatus() == GameStatus.CANCELLED;
+        String prefix = cancelled ? "Cancelled: " : forfeited ? "Forfeited: " : "";
         return new IcalEvent(
                 uid,
                 start,
@@ -315,7 +334,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
                 description(context, url),
                 location,
                 url,
-                status == GameStatus.CANCELLED || status == GameStatus.FORFEITED);
+                cancelled || forfeited);
     }
 
     private IcalEvent seriesDateEvent(SeriesDate date, Group group, String location) {

@@ -129,7 +129,8 @@ class WhoSettlesAResultIntegrationTest extends AbstractGameRecordingIntegrationT
 
             reportedBy(person);
 
-            assertThat(statusOf(gameId)).as("%s", person).isEqualTo(settles ? "FINALIZED" : "COMPLETE");
+            assertThat(statusOf(gameId)).as("%s", person).isEqualTo("COMPLETE");
+            assertThat(isConfirmed(gameId)).as("%s", person).isEqualTo(settles);
         }
     }
 
@@ -412,6 +413,11 @@ class WhoSettlesAResultIntegrationTest extends AbstractGameRecordingIntegrationT
     private String statusOf(String gameId) {
         return jdbcTemplate.queryForObject(
                 "SELECT game_status FROM game WHERE id = ?", String.class, Long.valueOf(gameId));
+    }
+
+    private boolean isConfirmed(String gameId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT confirmed_at IS NOT NULL FROM game_result WHERE id = ?", Boolean.class, Long.valueOf(gameId));
     }
 
     private void startOver() {

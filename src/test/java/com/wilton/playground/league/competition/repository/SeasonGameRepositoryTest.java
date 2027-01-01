@@ -55,7 +55,7 @@ class SeasonGameRepositoryTest extends AbstractDataJpaTest {
         @Test
         void forfeitedGameOnly_isIncluded() {
             Long seasonId = insertSeason();
-            Long forfeitedGameId = insertGameWithSeason(seasonId, "FORFEITED");
+            Long forfeitedGameId = insertGameWithSeason(seasonId, "COMPLETE");
             Long winnerSideId = insertSide(forfeitedGameId);
             insertSide(forfeitedGameId);
             insertGameResult(forfeitedGameId, true, winnerSideId);
@@ -131,7 +131,7 @@ class SeasonGameRepositoryTest extends AbstractDataJpaTest {
         void mixed_forfeitedAndConfirmedIncluded_unconfirmedExcluded() {
             Long seasonId = insertSeason();
 
-            Long forfeitedGame = insertGameWithSeason(seasonId, "FORFEITED");
+            Long forfeitedGame = insertGameWithSeason(seasonId, "COMPLETE");
             insertSide(forfeitedGame);
             insertGameResult(forfeitedGame, true, insertSide(forfeitedGame));
 
@@ -188,20 +188,20 @@ class SeasonGameRepositoryTest extends AbstractDataJpaTest {
             insertLeagueGame(gameB, leagueL, "SCHEDULED", tomorrow);
             gameC = insertLeagueGame(leagueL, "SCHEDULED", tomorrow);
             insertGameResult(gameC, false, null);
-            Long gameD = insertLeagueGame(leagueL, "FINALIZED", tomorrow);
+            Long gameD = insertLeagueGame(leagueL, "COMPLETE", tomorrow);
             insertGameResult(gameD, true, null);
             insertLeagueGame(leagueL, "SCHEDULED", yesterday);
             Long gameF = insertLeagueGame(leagueL, "COMPLETE", yesterday);
             insertGameResult(gameF, false, null);
-            insertLeagueGame(leagueL, "FINALIZED", yesterday);
-            Long gameK = insertLeagueGame(leagueL, "FINALIZED", yesterday);
+            insertLeagueGame(leagueL, "COMPLETE", yesterday);
+            Long gameK = insertLeagueGame(leagueL, "COMPLETE", yesterday);
             insertGameResult(gameK, false, null);
             insertLeagueGame(leagueL, "CANCELLED", tomorrow);
             Long gameH2 = insertLeagueGame(leagueL, "CANCELLED", tomorrow);
             insertGameResult(gameH2, false, null);
             insertLeagueGame(leagueL, "CANCELLED", yesterday);
             insertLeagueGame(leagueL, "IN_PROGRESS", now.minus(1, ChronoUnit.HOURS));
-            Long gameJ = insertLeagueGame(leagueL, "FORFEITED", yesterday);
+            Long gameJ = insertLeagueGame(leagueL, "COMPLETE", yesterday);
             insertGameResult(gameJ, true, insertSide(gameJ));
 
             leagueMGame = insertLeagueGame(leagueM, "SCHEDULED", tomorrow);

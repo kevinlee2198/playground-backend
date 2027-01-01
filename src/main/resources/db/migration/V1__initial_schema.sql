@@ -178,6 +178,7 @@ CREATE TABLE game
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
 
+    CONSTRAINT game_status_chk CHECK (game_status IN ('SCHEDULED', 'IN_PROGRESS', 'COMPLETE', 'CANCELLED')),
     CONSTRAINT game_cancel_note_when_cancelled CHECK (cancel_note IS NULL OR game_status = 'CANCELLED'),
     CONSTRAINT game_place_address_whole CHECK ((place_city IS NULL) = (place_country IS NULL)),
     CONSTRAINT game_place_details_need_city CHECK (place_city IS NOT NULL
