@@ -151,6 +151,20 @@ class ResultOfAGameWithoutALeagueIntegrationTest extends AbstractGameRecordingIn
                 player, RosterMutations.removeAthletes(sides.gameId(), rosters.placeOf(sides.gameId(), player.id())));
     }
 
+    @Test
+    void aClosedSinglesGame_staysClosed_whenTheWinnerIsTakenOff() {
+        sides = plannedSingles(owner, "tennis");
+        change(theWinnerIs(sides.second()));
+        change("finalizeGameResults(input: { id: %s })");
+        Long winnersPlace =
+                rosters.placeOf(sides.gameId(), account("planned-opponent").id());
+
+        change(RosterMutations.removeAthletes(sides.gameId(), winnersPlace));
+
+        assertThat(shown()).containsExactly("COMPLETE", "FINAL", "nobody");
+        assertThat(mayReopen()).isTrue();
+    }
+
     private boolean mayReopen() {
         return (boolean) field(
                         body(owner, "{ game(id: %s) { can(action: UNFINALIZE_RESULTS) } }".formatted(sides.gameId())),
