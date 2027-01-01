@@ -8,6 +8,8 @@ import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.service.GameReminders;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.EnumSet;
@@ -20,6 +22,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
 class GamesInAGroupIntegrationTest extends AbstractGameRecordingIntegrationTest {
@@ -429,6 +432,86 @@ class GamesInAGroupIntegrationTest extends AbstractGameRecordingIntegrationTest 
         gameReminders.askAndRemind(Long.valueOf(gameId), twoDaysBefore.plus(Duration.ofDays(1)));
 
         assertThat(toldWith("GAME_REMINDER")).containsExactly(member.id());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aGameWhoseOwnerIsInABlockWithAMember_staysInTheMembersLists_untilTheyLeaveTheGroup(boolean blockedByTheOwner) {
+        String hall = venue("Beach Hall", 34.05, -118.24);
+        String atTheHall = "visibility: PUBLIC, place: { venueId: %s }".formatted(hall);
+        String notAnswered = planned(admin, atTheHall);
+        String askedAgain = planned(admin, atTheHall);
+        change(otherMember, sayIn(askedAgain));
+        change(
+                admin,
+                "updateGame(input: { id: %s, localStart: \"%s\" })"
+                        .formatted(askedAgain, LocalDate.now(ZoneOffset.UTC).plusDays(10) + "T18:00"));
+        change(admin, sayIn(notAnswered));
+        pickupGame(admin, "PUBLIC");
+        new GroupTestFixtures(stranger.tester()).createGroup("Another one");
+
+        if (blockedByTheOwner) {
+            block(admin, otherMember);
+            block(admin, stranger);
+        } else {
+            block(otherMember, admin);
+            block(stranger, admin);
+        }
+
+        assertThat(listed(otherMember, "notAnsweredByMe: true")).containsExactlyInAnyOrder(notAnswered, askedAgain);
+        assertThat(listed(otherMember, "myGames: true")).containsExactly(askedAgain);
+        assertThat(listed(otherMember, "")).containsExactlyInAnyOrder(notAnswered, askedAgain);
+        assertThat(sportsAt(hall, otherMember)).containsExactly("BASKETBALL");
+        assertThat(listed(stranger, "")).isEmpty();
+        assertThat(sportsAt(hall, stranger)).isEmpty();
+
+        change(otherMember, MemberTestFixtures.leave("groupId", groupId));
+
+        assertThat(canRead(otherMember, notAnswered, null)).isTrue();
+        assertThat(listed(otherMember, "notAnsweredByMe: true")).isEmpty();
+        assertThat(listed(otherMember, "myGames: true")).isEmpty();
+        assertThat(listed(otherMember, "")).isEmpty();
+        assertThat(sportsAt(hall, otherMember)).isEmpty();
+    }
+
+    @Test
+    void aGameInAMembersList_showsOfAnOwnerInABlock_whatTheGameItselfShows() {
+        String gameId = planned(admin, "");
+        change(admin, sayIn(gameId));
+        block(otherMember, admin);
+        String selection = "id answers { withoutSide { id person { name user { id } } } } "
+                + "members(first: 5) { edges { node { role user { id } } } }";
+
+        Map<String, Object> row =
+                rows(otherMember, "notAnsweredByMe: true", selection).getFirst();
+
+        assertThat(row).isEqualTo(field(body(otherMember, RosterQueries.ofGame(gameId, selection)), "game"));
+        assertThat(listOf(map(row.get("answers")).get("withoutSide")))
+                .singleElement()
+                .satisfies(athlete ->
+                        assertThat(isNameless(map(athlete.get("person")))).isTrue());
+    }
+
+    private static List<String> listed(Account reader, String filter) {
+        return rows(reader, filter, "id").stream()
+                .map(game -> (String) game.get("id"))
+                .toList();
+    }
+
+    private static List<Map<String, Object>> rows(Account reader, String filter, String selection) {
+        Map<String, Object> games = field(
+                body(
+                        reader,
+                        "{ games(input: { %s }, first: 10) { edges { node { %s } } } }".formatted(filter, selection)),
+                "games");
+        return listOf(games.get("edges")).stream()
+                .map(edge -> map(edge.get("node")))
+                .toList();
+    }
+
+    private static List<Object> sportsAt(String venueId, Account reader) {
+        Map<String, Object> venue = field(body(reader, "{ venue(id: %s) { sports } }".formatted(venueId)), "venue");
+        return List.copyOf((List<?>) venue.get("sports"));
     }
 
     @Test

@@ -205,7 +205,8 @@ class GameServiceImplTest {
                 gameAthleteUserIdResolver,
                 _ -> TestConstants.NO_COMMUNITIES,
                 gamePermissionPrincipals,
-                new GameAccessSql(permissionService, gamePermissionPrincipals, entityManager),
+                new GameAccessSql(
+                        permissionService, gamePermissionPrincipals, _ -> TestConstants.NO_COMMUNITIES, entityManager),
                 gameWriteGate,
                 userPreferencesService,
                 gameEventPublisher,
