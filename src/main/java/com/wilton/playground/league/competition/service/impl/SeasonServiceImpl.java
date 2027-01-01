@@ -7,6 +7,7 @@ import com.wilton.playground.common.security.service.dto.PermissionActionsOnReso
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.UnansweredScores;
 import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.GameWriteGate;
@@ -69,6 +70,8 @@ import org.springframework.transaction.annotation.Transactional;
 class SeasonServiceImpl implements SeasonService {
 
     private static final Logger log = LoggerFactory.getLogger(SeasonServiceImpl.class);
+
+    private static final int UNANSWERED_SCORES_AT_ONCE = 200;
 
     private final SeasonRepository seasonRepository;
     private final LeagueRepository leagueRepository;
@@ -298,6 +301,13 @@ class SeasonServiceImpl implements SeasonService {
 
     private static boolean endDatePassed(Season season, ZoneId zone, Instant now) {
         return season.getEndDate() != null && season.getEndDate().isBefore(LocalDate.ofInstant(now, zone));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Long> findGameIdsWithAnUnansweredScore(Instant now) {
+        return seasonGameRepository.findIdsWithAnUnansweredScore(
+                UnansweredScores.sentUntil(now), UNANSWERED_SCORES_AT_ONCE);
     }
 
     @Override
