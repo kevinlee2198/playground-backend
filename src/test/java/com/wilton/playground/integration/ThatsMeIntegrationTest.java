@@ -579,6 +579,25 @@ class ThatsMeIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
         @ParameterizedTest
         @ValueSource(booleans = {true, false})
+        void inComingSinglesOfBoth_noSideStaysWithoutAPerson(boolean iPlay) {
+            String gameId = createdGame(admin, createGroupGame(TENNIS_SINGLES, 2));
+            does(admin, RosterMutations.sayCannot(gameId));
+            assertThat(mutationTypename(
+                            admin, RosterMutations.addAthlete(UUID.randomUUID(), gameId, null, "memberId: " + sam)))
+                    .isEqualTo(RosterMutations.ATHLETE_ADDED);
+            does(me, iPlay ? RosterMutations.sayIn(gameId) : RosterMutations.sayCannot(gameId));
+            does(somebodyElse, RosterMutations.sayIn(gameId));
+            assertThat(answersOf(gameId)).containsEntry(somebodyElse.id(), iPlay ? "WAITING" : "IN");
+
+            assertThat(claim(me, sam)).isEqualTo(CLAIMED);
+
+            assertThat(rosters.accountOrNullOnEachSinglesSide(Long.valueOf(gameId)))
+                    .containsExactlyElementsOf(
+                            iPlay ? List.of(me.id(), somebodyElse.id()) : List.of(somebodyElse.id()));
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
         void aPlayedGameIsAddedWithSam_whileITakeTheName(boolean theGameIsFirst) throws Exception {
             Callable<String> log = () -> (String) logGameRaw(
                             admin,
@@ -605,17 +624,21 @@ class ThatsMeIntegrationTest extends AbstractGameRecordingIntegrationTest {
         }
 
         private String gameWithSam(int places) {
-            String gameId = createdGame(admin, """
-                    createGame(input: {
-                      sport: %s, requestId: "%s", localStart: "2030-04-01T18:00", timeZone: "UTC", visibility: PRIVATE,
-                      groupId: %s, places: %d
-                    })""".formatted(BASKETBALL, UUID.randomUUID(), groupId, places));
+            String gameId = createdGame(admin, createGroupGame(BASKETBALL, places));
             String sideId = RosterMutations.sideFrom(admin.tester(), RosterMutations.addSide(gameId, "Home"));
             assertThat(mutationTypename(
                             admin, RosterMutations.addAthlete(UUID.randomUUID(), gameId, sideId, "memberId: " + sam)))
                     .isEqualTo(RosterMutations.ATHLETE_ADDED);
             does(admin, RosterMutations.sayIn(gameId));
             return gameId;
+        }
+
+        private String createGroupGame(String sport, int places) {
+            return """
+                    createGame(input: {
+                      sport: %s, requestId: "%s", localStart: "2030-04-01T18:00", timeZone: "UTC", visibility: PRIVATE,
+                      groupId: %s, places: %d
+                    })""".formatted(sport, UUID.randomUUID(), groupId, places);
         }
 
         private void invite(Account account, String gameId) {
