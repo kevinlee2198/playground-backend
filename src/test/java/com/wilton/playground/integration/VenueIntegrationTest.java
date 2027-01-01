@@ -75,24 +75,6 @@ class VenueIntegrationTest extends AbstractVenueIntegrationTest {
     }
 
     @Test
-    void ofSeveralScheduledGames_onlyTheOneAtAVenueThatDoesNotExist_isRefused() {
-        String game = scheduledGame();
-
-        Map<String, Object> answer = mutation(
-                owner,
-                "createScheduledGames(input: { games: [%s, %s, %s] })"
-                        .formatted(
-                                game.formatted(at(beachHall)),
-                                game.formatted(NO_VENUE),
-                                game.formatted("place: { own: { name: \"A park\" } }")),
-                "... on CreateScheduledGamesBatchResponse { results { result { __typename } } }");
-
-        assertThat((List<?>) answer.get("results"))
-                .extracting(row -> map(map(row).get("result")).get("__typename"))
-                .containsExactly("CreateScheduledGameResponse", "RefusedError", "CreateScheduledGameResponse");
-    }
-
-    @Test
     void nearMe_findsAGameByThePointOfItsVenue_besideGamesAtTheirOwnPlaces() {
         String atTheVenue = created(at(beachHall));
         String besideIt = created(ownPlace(LATITUDE + 0.01));

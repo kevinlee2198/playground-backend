@@ -2,6 +2,7 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,6 +25,7 @@ class GamePlaceIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static final String ADDRESS = "address: { street: \"12 Example Street\", city: \"Test City\","
             + " state: \"TX\", postalCode: \"12345\", country: \"US\" }";
+    private static final LocalDateTime IN_2030 = LocalDateTime.of(2030, 1, 8, 19, 0);
     private static final String AT_A_PARK = "place: { own: { name: \"A park\" } }";
     private static final String PLACE = "court place { name address { street city state postalCode country }"
             + " coordinates { latitude longitude } }";
@@ -35,7 +37,7 @@ class GamePlaceIntegrationTest extends AbstractGameRecordingIntegrationTest {
         LOG,
         UPDATE,
         SCHEDULE,
-        SCHEDULE_SEVERAL
+        PUBLISH_A_SCHEDULE
     }
 
     @BeforeEach
@@ -91,7 +93,10 @@ class GamePlaceIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = Way.class, mode = EnumSource.Mode.EXCLUDE, names = "UPDATE")
+    @EnumSource(
+            value = Way.class,
+            mode = EnumSource.Mode.EXCLUDE,
+            names = {"UPDATE", "PUBLISH_A_SCHEDULE"})
     void aCourtWithoutAPlace_isABadRequest_inANewGame(Way way) {
         String call = call(way);
 
@@ -162,7 +167,7 @@ class GamePlaceIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     @ParameterizedTest
-    @EnumSource(Way.class)
+    @EnumSource(value = Way.class, mode = EnumSource.Mode.EXCLUDE, names = "PUBLISH_A_SCHEDULE")
     void theLongestCourt_isTaken_andOneLetterMoreIsABadRequest_howeverItIsSent(Way way) {
         String call = call(way);
         String longest = "a".repeat(50);
@@ -234,18 +239,26 @@ class GamePlaceIntegrationTest extends AbstractGameRecordingIntegrationTest {
                                 "%s")
                         + ")";
             case UPDATE -> "updateGame(input: { id: " + created("description: \"To move\"") + ", %s })";
-            case SCHEDULE -> "createScheduledGame(input: " + scheduledGame() + ")";
-            case SCHEDULE_SEVERAL -> "createScheduledGames(input: { games: [" + scheduledGame() + "] })";
+            case SCHEDULE ->
+                inALeague((seasonId, home, away) ->
+                        "createScheduledGame(input: { seasonId: %s, homeTeamId: %s, awayTeamId: %s, localStart: \"%s\", "
+                                        .formatted(seasonId, home, away, IN_2030)
+                                + "%s })");
+            case PUBLISH_A_SCHEDULE ->
+                inALeague((seasonId, home, away) -> LeagueTestFixtures.publishSchedule(
+                        seasonId, "%s,", List.of(LeagueTestFixtures.scheduleRow(home, away, IN_2030))));
         };
     }
 
-    private String scheduledGame() {
+    private interface LeagueCall {
+        String of(String seasonId, String homeTeamId, String awayTeamId);
+    }
+
+    private String inALeague(LeagueCall call) {
         LeagueTestFixtures leagues = new LeagueTestFixtures(owner.tester());
         String leagueId = leagues.createLeague(leagues.createOrganization("Place Org"), "Place League", "PUBLIC");
         String seasonId = leagues.createSeason(leagueId);
-        return "{ seasonId: %s, homeTeamId: %s, awayTeamId: %s, localStart: \"2030-01-08T19:00\", "
-                        .formatted(seasonId, leagues.createTeam(seasonId, "Home"), leagues.createTeam(seasonId, "Away"))
-                + "%s }";
+        return call.of(seasonId, leagues.createTeam(seasonId, "Home"), leagues.createTeam(seasonId, "Away"));
     }
 
     private String created(String details) {

@@ -1,25 +1,93 @@
 package com.wilton.playground.league.competition.service.impl;
 
+import com.wilton.playground.common.exception.InputNotAcceptedException;
+import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.exception.SizeException;
+import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.service.GameCommands;
+import com.wilton.playground.core.service.LockedGame;
+import com.wilton.playground.core.service.dto.GamesToSchedule;
+import com.wilton.playground.core.service.dto.GamesToSchedule.GameToSchedule;
+import com.wilton.playground.core.service.dto.GamesToSchedule.LineUp;
+import com.wilton.playground.league.competition.domain.League;
+import com.wilton.playground.league.competition.domain.LeagueTeam;
+import com.wilton.playground.league.competition.domain.LeagueTeamPlayer;
+import com.wilton.playground.league.competition.domain.Season;
+import com.wilton.playground.league.competition.repository.DivisionRepository;
+import com.wilton.playground.league.competition.repository.LeagueRepository;
+import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
+import com.wilton.playground.league.competition.repository.SeasonGameRepository;
+import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.competition.service.LeagueScheduleService;
+import com.wilton.playground.league.competition.service.LeagueTeamPlayerService;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGameRequest;
-import com.wilton.playground.league.competition.service.dto.CreateScheduledGamesServiceResult;
-import com.wilton.playground.league.exception.BatchCapExceededException;
-import java.util.ArrayList;
+import com.wilton.playground.league.competition.service.dto.PublishScheduleRequest;
+import com.wilton.playground.league.competition.service.impl.SeasonSchedules.SeasonSchedule;
+import com.wilton.playground.league.exception.LeagueArchivedException;
+import com.wilton.playground.league.exception.SeasonNotFoundException;
+import com.wilton.playground.league.shared.domain.OwnerType;
+import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.security.OwnerArchiveGate;
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import org.springframework.util.CollectionUtils;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 class LeagueScheduleServiceImpl implements LeagueScheduleService {
 
+    private static final Logger log = LoggerFactory.getLogger(LeagueScheduleServiceImpl.class);
+
+    private static final int MAX_GAMES_OF_A_SCHEDULE = 400;
+
     private final ScheduledGameCreator scheduledGameCreator;
+    private final SeasonSchedules seasonSchedules;
+    private final LeagueRepository leagueRepository;
+    private final SeasonRepository seasonRepository;
+    private final DivisionRepository divisionRepository;
+    private final LeagueTeamRepository teamRepository;
+    private final SeasonGameRepository seasonGameRepository;
+    private final LeagueTeamPlayerService leagueTeamPlayerService;
+    private final GameCommands gameCommands;
+    private final LeaguePermissionContext permissionContext;
+    private final OwnerArchiveGate ownerArchiveGate;
 
     @Autowired
-    LeagueScheduleServiceImpl(ScheduledGameCreator scheduledGameCreator) {
+    LeagueScheduleServiceImpl(
+            ScheduledGameCreator scheduledGameCreator,
+            SeasonSchedules seasonSchedules,
+            LeagueRepository leagueRepository,
+            SeasonRepository seasonRepository,
+            DivisionRepository divisionRepository,
+            LeagueTeamRepository teamRepository,
+            SeasonGameRepository seasonGameRepository,
+            LeagueTeamPlayerService leagueTeamPlayerService,
+            GameCommands gameCommands,
+            LeaguePermissionContext permissionContext,
+            OwnerArchiveGate ownerArchiveGate) {
         this.scheduledGameCreator = scheduledGameCreator;
+        this.seasonSchedules = seasonSchedules;
+        this.leagueRepository = leagueRepository;
+        this.seasonRepository = seasonRepository;
+        this.divisionRepository = divisionRepository;
+        this.teamRepository = teamRepository;
+        this.seasonGameRepository = seasonGameRepository;
+        this.leagueTeamPlayerService = leagueTeamPlayerService;
+        this.gameCommands = gameCommands;
+        this.permissionContext = permissionContext;
+        this.ownerArchiveGate = ownerArchiveGate;
     }
 
     @Override
@@ -28,22 +96,121 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
     }
 
     @Override
-    public CreateScheduledGamesServiceResult createScheduledGames(
-            List<CreateScheduledGameRequest> requests, PlaygroundPrincipal principal) {
-        if (CollectionUtils.isEmpty(requests) || requests.size() > MAX_SCHEDULED_GAMES_BATCH) {
-            int submitted = requests == null ? 0 : requests.size();
-            throw new BatchCapExceededException(submitted, MAX_SCHEDULED_GAMES_BATCH);
+    @Transactional
+    public Season publishSchedule(PublishScheduleRequest request, PlaygroundPrincipal principal) {
+        requireSize(request.games(), MAX_GAMES_OF_A_SCHEDULE);
+        Long seasonId = request.seasonId();
+        LockedSeason locked = lockFor(PlaygroundResourceAction.PUBLISH_SCHEDULE, seasonId, principal);
+        requireInSeason(request.divisionId(), seasonId);
+        if (!scheduleOf(seasonId).canBePublished(locked.league(), request.divisionId())) {
+            throw new WrongStateException();
         }
-        List<CreateScheduledGamesServiceResult.Item> items = new ArrayList<>(requests.size());
-        for (int i = 0; i < requests.size(); i++) {
-            CreateScheduledGameRequest row = requests.get(i);
-            try {
-                Game game = scheduledGameCreator.create(row, principal);
-                items.add(new CreateScheduledGamesServiceResult.Item.Success(i, game));
-            } catch (Exception e) {
-                items.add(new CreateScheduledGamesServiceResult.Item.Failure(i, e));
-            }
+
+        Map<Long, LineUp> lineUps = lineUpsOf(request);
+        List<Long> gameIds = gameCommands.scheduleGames(new GamesToSchedule(
+                seasonId,
+                principal.id(),
+                locked.league().getGameDefaults(),
+                locked.league().getTimezone(),
+                request.place(),
+                request.games().stream()
+                        .map(game -> new GameToSchedule(
+                                game.localStart(),
+                                game.court(),
+                                lineUps.get(game.homeTeamId()),
+                                lineUps.get(game.awayTeamId())))
+                        .toList()));
+        log.info("Season {} got a schedule of {} game(s)", seasonId, gameIds.size());
+        return locked.season();
+    }
+
+    @Override
+    @Transactional
+    public Season takeBackSchedule(Long seasonId, Long divisionId, PlaygroundPrincipal principal) {
+        LockedSeason locked = lockFor(PlaygroundResourceAction.TAKE_BACK_SCHEDULE, seasonId, principal);
+        requireInSeason(divisionId, seasonId);
+        if (!scheduleOf(seasonId).canBeTakenBack(divisionId)) {
+            throw new WrongStateException();
         }
-        return new CreateScheduledGamesServiceResult(items);
+
+        List<LockedGame> games = gameCommands.lockOpenToTheRoster(
+                seasonGameRepository.findIdsOfGamesAhead(seasonId, divisionId, Instant.now()));
+        if (games.stream().noneMatch(game -> game.game().getGameStatus() == GameStatus.SCHEDULED)) {
+            throw new WrongStateException();
+        }
+        gameCommands.deleteGames(games);
+        log.info("Season {} had {} game(s) taken back", seasonId, games.size());
+        return locked.season();
+    }
+
+    private record LockedSeason(Season season, League league) {}
+
+    private LockedSeason lockFor(PlaygroundResourceAction action, Long seasonId, PlaygroundPrincipal principal) {
+        Long leagueId =
+                seasonRepository.findLeagueIdById(seasonId).orElseThrow(() -> new SeasonNotFoundException(seasonId));
+        boolean leagueArchived = ownerArchiveGate.lockArchived(leagueId);
+        seasonRepository.lockAgainstNewGames(seasonId).orElseThrow(() -> new SeasonNotFoundException(seasonId));
+
+        Season season = seasonRepository.findById(seasonId).orElseThrow();
+        League league = leagueRepository.findById(leagueId).orElseThrow();
+        permissionContext.assertOwnerAdmin(
+                principal,
+                LeaguePermissionContext.seasonResource(seasonId, league),
+                OwnerType.LEAGUE,
+                leagueId,
+                action);
+        if (leagueArchived) {
+            throw new LeagueArchivedException(leagueId);
+        }
+        return new LockedSeason(season, league);
+    }
+
+    private SeasonSchedule scheduleOf(Long seasonId) {
+        return seasonSchedules.findBySeasonIds(Set.of(seasonId)).get(seasonId);
+    }
+
+    private void requireInSeason(Long divisionId, Long seasonId) {
+        if (divisionId != null && !divisionRepository.existsByIdAndSeasonId(divisionId, seasonId)) {
+            throw new ResourceNotFoundException("Division", "id", divisionId);
+        }
+    }
+
+    private Map<Long, LineUp> lineUpsOf(PublishScheduleRequest request) {
+        if (request.games().stream().anyMatch(game -> game.homeTeamId().equals(game.awayTeamId()))) {
+            throw new InputNotAcceptedException();
+        }
+        Set<Long> teamIds = request.games().stream()
+                .flatMap(game -> Stream.of(game.homeTeamId(), game.awayTeamId()))
+                .collect(Collectors.toSet());
+        long playable = teamRepository.findAllById(teamIds).stream()
+                .filter(team -> isToPlay(team, request))
+                .count();
+        if (playable < teamIds.size()) {
+            throw new WrongStateException();
+        }
+        Map<Long, List<LeagueTeamPlayer>> players = leagueTeamPlayerService.findPlayers(teamIds);
+        return teamIds.stream()
+                .collect(Collectors.toMap(
+                        teamId -> teamId,
+                        teamId -> new LineUp(
+                                teamId,
+                                players.getOrDefault(teamId, List.of()).stream()
+                                        .map(LeagueTeamPlayer::getPerson)
+                                        .toList())));
+    }
+
+    private static boolean isToPlay(LeagueTeam team, PublishScheduleRequest request) {
+        return team.getArchivedAt() == null
+                && team.getSeasonId().equals(request.seasonId())
+                && Objects.equals(team.getDivisionId(), request.divisionId());
+    }
+
+    private static void requireSize(List<?> games, int most) {
+        if (games.isEmpty()) {
+            throw new InputNotAcceptedException();
+        }
+        if (games.size() > most) {
+            throw new SizeException();
+        }
     }
 }

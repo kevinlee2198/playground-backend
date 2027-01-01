@@ -26,7 +26,7 @@ type Probe {
   labels(argument: String, variable: String): [String]
 }
 
-union ProbeResult = Probe | BatchCapExceededError
+union ProbeResult = Probe | InvalidInputError
 
 union ProbeActionResult = Probe | RefusedError | InputError | RateLimitedError
 

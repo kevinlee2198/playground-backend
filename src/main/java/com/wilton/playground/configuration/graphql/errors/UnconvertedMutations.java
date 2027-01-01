@@ -8,7 +8,6 @@ final class UnconvertedMutations {
             "addGameSeriesSkipDate",
             "createGameSeries",
             "createScheduledGame",
-            "createScheduledGames",
             "endGameSeries",
             "removeGameSeriesSkipDate",
             "updateGameSeries");

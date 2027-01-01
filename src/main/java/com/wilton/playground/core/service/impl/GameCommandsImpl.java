@@ -12,6 +12,7 @@ import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
+import com.wilton.playground.core.service.dto.GamesToSchedule;
 import com.wilton.playground.core.service.dto.event.GameResumedEvent;
 import com.wilton.playground.core.service.impl.GameMover.Movement;
 import com.wilton.playground.resource.domain.UploadPurpose;
@@ -38,6 +39,7 @@ class GameCommandsImpl implements GameCommands {
     private static final Logger log = LoggerFactory.getLogger(GameCommandsImpl.class);
 
     private final GameCreation gameCreation;
+    private final GameScheduling gameScheduling;
     private final GameRepository gameRepository;
     private final GameSideRepository gameSideRepository;
     private final GameMediaRepository gameMediaRepository;
@@ -52,6 +54,7 @@ class GameCommandsImpl implements GameCommands {
     @Autowired
     GameCommandsImpl(
             GameCreation gameCreation,
+            GameScheduling gameScheduling,
             GameRepository gameRepository,
             GameSideRepository gameSideRepository,
             GameMediaRepository gameMediaRepository,
@@ -63,6 +66,7 @@ class GameCommandsImpl implements GameCommands {
             ApplicationEventPublisher applicationEventPublisher,
             FileRemoval fileRemoval) {
         this.gameCreation = gameCreation;
+        this.gameScheduling = gameScheduling;
         this.gameRepository = gameRepository;
         this.gameSideRepository = gameSideRepository;
         this.gameMediaRepository = gameMediaRepository;
@@ -81,6 +85,12 @@ class GameCommandsImpl implements GameCommands {
         Game game = gameCreation.create(request, null);
         gameAnswers.putRegularsIn(game, regulars);
         return game;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<Long> scheduleGames(GamesToSchedule schedule) {
+        return gameScheduling.schedule(schedule);
     }
 
     @Override
@@ -184,6 +194,12 @@ class GameCommandsImpl implements GameCommands {
         gameEventPublisher.pushGameChanged(saved.getId());
         log.info("Game {} is on after all", saved.getId());
         return saved;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<LockedGame> lockOpenToTheRoster(Collection<Long> gameIds) {
+        return lineUps.lockOpenToTheRoster(gameIds, Instant.now());
     }
 
     @Override

@@ -4,6 +4,7 @@ import com.wilton.playground.common.util.TimeZones;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -135,6 +136,16 @@ final class LeagueTestFixtures {
                 .path("createScheduledGame.game.id")
                 .entity(String.class)
                 .get();
+    }
+
+    /** @param where the division and the place, each followed by a comma, or nothing */
+    static String publishSchedule(Object seasonId, String where, List<String> rows) {
+        return "publishSchedule(input: { seasonId: %s, %s games: [%s] })"
+                .formatted(seasonId, where, String.join(", ", rows));
+    }
+
+    static String scheduleRow(Object homeTeamId, Object awayTeamId, LocalDateTime localStart) {
+        return "{ homeTeamId: %s, awayTeamId: %s, localStart: \"%s\" }".formatted(homeTeamId, awayTeamId, localStart);
     }
 
     String sideId(String gameId, String teamName) {

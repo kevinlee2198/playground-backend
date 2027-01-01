@@ -40,6 +40,8 @@ public enum PlaygroundResourceAction {
     INVITE,
     ARCHIVE,
     SET_STATUS,
+    PUBLISH_SCHEDULE,
+    TAKE_BACK_SCHEDULE,
     ENTER,
     REPORT,
     SETTLE,

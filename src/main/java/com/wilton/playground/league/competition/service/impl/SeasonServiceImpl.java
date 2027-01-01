@@ -4,7 +4,6 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
-import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.GameCommands;
@@ -19,10 +18,12 @@ import com.wilton.playground.league.competition.event.SeasonStatusChangedEvent;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.SeasonGameRepository;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
+import com.wilton.playground.league.competition.service.SeasonAction;
 import com.wilton.playground.league.competition.service.SeasonQuestion;
 import com.wilton.playground.league.competition.service.SeasonService;
 import com.wilton.playground.league.competition.service.dto.CreateSeasonRequest;
 import com.wilton.playground.league.competition.service.dto.UpdateSeasonRequest;
+import com.wilton.playground.league.competition.service.impl.SeasonSchedules.SeasonSchedule;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.InvalidDateRangeException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
@@ -73,6 +74,7 @@ class SeasonServiceImpl implements SeasonService {
     private final SeasonRepository seasonRepository;
     private final LeagueRepository leagueRepository;
     private final SeasonGameRepository seasonGameRepository;
+    private final SeasonSchedules seasonSchedules;
     private final GameWriteGate gameWriteGate;
     private final GameCommands gameCommands;
     private final GameService gameService;
@@ -87,6 +89,7 @@ class SeasonServiceImpl implements SeasonService {
             SeasonRepository seasonRepository,
             LeagueRepository leagueRepository,
             SeasonGameRepository seasonGameRepository,
+            SeasonSchedules seasonSchedules,
             GameWriteGate gameWriteGate,
             GameCommands gameCommands,
             GameService gameService,
@@ -98,6 +101,7 @@ class SeasonServiceImpl implements SeasonService {
                 seasonRepository,
                 leagueRepository,
                 seasonGameRepository,
+                seasonSchedules,
                 gameWriteGate,
                 gameCommands,
                 gameService,
@@ -112,6 +116,7 @@ class SeasonServiceImpl implements SeasonService {
             SeasonRepository seasonRepository,
             LeagueRepository leagueRepository,
             SeasonGameRepository seasonGameRepository,
+            SeasonSchedules seasonSchedules,
             GameWriteGate gameWriteGate,
             GameCommands gameCommands,
             GameService gameService,
@@ -123,6 +128,7 @@ class SeasonServiceImpl implements SeasonService {
         this.seasonRepository = seasonRepository;
         this.leagueRepository = leagueRepository;
         this.seasonGameRepository = seasonGameRepository;
+        this.seasonSchedules = seasonSchedules;
         this.gameWriteGate = gameWriteGate;
         this.gameCommands = gameCommands;
         this.gameService = gameService;
@@ -326,39 +332,59 @@ class SeasonServiceImpl implements SeasonService {
     @Override
     @Transactional(readOnly = true)
     public Map<SeasonQuestion, Boolean> can(Set<SeasonQuestion> questions, PlaygroundPrincipal principal) {
-        Map<Long, PermissionResource> deletable = principal == null
-                ? Map.of()
-                : deletableNow(questions.stream().map(SeasonQuestion::seasonId).collect(Collectors.toSet()));
-        Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> answers = permissionContext.isAllowedMany(
-                principal,
-                deletable.values().stream()
-                        .map(season -> new PermissionActionsOnResource(season, PlaygroundResourceAction.DELETE))
-                        .toList());
-        return questions.stream().collect(Collectors.toMap(Function.identity(), question -> switch (question.action()) {
-            case DELETE -> {
-                PermissionResource season = deletable.get(question.seasonId());
-                yield season != null
-                        && answers.getOrDefault(season, Map.of()).getOrDefault(PlaygroundResourceAction.DELETE, false);
-            }
-        }));
+        return permissionContext.answer(questions, this::requestsForThePossible, principal);
     }
 
-    private Map<Long, PermissionResource> deletableNow(Set<Long> seasonIds) {
-        List<Season> seasons = seasonRepository.findAllById(seasonIds);
-        Set<Long> withAPlayedGame = seasonGameRepository.findSeasonIdsWithAPlayedGame(seasonIds);
-        Map<Long, League> openLeagues =
+    private Map<SeasonQuestion, PermissionActionsOnResource> requestsForThePossible(Set<SeasonQuestion> questions) {
+        Map<Long, Season> seasons = seasonRepository.findAllById(idsIn(questions, _ -> true)).stream()
+                .collect(Collectors.toMap(Season::getId, Function.identity()));
+        Map<Long, League> leagues =
                 leagueRepository
-                        .findAllById(seasons.stream().map(Season::getLeagueId).collect(Collectors.toSet()))
+                        .findAllById(seasons.values().stream()
+                                .map(Season::getLeagueId)
+                                .collect(Collectors.toSet()))
                         .stream()
-                        .filter(league -> !league.isArchived())
                         .collect(Collectors.toMap(League::getId, Function.identity()));
-        return seasons.stream()
-                .filter(season ->
-                        openLeagues.containsKey(season.getLeagueId()) && !withAPlayedGame.contains(season.getId()))
-                .collect(Collectors.toMap(
-                        Season::getId,
-                        season -> LeaguePermissionContext.seasonResource(
-                                season.getId(), openLeagues.get(season.getLeagueId()))));
+        Set<Long> askedToDelete = idsIn(questions, action -> action == SeasonAction.DELETE);
+        Set<Long> withAPlayedGame =
+                askedToDelete.isEmpty() ? Set.of() : seasonGameRepository.findSeasonIdsWithAPlayedGame(askedToDelete);
+        Map<Long, SeasonSchedule> schedules =
+                seasonSchedules.findBySeasonIds(idsIn(questions, action -> action != SeasonAction.DELETE));
+
+        Map<SeasonQuestion, PermissionActionsOnResource> requests = new HashMap<>();
+        for (SeasonQuestion question : questions) {
+            Season season = seasons.get(question.seasonId());
+            if (season == null) {
+                continue;
+            }
+            League league = leagues.get(season.getLeagueId());
+            SeasonSchedule schedule = schedules.get(season.getId());
+            boolean possibleNow = !league.isArchived()
+                    && switch (question.action()) {
+                        case DELETE -> !withAPlayedGame.contains(season.getId());
+                        case PUBLISH_SCHEDULE -> schedule.canBePublished(league, null);
+                        case TAKE_BACK_SCHEDULE -> schedule.canBeTakenBack(null);
+                    };
+            if (possibleNow) {
+                requests.put(
+                        question,
+                        new PermissionActionsOnResource(
+                                LeaguePermissionContext.seasonResource(season.getId(), league),
+                                switch (question.action()) {
+                                    case DELETE -> PlaygroundResourceAction.DELETE;
+                                    case PUBLISH_SCHEDULE -> PlaygroundResourceAction.PUBLISH_SCHEDULE;
+                                    case TAKE_BACK_SCHEDULE -> PlaygroundResourceAction.TAKE_BACK_SCHEDULE;
+                                }));
+            }
+        }
+        return requests;
+    }
+
+    private static Set<Long> idsIn(Set<SeasonQuestion> questions, Predicate<SeasonAction> asked) {
+        return questions.stream()
+                .filter(question -> asked.test(question.action()))
+                .map(SeasonQuestion::seasonId)
+                .collect(Collectors.toSet());
     }
 
     @Override

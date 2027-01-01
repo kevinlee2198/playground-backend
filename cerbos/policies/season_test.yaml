@@ -1,0 +1,82 @@
+---
+name: SeasonSuite
+description: >-
+  The admins of the league plan its season. Whoever else belongs to the league only reads it, and a visitor reads the
+  season of a public league.
+
+principals:
+  admin:
+    id: "1"
+    roles: [user]
+    attr:
+      communityRoles: { "40": ADMIN }
+  scorekeeper:
+    id: "2"
+    roles: [user]
+    attr:
+      communityRoles: { "40": SCOREKEEPER }
+  captain:
+    id: "3"
+    roles: [user]
+    attr:
+      communityRoles: { "40": MEMBER }
+      captainOfLeagueTeamIds: ["7"]
+  stranger:
+    id: "4"
+    roles: [user]
+    attr:
+      communityRoles: { "41": ADMIN }
+  visitor:
+    id: anonymous
+    roles: [anonymous]
+
+resources:
+  seasonOfAPublicLeague:
+    kind: season
+    id: "50"
+    attr:
+      communityId: "40"
+      leagueVisibility: PUBLIC
+
+tests:
+  - name: planning its games
+    input:
+      principals: [admin, scorekeeper, captain, stranger, visitor]
+      resources: [seasonOfAPublicLeague]
+      actions: [read, publish_schedule, take_back_schedule, update]
+    expected:
+      - principal: admin
+        resource: seasonOfAPublicLeague
+        actions:
+          read: EFFECT_ALLOW
+          publish_schedule: EFFECT_ALLOW
+          take_back_schedule: EFFECT_ALLOW
+          update: EFFECT_ALLOW
+      - principal: scorekeeper
+        resource: seasonOfAPublicLeague
+        actions:
+          read: EFFECT_ALLOW
+          publish_schedule: EFFECT_DENY
+          take_back_schedule: EFFECT_DENY
+          update: EFFECT_DENY
+      - principal: captain
+        resource: seasonOfAPublicLeague
+        actions:
+          read: EFFECT_ALLOW
+          publish_schedule: EFFECT_DENY
+          take_back_schedule: EFFECT_DENY
+          update: EFFECT_DENY
+      - principal: stranger
+        resource: seasonOfAPublicLeague
+        actions:
+          read: EFFECT_ALLOW
+          publish_schedule: EFFECT_DENY
+          take_back_schedule: EFFECT_DENY
+          update: EFFECT_DENY
+      - principal: visitor
+        resource: seasonOfAPublicLeague
+        actions:
+          read: EFFECT_ALLOW
+          publish_schedule: EFFECT_DENY
+          take_back_schedule: EFFECT_DENY
+          update: EFFECT_DENY

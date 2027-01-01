@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.wilton.playground.core.service.GameReminders;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
@@ -225,21 +226,21 @@ class PlacesInAGameIntegrationTest extends AbstractGameRecordingIntegrationTest 
         }
 
         @Test
-        void aWholeBatchWithAPlayerOfBothTeams_isScheduled_eachTimeOnTheHomeSide() {
-            String rows = String.join(", ", row(homeTeamId, awayTeamId), row(awayTeamId, homeTeamId));
+        void aPlayerOfBothTeams_isPublishedEachTimeOnTheHomeSide() {
+            LocalDateTime start = LocalDateTime.now().plusDays(3).truncatedTo(ChronoUnit.SECONDS);
 
-            List<String> gameIds = owner.tester()
-                    .document("""
-                            mutation { createScheduledGames(input: { games: [%s] }) {
-                              ... on CreateScheduledGamesBatchResponse {
-                                results { result { ... on CreateScheduledGameResponse { game { id } } } }
-                              }
-                            } }""".formatted(rows))
-                    .execute()
-                    .path("createScheduledGames.results[*].result.game.id")
-                    .entityList(String.class)
-                    .hasSize(2)
-                    .get();
+            assertThat(mutationTypename(
+                            owner,
+                            LeagueTestFixtures.publishSchedule(
+                                    seasonId,
+                                    "",
+                                    List.of(
+                                            LeagueTestFixtures.scheduleRow(homeTeamId, awayTeamId, start),
+                                            LeagueTestFixtures.scheduleRow(
+                                                    awayTeamId, homeTeamId, start.plusHours(2))))))
+                    .isEqualTo("PublishScheduleResponse");
+            List<String> gameIds = jdbcTemplate.queryForList("SELECT id FROM game ORDER BY start_date", String.class);
+            assertThat(gameIds).hasSize(2);
 
             Sides first = sidesOf(gameIds.getFirst());
             assertThat(rosters.membersOfTeam(first.first())).containsExactly(onBoth.id());
@@ -293,16 +294,6 @@ class PlacesInAGameIntegrationTest extends AbstractGameRecordingIntegrationTest 
 
         private String schedule() {
             return leagues.scheduleGame(seasonId, homeTeamId, awayTeamId, "PUBLIC");
-        }
-
-        private String row(String home, String away) {
-            return "{ seasonId: %s, homeTeamId: %s, awayTeamId: %s, localStart: \"%s\" }"
-                    .formatted(
-                            seasonId,
-                            home,
-                            away,
-                            LeagueTestFixtures.newYorkClockTime(
-                                    Instant.now().plus(3, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS)));
         }
 
         private Account member(String sub) {

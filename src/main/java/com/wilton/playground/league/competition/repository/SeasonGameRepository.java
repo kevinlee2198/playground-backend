@@ -14,6 +14,10 @@ public interface SeasonGameRepository extends Repository<Season, Long> {
 
     String ARCHIVE_CANCELS = ComingGames.SQL;
 
+    String DIVISION_OF_BOTH_TEAMS = "(select case when count(t.division_id) = count(*) "
+            + "    and min(t.division_id) = max(t.division_id) then min(t.division_id) end "
+            + "  from game_side s left join league_team t on t.id = s.league_team_id where s.game_id = g.id)";
+
     @Query(
             value = "select g.id as gameId, "
                     + "gs.id as sideId, "
@@ -48,6 +52,20 @@ public interface SeasonGameRepository extends Repository<Season, Long> {
                     + "      where s.game_id = g.id and coalesce(p.id, ss.id, t.id) is not null))",
             nativeQuery = true)
     Set<Long> findSeasonIdsWithAPlayedGame(@Param("seasonIds") Collection<Long> seasonIds);
+
+    @Query(
+            value = "select distinct g.season_id as \"seasonId\", " + DIVISION_OF_BOTH_TEAMS + " as \"divisionId\" "
+                    + "from game g where g.season_id in (:seasonIds) and " + ComingGames.SQL,
+            nativeQuery = true)
+    List<ComingGamesInSeasonRow> findWhereGamesAreComing(
+            @Param("seasonIds") Collection<Long> seasonIds, @Param("now") Instant now);
+
+    @Query(
+            value = "select g.id from game g where g.season_id = :seasonId and g.start_date > :now "
+                    + "and (cast(:divisionId as bigint) is null or " + DIVISION_OF_BOTH_TEAMS + " = :divisionId)",
+            nativeQuery = true)
+    List<Long> findIdsOfGamesAhead(
+            @Param("seasonId") Long seasonId, @Param("divisionId") Long divisionId, @Param("now") Instant now);
 
     @Query(
             value = "select g.id from game g join season s on s.id = g.season_id "

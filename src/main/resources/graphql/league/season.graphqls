@@ -68,6 +68,17 @@ enum SeasonAction {
   its Games was started, forfeited or got a score or a result, and once the League is archived.
   """
   DELETE
+  """
+  Publish a schedule for the whole Season, for the admins of its League and of that League's Organization. False while
+  the Season has a coming Game, once a team that is not archived stands in a Division, with fewer than two teams, when
+  one person plays alone, and once the League is archived.
+  """
+  PUBLISH_SCHEDULE
+  """
+  Take back the coming Games of the whole Season, for the same people. True while the Season has a coming Game and none
+  of its Divisions has one of its own; then each Division takes back its schedule. False once the League is archived.
+  """
+  TAKE_BACK_SCHEDULE
 }
 
 type StandingRow {
