@@ -237,13 +237,14 @@ class UserRosterCommandsImpl implements UserRosterCommands {
     }
 
     private void refuseSecondSideOrTooMany(Game game, Set<Long> userIds) {
-        if (userIds.isEmpty()) {
+        ParticipationRule rule = gameSides.ruleOf(game);
+        if (userIds.isEmpty() || rule.isSingles()) {
             return;
         }
         if (!gameAthleteRepository.findUserIdsOnASide(game.getId(), userIds).isEmpty()) {
             throw new DuplicateException();
         }
-        if (!gameSides.ruleOf(game).allowsTeamOf(userIds.size())) {
+        if (!rule.allowsTeamOf(userIds.size())) {
             throw new SizeException();
         }
     }
