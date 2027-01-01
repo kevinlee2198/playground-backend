@@ -137,17 +137,29 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
     }
 
     private LockedGame lockFor(GameAction action, Long gameId, PlaygroundPrincipal principal) {
-        LockedGame locked = gameWriteGate
-                .lockForWrite(gameId)
-                .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
+        LockedGame locked = lock(gameId);
         gameActions.require(Set.of(GameQuestion.ofGame(gameId, action)), locked, principal);
         return locked;
+    }
+
+    private LockedGame lock(Long gameId) {
+        return gameWriteGate
+                .lockForWrite(gameId)
+                .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
     }
 
     @Override
     @Transactional
     public Game cancelGame(Long gameId, String note, PlaygroundPrincipal principal) {
-        Game game = lockGameFor(GameAction.CANCEL, gameId, principal);
+        LockedGame locked = lock(gameId);
+        Game game = locked.game();
+        if (!gameActions.requirePermissionAndAskIfPossible(
+                GameQuestion.ofGame(gameId, GameAction.CANCEL), locked, principal)) {
+            if (game.getGameStatus() == GameStatus.CANCELLED) {
+                return game;
+            }
+            throw new WrongStateException();
+        }
 
         game.cancel(note);
         Game saved = gameRepository.save(game);
