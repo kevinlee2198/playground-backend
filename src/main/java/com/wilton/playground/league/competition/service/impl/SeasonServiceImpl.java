@@ -398,8 +398,7 @@ class SeasonServiceImpl implements SeasonService {
         };
     }
 
-    private static PermissionActionsOnResource onSeason(
-            Season season, League league, PlaygroundResourceAction action) {
+    private static PermissionActionsOnResource onSeason(Season season, League league, PlaygroundResourceAction action) {
         return new PermissionActionsOnResource(LeaguePermissionContext.seasonResource(season.getId(), league), action);
     }
 
