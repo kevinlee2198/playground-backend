@@ -208,16 +208,13 @@ class ChangingAnEveningIntegrationTest extends AbstractGameRecordingIntegrationT
 
         @Test
         void onAgainOnItsOwnDay_isNotAskedAboutASecondTime() {
-            LocalDateTime inTwoDays = LocalDateTime.now(NEW_YORK).plusDays(2);
-            String game = gameAt(inTwoDays);
             jdbcTemplate.update(
-                    "INSERT INTO game_reminder_sent (game_id, kind) VALUES (?, 'QUESTION')", Long.valueOf(game));
-            assertThat(mutationTypename(admin, cancel(game))).isEqualTo(CANCELLED);
+                    "INSERT INTO game_reminder_sent (game_id, kind) VALUES (?, 'QUESTION')", Long.valueOf(early));
+            assertThat(mutationTypename(admin, cancel(early))).isEqualTo(CANCELLED);
 
-            assertThat(mutationTypename(admin, move(inTwoDays.toLocalDate(), game)))
-                    .isEqualTo(MOVED);
+            assertThat(mutationTypename(admin, move(evening, early))).isEqualTo(MOVED);
 
-            assertThat(remindersOf(game)).containsExactly("QUESTION");
+            assertThat(remindersOf(early)).containsExactly("QUESTION");
         }
 
         @Test
