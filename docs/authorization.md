@@ -492,7 +492,7 @@ When results are finalized, the game is closed to its athletes:
 
 ### League Schedule
 
-Only an admin of the league or of its organization plans its games. The rules are in `cerbos/policies/season.yaml`; a division has none of its own and asks for the same right on its season. Every row is refused once the league is archived. `Season.can` and `Division.can` answer from the right and from the state in this table.
+Only an admin of the league or of its organization plans its games. The rules are in `cerbos/policies/season.yaml`; a division has none of its own and asks for the same right on its season. Every row is refused once the league is archived. `Season.can` and `Division.can` answer from the right and from the state in this table for publishing and taking back; for cancelling and moving several games a page asks `League.can(action: UPDATE)`, which the same people have.
 
 | Operation | When | GraphQL |
 | --------- | ---- | ------- |
