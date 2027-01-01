@@ -115,11 +115,7 @@ final class GameRules {
                     result(PlaygroundResourceAction.DISPUTE),
                     RESULT,
                     when(GameState::hasAWaitingResult)),
-            rule(
-                    GameAction.WITHDRAW_RESULT,
-                    GameRules::withdraw,
-                    RESULT,
-                    when(GameState::hasAWaitingResult)),
+            rule(GameAction.WITHDRAW_RESULT, GameRules::withdraw, RESULT, when(GameState::hasAWaitingResult)),
             rule(
                     GameAction.REOPEN_RESULT,
                     result(PlaygroundResourceAction.REOPEN),

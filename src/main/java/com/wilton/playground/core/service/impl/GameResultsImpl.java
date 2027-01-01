@@ -347,8 +347,8 @@ class GameResultsImpl implements GameResults {
             Predicate<Act> isAlreadySo,
             Function<Act, Game> change) {
         LockedGame locked = lock(gameId);
-        boolean isPossible = gameActions.requirePermissionAndAskIfPossible(
-                GameQuestion.ofGame(gameId, action), locked, principal);
+        boolean isPossible =
+                gameActions.requirePermissionAndAskIfPossible(GameQuestion.ofGame(gameId, action), locked, principal);
         Act act = actOn(locked, principal);
         if (isPossible) {
             return change.apply(act);

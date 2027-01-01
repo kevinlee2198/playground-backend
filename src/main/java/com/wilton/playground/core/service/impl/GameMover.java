@@ -187,9 +187,7 @@ class GameMover {
     }
 
     private static void changeStart(Game game, Instant start) {
-        if (OVER.contains(game.getGameStatus())
-                && start.isAfter(game.getStartDate())
-                && start.isAfter(Instant.now())) {
+        if (OVER.contains(game.getGameStatus()) && start.isAfter(game.getStartDate()) && start.isAfter(Instant.now())) {
             throw new WrongStateException();
         }
         Instant end = game.getEndDate();
