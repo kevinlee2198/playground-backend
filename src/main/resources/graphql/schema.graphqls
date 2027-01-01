@@ -539,7 +539,8 @@ type Mutation {
   """
   Add one athlete to a game: an account, a guest or a member of the Game's League or Group. This is for one game: in a
   League nobody is put on a team by it. They are in without being asked. In a singles game the athlete gets
-  a side of their own, unless Game.places is another number than 2.
+  a side of their own, unless Game.places is another number than 2. Naming a side that somebody left puts the athlete
+  there instead: the side keeps its score.
   Before the start nobody adds themselves to a game that is not a League's: they say IN with answerGame. A caller who is
   in and may add others can still put themselves on a team.
   The people who run the Game (see GameAction) may add anybody else (GameAction.ADD_PARTICIPANTS),
@@ -553,10 +554,10 @@ type Mutation {
   Each account added by someone else to a game whose result was entered after it was played is told with an
   AddedToGameNotification the first time it is added to that game.
   Refused when the Game or the team is gone, the team or the singles game is full, the Game is cancelled or forfeited, a
-  team is named in a singles game or none where one is needed, before the start when no place is free, the account
-  said they can't come or the caller has to answer themselves, the caller may not add the account, the member is not in the
-  list of the Game's League or Group, somebody who is not one of the people who run the Game adds an account that is on
-  another team of it, themselves included, the caller has brought two guests already, the account took
+  side with somebody on it is named in a singles game or no team where one is needed, before the start when no place is
+  free, the account said they can't come or the caller has to answer themselves, the caller may not add the account, the
+  member is not in the list of the Game's League or Group, somebody who is not one of the people who run the Game adds an
+  account that is on another team of it, themselves included, the caller has brought two guests already, the account took
   itself off a game whose result was entered after it was played, or the Game's League or Group is archived.
   Not accepted when one of the people who run the Game adds an account that is on another team of it, their own
   included, when the guest or the member without an account is on another team, or the guest's name cannot be used.

@@ -359,7 +359,7 @@ Nobody can add or remove a side, or add, move or remove an athlete, when the gam
 
 ### Athletes
 
-`addAthlete` and `removeAthletes` change who plays, and `moveAthlete` changes the team somebody plays on. In a team game `addAthlete` takes the `sideId` of the team; in a singles game it takes none, and the athlete gets a side of their own, unless `Game.places` is another number than 2. Under the same condition, somebody who is in a singles game and on no side gets one when an organizer adds them after the start, while there is room for a side.
+`addAthlete` and `removeAthletes` change who plays, and `moveAthlete` changes the team somebody plays on. In a team game `addAthlete` takes the `sideId` of the team; in a singles game it takes none, and the athlete gets a side of their own, unless `Game.places` is another number than 2. With the `sideId` of an empty singles side, which somebody left in a game that was logged after it was played, an organizer puts a person in that place, and the side keeps its score. When `Game.places` is not another number than 2, somebody who is in a singles game and on no side gets one when an organizer adds them after the start, while there is room for a side.
 
 | Operation                       | Who Can Do It               | Condition                                                              | GraphQL          |
 | ------------------------------- | --------------------------- | ---------------------------------------------------------------------- | ---------------- |
@@ -543,9 +543,9 @@ A scorekeeper "has nothing to do with the game" when they are on the roster of n
 | ---- | ------------ | ------- |
 | That a score waits, who sent it, and whether the teams disagree | Whoever is on the roster of either team, the league's admins and scorekeepers. Not a stand-in | `GameResult.waiting` |
 | The history: who did what to the result, and when, in every kind of game | Owner, editors and whoever plays in the game, the members and admins of its league or group | `Game.changes` |
-| A note in the history | Whoever wrote it, the captains of both teams, and the admins. Nobody reads the note of somebody they are in a block with | `GameChange.note` |
+| A note in the history | Whoever wrote it, the captains of both teams, and the admins. Nobody reads the note of somebody they are in a block with, except the reason of a reopening | `GameChange.note` |
 
-In the history somebody in a block with the viewer has no name and no account. An admin who has no place in the game is named like anybody else.
+In the history somebody in a block with the viewer has no name and no account. The reason of a reopening explains an official act and tells the captains what to do next, so a block with the admin does not hide it, neither in the history nor in `GameResultReopenedNotification`; the admin has no name and no account in both. An admin who has no place in the game is named like anybody else.
 
 ---
 
@@ -959,7 +959,7 @@ This section documents the **exact behavior** for every query and nested field w
 
 **`notifications`** — User notifications
 
-- **Behavior:** **Unaffected** — all notifications are returned. `followUser` and `sendGameInvitations` leave out or refuse blocked users, so they create no notification in a block. People in a block can still share a game: `AthleteCannotComeNotification.user` and `YourAnswerChangedNotification.changedBy` are null then.
+- **Behavior:** **Unaffected** — all notifications are returned. `followUser` and `sendGameInvitations` leave out or refuse blocked users, so they create no notification in a block. People in a block can still share a game: `AthleteCannotComeNotification.user` and `YourAnswerChangedNotification.changedBy` are null then, and `GameResultReopenedNotification.reopenedBy` has no name and no account.
 
 **`chatEvents` subscription** — Chat event stream
 
@@ -1019,7 +1019,7 @@ The `id` belongs to this place in this one game and is not an account id. Whoeve
 | `followers(...)`                | **Filtered** — blocked users excluded from results                                                                                                                                                                 |
 | `following(...)`                | **Filtered** — blocked users excluded from results                                                                                                                                                                 |
 | `sendGameInvitations`           | **Filtered** — someone blocked in either direction gets no new invitation and is in `notInvited`, without a reason                                                                                                 |
-| `notifications`                 | **Unaffected** — all are returned; who cannot come and who changed your answer are null in a block                                                                                                                 |
+| `notifications`                 | **Unaffected** — all are returned; who cannot come and who changed your answer are null in a block, and who reopened a result has no name and no account                                                           |
 | `followUser`                    | **Refused** — returns `RefusedError`, the same as for a missing user                                                                                                                                               |
 | `unfollowUser`                  | **Unaffected** — succeeds, the same as for a missing user                                                                                                                                                          |
 | `removeFollower`                | **Unaffected** — succeeds, the same as for a missing user                                                                                                                                                          |

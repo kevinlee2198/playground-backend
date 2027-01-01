@@ -204,10 +204,9 @@ class UserRosterCommandsImpl implements UserRosterCommands {
     }
 
     private void requireSideIfNeeded(Long sideId, Game game) {
-        boolean fits = gameSides.ruleOf(game).isSingles()
-                ? sideId == null
-                : sideId != null || game.getLeagueId() == null && gameAnswers.isComing(game);
-        if (!fits) {
+        boolean mayBeOnNone =
+                gameSides.ruleOf(game).isSingles() || game.getLeagueId() == null && gameAnswers.isComing(game);
+        if (sideId == null && !mayBeOnNone) {
             throw new InvalidRequestException();
         }
     }
@@ -238,13 +237,14 @@ class UserRosterCommandsImpl implements UserRosterCommands {
     }
 
     private void refuseSecondSideOrTooMany(Game game, Set<Long> userIds) {
-        if (userIds.isEmpty()) {
+        ParticipationRule rule = gameSides.ruleOf(game);
+        if (userIds.isEmpty() || rule.isSingles()) {
             return;
         }
         if (!gameAthleteRepository.findUserIdsOnASide(game.getId(), userIds).isEmpty()) {
             throw new DuplicateException();
         }
-        if (!gameSides.ruleOf(game).allowsTeamOf(userIds.size())) {
+        if (!rule.allowsTeamOf(userIds.size())) {
             throw new SizeException();
         }
     }
