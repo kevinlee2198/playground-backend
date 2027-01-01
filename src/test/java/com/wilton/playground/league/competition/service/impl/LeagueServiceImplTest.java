@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -739,8 +738,6 @@ class LeagueServiceImplTest {
 
     private void stubRealLeagueResource() {
         when(permissionContext.leagueResource(any(League.class))).thenCallRealMethod();
-        when(permissionContext.leagueResource(anyLong(), any(LeagueVisibility.class)))
-                .thenCallRealMethod();
     }
 
     @Nested

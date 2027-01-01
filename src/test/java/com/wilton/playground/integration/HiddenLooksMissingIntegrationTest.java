@@ -138,11 +138,13 @@ class HiddenLooksMissingIntegrationTest extends AbstractGameRecordingIntegration
                 change("requestUpload(input: { mimeType: \"image/png\", size: 1024,"
                         + " context: { gameMedia: { gameId: %1$s } } })"),
                 change("reportGameIssue(input: { gameId: %1$s, concernType: OTHER })"),
-                change("reportGameResult(input: { gameId: %1$s })"),
-                change("confirmGameResult(input: { gameId: %1$s })"),
-                change("disputeGameResult(input: { gameId: %1$s })"),
-                change("voidGameResult(input: { gameId: %1$s, reason: \"Wrong\" })"),
-                change("forfeitGame(input: { gameId: %1$s, winnerSideId: %2$s })"));
+                change("reportGameResult(input: { gameId: %1$s, totals: [{ sideId: %2$s, total: 1 }] })"),
+                change("confirmGameResult(input: { gameId: %1$s, totals: [{ sideId: %2$s, total: 1 }] })"),
+                change(LeagueTestFixtures.dispute(game)),
+                change(LeagueTestFixtures.withdraw(game)),
+                change(LeagueTestFixtures.reopen(game)),
+                change(LeagueTestFixtures.forfeit(game, side)),
+                change("recordGameWithoutScore(input: { gameId: %1$s, winnerSideId: %2$s })"));
     }
 
     private static String change(String call) {

@@ -242,7 +242,10 @@ type GameIssueReportedNotification implements Notification & Node {
   note: String
 }
 
-"""#16 — A result was reported for a league game you captain."""
+"""
+#16 — The other team of a league game you captain for sent its score. To the League's admins when no captain may
+confirm it, and after somebody said that a score was wrong.
+"""
 type GameResultReportedNotification implements Notification & Node {
   id: ID!
   isRead: Boolean!
@@ -252,17 +255,18 @@ type GameResultReportedNotification implements Notification & Node {
   reporter: User!
 }
 
-"""#17 — The result of a league game you play in or administer was confirmed."""
+"""#17 — The result of a league game you play in, or captain for, was confirmed, or corrected by an admin."""
 type GameResultConfirmedNotification implements Notification & Node {
   id: ID!
   isRead: Boolean!
   createdDate: DateTime!
   """The game. Null if deleted or no longer visible to you."""
   game: Game
-  confirmedBy: User!
+  """Null when no person confirmed it."""
+  confirmedBy: User
 }
 
-"""A captain or league admin rejected a result you reported, or one in a league you administer."""
+"""The other team says that a score you or your team sent, or one in a league you administer, is wrong."""
 type GameResultDisputedNotification implements Notification & Node {
   id: ID!
   isRead: Boolean!
@@ -270,17 +274,17 @@ type GameResultDisputedNotification implements Notification & Node {
   """The game. Null if deleted or no longer visible to you."""
   game: Game
   disputedBy: User!
-  """The disputer's note (at most 1000 characters). Null when none was given, or when you and the disputer have blocked each other in either direction."""
+  """The disputer's note (at most 1000 characters). Null when none was given, when you are neither a captain nor an admin, or when you and the disputer have blocked each other in either direction."""
   note: String
 }
 
-"""A league admin voided a confirmed result for a game your team played."""
-type GameResultVoidedNotification implements Notification & Node {
+"""An admin of the League took the result of a game away that your team played."""
+type GameResultReopenedNotification implements Notification & Node {
   id: ID!
   isRead: Boolean!
   createdDate: DateTime!
   """The game. Null if deleted or no longer visible to you."""
   game: Game
-  voidedBy: User!
+  reopenedBy: User!
   reason: String!
 }

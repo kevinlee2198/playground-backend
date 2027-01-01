@@ -6,7 +6,6 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -83,50 +82,41 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void confirm_archived_awayCaptain_returnsLeagueArchivedError_resultStaysUnconfirmed() {
+    void confirm_archived_isRefused_resultStaysUnconfirmed() {
         Competition competition = competition("UNLISTED");
         reportAsHomeCaptain(competition);
         Map<String, Object> reportedRow = resultRow(competition.gameId());
         archive(competition.leagueId());
 
-        assertLeagueArchived(answer(awayCaptain, confirm(competition.gameId()), "confirmGameResult"), competition);
+        for (HttpGraphQlTester person : List.of(awayCaptain, admin)) {
+            assertRefused(answer(person, confirm(competition), "confirmGameResult"));
+        }
         assertThat(resultRow(competition.gameId())).isEqualTo(reportedRow).containsEntry("confirmed_at", null);
         assertThat(gameStatus(competition.gameId())).isNotEqualTo("FINALIZED");
     }
 
     @Test
-    void confirm_archived_adminForCaptain_returnsLeagueArchivedError() {
+    void whatWaits_archived_isNeitherObjectedToNorTakenBack() {
         Competition competition = competition("UNLISTED");
         reportAsHomeCaptain(competition);
         Map<String, Object> reportedRow = resultRow(competition.gameId());
         archive(competition.leagueId());
 
-        assertLeagueArchived(answer(admin, confirm(competition.gameId()), "confirmGameResult"), competition);
-        assertThat(resultRow(competition.gameId())).isEqualTo(reportedRow);
-        assertThat(gameStatus(competition.gameId())).isNotEqualTo("FINALIZED");
-    }
-
-    @Test
-    void dispute_archived_awayCaptain_returnsLeagueArchivedError_reportKept() {
-        Competition competition = competition("UNLISTED");
-        reportAsHomeCaptain(competition);
-        Map<String, Object> reportedRow = resultRow(competition.gameId());
-        archive(competition.leagueId());
-
-        assertLeagueArchived(answer(awayCaptain, dispute(competition.gameId()), "disputeGameResult"), competition);
+        assertRefused(answer(awayCaptain, LeagueTestFixtures.dispute(competition.gameId()), "disputeGameResult"));
+        assertRefused(answer(homeCaptain, LeagueTestFixtures.withdraw(competition.gameId()), "withdrawGameResult"));
         assertThat(resultRow(competition.gameId())).isEqualTo(reportedRow);
     }
 
     @Test
-    void void_archived_admin_returnsLeagueArchivedError_resultStaysConfirmed_gameStaysFinalized() {
+    void reopen_archived_admin_isRefused_resultStaysConfirmed_gameStaysFinalized() {
         Competition competition = competition("UNLISTED");
         reportAsHomeCaptain(competition);
-        assertThat(answer(awayCaptain, confirm(competition.gameId()), "confirmGameResult"))
+        assertThat(answer(awayCaptain, confirm(competition), "confirmGameResult"))
                 .containsEntry("__typename", "ConfirmGameResultResponse");
         Map<String, Object> confirmedRow = resultRow(competition.gameId());
         archive(competition.leagueId());
 
-        assertLeagueArchived(answer(admin, voidResult(competition.gameId()), "voidGameResult"), competition);
+        assertRefused(answer(admin, LeagueTestFixtures.reopen(competition.gameId()), "reopenGameResult"));
         assertThat(resultRow(competition.gameId())).isEqualTo(confirmedRow);
         assertThat(gameStatus(competition.gameId())).isEqualTo("FINALIZED");
     }
@@ -139,11 +129,11 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         reportAsHomeCaptain(active);
         archive(archived.leagueId());
 
-        Map<String, Object> archivedAnswer = answer(member, confirm(archived.gameId()), "confirmGameResult");
-        Map<String, Object> activeAnswer = answer(member, confirm(active.gameId()), "confirmGameResult");
+        Map<String, Object> archivedAnswer = answer(member, confirm(archived), "confirmGameResult");
+        Map<String, Object> activeAnswer = answer(member, confirm(active), "confirmGameResult");
 
-        assertThat(activeAnswer).containsEntry("__typename", "InsufficientLeagueRoleError");
-        assertThat(withoutIds(archivedAnswer)).isEqualTo(withoutIds(activeAnswer));
+        assertRefused(activeAnswer);
+        assertThat(archivedAnswer).isEqualTo(activeAnswer);
         assertThat(resultRow(archived.gameId())).containsEntry("confirmed_at", null);
     }
 
@@ -156,11 +146,13 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         Map<String, Object> reportedRow = resultRow(archived.gameId());
         archive(archived.leagueId());
 
-        Map<String, Object> archivedAnswer = answer(member, dispute(archived.gameId()), "disputeGameResult");
-        Map<String, Object> activeAnswer = answer(member, dispute(active.gameId()), "disputeGameResult");
+        Map<String, Object> archivedAnswer =
+                answer(member, LeagueTestFixtures.dispute(archived.gameId()), "disputeGameResult");
+        Map<String, Object> activeAnswer =
+                answer(member, LeagueTestFixtures.dispute(active.gameId()), "disputeGameResult");
 
-        assertThat(activeAnswer).containsEntry("__typename", "InsufficientLeagueRoleError");
-        assertThat(withoutIds(archivedAnswer)).isEqualTo(withoutIds(activeAnswer));
+        assertRefused(activeAnswer);
+        assertThat(archivedAnswer).isEqualTo(activeAnswer);
         assertThat(resultRow(archived.gameId())).isEqualTo(reportedRow);
     }
 
@@ -203,11 +195,11 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void forfeitGame_archived_admin_returnsLeagueArchivedError_gameStaysScheduled_noResultRow() {
+    void forfeitGame_archived_admin_isRefused_gameStaysScheduled_noResultRow() {
         Competition competition = competition("UNLISTED");
         archive(competition.leagueId());
 
-        assertLeagueArchived(answer(admin, forfeit(competition), "forfeitGame"), competition);
+        assertRefused(answer(admin, forfeit(competition), "forfeitGame"));
         assertThat(gameStatus(competition.gameId())).isEqualTo("SCHEDULED");
         assertThat(resultRows(competition.gameId())).isZero();
     }
@@ -221,8 +213,8 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         Map<String, Object> archivedAnswer = answer(member, forfeit(archived), "forfeitGame");
         Map<String, Object> activeAnswer = answer(member, forfeit(active), "forfeitGame");
 
-        assertThat(activeAnswer).containsEntry("__typename", "InsufficientLeagueRoleError");
-        assertThat(withoutIds(archivedAnswer)).isEqualTo(withoutIds(activeAnswer));
+        assertRefused(activeAnswer);
+        assertThat(archivedAnswer).isEqualTo(activeAnswer);
         assertThat(gameStatus(archived.gameId())).isEqualTo("SCHEDULED");
         assertThat(resultRows(archived.gameId())).isZero();
     }
@@ -477,12 +469,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    private static Map<String, Object> withoutIds(Map<String, Object> answer) {
-        Map<String, Object> masked = new HashMap<>(answer);
-        masked.computeIfPresent("message", (key, message) -> ((String) message).replaceAll("\\d+", "#"));
-        return masked;
-    }
-
     private static void assertRefused(Map<String, Object> answer) {
         assertThat(answer).containsEntry("__typename", "RefusedError");
     }
@@ -498,16 +484,9 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
                 competition.gameId(), competition.homeSideId(), 90, competition.awaySideId(), 80);
     }
 
-    private static String confirm(Long gameId) {
-        return "confirmGameResult(input: { gameId: \"%d\" })".formatted(gameId);
-    }
-
-    private static String dispute(Long gameId) {
-        return "disputeGameResult(input: { gameId: \"%d\", note: \"Wrong score\" })".formatted(gameId);
-    }
-
-    private static String voidResult(Long gameId) {
-        return "voidGameResult(input: { gameId: \"%d\", reason: \"Wrong score\" })".formatted(gameId);
+    private static String confirm(Competition competition) {
+        return LeagueTestFixtures.confirm(
+                competition.gameId(), competition.homeSideId(), 90, competition.awaySideId(), 80);
     }
 
     private void reportAsHomeCaptain(Competition competition) {

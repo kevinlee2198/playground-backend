@@ -16,19 +16,16 @@ public interface SeasonGameRepository extends Repository<Season, Long> {
 
     @Query(
             value = "select g.id as gameId, "
-                    + "g.game_status as gameStatus, "
                     + "gs.id as sideId, "
                     + "gs.league_team_id as leagueTeamId, "
-                    + "gr.forfeit_winner_side_id as forfeitWinnerSideId "
+                    + "coalesce(gr.stated = 'FORFEIT', false) as forfeit, "
+                    + "gr.stated_winner_side_id as statedWinnerSideId "
                     + "from game g "
                     + "join game_side gs on gs.game_id = g.id "
-                    + "left join game_result gr on gr.id = g.id "
+                    + "join game_result gr on gr.id = g.id "
                     + "where g.season_id = :seasonId "
                     + "  and g.kind = 'REGULAR' "
-                    + "  and ("
-                    + "    g.game_status = 'FORFEITED' "
-                    + "    or (gr.id is not null and gr.confirmed_at is not null)"
-                    + "  )",
+                    + "  and gr.confirmed_at is not null",
             nativeQuery = true)
     List<StandingsRawRow> findStandingsRawRows(@Param("seasonId") Long seasonId);
 
@@ -61,11 +58,11 @@ public interface SeasonGameRepository extends Repository<Season, Long> {
     @Query(
             value = "select s.league_id as leagueId, "
                     + "count(*) filter (where " + ARCHIVE_CANCELS + ") as gamesToCancel, "
-                    + "count(*) filter (where r.id is not null and r.confirmed_at is null "
+                    + "count(*) filter (where r.reported_at is not null and r.confirmed_at is null "
                     + "  and g.game_status <> 'CANCELLED' "
                     + "  and not (" + ARCHIVE_CANCELS + ")) as unconfirmedResults, "
-                    + "count(*) filter (where r.id is null and not (" + ComingGames.SQL + ") "
-                    + "  and g.game_status in ('SCHEDULED', 'IN_PROGRESS', 'COMPLETE', 'FINALIZED')) "
+                    + "count(*) filter (where r.reported_at is null and r.confirmed_at is null "
+                    + "  and g.game_status <> 'CANCELLED' and not (" + ComingGames.SQL + ")) "
                     + "  as unreportedPastGames "
                     + "from game g join season s on s.id = g.season_id "
                     + "left join game_result r on r.id = g.id "

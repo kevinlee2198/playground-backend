@@ -153,10 +153,11 @@ class OneGameOnlyIntegrationTest extends AbstractGameRecordingIntegrationTest {
             assertThat(rosters.membersOfTeam(sides.first())).containsExactly(standIn.id());
 
             assertThat(mutationTypename(
-                            admin, LeagueTestFixtures.report(sides.gameId(), sides.first(), 3, sides.second(), 1)))
+                            opponent, LeagueTestFixtures.report(sides.gameId(), sides.first(), 3, sides.second(), 1)))
                     .isEqualTo("ReportGameResultResponse");
             assertAdded(captain, sides.first(), member(memberId(captain)));
-            assertThat(mutationTypename(admin, "confirmGameResult(input: { gameId: %s })".formatted(sides.gameId())))
+            assertThat(mutationTypename(
+                            admin, LeagueTestFixtures.confirm(sides.gameId(), sides.first(), 3, sides.second(), 1)))
                     .isEqualTo("ConfirmGameResultResponse");
 
             assertThat(mayChangeTheirSide()).isFalse();

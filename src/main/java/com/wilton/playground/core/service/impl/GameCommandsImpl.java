@@ -7,7 +7,6 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.repository.GameMediaRepository;
 import com.wilton.playground.core.repository.GameRepository;
-import com.wilton.playground.core.repository.GameResultRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameEventPublisher;
@@ -47,7 +46,6 @@ class GameCommandsImpl implements GameCommands {
     private final GameAnswers gameAnswers;
     private final GameMover gameMover;
     private final GameReminderMarks gameReminderMarks;
-    private final GameResultRepository gameResultRepository;
     private final ApplicationEventPublisher applicationEventPublisher;
     private final FileRemoval fileRemoval;
 
@@ -62,7 +60,6 @@ class GameCommandsImpl implements GameCommands {
             GameAnswers gameAnswers,
             GameMover gameMover,
             GameReminderMarks gameReminderMarks,
-            GameResultRepository gameResultRepository,
             ApplicationEventPublisher applicationEventPublisher,
             FileRemoval fileRemoval) {
         this.gameCreation = gameCreation;
@@ -74,7 +71,6 @@ class GameCommandsImpl implements GameCommands {
         this.gameAnswers = gameAnswers;
         this.gameMover = gameMover;
         this.gameReminderMarks = gameReminderMarks;
-        this.gameResultRepository = gameResultRepository;
         this.applicationEventPublisher = applicationEventPublisher;
         this.fileRemoval = fileRemoval;
     }
@@ -159,9 +155,6 @@ class GameCommandsImpl implements GameCommands {
     @Transactional(propagation = Propagation.MANDATORY)
     public Game resumeAndMove(LockedGame locked, Long actorId, LocalDateTime localStart) {
         Game game = locked.game();
-        if (gameResultRepository.existsById(game.getId())) {
-            throw new WrongStateException();
-        }
         game.resume();
         Movement movement = gameMover.move(
                 locked,

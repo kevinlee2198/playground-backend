@@ -28,6 +28,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class LineUpFollowsTheTeamIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static final String SCORE = "{ points: 3 }";
+    private static final String STARTED = "StartGameResponse";
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -175,7 +176,7 @@ class LineUpFollowsTheTeamIntegrationTest extends AbstractGameRecordingIntegrati
 
     @ParameterizedTest
     @EnumSource(Played.class)
-    void aPlannedGameThatWasPlayed_keepsWhoLeaves_andGetsNobodyNew(Played played) {
+    void aGameThatWasPlayedBeforeItsTime_keepsWhoLeaves_andGetsNobodyNew(Played played) {
         String place = join(homeTeamId, player);
         Sides sides = game();
         nowHas(played, sides);
@@ -198,28 +199,66 @@ class LineUpFollowsTheTeamIntegrationTest extends AbstractGameRecordingIntegrati
         assertThat(sideIn(sides, player)).isNull();
     }
 
+    @Test
+    void aForfeitTakenBackBeforeTheStart_catchesUpWithTheTeam() {
+        String place = join(homeTeamId, player);
+        Sides sides = game();
+        assertThat(mutationTypename(admin, LeagueTestFixtures.forfeit(sides.gameId(), sides.first())))
+                .isEqualTo("ForfeitGameResponse");
+        Account newcomer = member("line-up-newcomer");
+        leagues.removeTeamPlayer(place);
+        join(homeTeamId, newcomer);
+        assertThat(rosters.membersOfTeam(sides.first())).containsExactly(player.id());
+
+        assertThat(mutationTypename(admin, LeagueTestFixtures.reopen(sides.gameId())))
+                .isEqualTo("ReopenGameResultResponse");
+
+        assertThat(rosters.membersOfTeam(sides.first())).containsExactly(newcomer.id());
+    }
+
+    @Test
+    void aForfeitTakenBackBeforeTheStart_leavesTheLineUpOfAGameWithNumbers() {
+        String place = join(homeTeamId, player);
+        Sides sides = game();
+        rosters.enterAssists(rosters.placeOf(sides.gameId(), player.id()), 2);
+        assertThat(mutationTypename(admin, LeagueTestFixtures.forfeit(sides.gameId(), sides.first())))
+                .isEqualTo("ForfeitGameResponse");
+        leagues.removeTeamPlayer(place);
+
+        assertThat(mutationTypename(admin, LeagueTestFixtures.reopen(sides.gameId())))
+                .isEqualTo("ReopenGameResultResponse");
+
+        assertThat(rosters.membersOfTeam(sides.first())).containsExactly(player.id());
+    }
+
     private void nowHas(Played played, Sides sides) {
         switch (played) {
-            case A_SCORE -> assertScoreSaved(sides);
+            case A_SCORE -> {
+                assertThat(start(sides)).isEqualTo(STARTED);
+                assertThat(mutationTypename(admin, saveGameScore(sides, SCORE, SCORE)))
+                        .isEqualTo("SaveGameScoreResponse");
+            }
             case A_NUMBER -> rosters.enterAssists(rosters.placeOf(sides.gameId(), player.id()), 2);
             case A_RESULT -> report(sides);
             case A_DISPUTED_RESULT -> {
+                Account opponent = member("line-up-opponent");
+                join(awayTeamId, opponent);
                 report(sides);
-                assertThat(mutationTypename(
-                                admin, "disputeGameResult(input: { gameId: %s })".formatted(sides.gameId())))
+                assertThat(mutationTypename(opponent, LeagueTestFixtures.dispute(sides.gameId())))
                         .isEqualTo("DisputeGameResultResponse");
             }
         }
     }
 
     private void report(Sides sides) {
+        assertThat(start(sides)).isEqualTo(STARTED);
         assertThat(mutationTypename(
-                        admin, LeagueTestFixtures.report(sides.gameId(), sides.first(), 3, sides.second(), 1)))
+                        player, LeagueTestFixtures.report(sides.gameId(), sides.first(), 3, sides.second(), 1)))
                 .isEqualTo("ReportGameResultResponse");
     }
 
-    private void assertScoreSaved(Sides sides) {
-        assertThat(mutationTypename(admin, saveGameScore(sides, SCORE, SCORE))).isEqualTo("SaveGameScoreResponse");
+    private String start(Sides sides) {
+        return mutationTypename(admin, "startGame(input: { id: %s })".formatted(sides.gameId()));
     }
 
     @Test
@@ -361,38 +400,38 @@ class LineUpFollowsTheTeamIntegrationTest extends AbstractGameRecordingIntegrati
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void aScoreIsSavedWhileSomebodyLeaves_theyStayOnlyIfItWasFirst(boolean theScoreIsFirst) throws Exception {
+    void aGameIsStartedWhileSomebodyLeaves_theyStayOnlyIfTheStartWasFirst(boolean theStartIsFirst) throws Exception {
         String place = join(homeTeamId, player);
         Sides sides = game();
         Callable<String> leave =
                 () -> mutationTypename(admin, "removeTeamPlayer(teamPlayerId: \"%s\")".formatted(place));
-        Callable<String> save = () -> mutationTypename(admin, saveGameScore(sides, SCORE, SCORE));
+        Callable<String> start = () -> start(sides);
 
         try (GameRowLockGate gate =
                 GameRowLockGate.holdingCommunity(transactionManager, jdbcTemplate, Long.valueOf(leagueId))) {
-            if (theScoreIsFirst) {
-                assertThat(gate.runInQueueOrder(save, leave)).contains("SaveGameScoreResponse");
+            if (theStartIsFirst) {
+                assertThat(gate.runInQueueOrder(start, leave)).contains(STARTED);
             } else {
-                assertThat(gate.runInQueueOrder(leave, save)).contains("SaveGameScoreResponse");
+                assertThat(gate.runInQueueOrder(leave, start)).contains(STARTED);
             }
         }
 
-        assertThat(rosters.membersOfTeam(sides.first())).hasSize(theScoreIsFirst ? 1 : 0);
+        assertThat(rosters.membersOfTeam(sides.first())).hasSize(theStartIsFirst ? 1 : 0);
     }
 
     @Test
-    void tenScoresAndAChangeOfTheTeam_atOnce_allSucceed() throws Exception {
+    void tenStartsAndAChangeOfTheTeam_atOnce_allSucceed() throws Exception {
         List<Sides> games = IntStream.range(0, 10).mapToObj(_ -> game()).toList();
         String memberId = leagues.memberId(leagueId, player.id());
 
         try (ExecutorService pool = Executors.newFixedThreadPool(games.size() + 1)) {
-            List<Future<String>> saves = new ArrayList<>();
+            List<Future<String>> starts = new ArrayList<>();
             for (Sides sides : games) {
-                saves.add(pool.submit(() -> mutationTypename(admin, saveGameScore(sides, SCORE, SCORE))));
+                starts.add(pool.submit(() -> start(sides)));
             }
             Future<String> join = pool.submit(() -> leagues.addPlayerToTeam(homeTeamId, memberId));
-            for (Future<String> save : saves) {
-                assertThat(save.get()).isEqualTo("SaveGameScoreResponse");
+            for (Future<String> start : starts) {
+                assertThat(start.get()).isEqualTo(STARTED);
             }
             assertThat(join.get()).isNotNull();
         }

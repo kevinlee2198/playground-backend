@@ -636,24 +636,43 @@ enum GameAction {
   CANCEL
   """Put a cancelled game on after all, with resumeGame, while its start is ahead. For whoever may cancel it."""
   RESUME
+  """Close a finished game for its players, with finalizeGameResults. Always false in a League's game."""
   FINALIZE_RESULTS
+  """Open it for them again, with unfinalizeGameResults. Always false in a League's game."""
   UNFINALIZE_RESULTS
   """
-  Report the result of a league game that has none confirmed, with reportGameResult: again too, while one waits. For
-  whoever is on the roster of one of its teams, and for the League's admins and scorekeepers. The five actions on a result
-  are always false in a game of no League.
+  Enter the score, with saveGameScore, from the start on. For whoever may UPDATE the game, in a Group for everybody who
+  plays in it, and in a League for its admins and scorekeepers, there only while the game is being played.
+  """
+  ENTER_RESULT
+  """Say who won without a score, with recordGameWithoutScore. For whoever may ENTER_RESULT, never in a League's game."""
+  RECORD_WITHOUT_SCORE
+  """
+  Send the score of a league game that has begun, with reportGameResult: again too, while one waits. For whoever is on
+  the roster of one of its teams, and for the League's admins and scorekeepers; once it is confirmed only for the admins.
+  This action and the six after it are always false in a game of no League.
   """
   REPORT_RESULT
   """
-  Confirm the result that waits, with confirmGameResult. For the captain of the team that did not report it, and for the
-  League's admins and scorekeepers who play for neither team.
+  Whether a score the viewer sends counts at once, without waiting for the other team. For the League's admins, also when
+  they play, and until the result is confirmed for its scorekeepers who play for neither team.
+  """
+  SETTLE_RESULT
+  """
+  Confirm the result that waits, with confirmGameResult. For the captain of the team that did not report it, for the
+  League's admins, also when they play, and for its scorekeepers who play for neither team.
   """
   CONFIRM_RESULT
-  """Take the waiting result away, with disputeGameResult. For both captains, and for the League's admins."""
+  """Say that the score that waits is wrong, with disputeGameResult. For everybody on the roster of the other team."""
   DISPUTE_RESULT
-  """Take a confirmed result away, with voidGameResult. For the League's admins. False after a forfeit."""
+  """Take the score that waits back, with withdrawGameResult. For whoever sent it, and for their team's captain."""
+  WITHDRAW_RESULT
+  """Take a waiting or confirmed score, or a forfeit, away, with reopenGameResult. For the League's admins."""
   REOPEN_RESULT
-  """End a league game without a result by naming the winner, with forfeitGame. For the League's admins."""
+  """
+  End a league game that one team or both did not play, with forfeitGame, also before its start. For the League's admins,
+  until a result is confirmed.
+  """
   FORFEIT
   """
   Name editors and pass the ownership on. For the owner, and for a Group's admins while the game has no owner. For nobody

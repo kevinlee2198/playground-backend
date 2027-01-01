@@ -20,6 +20,10 @@ public interface GameScoreService {
 
     void saveTotals(Game lockedGame, Map<Long, Integer> totalsBySideId);
 
+    Map<Long, Integer> totalsOf(Game game, Collection<Long> sideIds);
+
+    void deleteScores(Game lockedGame, Collection<Long> sideIds);
+
     Map<Long, SideScore> scoresOf(ScoreKind kind, Collection<Long> sideIds);
 
     Map<Long, GameScoreResult> resultsOf(Collection<Long> gameIds);

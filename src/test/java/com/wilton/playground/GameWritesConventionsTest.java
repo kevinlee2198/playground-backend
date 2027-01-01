@@ -15,8 +15,6 @@ import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Entity;
 import jakarta.persistence.JoinTable;
 import jakarta.persistence.Table;
-import java.util.Collection;
-import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
@@ -51,61 +49,20 @@ class GameWritesConventionsTest {
 
     private static final String THE_RIGHT_WAY = " Write a game only inside the core: add a method to a service in"
             + " com.wilton.playground.core.service that gets the game from GameWriteGate.lockForWrite, checks the"
-            + " permission and makes the change, and call that method here. Do not add an entry to"
-            + " WRITES_UNTIL_THE_CORE_DOES_THEM: that list only shrinks";
-
-    private static final Map<String, Set<String>> WRITES_UNTIL_THE_CORE_DOES_THEM = Map.of(
-            "reports, confirms, disputes, voids or forfeits a game's result in the league, under the core's lock. Goes"
-                    + " when the core does these acts",
-            Set.of(
-                    "LeagueScheduleServiceImpl.forfeitGame calls GameResultRepository.findWithLockById",
-                    "LeagueScheduleServiceImpl.forfeitGame calls GameResult.setId",
-                    "LeagueScheduleServiceImpl.forfeitGame calls GameResult.setReportedById",
-                    "LeagueScheduleServiceImpl.forfeitGame calls GameResult.setReportedAt",
-                    "LeagueScheduleServiceImpl.forfeitGame calls GameResult.setConfirmedById",
-                    "LeagueScheduleServiceImpl.forfeitGame calls GameResult.setConfirmedAt",
-                    "LeagueScheduleServiceImpl.forfeitGame calls GameResult.setForfeitWinnerSideId",
-                    "LeagueScheduleServiceImpl.forfeitGame calls GameResultRepository.save",
-                    "GameResultServiceImpl.lockedResult calls GameResultRepository.findWithLockById",
-                    "GameResultServiceImpl.newResult calls GameResult.setId",
-                    "GameResultServiceImpl.report calls GameResult.setReportedById",
-                    "GameResultServiceImpl.report calls GameResult.setReportedByTeamIds",
-                    "GameResultServiceImpl.report calls GameResult.setReportedAt",
-                    "GameResultServiceImpl.report calls GameResult.setConfirmedById",
-                    "GameResultServiceImpl.report calls GameResult.setConfirmedAt",
-                    "GameResultServiceImpl.report calls GameResultRepository.save",
-                    "GameResultServiceImpl.report calls GameEventPublisher.pushGameChanged",
-                    "GameResultServiceImpl.confirm calls GameResult.setConfirmedById",
-                    "GameResultServiceImpl.confirm calls GameResult.setConfirmedAt",
-                    "GameResultServiceImpl.confirm calls GameResultRepository.save",
-                    "GameResultServiceImpl.dispute calls GameResultRepository.delete",
-                    "GameResultServiceImpl.dispute calls GameEventPublisher.pushGameChanged",
-                    "GameResultServiceImpl.voidResult calls GameResultRepository.delete",
-                    "GameResultServiceImpl.voidResult calls GameResultRepository.flush"),
-            "takes back the confirmation when the core opens a finished game again, under the core's lock. Goes when"
-                    + " the core does this itself",
-            Set.of(
-                    "GameResultFinalizationHook.beforeUnfinalize calls GameResultRepository.findWithLockById",
-                    "GameResultFinalizationHook.beforeUnfinalize calls GameResult.setConfirmedById",
-                    "GameResultFinalizationHook.beforeUnfinalize calls GameResult.setConfirmedAt",
-                    "GameResultFinalizationHook.beforeUnfinalize calls GameResultRepository.save"));
+            + " permission and makes the change, and call that method here";
 
     private static final Set<String> USE_THE_REPOSITORIES_UNTIL_A_SERVICE_ANSWERS = Set.of(
-            "GameResultFinalizationHook",
-            "GameResultSchemaContributor",
-            "GameResultScoreEditAuditHook",
-            "GameResultServiceImpl",
             "GameSeriesServiceImpl",
             "GroupServiceImpl",
             "IcalFeedServiceImpl",
-            "LeagueScheduleServiceImpl",
             "LeagueTeamServiceImpl",
             "NotificationRecipients",
-            "SeriesGamesImpl");
+            "SeriesGamesImpl",
+            "ViewerLeagueRoleContributor");
 
     @Test
     void onlyTheCoreSavesDeletesOrLocksARowOfAGame() {
-        assertThat(notListed(writesThroughARepository()))
+        assertThat(writesThroughARepository())
                 .as("These write or lock a row of a game without GameWriteGate.lockForWrite, so two changes can"
                         + " overwrite each other, wait for each other for ever, or change an archived game."
                         + THE_RIGHT_WAY
@@ -116,7 +73,7 @@ class GameWritesConventionsTest {
 
     @Test
     void onlyTheCoreChangesAnEntityOfAGame() {
-        assertThat(notListed(changesOfAnEntity()))
+        assertThat(changesOfAnEntity())
                 .as("These change an entity of the core. Hibernate writes a changed entity at the commit, even without"
                         + " save, so this is a write of a game without its lock." + THE_RIGHT_WAY)
                 .isEmpty();
@@ -124,7 +81,7 @@ class GameWritesConventionsTest {
 
     @Test
     void onlyTheCoreHasATextThatWritesATableOfAGame() {
-        assertThat(notListed(textsThatWrite(outsideTheCore())))
+        assertThat(textsThatWrite(outsideTheCore()))
                 .as("These SQL or JPQL texts write a table of the core, without the game's lock and past the entities"
                         + " that Hibernate has loaded." + THE_RIGHT_WAY)
                 .isEmpty();
@@ -132,7 +89,7 @@ class GameWritesConventionsTest {
 
     @Test
     void onlyTheCoreSaysThatAGameChanged() {
-        assertThat(notListed(announcements()))
+        assertThat(callsOutsideTheCore(call -> call.getName().equals("pushGameChanged")))
                 .as("These call pushGameChanged. The method of the core that changes a game also tells the open pages:"
                         + " if one is called here, delete this call; if the change is made here, it belongs in the"
                         + " core." + THE_RIGHT_WAY)
@@ -162,22 +119,6 @@ class GameWritesConventionsTest {
                 .as("These repositories load and write entities of the core past its own repositories. Delete them and"
                         + " ask a service in com.wilton.playground.core.service, and add a method there if none"
                         + " answers the question")
-                .isEmpty();
-    }
-
-    @Test
-    void everyListedWriteIsStillThere() {
-        Set<String> found = Stream.of(
-                        writesThroughARepository(),
-                        changesOfAnEntity(),
-                        textsThatWrite(outsideTheCore()),
-                        announcements())
-                .flatMap(Set::stream)
-                .collect(Collectors.toSet());
-
-        assertThat(listedWrites())
-                .filteredOn(write -> !found.contains(write))
-                .as("The code no longer does these: delete their entries from WRITES_UNTIL_THE_CORE_DOES_THEM")
                 .isEmpty();
     }
 
@@ -216,10 +157,6 @@ class GameWritesConventionsTest {
         return callsOutsideTheCore(call -> isInside(call.getTargetOwner(), Game.class.getPackageName())
                 && !call.getName().equals(JavaConstructor.CONSTRUCTOR_NAME)
                 && call.getTarget().getRawReturnType().isEquivalentTo(void.class));
-    }
-
-    private static Set<String> announcements() {
-        return callsOutsideTheCore(call -> call.getName().equals("pushGameChanged"));
     }
 
     private static Set<String> callsOutsideTheCore(Predicate<JavaCodeUnitAccess<?>> refused) {
@@ -276,16 +213,6 @@ class GameWritesConventionsTest {
                                         Stream.of(field.getAnnotationsByType(CollectionTable.class))
                                                 .map(CollectionTable::name)))));
         return Stream.concat(ofEntities, Stream.of(TABLE_WITHOUT_AN_ENTITY)).collect(Collectors.toSet());
-    }
-
-    private static Set<String> notListed(Set<String> writes) {
-        return writes.stream().filter(write -> !listedWrites().contains(write)).collect(Collectors.toSet());
-    }
-
-    private static Set<String> listedWrites() {
-        return WRITES_UNTIL_THE_CORE_DOES_THEM.values().stream()
-                .flatMap(Collection::stream)
-                .collect(Collectors.toSet());
     }
 
     private static Stream<JavaClass> insideTheCore() {

@@ -22,7 +22,7 @@ class LeagueGameIndexCoverageTest extends AbstractDataJpaTest {
                 from pg_constraint c
                 join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
                 where c.contype = 'f'
-                  and c.conrelid in ('game'::regclass, 'game_result'::regclass, 'game_result_audit'::regclass,
+                  and c.conrelid in ('game'::regclass, 'game_result'::regclass, 'game_change'::regclass,
                                      'resource_metadata'::regclass, 'game_media'::regclass,
                                      'stats_save_request'::regclass, 'game_side'::regclass,
                                      'game_athlete'::regclass, 'league_team'::regclass, 'division'::regclass)

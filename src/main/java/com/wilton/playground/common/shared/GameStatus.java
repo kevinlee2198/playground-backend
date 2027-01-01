@@ -8,9 +8,7 @@ public enum GameStatus {
         public GameStatus next(GameLifecycleEvent event) {
             return switch (event) {
                 case START -> IN_PROGRESS;
-                case CONFIRM_RESULT -> FINALIZED;
                 case CANCEL -> CANCELLED;
-                case FORFEIT -> FORFEITED;
                 default -> throw new InvalidGameStatusTransitionException(this);
             };
         }
@@ -20,37 +18,13 @@ public enum GameStatus {
         public GameStatus next(GameLifecycleEvent event) {
             return switch (event) {
                 case FINISH -> COMPLETE;
-                case CONFIRM_RESULT -> FINALIZED;
-                case FORFEIT -> FORFEITED;
                 default -> throw new InvalidGameStatusTransitionException(this);
             };
         }
     },
-    COMPLETE {
-        @Override
-        public GameStatus next(GameLifecycleEvent event) {
-            return switch (event) {
-                case FINALIZE, CONFIRM_RESULT -> FINALIZED;
-                case FORFEIT -> FORFEITED;
-                default -> throw new InvalidGameStatusTransitionException(this);
-            };
-        }
-    },
-    FINALIZED {
-        @Override
-        public GameStatus next(GameLifecycleEvent event) {
-            return switch (event) {
-                case UNFINALIZE -> COMPLETE;
-                default -> throw new InvalidGameStatusTransitionException(this);
-            };
-        }
-    },
-    FORFEITED {
-        @Override
-        public GameStatus next(GameLifecycleEvent event) {
-            throw new InvalidGameStatusTransitionException(this);
-        }
-    },
+    COMPLETE,
+    FINALIZED,
+    FORFEITED,
     CANCELLED {
         @Override
         public GameStatus next(GameLifecycleEvent event) {
@@ -61,5 +35,7 @@ public enum GameStatus {
         }
     };
 
-    public abstract GameStatus next(GameLifecycleEvent event);
+    public GameStatus next(GameLifecycleEvent event) {
+        throw new InvalidGameStatusTransitionException(this);
+    }
 }

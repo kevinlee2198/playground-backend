@@ -60,16 +60,6 @@ extend type Mutation {
   A row whose League is archived returns LeagueArchivedError in its `result`.
   """
   createScheduledGames(input: CreateScheduledGamesBatchInput!): CreateScheduledGamesBatchResult!
-
-  """
-  Admin-forced forfeit. Sets `gameStatus = FORFEITED` and atomically writes a
-  GameResult with the admin as both reporter and confirmer (bypassing the
-  participant report → confirm flow). Refused when `winnerSideId` is not a
-  side of the game; the losing side is the other one. Already-forfeited
-  or cancelled games cannot be forfeited again. League admins only.
-  Returns LeagueArchivedError once the League is archived.
-  """
-  forfeitGame(input: ForfeitGameInput!): ForfeitGameResult!
 }
 
 input CreateScheduledGameInput {
@@ -99,16 +89,7 @@ input CreateScheduledGamesBatchInput {
   games: [CreateScheduledGameInput!]!
 }
 
-input ForfeitGameInput {
-  gameId: ID!
-  winnerSideId: ID!
-}
-
 type CreateScheduledGameResponse {
-  game: Game!
-}
-
-type ForfeitGameResponse {
   game: Game!
 }
 
@@ -167,11 +148,3 @@ union CreateScheduledGameResult =
 union CreateScheduledGamesBatchResult =
     CreateScheduledGamesBatchResponse
   | BatchCapExceededError
-
-union ForfeitGameResult =
-    ForfeitGameResponse
-  | GameNotFoundError
-  | LeagueArchivedError
-  | InvalidGameStatusTransitionError
-  | InsufficientLeagueRoleError
-  | RefusedError

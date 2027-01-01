@@ -69,33 +69,24 @@ class LeagueScheduleReadFirstIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void forfeit_strangerOnUnlistedLeague_getsGameNotFound() {
+    void forfeit_ofAGameTheStrangerMayNotSee_isRefusedAsForAMissingGame() {
+        Map<String, Object> missing = forfeit(stranger, MISSING_GAME_ID, publicGameSideId);
+
+        assertThat(missing).containsEntry("__typename", "RefusedError");
         assertThat(forfeit(stranger, unlistedLeagueGameId, unlistedLeagueSideId))
-                .containsEntry("__typename", "GameNotFoundError")
-                .containsEntry("gameId", unlistedLeagueGameId);
-    }
-
-    @Test
-    void forfeit_privateGameInPublicLeague_stranger_getsGameNotFound() {
+                .isEqualTo(missing);
         assertThat(forfeit(stranger, privateGameInPublicLeagueId, privateGameSideId))
-                .containsEntry("__typename", "GameNotFoundError")
-                .containsEntry("gameId", privateGameInPublicLeagueId);
+                .isEqualTo(missing);
     }
 
     @Test
-    void forfeit_casualGameId_getsGameNotFound_identicalToNonexistentId() {
-        Map<String, Object> casual = forfeit(admin, casualGameId, publicGameSideId);
-        Map<String, Object> missing = forfeit(admin, MISSING_GAME_ID, publicGameSideId);
-
-        assertThat(casual).containsEntry("__typename", "GameNotFoundError").containsEntry("gameId", casualGameId);
-        assertThat(missing).containsEntry("__typename", "GameNotFoundError");
-        assertThat(withoutId(casual, casualGameId)).isEqualTo(withoutId(missing, MISSING_GAME_ID));
+    void forfeit_ofAGameInNoLeague_isRefused() {
+        assertThat(forfeit(admin, casualGameId, publicGameSideId)).containsEntry("__typename", "RefusedError");
     }
 
     @Test
-    void forfeit_memberWithoutUpdate_getsInsufficientLeagueRole() {
-        assertThat(forfeit(member, publicGameId, publicGameSideId))
-                .containsEntry("__typename", "InsufficientLeagueRoleError");
+    void forfeit_memberWithoutUpdate_isRefused() {
+        assertThat(forfeit(member, publicGameId, publicGameSideId)).containsEntry("__typename", "RefusedError");
     }
 
     @Test
@@ -114,15 +105,13 @@ class LeagueScheduleReadFirstIntegrationTest extends AbstractIntegrationTest {
         String gameId = fixtures.scheduleGame(seasonId, redsId, fixtures.createTeam(seasonId, "Blues"), "PUBLIC");
 
         assertThat(forfeit(member, gameId, fixtures.sideId(gameId, "Reds")))
-                .containsEntry("__typename", "InsufficientLeagueRoleError");
+                .containsEntry("__typename", "RefusedError");
         assertThat(move(member, gameId)).containsEntry("__typename", "RefusedError");
     }
 
     @Test
-    void confirm_casualGameId_getsGameNotFound() {
-        Map<String, Object> casual = confirm(admin, casualGameId);
-
-        assertThat(casual).containsEntry("__typename", "GameNotFoundError").containsEntry("gameId", casualGameId);
+    void confirm_ofAGameInNoLeague_isRefused() {
+        assertThat(confirm(admin, casualGameId)).containsEntry("__typename", "RefusedError");
     }
 
     @Test
@@ -131,14 +120,6 @@ class LeagueScheduleReadFirstIntegrationTest extends AbstractIntegrationTest {
         assertThat(forfeit(admin, publicGameId, publicGameSideId)).containsEntry("__typename", "ForfeitGameResponse");
         assertThat(forfeit(admin, unlistedLeagueGameId, unlistedLeagueSideId))
                 .containsEntry("__typename", "ForfeitGameResponse");
-    }
-
-    private static Map<String, Object> withoutId(Map<String, Object> error, String id) {
-        return Map.of(
-                "__typename",
-                error.get("__typename"),
-                "message",
-                String.valueOf(error.get("message")).replace(id, "<id>"));
     }
 
     private Map<String, Object> move(HttpGraphQlTester tester, String gameId) {
@@ -159,7 +140,6 @@ class LeagueScheduleReadFirstIntegrationTest extends AbstractIntegrationTest {
                         mutation { forfeitGame(input: { gameId: "%s", winnerSideId: "%s" }) {
                           __typename
                           ... on Error { message }
-                          ... on GameNotFoundError { gameId }
                         } }
                         """.formatted(gameId, winnerSideId))
                 .execute()
@@ -170,10 +150,9 @@ class LeagueScheduleReadFirstIntegrationTest extends AbstractIntegrationTest {
 
     private Map<String, Object> confirm(HttpGraphQlTester tester, String gameId) {
         return tester.document("""
-                        mutation { confirmGameResult(input: { gameId: "%s" }) {
+                        mutation { confirmGameResult(input: { gameId: "%s", totals: [] }) {
                           __typename
                           ... on Error { message }
-                          ... on GameNotFoundError { gameId }
                         } }
                         """.formatted(gameId))
                 .execute()

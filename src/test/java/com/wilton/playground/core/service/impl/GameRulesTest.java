@@ -12,6 +12,7 @@ import com.wilton.playground.core.domain.GameAnswer;
 import com.wilton.playground.core.domain.GameResult;
 import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.StatEntryMode;
+import com.wilton.playground.core.domain.StatedResult;
 import com.wilton.playground.core.repository.AthletePlaceRow;
 import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameAthleteAction;
@@ -50,11 +51,16 @@ class GameRulesTest {
     private static final Set<GameStatus> EVERY_STATUS = EnumSet.allOf(GameStatus.class);
     private static final Set<GameStatus> NOT_CALLED_OFF =
             EnumSet.of(GameStatus.SCHEDULED, GameStatus.IN_PROGRESS, GameStatus.COMPLETE, GameStatus.FINALIZED);
-    private static final Set<GameStatus> NOT_SETTLED =
-            EnumSet.of(GameStatus.SCHEDULED, GameStatus.IN_PROGRESS, GameStatus.COMPLETE);
-    private static final Set<GameAction> THE_RESULTS_BUT_REOPENING = EnumSet.of(
-            GameAction.REPORT_RESULT, GameAction.CONFIRM_RESULT, GameAction.DISPUTE_RESULT, GameAction.FORFEIT);
-    private static final Set<GameAction> RESULT_ACTIONS = EnumSet.range(GameAction.REPORT_RESULT, GameAction.FORFEIT);
+    private static final Set<GameStatus> PLAYED =
+            EnumSet.of(GameStatus.IN_PROGRESS, GameStatus.COMPLETE, GameStatus.FINALIZED, GameStatus.FORFEITED);
+    private static final Set<GameAction> LEAGUE_RESULT_ACTIONS = EnumSet.of(
+            GameAction.REPORT_RESULT,
+            GameAction.SETTLE_RESULT,
+            GameAction.CONFIRM_RESULT,
+            GameAction.DISPUTE_RESULT,
+            GameAction.WITHDRAW_RESULT,
+            GameAction.REOPEN_RESULT,
+            GameAction.FORFEIT);
     private static final Set<GameStatus> OPEN_TO_JOIN = EnumSet.of(GameStatus.IN_PROGRESS, GameStatus.COMPLETE);
 
     private static final Map<GameAction, Set<GameStatus>> POSSIBLE_WHEN = Map.ofEntries(
@@ -68,11 +74,15 @@ class GameRulesTest {
             entry(GameAction.RESUME, EnumSet.of(GameStatus.CANCELLED)),
             entry(GameAction.FINALIZE_RESULTS, EnumSet.of(GameStatus.COMPLETE)),
             entry(GameAction.UNFINALIZE_RESULTS, EnumSet.of(GameStatus.FINALIZED)),
-            entry(GameAction.REPORT_RESULT, NOT_SETTLED),
-            entry(GameAction.CONFIRM_RESULT, NOT_SETTLED),
-            entry(GameAction.DISPUTE_RESULT, NOT_SETTLED),
-            entry(GameAction.REOPEN_RESULT, EnumSet.of(GameStatus.FINALIZED)),
-            entry(GameAction.FORFEIT, NOT_SETTLED),
+            entry(GameAction.ENTER_RESULT, PLAYED),
+            entry(GameAction.RECORD_WITHOUT_SCORE, PLAYED),
+            entry(GameAction.REPORT_RESULT, PLAYED),
+            entry(GameAction.SETTLE_RESULT, PLAYED),
+            entry(GameAction.CONFIRM_RESULT, EVERY_STATUS),
+            entry(GameAction.DISPUTE_RESULT, EVERY_STATUS),
+            entry(GameAction.WITHDRAW_RESULT, EVERY_STATUS),
+            entry(GameAction.REOPEN_RESULT, EVERY_STATUS),
+            entry(GameAction.FORFEIT, EnumSet.complementOf(EnumSet.of(GameStatus.CANCELLED))),
             entry(GameAction.MANAGE_EDITORS, EVERY_STATUS),
             entry(GameAction.INVITE, EnumSet.of(GameStatus.SCHEDULED, GameStatus.IN_PROGRESS)),
             entry(GameAction.ADD_PARTICIPANTS, NOT_CALLED_OFF),
@@ -162,29 +172,33 @@ class GameRulesTest {
                     .isTrue();
         }
 
-        @ParameterizedTest
-        @EnumSource
-        void aLeaguesGame_isNotDeletedOnceItsResultIsSettled(GameStatus status) {
-            boolean settled = status == GameStatus.FINALIZED || status == GameStatus.FORFEITED;
+        @Test
+        void aLeaguesGame_isNotDeletedOnceItsResultIsSettled() {
+            GameState game = ofALeague(teamGame(GameStatus.COMPLETE, false, null, Map.of()));
 
-            assertThat(possible(GameAction.DELETE, ofALeague(teamGame(status, false, null, Map.of()))))
-                    .isEqualTo(!settled);
+            assertThat(possible(GameAction.DELETE, game)).isTrue();
+            assertThat(possible(GameAction.DELETE, withResult(game, reported())))
+                    .isTrue();
+            assertThat(possible(GameAction.DELETE, withResult(game, confirmed())))
+                    .isFalse();
+            assertThat(possible(GameAction.DELETE, withResult(game, forfeited())))
+                    .isFalse();
         }
 
-        @ParameterizedTest
-        @EnumSource
-        void aResult_isReportedUntilItIsConfirmed_andThenOnlyReopened(GameStatus status) {
-            GameState game = ofALeague(teamGame(status, false, null, Map.of()));
-            boolean notSettled = NOT_SETTLED.contains(status);
-            Set<GameAction> untilThen = notSettled ? Set.of(GameAction.REPORT_RESULT, GameAction.FORFEIT) : Set.of();
-            Set<GameAction> whileOneWaits = notSettled ? THE_RESULTS_BUT_REOPENING : Set.of();
-            Set<GameAction> onceConfirmed =
-                    status == GameStatus.FINALIZED ? Set.of(GameAction.REOPEN_RESULT) : Set.of();
+        @Test
+        void whatALeagueGamesResultIs_decidesWhatCanBeDoneWithIt() {
+            GameState begun = ofALeague(teamGame(GameStatus.COMPLETE, false, null, Map.of()));
+            GameState ahead = ofALeague(teamGame(GameStatus.SCHEDULED, false, null, Map.of()));
+            GameState cancelled = ofALeague(teamGame(GameStatus.CANCELLED, false, null, Map.of()));
 
-            assertThat(possibleResultActions(game)).isEqualTo(untilThen);
-            assertThat(possibleResultActions(withResult(game, reported()))).isEqualTo(whileOneWaits);
-            assertThat(possibleResultActions(withResult(game, confirmed()))).isEqualTo(onceConfirmed);
-            assertThat(possibleResultActions(withResult(game, forfeited()))).isEmpty();
+            assertThat(possibleResultActions(ahead)).containsOnly(GameAction.FORFEIT);
+            assertThat(possibleResultActions(cancelled)).isEmpty();
+            assertThat(possibleResultActions(begun))
+                    .containsOnly(GameAction.REPORT_RESULT, GameAction.SETTLE_RESULT, GameAction.FORFEIT);
+            assertThat(possibleResultActions(withResult(begun, reported()))).isEqualTo(LEAGUE_RESULT_ACTIONS);
+            assertThat(possibleResultActions(withResult(begun, confirmed())))
+                    .containsOnly(GameAction.REPORT_RESULT, GameAction.SETTLE_RESULT, GameAction.REOPEN_RESULT);
+            assertThat(possibleResultActions(withResult(begun, forfeited()))).containsOnly(GameAction.REOPEN_RESULT);
         }
 
         @ParameterizedTest
@@ -194,8 +208,19 @@ class GameRulesTest {
                     .isEmpty();
         }
 
+        @ParameterizedTest
+        @EnumSource
+        void aLeagueGame_takesAScoreByHandOnlyWhileItIsPlayed_andNeverAWinnerWithoutOne(GameStatus status) {
+            GameState game = ofALeague(teamGame(status, false, null, Map.of()));
+
+            assertThat(possible(GameAction.ENTER_RESULT, game)).isEqualTo(status == GameStatus.IN_PROGRESS);
+            assertThat(possible(GameAction.RECORD_WITHOUT_SCORE, game)).isFalse();
+            assertThat(possible(GameAction.FINALIZE_RESULTS, game)).isFalse();
+            assertThat(possible(GameAction.UNFINALIZE_RESULTS, game)).isFalse();
+        }
+
         private static Set<GameAction> possibleResultActions(GameState state) {
-            return RESULT_ACTIONS.stream()
+            return LEAGUE_RESULT_ACTIONS.stream()
                     .filter(action -> possible(action, state))
                     .collect(Collectors.toSet());
         }
@@ -238,7 +263,7 @@ class GameRulesTest {
                     Set.of(TEAM_ID),
                     Map.of(),
                     List.of(athlete(TEAM_ID, VIEWER_ID)),
-                    null,
+                    noResult(),
                     VIEWER_ID);
 
             assertThat(possible(GameAction.LEAVE, state)).isEqualTo(expected);
@@ -416,7 +441,14 @@ class GameRulesTest {
         @ParameterizedTest
         @CsvSource({"IN_PROGRESS,true", "COMPLETE,true", "FINALIZED,false", "FORFEITED,false", "CANCELLED,false"})
         void whoPlayedOnASideOfALeague_isCorrectedUntilTheResultIsSettled(GameStatus status, boolean expected) {
-            GameState game = ofALeague(teamGame(status, false, null, Map.of(TEAM_ID, Set.of())));
+            GameResult result =
+                    switch (status) {
+                        case COMPLETE -> reported();
+                        case FINALIZED -> confirmed();
+                        case FORFEITED -> forfeited();
+                        default -> noResult();
+                    };
+            GameState game = withResult(ofALeague(teamGame(status, false, null, Map.of(TEAM_ID, Set.of()))), result);
 
             assertThat(sideTakesParticipants(game)).isEqualTo(expected);
         }
@@ -531,7 +563,11 @@ class GameRulesTest {
                     Arguments.of(GameAction.RESUME, "game", PlaygroundResourceAction.UPDATE),
                     Arguments.of(GameAction.FINALIZE_RESULTS, "game", PlaygroundResourceAction.UPDATE),
                     Arguments.of(GameAction.UNFINALIZE_RESULTS, "game", PlaygroundResourceAction.UPDATE),
+                    Arguments.of(GameAction.ENTER_RESULT, "game_result", PlaygroundResourceAction.ENTER),
+                    Arguments.of(GameAction.RECORD_WITHOUT_SCORE, "game_result", PlaygroundResourceAction.ENTER),
                     Arguments.of(GameAction.REPORT_RESULT, "game_result", PlaygroundResourceAction.REPORT),
+                    Arguments.of(GameAction.SETTLE_RESULT, "game_result", PlaygroundResourceAction.SETTLE),
+                    Arguments.of(GameAction.WITHDRAW_RESULT, "game_result", PlaygroundResourceAction.WITHDRAW),
                     Arguments.of(GameAction.CONFIRM_RESULT, "game_result", PlaygroundResourceAction.CONFIRM),
                     Arguments.of(GameAction.DISPUTE_RESULT, "game_result", PlaygroundResourceAction.DISPUTE),
                     Arguments.of(GameAction.REOPEN_RESULT, "game_result", PlaygroundResourceAction.REOPEN),
@@ -600,10 +636,9 @@ class GameRulesTest {
 
             PermissionActionsOnResource confirmation = ask(confirming, leagueGame);
             assertThat(listAttribute(confirmation, "side_league_team_ids")).containsExactly("60");
-            assertThat(listAttribute(confirmation, "reported_by_league_team_ids"))
-                    .containsExactly("60");
+            assertThat(attribute(confirmation, "reporting_league_team_id")).isEqualTo("60");
             assertThat(attribute(confirmation, "reported_by_id")).isEqualTo(OTHER_ATHLETE_ID.toString());
-            assertThat(attribute(ask(confirming, withResult(leagueGame, null)), "reported_by_id"))
+            assertThat(attribute(ask(confirming, withResult(leagueGame, noResult())), "reported_by_id"))
                     .isNull();
         }
 
@@ -661,7 +696,7 @@ class GameRulesTest {
                     Set.of(TEAM_ID),
                     Map.of(TEAM_ID, 60L),
                     List.of(athlete),
-                    null,
+                    noResult(),
                     VIEWER_ID);
         }
 
@@ -721,24 +756,14 @@ class GameRulesTest {
 
         @Test
         void onlyOwnStatistics_nameTheViewer_andBothSayHowTheGameStands() {
-            GameState withAResult = withResult(TEAM_GAME, reported());
-            PermissionActionsOnResource anyones =
-                    ask(GameQuestion.ofGame(GAME_ID, GameAction.ENTER_STATS), withAResult);
-            PermissionActionsOnResource own =
-                    ask(GameQuestion.ofGame(GAME_ID, GameAction.ENTER_OWN_STATS), withAResult);
+            PermissionActionsOnResource anyones = ask(GameQuestion.ofGame(GAME_ID, GameAction.ENTER_STATS), TEAM_GAME);
+            PermissionActionsOnResource own = ask(GameQuestion.ofGame(GAME_ID, GameAction.ENTER_OWN_STATS), TEAM_GAME);
 
             assertThat(attribute(anyones, "target_user_id")).isNull();
             assertThat(attribute(own, "target_user_id")).isEqualTo(VIEWER_ID.toString());
             assertThat(List.of(anyones, own)).allSatisfy(request -> {
                 assertThat(attribute(request, "game_status")).isEqualTo(GameStatus.IN_PROGRESS.name());
                 assertThat(attribute(request, "stat_entry_mode")).isEqualTo(StatEntryMode.SELF_REPORT.name());
-                assertThat(request.getResource()
-                                .getAttributes()
-                                .get("game_result_reported")
-                                .getAttributeValue()
-                                .toValue()
-                                .getBoolValue())
-                        .isTrue();
             });
         }
 
@@ -918,7 +943,7 @@ class GameRulesTest {
                 sideIds,
                 Map.of(),
                 athletes,
-                null,
+                noResult(),
                 VIEWER_ID);
     }
 
@@ -962,30 +987,32 @@ class GameRulesTest {
 
     private static GameState withWhatTheActionNeeds(GameAction action, GameState state) {
         return switch (action) {
-            case REPORT_RESULT, FORFEIT -> ofALeague(state);
-            case CONFIRM_RESULT, DISPUTE_RESULT -> withResult(ofALeague(state), reported());
+            case REPORT_RESULT, SETTLE_RESULT, FORFEIT -> ofALeague(state);
+            case CONFIRM_RESULT, DISPUTE_RESULT, WITHDRAW_RESULT -> withResult(ofALeague(state), reported());
             case REOPEN_RESULT -> withResult(ofALeague(state), confirmed());
             default -> state;
         };
     }
 
+    private static GameResult noResult() {
+        return new GameResult(GAME_ID);
+    }
+
     private static GameResult reported() {
-        GameResult result = new GameResult();
-        result.setId(GAME_ID);
-        result.setReportedById(OTHER_ATHLETE_ID);
-        result.setReportedByTeamIds(Set.of(60L));
+        GameResult result = noResult();
+        result.report(OTHER_ATHLETE_ID, TEAM_ID, Instant.EPOCH);
         return result;
     }
 
     private static GameResult confirmed() {
         GameResult result = reported();
-        result.setConfirmedAt(Instant.EPOCH);
+        result.confirm(OWNER_ID, Instant.EPOCH);
         return result;
     }
 
     private static GameResult forfeited() {
         GameResult result = confirmed();
-        result.setForfeitWinnerSideId(TEAM_ID);
+        result.state(StatedResult.FORFEIT, TEAM_ID);
         return result;
     }
 

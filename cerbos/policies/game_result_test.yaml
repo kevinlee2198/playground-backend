@@ -1,8 +1,10 @@
 ---
 name: GameResultSuite
 description: >-
-  Both teams, the league's admins and its scorekeepers report a result. The captain of the team that did not report it
-  confirms it, or an admin or a scorekeeper who plays for neither team.
+  Both teams, the league's admins and its scorekeepers send a score. It counts at once from an admin, and from a
+  scorekeeper who has nothing to do with the game. The captain of the other team confirms it, everybody of that team
+  objects to it, and whoever sent it takes it back. In a game of no league its organizers and, in a group, its players
+  enter the score.
 
 principals:
   reporter:
@@ -11,7 +13,7 @@ principals:
     attr:
       leagueMemberIds: ["40"]
       playsForLeagueTeamIds: ["10"]
-      captainOfLeagueTeamIds: ["10"]
+      captainOfLeagueTeamIds: []
   redsCaptain:
     id: "2"
     roles: [user]
@@ -85,14 +87,6 @@ principals:
       leagueAdminIds: ["40"]
       playsForLeagueTeamIds: ["20"]
       captainOfLeagueTeamIds: ["20"]
-  adminWhoPlaysForAnotherTeam:
-    id: "12"
-    roles: [user]
-    attr:
-      leagueMemberIds: ["40"]
-      leagueAdminIds: ["40"]
-      playsForLeagueTeamIds: ["99"]
-      captainOfLeagueTeamIds: ["99"]
   adminOfAnotherLeague:
     id: "13"
     roles: [user]
@@ -158,76 +152,206 @@ principals:
       leagueScorekeeperIds: ["41"]
       playsForLeagueTeamIds: []
       captainOfLeagueTeamIds: []
+  scorekeeperWhoStandsIn:
+    id: "22"
+    roles: [user]
+    attr:
+      leagueMemberIds: ["40"]
+      leagueScorekeeperIds: ["40"]
+      playsForLeagueTeamIds: []
+      captainOfLeagueTeamIds: []
+  standIn:
+    id: "23"
+    roles: [user]
+    attr:
+      leagueMemberIds: ["40"]
+      playsForLeagueTeamIds: []
+      captainOfLeagueTeamIds: []
+  gameOwner:
+    id: "24"
+    roles: [user]
+    attr:
+      groupMemberIds: ["70"]
+      playsForLeagueTeamIds: []
+      captainOfLeagueTeamIds: []
+  gameEditor:
+    id: "25"
+    roles: [user]
+    attr:
+      groupMemberIds: ["70"]
+      playsForLeagueTeamIds: []
+      captainOfLeagueTeamIds: []
+  groupAdmin:
+    id: "26"
+    roles: [user]
+    attr:
+      groupMemberIds: ["70"]
+      groupAdminIds: ["70"]
+      playsForLeagueTeamIds: []
+      captainOfLeagueTeamIds: []
+  gamePlayer:
+    id: "27"
+    roles: [user]
+    attr:
+      groupMemberIds: ["70"]
+      playsForLeagueTeamIds: []
+      captainOfLeagueTeamIds: []
+  groupMember:
+    id: "28"
+    roles: [user]
+    attr:
+      groupMemberIds: ["70"]
+      playsForLeagueTeamIds: []
+      captainOfLeagueTeamIds: []
   visitor:
     id: anonymous
     roles: [anonymous]
 
 resources:
-  notReported:
+  notSent:
     kind: game_result
-    id: notReported
-    attr:
+    id: notSent
+    attr: &leagueGame
       game_belongs_to: SEASON
       game_league_id: "40"
+      game_owner_id: "24"
+      game_editor_ids: ["25"]
+      game_participant_ids: ["22", "23", "27"]
       side_league_team_ids: ["10", "20"]
-      reported_by_league_team_ids: []
-  reportedByTheReds:
+      result_confirmed: false
+  sentByTheReds:
     kind: game_result
-    id: reportedByTheReds
+    id: sentByTheReds
     attr:
-      game_belongs_to: SEASON
-      game_league_id: "40"
-      side_league_team_ids: ["10", "20"]
+      <<: *leagueGame
       reported_by_id: "1"
-      reported_by_league_team_ids: ["10"]
-  reportedForTheRedsByTheNowBluesCaptain:
+      reporting_league_team_id: "10"
+  sentForTheRedsByTheNowBluesCaptain:
     kind: game_result
-    id: reportedForTheRedsByTheNowBluesCaptain
+    id: sentForTheRedsByTheNowBluesCaptain
     attr:
-      game_belongs_to: SEASON
-      game_league_id: "40"
-      side_league_team_ids: ["10", "20"]
+      <<: *leagueGame
       reported_by_id: "4"
-      reported_by_league_team_ids: ["10"]
-  reportedByAPlayerOfBoth:
+      reporting_league_team_id: "10"
+  sentForTheRedsByTheAdmin:
     kind: game_result
-    id: reportedByAPlayerOfBoth
+    id: sentForTheRedsByTheAdmin
     attr:
-      game_belongs_to: SEASON
-      game_league_id: "40"
-      side_league_team_ids: ["10", "20"]
-      reported_by_id: "7"
-      reported_by_league_team_ids: ["10", "20"]
-  reportedForTheRedsByTheAdmin:
-    kind: game_result
-    id: reportedForTheRedsByTheAdmin
-    attr:
-      game_belongs_to: SEASON
-      game_league_id: "40"
-      side_league_team_ids: ["10", "20"]
+      <<: *leagueGame
       reported_by_id: "9"
-      reported_by_league_team_ids: ["10"]
-  reportedForTheRedsByTheScorekeeper:
+      reporting_league_team_id: "10"
+  sentForTheRedsByTheScorekeeper:
     kind: game_result
-    id: reportedForTheRedsByTheScorekeeper
+    id: sentForTheRedsByTheScorekeeper
     attr:
-      game_belongs_to: SEASON
-      game_league_id: "40"
-      side_league_team_ids: ["10", "20"]
+      <<: *leagueGame
       reported_by_id: "18"
-      reported_by_league_team_ids: ["10"]
-  reportedByTheAdmin:
+      reporting_league_team_id: "10"
+  confirmed:
     kind: game_result
-    id: reportedByTheAdmin
+    id: confirmed
     attr:
-      game_belongs_to: SEASON
-      game_league_id: "40"
-      side_league_team_ids: ["10", "20"]
-      reported_by_id: "9"
-      reported_by_league_team_ids: []
+      <<: *leagueGame
+      reported_by_id: "1"
+      reporting_league_team_id: "10"
+      result_confirmed: true
+  friendly:
+    kind: game_result
+    id: friendly
+    attr:
+      game_belongs_to: NOTHING
+      game_owner_id: "24"
+      game_editor_ids: ["25"]
+      game_participant_ids: ["27"]
+      side_league_team_ids: []
+      result_confirmed: false
+  gameOfAGroup:
+    kind: game_result
+    id: gameOfAGroup
+    attr:
+      game_belongs_to: GROUP
+      game_group_id: "70"
+      game_owner_id: "24"
+      game_editor_ids: ["25"]
+      game_participant_ids: ["27"]
+      side_league_team_ids: []
+      result_confirmed: false
 
 tests:
-  - name: whoever plays for a team of the game, and every admin, reports
+  - name: whoever plays for a team of the game, every admin and every scorekeeper sends a score, only some settle it
+    input:
+      principals:
+        - reporter
+        - redsCaptain
+        - bluesPlayer
+        - playerOfBoth
+        - admin
+        - adminWhoPlaysForTheReds
+        - adminWhoCaptainsTheBlues
+        - adminWhoseTeamsAreNotKnown
+        - scorekeeper
+        - scorekeeperWhoPlaysForTheReds
+        - scorekeeperWhoStandsIn
+        - adminOfAnotherLeague
+        - scorekeeperOfAnotherLeague
+        - captainOfAnotherTeam
+        - member
+        - standIn
+        - gameOwner
+        - gameEditor
+        - stranger
+        - visitor
+      resources: [notSent]
+      actions: [report, settle]
+    expected:
+      - principal: reporter
+        resource: notSent
+        actions: { report: EFFECT_ALLOW, settle: EFFECT_DENY }
+      - principal: redsCaptain
+        resource: notSent
+        actions: { report: EFFECT_ALLOW, settle: EFFECT_DENY }
+      - principal: bluesPlayer
+        resource: notSent
+        actions: { report: EFFECT_ALLOW, settle: EFFECT_DENY }
+      - principal: playerOfBoth
+        resource: notSent
+        actions: { report: EFFECT_ALLOW, settle: EFFECT_DENY }
+      - principal: admin
+        resource: notSent
+        actions: { report: EFFECT_ALLOW, settle: EFFECT_ALLOW }
+      - principal: adminWhoPlaysForTheReds
+        resource: notSent
+        actions: { report: EFFECT_ALLOW, settle: EFFECT_ALLOW }
+      - principal: adminWhoCaptainsTheBlues
+        resource: notSent
+        actions: { report: EFFECT_ALLOW, settle: EFFECT_ALLOW }
+      - principal: adminWhoseTeamsAreNotKnown
+        resource: notSent
+        actions: { report: EFFECT_ALLOW, settle: EFFECT_ALLOW }
+      - principal: scorekeeper
+        resource: notSent
+        actions: { report: EFFECT_ALLOW, settle: EFFECT_ALLOW }
+      - principal: scorekeeperWhoPlaysForTheReds
+        resource: notSent
+        actions: { report: EFFECT_ALLOW, settle: EFFECT_DENY }
+      - principal: scorekeeperWhoStandsIn
+        resource: notSent
+        actions: { report: EFFECT_ALLOW, settle: EFFECT_DENY }
+
+  - name: once it is confirmed only an admin sends, settles or opens it again
+    input:
+      principals: [reporter, redsCaptain, bluesCaptain, scorekeeper, admin, adminWhoPlaysForTheReds, member, visitor]
+      resources: [confirmed]
+      actions: [report, settle, reopen]
+    expected:
+      - principal: admin
+        resource: confirmed
+        actions: { report: EFFECT_ALLOW, settle: EFFECT_ALLOW, reopen: EFFECT_ALLOW }
+      - principal: adminWhoPlaysForTheReds
+        resource: confirmed
+        actions: { report: EFFECT_ALLOW, settle: EFFECT_ALLOW, reopen: EFFECT_ALLOW }
+
+  - name: the other team's captain confirms, any admin, and a scorekeeper who has nothing to do with the game
     input:
       principals: &everybody
         - reporter
@@ -241,305 +365,171 @@ tests:
         - admin
         - adminWhoPlaysForTheReds
         - adminWhoCaptainsTheBlues
-        - adminWhoPlaysForAnotherTeam
+        - adminWhoseTeamsAreNotKnown
         - adminOfAnotherLeague
         - captainOfAnotherTeam
-        - member
-        - stranger
-        - adminWhoseTeamsAreNotKnown
-        - visitor
-      resources: [notReported]
-      actions: [report]
-    expected:
-      - principal: reporter
-        resource: notReported
-        actions: { report: EFFECT_ALLOW }
-      - principal: redsCaptain
-        resource: notReported
-        actions: { report: EFFECT_ALLOW }
-      - principal: redsPlayer
-        resource: notReported
-        actions: { report: EFFECT_ALLOW }
-      - principal: bluesCaptain
-        resource: notReported
-        actions: { report: EFFECT_ALLOW }
-      - principal: bluesPlayer
-        resource: notReported
-        actions: { report: EFFECT_ALLOW }
-      - principal: captainOfBoth
-        resource: notReported
-        actions: { report: EFFECT_ALLOW }
-      - principal: playerOfBoth
-        resource: notReported
-        actions: { report: EFFECT_ALLOW }
-      - principal: bluesCaptainWhoPlaysForTheReds
-        resource: notReported
-        actions: { report: EFFECT_ALLOW }
-      - principal: admin
-        resource: notReported
-        actions: { report: EFFECT_ALLOW }
-      - principal: adminWhoPlaysForTheReds
-        resource: notReported
-        actions: { report: EFFECT_ALLOW }
-      - principal: adminWhoCaptainsTheBlues
-        resource: notReported
-        actions: { report: EFFECT_ALLOW }
-      - principal: adminWhoPlaysForAnotherTeam
-        resource: notReported
-        actions: { report: EFFECT_ALLOW }
-      - principal: adminOfAnotherLeague
-        resource: notReported
-        actions: { report: EFFECT_DENY }
-      - principal: captainOfAnotherTeam
-        resource: notReported
-        actions: { report: EFFECT_DENY }
-      - principal: member
-        resource: notReported
-        actions: { report: EFFECT_DENY }
-      - principal: stranger
-        resource: notReported
-        actions: { report: EFFECT_DENY }
-      - principal: adminWhoseTeamsAreNotKnown
-        resource: notReported
-        actions: { report: EFFECT_ALLOW }
-      - principal: visitor
-        resource: notReported
-        actions: { report: EFFECT_DENY }
-
-  - name: the other team's captain confirms, or an admin of neither team
-    input:
-      principals: *everybody
-      resources: [reportedByTheReds]
-      actions: [confirm]
-    expected:
-      - principal: reporter
-        resource: reportedByTheReds
-        actions: { confirm: EFFECT_DENY }
-      - principal: redsCaptain
-        resource: reportedByTheReds
-        actions: { confirm: EFFECT_DENY }
-      - principal: redsPlayer
-        resource: reportedByTheReds
-        actions: { confirm: EFFECT_DENY }
-      - principal: bluesCaptain
-        resource: reportedByTheReds
-        actions: { confirm: EFFECT_ALLOW }
-      - principal: bluesPlayer
-        resource: reportedByTheReds
-        actions: { confirm: EFFECT_DENY }
-      - principal: captainOfBoth
-        resource: reportedByTheReds
-        actions: { confirm: EFFECT_DENY }
-      - principal: playerOfBoth
-        resource: reportedByTheReds
-        actions: { confirm: EFFECT_DENY }
-      - principal: bluesCaptainWhoPlaysForTheReds
-        resource: reportedByTheReds
-        actions: { confirm: EFFECT_DENY }
-      - principal: admin
-        resource: reportedByTheReds
-        actions: { confirm: EFFECT_ALLOW }
-      - principal: adminWhoPlaysForTheReds
-        resource: reportedByTheReds
-        actions: { confirm: EFFECT_DENY }
-      - principal: adminWhoCaptainsTheBlues
-        resource: reportedByTheReds
-        actions: { confirm: EFFECT_ALLOW }
-      - principal: adminWhoPlaysForAnotherTeam
-        resource: reportedByTheReds
-        actions: { confirm: EFFECT_ALLOW }
-      - principal: adminOfAnotherLeague
-        resource: reportedByTheReds
-        actions: { confirm: EFFECT_DENY }
-      - principal: captainOfAnotherTeam
-        resource: reportedByTheReds
-        actions: { confirm: EFFECT_DENY }
-      - principal: member
-        resource: reportedByTheReds
-        actions: { confirm: EFFECT_DENY }
-      - principal: stranger
-        resource: reportedByTheReds
-        actions: { confirm: EFFECT_DENY }
-      - principal: adminWhoseTeamsAreNotKnown
-        resource: reportedByTheReds
-        actions: { confirm: EFFECT_DENY }
-      - principal: visitor
-        resource: reportedByTheReds
-        actions: { confirm: EFFECT_DENY }
-
-  - name: a league's scorekeeper reports and, playing for neither team, confirms
-    input:
-      principals:
         - scorekeeper
         - scorekeeperWhoPlaysForTheReds
         - scorekeeperWhoCaptainsTheBlues
+        - scorekeeperWhoStandsIn
         - scorekeeperOfAnotherLeague
-      resources: [reportedByTheReds]
-      actions: [report, confirm, dispute, reopen, forfeit]
-    expected:
-      - principal: scorekeeper
-        resource: reportedByTheReds
-        actions:
-          report: EFFECT_ALLOW
-          confirm: EFFECT_ALLOW
-          dispute: EFFECT_DENY
-          reopen: EFFECT_DENY
-          forfeit: EFFECT_DENY
-      - principal: scorekeeperWhoPlaysForTheReds
-        resource: reportedByTheReds
-        actions:
-          report: EFFECT_ALLOW
-          confirm: EFFECT_DENY
-          dispute: EFFECT_DENY
-          reopen: EFFECT_DENY
-          forfeit: EFFECT_DENY
-      - principal: scorekeeperWhoCaptainsTheBlues
-        resource: reportedByTheReds
-        actions:
-          report: EFFECT_ALLOW
-          confirm: EFFECT_ALLOW
-          dispute: EFFECT_ALLOW
-          reopen: EFFECT_DENY
-          forfeit: EFFECT_DENY
-      - principal: scorekeeperOfAnotherLeague
-        resource: reportedByTheReds
-        actions:
-          report: EFFECT_DENY
-          confirm: EFFECT_DENY
-          dispute: EFFECT_DENY
-          reopen: EFFECT_DENY
-          forfeit: EFFECT_DENY
-
-  - name: the reporter never confirms, whatever team they lead now
-    input:
-      principals: [bluesCaptain]
-      resources: [reportedForTheRedsByTheNowBluesCaptain]
+        - member
+        - standIn
+        - gameOwner
+        - gameEditor
+        - stranger
+        - visitor
+      resources: [sentByTheReds]
       actions: [confirm]
     expected:
       - principal: bluesCaptain
-        resource: reportedForTheRedsByTheNowBluesCaptain
-        actions: { confirm: EFFECT_DENY }
-
-  - name: an admin or a scorekeeper who reported for a team and has left it does not confirm their own report
-    input:
-      principals: [admin, scorekeeper]
-      resources: [reportedForTheRedsByTheAdmin, reportedForTheRedsByTheScorekeeper]
-      actions: [confirm]
-    expected:
+        resource: sentByTheReds
+        actions: { confirm: EFFECT_ALLOW }
       - principal: admin
-        resource: reportedForTheRedsByTheAdmin
-        actions: { confirm: EFFECT_DENY }
-      - principal: admin
-        resource: reportedForTheRedsByTheScorekeeper
+        resource: sentByTheReds
         actions: { confirm: EFFECT_ALLOW }
-      - principal: scorekeeper
-        resource: reportedForTheRedsByTheAdmin
-        actions: { confirm: EFFECT_ALLOW }
-      - principal: scorekeeper
-        resource: reportedForTheRedsByTheScorekeeper
-        actions: { confirm: EFFECT_DENY }
-
-  - name: reported by a player of both teams
-    input:
-      principals: [redsCaptain, bluesCaptain, adminWhoCaptainsTheBlues, admin]
-      resources: [reportedByAPlayerOfBoth]
-      actions: [confirm]
-    expected:
-      - principal: redsCaptain
-        resource: reportedByAPlayerOfBoth
-        actions: { confirm: EFFECT_DENY }
-      - principal: bluesCaptain
-        resource: reportedByAPlayerOfBoth
-        actions: { confirm: EFFECT_DENY }
-      - principal: adminWhoCaptainsTheBlues
-        resource: reportedByAPlayerOfBoth
-        actions: { confirm: EFFECT_DENY }
-      - principal: admin
-        resource: reportedByAPlayerOfBoth
-        actions: { confirm: EFFECT_ALLOW }
-
-  - name: reported by an admin of neither team
-    input:
-      principals: [redsCaptain, bluesCaptain, bluesPlayer, adminWhoPlaysForTheReds, admin, member]
-      resources: [reportedByTheAdmin]
-      actions: [confirm]
-    expected:
-      - principal: redsCaptain
-        resource: reportedByTheAdmin
-        actions: { confirm: EFFECT_ALLOW }
-      - principal: bluesCaptain
-        resource: reportedByTheAdmin
-        actions: { confirm: EFFECT_ALLOW }
-      - principal: bluesPlayer
-        resource: reportedByTheAdmin
-        actions: { confirm: EFFECT_DENY }
       - principal: adminWhoPlaysForTheReds
-        resource: reportedByTheAdmin
-        actions: { confirm: EFFECT_DENY }
-      - principal: admin
-        resource: reportedByTheAdmin
+        resource: sentByTheReds
         actions: { confirm: EFFECT_ALLOW }
-      - principal: member
-        resource: reportedByTheAdmin
-        actions: { confirm: EFFECT_DENY }
+      - principal: adminWhoCaptainsTheBlues
+        resource: sentByTheReds
+        actions: { confirm: EFFECT_ALLOW }
+      - principal: adminWhoseTeamsAreNotKnown
+        resource: sentByTheReds
+        actions: { confirm: EFFECT_ALLOW }
+      - principal: scorekeeper
+        resource: sentByTheReds
+        actions: { confirm: EFFECT_ALLOW }
+      - principal: scorekeeperWhoCaptainsTheBlues
+        resource: sentByTheReds
+        actions: { confirm: EFFECT_ALLOW }
 
-  - name: both captains and every admin dispute, only an admin reopens or forfeits
+  - name: everybody of the other team objects, nobody else
     input:
       principals: *everybody
-      resources: [reportedByTheReds]
-      actions: [dispute, reopen, forfeit]
+      resources: [sentByTheReds]
+      actions: [dispute]
+    expected:
+      - principal: bluesCaptain
+        resource: sentByTheReds
+        actions: { dispute: EFFECT_ALLOW }
+      - principal: bluesPlayer
+        resource: sentByTheReds
+        actions: { dispute: EFFECT_ALLOW }
+      - principal: adminWhoCaptainsTheBlues
+        resource: sentByTheReds
+        actions: { dispute: EFFECT_ALLOW }
+      - principal: scorekeeperWhoCaptainsTheBlues
+        resource: sentByTheReds
+        actions: { dispute: EFFECT_ALLOW }
+
+  - name: whoever sent it and their captain take it back, nobody else
+    input:
+      principals: *everybody
+      resources: [sentByTheReds]
+      actions: [withdraw]
     expected:
       - principal: reporter
-        resource: reportedByTheReds
-        actions: { dispute: EFFECT_ALLOW, reopen: EFFECT_DENY, forfeit: EFFECT_DENY }
+        resource: sentByTheReds
+        actions: { withdraw: EFFECT_ALLOW }
       - principal: redsCaptain
-        resource: reportedByTheReds
-        actions: { dispute: EFFECT_ALLOW, reopen: EFFECT_DENY, forfeit: EFFECT_DENY }
-      - principal: redsPlayer
-        resource: reportedByTheReds
-        actions: { dispute: EFFECT_DENY, reopen: EFFECT_DENY, forfeit: EFFECT_DENY }
-      - principal: bluesCaptain
-        resource: reportedByTheReds
-        actions: { dispute: EFFECT_ALLOW, reopen: EFFECT_DENY, forfeit: EFFECT_DENY }
-      - principal: bluesPlayer
-        resource: reportedByTheReds
-        actions: { dispute: EFFECT_DENY, reopen: EFFECT_DENY, forfeit: EFFECT_DENY }
+        resource: sentByTheReds
+        actions: { withdraw: EFFECT_ALLOW }
       - principal: captainOfBoth
-        resource: reportedByTheReds
-        actions: { dispute: EFFECT_ALLOW, reopen: EFFECT_DENY, forfeit: EFFECT_DENY }
-      - principal: playerOfBoth
-        resource: reportedByTheReds
-        actions: { dispute: EFFECT_DENY, reopen: EFFECT_DENY, forfeit: EFFECT_DENY }
-      - principal: bluesCaptainWhoPlaysForTheReds
-        resource: reportedByTheReds
-        actions: { dispute: EFFECT_ALLOW, reopen: EFFECT_DENY, forfeit: EFFECT_DENY }
+        resource: sentByTheReds
+        actions: { withdraw: EFFECT_ALLOW }
+
+  - name: only an admin of the league opens a result again or declares a forfeit
+    input:
+      principals: *everybody
+      resources: [sentByTheReds]
+      actions: [reopen, forfeit]
+    expected:
       - principal: admin
-        resource: reportedByTheReds
-        actions: { dispute: EFFECT_ALLOW, reopen: EFFECT_ALLOW, forfeit: EFFECT_ALLOW }
+        resource: sentByTheReds
+        actions: { reopen: EFFECT_ALLOW, forfeit: EFFECT_ALLOW }
       - principal: adminWhoPlaysForTheReds
-        resource: reportedByTheReds
-        actions: { dispute: EFFECT_ALLOW, reopen: EFFECT_ALLOW, forfeit: EFFECT_ALLOW }
+        resource: sentByTheReds
+        actions: { reopen: EFFECT_ALLOW, forfeit: EFFECT_ALLOW }
       - principal: adminWhoCaptainsTheBlues
-        resource: reportedByTheReds
-        actions: { dispute: EFFECT_ALLOW, reopen: EFFECT_ALLOW, forfeit: EFFECT_ALLOW }
-      - principal: adminWhoPlaysForAnotherTeam
-        resource: reportedByTheReds
-        actions: { dispute: EFFECT_ALLOW, reopen: EFFECT_ALLOW, forfeit: EFFECT_ALLOW }
-      - principal: adminOfAnotherLeague
-        resource: reportedByTheReds
-        actions: { dispute: EFFECT_DENY, reopen: EFFECT_DENY, forfeit: EFFECT_DENY }
-      - principal: captainOfAnotherTeam
-        resource: reportedByTheReds
-        actions: { dispute: EFFECT_DENY, reopen: EFFECT_DENY, forfeit: EFFECT_DENY }
-      - principal: member
-        resource: reportedByTheReds
-        actions: { dispute: EFFECT_DENY, reopen: EFFECT_DENY, forfeit: EFFECT_DENY }
-      - principal: stranger
-        resource: reportedByTheReds
-        actions: { dispute: EFFECT_DENY, reopen: EFFECT_DENY, forfeit: EFFECT_DENY }
+        resource: sentByTheReds
+        actions: { reopen: EFFECT_ALLOW, forfeit: EFFECT_ALLOW }
       - principal: adminWhoseTeamsAreNotKnown
-        resource: reportedByTheReds
-        actions: { dispute: EFFECT_ALLOW, reopen: EFFECT_ALLOW, forfeit: EFFECT_ALLOW }
-      - principal: visitor
-        resource: reportedByTheReds
-        actions: { dispute: EFFECT_DENY, reopen: EFFECT_DENY, forfeit: EFFECT_DENY }
+        resource: sentByTheReds
+        actions: { reopen: EFFECT_ALLOW, forfeit: EFFECT_ALLOW }
+
+  - name: whoever sent it never confirms it, whatever team they lead now, unless they are an admin
+    input:
+      principals: [bluesCaptain, admin, scorekeeper]
+      resources: [sentForTheRedsByTheNowBluesCaptain, sentForTheRedsByTheAdmin, sentForTheRedsByTheScorekeeper]
+      actions: [confirm, settle]
+    expected:
+      - principal: bluesCaptain
+        resource: sentForTheRedsByTheNowBluesCaptain
+        actions: { confirm: EFFECT_DENY, settle: EFFECT_DENY }
+      - principal: bluesCaptain
+        resource: sentForTheRedsByTheAdmin
+        actions: { confirm: EFFECT_ALLOW, settle: EFFECT_DENY }
+      - principal: bluesCaptain
+        resource: sentForTheRedsByTheScorekeeper
+        actions: { confirm: EFFECT_ALLOW, settle: EFFECT_DENY }
+      - principal: admin
+        resource: sentForTheRedsByTheNowBluesCaptain
+        actions: { confirm: EFFECT_ALLOW, settle: EFFECT_ALLOW }
+      - principal: admin
+        resource: sentForTheRedsByTheAdmin
+        actions: { confirm: EFFECT_ALLOW, settle: EFFECT_ALLOW }
+      - principal: admin
+        resource: sentForTheRedsByTheScorekeeper
+        actions: { confirm: EFFECT_ALLOW, settle: EFFECT_ALLOW }
+      - principal: scorekeeper
+        resource: sentForTheRedsByTheNowBluesCaptain
+        actions: { confirm: EFFECT_ALLOW, settle: EFFECT_ALLOW }
+      - principal: scorekeeper
+        resource: sentForTheRedsByTheAdmin
+        actions: { confirm: EFFECT_ALLOW, settle: EFFECT_ALLOW }
+      - principal: scorekeeper
+        resource: sentForTheRedsByTheScorekeeper
+        actions: { confirm: EFFECT_DENY, settle: EFFECT_DENY }
+
+  - name: the organizers enter the score, in a group its players too, in a league its admins and scorekeepers
+    input:
+      principals:
+        - gameOwner
+        - gameEditor
+        - groupAdmin
+        - gamePlayer
+        - groupMember
+        - admin
+        - scorekeeper
+        - redsCaptain
+        - member
+        - stranger
+        - visitor
+      resources: [friendly, gameOfAGroup, notSent]
+      actions: [enter]
+    expected:
+      - principal: gameOwner
+        resource: friendly
+        actions: { enter: EFFECT_ALLOW }
+      - principal: gameEditor
+        resource: friendly
+        actions: { enter: EFFECT_ALLOW }
+      - principal: gameOwner
+        resource: gameOfAGroup
+        actions: { enter: EFFECT_ALLOW }
+      - principal: gameEditor
+        resource: gameOfAGroup
+        actions: { enter: EFFECT_ALLOW }
+      - principal: groupAdmin
+        resource: gameOfAGroup
+        actions: { enter: EFFECT_ALLOW }
+      - principal: gamePlayer
+        resource: gameOfAGroup
+        actions: { enter: EFFECT_ALLOW }
+      - principal: admin
+        resource: notSent
+        actions: { enter: EFFECT_ALLOW }
+      - principal: scorekeeper
+        resource: notSent
+        actions: { enter: EFFECT_ALLOW }

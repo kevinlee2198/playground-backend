@@ -495,8 +495,10 @@ type Mutation {
   """
   updateGame(input: UpdateGameInput!): UpdateGameResult!
   """
-  Saves the score of both sides at once, and replaces the one before.
-  Refused when the game is gone, cancelled or forfeited, the caller may not edit it, one of the sides is not on it, both
+  Saves the score of both sides at once, and replaces the one before, or a winner who was stated without a score. The
+  game is then over, unless it is being played.
+  Refused when the game is gone, has not begun, is cancelled, or is a League's game that is not being played (send its
+  score with reportGameResult), the caller may not enter it (GameAction.ENTER_RESULT), one of the sides is not on it, both
   are the same side, the score is of another kind than the sport's, or its League or Group is archived.
   Not accepted when a number or a set cannot be used.
   """
@@ -603,7 +605,8 @@ type Mutation {
   Before the start of a game that is not a League's, the athletes of a team stay in and are on no team, and the athlete
   of a singles side is taken off the game as with removeAthletes.
   Only the people who run the Game may (GameAction.ADD_PARTICIPANTS).
-  Refused when the side is gone, the caller may not remove it, the Game is forfeited, or its League or Group is archived.
+  Refused when the side is gone, the caller may not remove it, a League's Game has a result that waits, is confirmed or
+  is a forfeit, or its League or Group is archived.
   """
   removeSide(input: RemoveSideInput!): RemoveSideResult!
   """
@@ -626,14 +629,14 @@ type Mutation {
   Finalize the game. Transitions status from COMPLETE to FINALIZED.
   Participants can then no longer change statistics or rosters. The people who run the Game (see GameAction) can still
   change what they could while it was COMPLETE.
-  Refused when the game is not COMPLETE, its result was entered after it was played, the caller may not finalize it, or
-  its League or Group is archived.
+  Refused when the game is not COMPLETE, its result was entered after it was played, it belongs to a League, the caller
+  may not finalize it, or its Group is archived.
   """
   finalizeGameResults(input: FinalizeGameResultsInput!): FinalizeGameResultsResult!
   """
   Reverse finalization. Transitions status from FINALIZED back to COMPLETE,
   allowing participants to edit statistics again.
-  Refused when the game is not FINALIZED, the caller may not reopen it, or its League or Group is archived.
+  Refused when the game is not FINALIZED, it belongs to a League, the caller may not reopen it, or its Group is archived.
   """
   unfinalizeGameResults(input: UnfinalizeGameResultsInput!): UnfinalizeGameResultsResult!
   """

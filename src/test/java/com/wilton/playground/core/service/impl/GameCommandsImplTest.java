@@ -14,7 +14,6 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.LeagueOfGame;
 import com.wilton.playground.core.repository.GameMediaRepository;
 import com.wilton.playground.core.repository.GameRepository;
-import com.wilton.playground.core.repository.GameResultRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameEventPublisher;
@@ -66,9 +65,6 @@ class GameCommandsImplTest {
     private GameReminderMarks gameReminderMarks;
 
     @Mock
-    private GameResultRepository gameResultRepository;
-
-    @Mock
     private ApplicationEventPublisher applicationEventPublisher;
 
     @Mock
@@ -89,7 +85,6 @@ class GameCommandsImplTest {
                 gameAnswers,
                 gameMover,
                 gameReminderMarks,
-                gameResultRepository,
                 applicationEventPublisher,
                 fileRemoval);
     }

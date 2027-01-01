@@ -106,6 +106,7 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
     @Test
     void leagueCoAdmin_updatesTeamScore() {
         String gameId = scheduleGame("PRIVATE");
+        MemberTestFixtures.does(coAdmin, "startGame(input: { id: %s })".formatted(gameId));
 
         assertThat(saveScore(coAdmin, gameId)).isEqualTo("SaveGameScoreResponse");
     }
@@ -272,7 +273,7 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void leagueAdmin_reportsResultOnPrivateLeagueGameTheyDidNotSchedule() {
-        String gameId = scheduleGame("PRIVATE");
+        String gameId = fixtures.scheduleGameThatHasBegun(seasonId, redsId, bluesId, "PRIVATE");
 
         fixtures.reportWithScore(
                 orgAdmin, gameId, fixtures.sideId(gameId, "Reds"), 90, fixtures.sideId(gameId, "Blues"), 80);

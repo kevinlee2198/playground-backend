@@ -115,17 +115,45 @@ class GamePutOffIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"RESULT", "SCORE", "NUMBER"})
+    @ValueSource(booleans = {true, false})
+    void aGameNobodyStarted_isPutOff_afterItsScoreWasObjectedTo_orReopened(boolean anotherScoreIsReopened) {
+        Account player = member("put-off-player");
+        String place = join(homeTeamId, player);
+        Account opponent = member("put-off-opponent");
+        join(awayTeamId, opponent);
+        rosters.letTheStartPass(sides.gameId());
+        assertScoreSent(player);
+        assertObjectedTo(opponent);
+        if (anotherScoreIsReopened) {
+            assertScoreSent(player);
+            assertThat(mutationTypename(admin, LeagueTestFixtures.reopen(sides.gameId())))
+                    .isEqualTo("ReopenGameResultResponse");
+        }
+        leagues.removeTeamPlayer(place);
+
+        assertThat(putOff(sides.gameId())).isEqualTo(MOVED);
+
+        assertThat(startOf(sides.gameId())).isEqualTo(NEW_START);
+        assertThat(answersOf(sides.gameId())).containsOnlyKeys(opponent.id());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"WAITING_SCORE", "CONFIRMED_RESULT", "OBJECTION_ONCE_STARTED", "SCORE", "NUMBER"})
     void aGameThatWasPlayed_isNotPutOff(String recorded) {
         Account player = member("put-off-player");
         join(homeTeamId, player);
+        Account opponent = member("put-off-opponent");
+        join(awayTeamId, opponent);
         rosters.letTheStartPass(sides.gameId());
         switch (recorded) {
-            case "RESULT" ->
-                assertThat(mutationTypename(
-                                admin, LeagueTestFixtures.report(sides.gameId(), sides.first(), 3, sides.second(), 1)))
-                        .isEqualTo("ReportGameResultResponse");
-            case "SCORE" -> assertScoreSaved(admin, sides);
+            case "WAITING_SCORE" -> assertScoreSent(player);
+            case "CONFIRMED_RESULT" -> assertScoreSent(admin);
+            case "OBJECTION_ONCE_STARTED" -> {
+                assertStarted();
+                assertScoreSent(player);
+                assertObjectedTo(opponent);
+            }
+            case "SCORE" -> assertLiveScoreSaved();
             default -> rosters.enterAssists(rosters.placeOf(sides.gameId(), player.id()), 2);
         }
 
@@ -166,8 +194,8 @@ class GamePutOffIntegrationTest extends AbstractGameRecordingIntegrationTest {
     void aPickupGameWithAScore_isNotPutOffEither() {
         Sides pickup = plannedTeams(admin, "basketball", "{ format: FIVE_ON_FIVE }", "PUBLIC");
         assertThat(putOff(pickup.gameId())).isEqualTo(MOVED);
-        assertScoreSaved(admin, pickup);
         rosters.letTheStartPass(pickup.gameId());
+        assertScoreSaved(admin, pickup);
 
         assertThat(putOff(pickup.gameId())).isEqualTo("RefusedError");
     }
@@ -176,7 +204,7 @@ class GamePutOffIntegrationTest extends AbstractGameRecordingIntegrationTest {
     @ValueSource(strings = {"IN_PROGRESS", "COMPLETE", "FINALIZED"})
     void aGameWithAScore_isNotPutOff_howeverFarItHasCome(String status) {
         rosters.letTheStartPass(sides.gameId());
-        assertScoreSaved(admin, sides);
+        assertLiveScoreSaved();
         jdbcTemplate.update("UPDATE game SET game_status = ? WHERE id = ?", status, Long.valueOf(sides.gameId()));
 
         assertThat(putOff(sides.gameId())).isEqualTo("RefusedError");
@@ -213,6 +241,27 @@ class GamePutOffIntegrationTest extends AbstractGameRecordingIntegrationTest {
         return jdbcTemplate
                 .queryForObject("SELECT start_date FROM game WHERE id = ?", Timestamp.class, Long.valueOf(gameId))
                 .toInstant();
+    }
+
+    private void assertScoreSent(Account sender) {
+        assertThat(mutationTypename(
+                        sender, LeagueTestFixtures.report(sides.gameId(), sides.first(), 3, sides.second(), 1)))
+                .isEqualTo("ReportGameResultResponse");
+    }
+
+    private void assertObjectedTo(Account opponent) {
+        assertThat(mutationTypename(opponent, LeagueTestFixtures.dispute(sides.gameId())))
+                .isEqualTo("DisputeGameResultResponse");
+    }
+
+    private void assertStarted() {
+        assertThat(mutationTypename(admin, "startGame(input: { id: %s })".formatted(sides.gameId())))
+                .isEqualTo("StartGameResponse");
+    }
+
+    private void assertLiveScoreSaved() {
+        assertStarted();
+        assertScoreSaved(admin, sides);
     }
 
     private static void assertScoreSaved(Account caller, Sides sides) {

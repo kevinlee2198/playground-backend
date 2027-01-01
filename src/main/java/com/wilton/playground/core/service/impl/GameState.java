@@ -29,27 +29,37 @@ record GameState(
         Long viewerId) {
 
     private static final int GUESTS_OF_ONE_PERSON = 2;
-    private static final Set<GameStatus> NOT_SETTLED =
-            Set.of(GameStatus.SCHEDULED, GameStatus.IN_PROGRESS, GameStatus.COMPLETE);
 
     boolean hasASettledLeagueResult() {
-        return inLeague && (status == GameStatus.FINALIZED || status == GameStatus.FORFEITED);
+        return inLeague && result.isConfirmed();
+    }
+
+    boolean takesAScore() {
+        return hasBeenPlayed() && (!inLeague || status == GameStatus.IN_PROGRESS);
+    }
+
+    boolean takesAWinnerWithoutAScore() {
+        return hasBeenPlayed() && !inLeague;
     }
 
     boolean takesAReport() {
-        return inLeague && NOT_SETTLED.contains(status) && !isConfirmed();
+        return hasBeenPlayed() && inLeague && !result.isForfeit();
     }
 
     boolean hasAWaitingResult() {
-        return takesAReport() && result != null;
+        return inLeague && result.isWaiting();
     }
 
-    boolean hasAConfirmedResult() {
-        return inLeague && status == GameStatus.FINALIZED && isConfirmed() && result.getForfeitWinnerSideId() == null;
+    boolean hasAResultToReopen() {
+        return inLeague && result.isWaitingOrConfirmed();
     }
 
-    private boolean isConfirmed() {
-        return result != null && result.getConfirmedAt() != null;
+    boolean canBeForfeited() {
+        return inLeague && status != GameStatus.CANCELLED && !result.isConfirmed();
+    }
+
+    private boolean hasBeenPlayed() {
+        return begun && status != GameStatus.CANCELLED;
     }
 
     boolean isSingles() {

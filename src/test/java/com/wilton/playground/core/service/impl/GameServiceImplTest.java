@@ -214,6 +214,7 @@ class GameServiceImplTest {
                 new GameMover(placeTimeZones, gameAnswers, mock(), mock(), mock(), applicationEventPublisher),
                 gameAnswers,
                 mock(),
+                mock(),
                 mock());
 
         when(gameAnswers.isComing(any())).thenReturn(true);

@@ -53,7 +53,7 @@ type Season implements Node {
   Only REGULAR games count; a play-off or a friendly has its result but no place in the table.
   Every non-archived team (0-0 included) plus archived teams with ≥1 counting game.
   Order: winPct DESC (nulls last), wins DESC, losses ASC, then team.name ASC (case-insensitive), team.id ASC (display only; not a rank key).
-  Wins and ties are read from current team scores (forfeits use the stored forfeit winner), so manager corrections to a FINALIZED game show up immediately (N1). No head-to-head or point differential in v1.
+  Only confirmed results count. Wins and ties are read from the score, so an admin's correction shows up immediately (N1); a forfeit is a win and a loss, or two losses when both teams forfeited. No head-to-head or point differential in v1.
   Bounded by the number of LeagueTeams in the season, so not paginated.
   """
   standings: [StandingRow!]!

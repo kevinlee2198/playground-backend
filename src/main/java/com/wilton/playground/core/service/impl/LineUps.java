@@ -93,6 +93,14 @@ class LineUps {
         change(notPlayed, lineUp -> lineUp.pass(from, to));
     }
 
+    void openAgain(LockedGame locked, Instant closedAt) {
+        Game game = locked.game();
+        if (ComingGames.isComing(game, Instant.now())
+                && playedGames.among(Set.of(game.getId())).isEmpty()) {
+            catchUp(locked, closedAt);
+        }
+    }
+
     void catchUp(LockedGame locked, Instant oldStart) {
         change(List.of(locked.game()), lineUp -> {
             passTakenNames(lineUp);

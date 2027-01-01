@@ -79,11 +79,30 @@ final class GameRules {
                     GameAction.FINALIZE_RESULTS,
                     game(PlaygroundResourceAction.UPDATE),
                     FINALIZE,
-                    during(COMPLETE).and(notLogged())),
-            rule(GameAction.UNFINALIZE_RESULTS, game(PlaygroundResourceAction.UPDATE), UNFINALIZE, during(FINALIZED)),
+                    during(COMPLETE).and(notLogged()).and(outsideALeague())),
+            rule(
+                    GameAction.UNFINALIZE_RESULTS,
+                    game(PlaygroundResourceAction.UPDATE),
+                    UNFINALIZE,
+                    during(FINALIZED).and(outsideALeague())),
+            rule(
+                    GameAction.ENTER_RESULT,
+                    amongAthletes(GAME_RESULT, PlaygroundResourceAction.ENTER),
+                    EDIT,
+                    when(GameState::takesAScore)),
+            rule(
+                    GameAction.RECORD_WITHOUT_SCORE,
+                    amongAthletes(GAME_RESULT, PlaygroundResourceAction.ENTER),
+                    EDIT,
+                    when(GameState::takesAWinnerWithoutAScore)),
             rule(
                     GameAction.REPORT_RESULT,
                     result(PlaygroundResourceAction.REPORT),
+                    RESULT,
+                    when(GameState::takesAReport)),
+            rule(
+                    GameAction.SETTLE_RESULT,
+                    result(PlaygroundResourceAction.SETTLE),
                     RESULT,
                     when(GameState::takesAReport)),
             rule(
@@ -97,11 +116,16 @@ final class GameRules {
                     RESULT,
                     when(GameState::hasAWaitingResult)),
             rule(
+                    GameAction.WITHDRAW_RESULT,
+                    result(PlaygroundResourceAction.WITHDRAW),
+                    RESULT,
+                    when(GameState::hasAWaitingResult)),
+            rule(
                     GameAction.REOPEN_RESULT,
                     result(PlaygroundResourceAction.REOPEN),
                     RESULT,
-                    when(GameState::hasAConfirmedResult)),
-            rule(GameAction.FORFEIT, result(PlaygroundResourceAction.FORFEIT), RESULT, when(GameState::takesAReport)),
+                    when(GameState::hasAResultToReopen)),
+            rule(GameAction.FORFEIT, result(PlaygroundResourceAction.FORFEIT), RESULT, when(GameState::canBeForfeited)),
             rule(GameAction.MANAGE_EDITORS, game(PlaygroundResourceAction.MANAGE_EDITORS), EDITORS, always()),
             rule(
                     GameAction.INVITE,
@@ -118,10 +142,14 @@ final class GameRules {
             rule(GameAction.ENTER_OWN_STATS, GameRules::enterOwnStats, STATS, when(GameState::viewerPlaysOnASide)),
             rule(
                     GameAction.ADD_MEDIA,
-                    media(PlaygroundResourceAction.CREATE),
+                    amongAthletes(GAME_MEDIA, PlaygroundResourceAction.CREATE),
                     MEDIA,
                     during(IN_PROGRESS, COMPLETE, FINALIZED)),
-            rule(GameAction.MODERATE_MEDIA, media(PlaygroundResourceAction.DELETE), MEDIA, always()),
+            rule(
+                    GameAction.MODERATE_MEDIA,
+                    amongAthletes(GAME_MEDIA, PlaygroundResourceAction.DELETE),
+                    MEDIA,
+                    always()),
             rule(
                     GameAction.JOIN,
                     GameRules::join,
@@ -130,7 +158,7 @@ final class GameRules {
             rule(GameAction.ANSWER, GameRules::answer, ROSTER, coming().and(when(state -> !state.viewerSaidIn()))),
             rule(
                     GameAction.BRING_GUEST,
-                    GameRules::bringGuest,
+                    amongAthletes(GAME, PlaygroundResourceAction.BRING_GUEST),
                     ROSTER,
                     coming().and(when(state -> state.viewerPlays()
                             && state.viewerMayHaveAnotherGuest()
@@ -149,7 +177,7 @@ final class GameRules {
                     GameSideAction.ANSWER,
                     GameRules::answer,
                     ROSTER,
-                    coming().and(when(state -> !state.inLeague())).and(roomForTheViewer())),
+                    coming().and(outsideALeague()).and(roomForTheViewer())),
             rule(
                     GameSideAction.ADD_PARTICIPANTS,
                     GameRules::changeSide,
@@ -237,6 +265,10 @@ final class GameRules {
         return when(state -> !state.recorded());
     }
 
+    private static BiPredicate<GameQuestion, GameState> outsideALeague() {
+        return when(state -> !state.inLeague());
+    }
+
     private static BiPredicate<GameQuestion, GameState> openForJoining() {
         return during(SCHEDULED, IN_PROGRESS, COMPLETE)
                 .and(when(GameState::begun))
@@ -278,10 +310,10 @@ final class GameRules {
                 ask(question, GAME, action, RosterResources.game(facts.scope(), facts.ownership()));
     }
 
-    private static PolicyOf media(PlaygroundResourceAction action) {
+    private static PolicyOf amongAthletes(String kind, PlaygroundResourceAction action) {
         return (question, facts, state) -> ask(
                 question,
-                GAME_MEDIA,
+                kind,
                 action,
                 RosterResources.gameWithAthletes(facts.scope(), facts.ownership(), state.athleteUserIds()));
     }
@@ -294,14 +326,6 @@ final class GameRules {
                 PlaygroundResourceAction.READ_WHOLE_PLACE,
                 RosterResources.side(
                         facts.scope(), facts.ownership(), state.placeUserIds(), List.of(), state.viewerId()));
-    }
-
-    private static PermissionActionsOnResource bringGuest(GameQuestion question, PolicyFacts facts, GameState state) {
-        return ask(
-                question,
-                GAME,
-                PlaygroundResourceAction.BRING_GUEST,
-                RosterResources.gameWithAthletes(facts.scope(), facts.ownership(), state.athleteUserIds()));
     }
 
     private static PermissionActionsOnResource changeSide(GameQuestion question, PolicyFacts facts, GameState state) {
@@ -333,12 +357,19 @@ final class GameRules {
     }
 
     private static PolicyOf result(PlaygroundResourceAction action) {
-        return (question, facts, state) -> aboutTheResult(
-                question,
-                action,
-                facts.scope().leagueId(),
+        return (question, facts, state) ->
+                aboutTheResult(question, action, facts.scope().leagueId(), resultContext(state));
+    }
+
+    private static ResourceAttributeEnricher resultContext(GameState state) {
+        GameResult result = state.result();
+        Long reportedSideId = result.getReportedSideId();
+        return ResourceAttributeEnrichers.gameResultContext(
                 state.leagueTeamIdBySideId().values(),
-                state.result());
+                state.athleteUserIds(),
+                result.getReportedById(),
+                reportedSideId == null ? null : state.leagueTeamIdBySideId().get(reportedSideId),
+                result.isConfirmed());
     }
 
     static PermissionActionsOnResource reportBeforeTheLock(
@@ -347,27 +378,16 @@ final class GameRules {
                 GameQuestion.ofGame(gameId, GameAction.REPORT_RESULT),
                 PlaygroundResourceAction.REPORT,
                 leagueId,
-                sideLeagueTeamIds,
-                null);
+                ResourceAttributeEnrichers.gameResultContext(sideLeagueTeamIds, List.of(), null, null, false));
     }
 
     private static PermissionActionsOnResource aboutTheResult(
             GameQuestion question,
             PlaygroundResourceAction action,
             Long leagueId,
-            Collection<Long> sideLeagueTeamIds,
-            GameResult resultOrNull) {
+            ResourceAttributeEnricher resultContext) {
         return ask(
-                question,
-                GAME_RESULT,
-                action,
-                ResourceAttributeEnrichers.withGameScope(
-                        ResourceAttributeEnrichers.gameResultContext(
-                                sideLeagueTeamIds,
-                                resultOrNull == null ? null : resultOrNull.getReportedById(),
-                                resultOrNull == null ? Set.of() : resultOrNull.getReportedByTeamIds()),
-                        null,
-                        leagueId));
+                question, GAME_RESULT, action, ResourceAttributeEnrichers.withGameScope(resultContext, null, leagueId));
     }
 
     private static PermissionActionsOnResource createSide(GameQuestion question, PolicyFacts facts, GameState state) {
@@ -426,7 +446,6 @@ final class GameRules {
                 facts.ownership().editorIds(),
                 state.athleteUserIds(),
                 state.status().name(),
-                state.result() != null,
                 facts.statEntryMode().name(),
                 targetUserId);
         return ask(

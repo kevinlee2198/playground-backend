@@ -46,7 +46,7 @@ class TheScorekeeperIntegrationTest extends AbstractGameRecordingIntegrationTest
         playsFor(homePlayer, homeId);
         playsFor(awayPlayer, awayId);
         change(admin, "updateLeague(input: { leagueId: %s, statEntryMode: MANAGER_ONLY })".formatted(leagueId));
-        gameId = leagues.scheduleGame(seasonId, homeId, awayId, "PUBLIC");
+        gameId = leagues.scheduleGameThatHasBegun(seasonId, homeId, awayId, "PUBLIC");
         homeSideId = leagues.sideId(gameId, "Home");
         awaySideId = leagues.sideId(gameId, "Away");
     }
@@ -63,22 +63,28 @@ class TheScorekeeperIntegrationTest extends AbstractGameRecordingIntegrationTest
         assertEntersNumbersForBothTeams();
 
         change(admin, report());
-        change(admin, confirm());
         assertEntersNumbersForBothTeams();
     }
 
     @Test
-    void sendsAScore_andConfirmsIt() {
+    void setsTheResult_orConfirmsWhatATeamSent() {
+        assertThat(can(scorekeeper, "SETTLE_RESULT")).isTrue();
         assertDoes("REPORT_RESULT", report());
+        change(admin, LeagueTestFixtures.reopen(gameId));
+
+        change(homePlayer, report());
         assertDoes("CONFIRM_RESULT", confirm());
+        assertMayNot(scorekeeper, "REPORT_RESULT", report());
     }
 
     @Test
     void whoPlaysForATeam_sendsItsScore_andDoesNotConfirmIt() {
         playsFor(scorekeeper, homeId);
 
+        assertThat(can(scorekeeper, "SETTLE_RESULT")).isFalse();
         assertDoes("REPORT_RESULT", report());
         assertMayNot(scorekeeper, "CONFIRM_RESULT", confirm());
+        change(admin, LeagueTestFixtures.reopen(gameId));
         assertDoes("START", start());
     }
 
@@ -91,15 +97,13 @@ class TheScorekeeperIntegrationTest extends AbstractGameRecordingIntegrationTest
                 "DELETE", "deleteGame(input: { id: %s })".formatted(gameId),
                 "INVITE", "sendGameInvitations(input: { gameId: %s, userIds: [%d] })".formatted(gameId, newcomer.id()),
                 "ADD_PARTICIPANTS", RosterMutations.addToTeam(gameId, homeSideId, newcomer.id()),
-                "FORFEIT", "forfeitGame(input: { gameId: %s, winnerSideId: %s })".formatted(gameId, homeSideId));
+                "FORFEIT", LeagueTestFixtures.forfeit(gameId, homeSideId));
         mutationsByAction.forEach((action, mutation) -> assertMayNot(scorekeeper, action, mutation));
-        change(admin, report());
-        assertMayNot(scorekeeper, "DISPUTE_RESULT", "disputeGameResult(input: { gameId: %s })".formatted(gameId));
+        change(homePlayer, report());
+        assertMayNot(scorekeeper, "DISPUTE_RESULT", LeagueTestFixtures.dispute(gameId));
+        assertMayNot(scorekeeper, "WITHDRAW_RESULT", LeagueTestFixtures.withdraw(gameId));
         change(admin, confirm());
-        assertMayNot(
-                scorekeeper,
-                "REOPEN_RESULT",
-                "voidGameResult(input: { gameId: %s, reason: \"Wrong\" })".formatted(gameId));
+        assertMayNot(scorekeeper, "REOPEN_RESULT", LeagueTestFixtures.reopen(gameId));
     }
 
     @Test
@@ -116,9 +120,11 @@ class TheScorekeeperIntegrationTest extends AbstractGameRecordingIntegrationTest
             assertMayNot(person, "REPORT_RESULT", report());
         }
         change(admin, start());
-        change(admin, report());
         for (Account person : List.of(ofAnotherLeague, former)) {
             assertMayNot(person, "END", end());
+        }
+        change(homePlayer, report());
+        for (Account person : List.of(ofAnotherLeague, former)) {
             assertMayNot(person, "CONFIRM_RESULT", confirm());
             assertThat(can(person, "ENTER_STATS")).isFalse();
             assertThat(entersNumbers(person, homePlayer)).isEqualTo(REFUSED);
@@ -169,7 +175,7 @@ class TheScorekeeperIntegrationTest extends AbstractGameRecordingIntegrationTest
     }
 
     private String confirm() {
-        return "confirmGameResult(input: { gameId: %s })".formatted(gameId);
+        return LeagueTestFixtures.confirm(gameId, homeSideId, 3, awaySideId, 1);
     }
 
     private static void change(Account caller, String call) {

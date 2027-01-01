@@ -45,15 +45,13 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * place that they are just accepting. Roster writers (adds through {@code UserRosterCommands}, moves and removals of
      * athletes, deletes of a side, the league's changes of a team's players through {@code GameCommands}), answers to a
      * game, so that two people never get its last place, and score writers take this lock before loading any side. The
-     * mutations of a game's sides and a league's result report authorize on scalar rows before taking it, so that a
-     * caller without
-     * rights does not wait for a game, and again after it, with the caller's roles read again
-     * ({@code PlaygroundPrincipal.getAttribute} keeps none in a transaction that can write). The other league writes of
-     * a game (confirming, disputing and voiding a result, forfeiting) and the changes of the game itself,
-     * its score included, authorize only after it. Writers of one game in the core, and the league's changes of a team's
-     * players, which lock all games of the team that may still change (id order),
-     * come here through {@code GameWriteGate.lockForWrite}, which locks the parent first, except the three steps of
-     * {@code GameLifecycleService} for a confirmed result, a voided one and a forfeit, whose caller holds the league.
+     * mutations of a game's sides and a report of a league game's result authorize on scalar rows before taking it, so
+     * that a caller without rights does not wait for a game, and again after it, with the caller's roles read again
+     * ({@code PlaygroundPrincipal.getAttribute} keeps none in a transaction that can write). The other acts on a result
+     * ({@code GameResults}) and the changes of the game itself, its score included, authorize only after it. Writers of
+     * one game in the core, and the league's changes of a team's players, which lock all games of the team that may
+     * still change (id order), come here through {@code GameWriteGate.lockForWrite}, which locks the parent first.
+     * {@code game_change} takes no lock: its lines are only inserted, after everything they tell of.
      * The methods of {@code GameSideService} that add a side or an athlete and {@code GameCommands.put}
      * take the {@code LockedGame} it returns. An add to a team locks the side after the game, before it counts the
      * athletes there. {@code deleteSeason} locks league (share) →
@@ -213,7 +211,10 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
 
     @Query("""
             select g.id from Game g where g.id in :ids and (
-                exists (select 1 from GameResult result where result.id = g.id)
+                exists (select 1 from GameResult result where result.id = g.id
+                    and (g.gameStatus <> com.wilton.playground.common.shared.GameStatus.SCHEDULED
+                        or result.reportedAt is not null or result.confirmedAt is not null
+                        or result.stated is not null))
                 or exists (select 1 from PointsScore points where points.side.game = g)
                 or exists (select 1 from SetsScore sets where sets.side.game = g)
                 or exists (select 1 from TennisScore tennis where tennis.side.game = g))""")

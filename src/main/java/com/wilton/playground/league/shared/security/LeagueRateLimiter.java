@@ -60,14 +60,6 @@ public class LeagueRateLimiter {
                                 .capacity(3)
                                 .refillGreedy(3, Duration.ofHours(24))
                                 .build())
-                        .build()),
-        DISPUTE_GAME_RESULT(
-                "disputeGameResult",
-                () -> Bucket.builder()
-                        .addLimit(Bandwidth.builder()
-                                .capacity(1)
-                                .refillGreedy(1, Duration.ofHours(24))
-                                .build())
                         .build());
 
         private final String key;

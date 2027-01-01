@@ -13,7 +13,6 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
 
 class ResourceAttributeEnrichersTest {
 
@@ -58,20 +57,6 @@ class ResourceAttributeEnrichersTest {
 
         assertNotNull(attrs.get("link_access"));
         assertTrue(!attrs.get("link_access").getAttributeValue().toValue().getBoolValue());
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void statisticContext_saysWhetherAResultIsReported(boolean resultReported) {
-        Map<String, PermissionAttribute> attrs = ResourceAttributeEnrichers.statisticContext(
-                        1L, List.of(), List.of(2L), "SCHEDULED", resultReported, "OPEN", 2L)
-                .enrich();
-
-        assertEquals(
-                resultReported,
-                attrs.get("game_result_reported").getAttributeValue().toValue().getBoolValue());
-        assertTrue(
-                attrs.get("game_result_reported").getAttributeValue().toValue().hasBoolValue());
     }
 
     @Test
@@ -301,7 +286,7 @@ class ResourceAttributeEnrichersTest {
                 ResourceAttributeEnrichers.gameSideContext(
                         null, none, GameVisibility.PRIVATE, none, none, "SCHEDULED", null, false, false),
                 ResourceAttributeEnrichers.gameMediaContext(1L, null, none, none),
-                ResourceAttributeEnrichers.statisticContext(null, none, none, "SCHEDULED", false, "OPEN", null),
+                ResourceAttributeEnrichers.statisticContext(null, none, none, "SCHEDULED", "OPEN", null),
                 ResourceAttributeEnrichers.gameMemberList(
                         List.of(new TestMember(2L, GameRole.EDITOR)), TestMember::userId, TestMember::role));
 

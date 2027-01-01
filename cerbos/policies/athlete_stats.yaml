@@ -8,7 +8,6 @@ resourcePolicy:
     local:
       athlete_may_enter: >-
         request.resource.attr.game_status in ["IN_PROGRESS", "COMPLETE"]
-        || (request.resource.attr.game_status == "SCHEDULED" && request.resource.attr.game_result_reported)
       staff_may_enter: >-
         V.athlete_may_enter || request.resource.attr.game_status == "FINALIZED"
   resource: "athlete_stats"

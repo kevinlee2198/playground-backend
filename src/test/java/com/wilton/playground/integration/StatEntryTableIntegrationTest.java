@@ -20,8 +20,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class StatEntryTableIntegrationTest extends AbstractIntegrationTest {
 
     enum Column {
-        SCHEDULED_NO_RESULT(GameStatus.SCHEDULED, false, false),
-        SCHEDULED_RESULT_REPORTED(GameStatus.SCHEDULED, true, true),
+        SCHEDULED(GameStatus.SCHEDULED, false, false),
+        RESULT_SENT(GameStatus.COMPLETE, true, true),
         IN_PROGRESS(GameStatus.IN_PROGRESS, true, true),
         COMPLETE(GameStatus.COMPLETE, true, true),
         FINALIZED(GameStatus.FINALIZED, true, false),
@@ -59,6 +59,7 @@ class StatEntryTableIntegrationTest extends AbstractIntegrationTest {
     private HttpGraphQlTester leagueAdmin;
     private HttpGraphQlTester groupAdmin;
     private HttpGraphQlTester participant;
+    private HttpGraphQlTester otherParticipant;
     private HttpGraphQlTester stranger;
     private Long participantId;
     private Long otherParticipantId;
@@ -74,7 +75,7 @@ class StatEntryTableIntegrationTest extends AbstractIntegrationTest {
         groupAdmin = provisionedTester("set-group-admin");
         participant = provisionedTester("set-participant");
         stranger = provisionedTester("set-stranger");
-        HttpGraphQlTester otherParticipant = provisionedTester("set-other-participant");
+        otherParticipant = provisionedTester("set-other-participant");
         participantId = getCurrentUserId(participant);
         otherParticipantId = getCurrentUserId(otherParticipant);
 
@@ -89,7 +90,7 @@ class StatEntryTableIntegrationTest extends AbstractIntegrationTest {
         fixtures.addMember(leagueId, otherParticipant, otherParticipantId);
         fixtures.addPlayerToTeam(redsId, fixtures.memberId(leagueId, participantId));
         fixtures.addPlayerToTeam(bluesId, fixtures.memberId(leagueId, otherParticipantId));
-        gameId = fixtures.scheduleGame(seasonId, redsId, bluesId, "PUBLIC");
+        gameId = fixtures.scheduleGameThatHasBegun(seasonId, redsId, bluesId, "PUBLIC");
         GameRolesByHand.makeEditor(jdbcTemplate, gameId, getCurrentUserId(editor));
     }
 
@@ -136,12 +137,15 @@ class StatEntryTableIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void dispute_closesEntryOnAScheduledGame_andKeepsTheStats() {
-        driveTo(Column.SCHEDULED_RESULT_REPORTED);
+    void anObjection_closesEntryOnAGameThatWasNeverStarted_andKeepsTheStats() {
+        driveTo(Column.RESULT_SENT);
         assertThat(outcome(saveAssists(participant, rosters.placeOf(gameId, participantId), gameId, 4)))
                 .isEqualTo(SAVED);
 
-        mutate("disputeGameResult(input: { gameId: %s })".formatted(gameId), "DisputeGameResultResponse");
+        mutate(
+                otherParticipant,
+                "disputeGameResult(input: { gameId: %s })".formatted(gameId),
+                "DisputeGameResultResponse");
 
         SoftAssertions.assertSoftly(softly -> {
             assertMayEnterForAnyone(softly, "owner", owner, false);
@@ -173,19 +177,14 @@ class StatEntryTableIntegrationTest extends AbstractIntegrationTest {
 
     private void driveTo(Column column) {
         switch (column) {
-            case SCHEDULED_NO_RESULT -> {}
-            case SCHEDULED_RESULT_REPORTED ->
-                fixtures.reportWithScore(
-                        owner, gameId, fixtures.sideId(gameId, "Reds"), 3, fixtures.sideId(gameId, "Blues"), 1);
+            case SCHEDULED -> {}
+            case RESULT_SENT -> report(participant);
             case IN_PROGRESS -> mutate("startGame(input: { id: %s })".formatted(gameId), "StartGameResponse");
             case COMPLETE -> {
                 driveTo(Column.IN_PROGRESS);
                 mutate("endGame(input: { id: %s })".formatted(gameId), "EndGameResponse");
             }
-            case FINALIZED -> {
-                driveTo(Column.COMPLETE);
-                mutate("finalizeGameResults(input: { id: %s })".formatted(gameId), "FinalizeGameResultsResponse");
-            }
+            case FINALIZED -> report(owner);
             case CANCELLED -> mutate("cancelGame(input: { gameId: %s })".formatted(gameId), "CancelGameResponse");
             case FORFEITED ->
                 mutate(
@@ -193,6 +192,11 @@ class StatEntryTableIntegrationTest extends AbstractIntegrationTest {
                                 .formatted(gameId, fixtures.sideId(gameId, "Reds")),
                         "ForfeitGameResponse");
         }
+    }
+
+    private void report(HttpGraphQlTester sender) {
+        fixtures.reportWithScore(
+                sender, gameId, fixtures.sideId(gameId, "Reds"), 3, fixtures.sideId(gameId, "Blues"), 1);
     }
 
     private void moveToAGroupOf(HttpGraphQlTester admin) {
@@ -213,8 +217,12 @@ class StatEntryTableIntegrationTest extends AbstractIntegrationTest {
     }
 
     private void mutate(String mutation, String expectedTypename) {
+        mutate(owner, mutation, expectedTypename);
+    }
+
+    private void mutate(HttpGraphQlTester caller, String mutation, String expectedTypename) {
         String field = mutation.substring(0, mutation.indexOf('('));
-        owner.document("mutation { %s { __typename } }".formatted(mutation))
+        caller.document("mutation { %s { __typename } }".formatted(mutation))
                 .execute()
                 .path(field + ".__typename")
                 .entity(String.class)

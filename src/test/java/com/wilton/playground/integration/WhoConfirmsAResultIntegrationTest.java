@@ -9,8 +9,7 @@ import org.springframework.graphql.test.tester.HttpGraphQlTester;
 class WhoConfirmsAResultIntegrationTest extends AbstractIntegrationTest {
 
     private static final String CONFIRMED = "ConfirmGameResultResponse";
-    private static final String NOT_ALLOWED = "InsufficientLeagueRoleError";
-    private static final String REPORTER_NOT_ALLOWED = "SelfConfirmBlockedError";
+    private static final String NOT_ALLOWED = "RefusedError";
 
     private HttpGraphQlTester owner;
     private HttpGraphQlTester redsCaptain;
@@ -49,19 +48,9 @@ class WhoConfirmsAResultIntegrationTest extends AbstractIntegrationTest {
         fixtures.addPlayerToTeam(redsId, playerId(redsPlayer));
         fixtures.rosterAndCaptain(bluesId, playerId(bluesCaptain), getCurrentUserId(bluesCaptain));
         fixtures.addPlayerToTeam(bluesId, playerId(bluesPlayer));
-        gameId = fixtures.scheduleGame(seasonId, redsId, bluesId, "PUBLIC");
+        gameId = fixtures.scheduleGameThatHasBegun(seasonId, redsId, bluesId, "PUBLIC");
         redsSideId = fixtures.sideId(gameId, "Reds");
         bluesSideId = fixtures.sideId(gameId, "Blues");
-    }
-
-    @Test
-    void reportedByACaptain_onlyTheOtherCaptainConfirms() {
-        report(redsCaptain);
-
-        assertThat(confirm(redsCaptain)).isEqualTo(REPORTER_NOT_ALLOWED);
-        assertThat(confirm(redsPlayer)).isEqualTo(NOT_ALLOWED);
-        assertThat(confirm(bluesPlayer)).isEqualTo(NOT_ALLOWED);
-        assertThat(confirm(bluesCaptain)).isEqualTo(CONFIRMED);
     }
 
     @Test
@@ -83,37 +72,8 @@ class WhoConfirmsAResultIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void aSubstituteOfTheGame_doesNotReport() {
-        addToTeamOfTheGame(member, gameId, redsSideId);
-
-        String report = LeagueTestFixtures.report(gameId, redsSideId, 3, bluesSideId, 1);
-        member.document("mutation { " + report + " { __typename } }")
-                .execute()
-                .path("reportGameResult.__typename")
-                .entity(String.class)
-                .isEqualTo("RefusedError");
-    }
-
-    @Test
-    void reportedByAPlayerOfBothTeams_onlyAnAdminConfirms() {
+    void reportedByAPlayerOfBothTeams_isOfTheFirst_andTheOtherCaptainConfirms() {
         fixtures.addPlayerToTeam(bluesId, playerId(redsPlayer));
-        report(redsPlayer);
-
-        assertThat(confirm(redsCaptain)).isEqualTo(NOT_ALLOWED);
-        assertThat(confirm(bluesCaptain)).isEqualTo(NOT_ALLOWED);
-        assertThat(confirm(owner)).isEqualTo(CONFIRMED);
-    }
-
-    @Test
-    void reportedByAnAdminOfNeitherTeam_eitherCaptainConfirms() {
-        report(owner);
-
-        assertThat(confirm(redsCaptain)).isEqualTo(CONFIRMED);
-    }
-
-    @Test
-    void reportedByAnAdminWhoPlays_theirOwnCaptainIsRefused() {
-        fixtures.changeRole(leagueId, getCurrentUserId(redsPlayer), "ADMIN");
         report(redsPlayer);
 
         assertThat(confirm(redsCaptain)).isEqualTo(NOT_ALLOWED);
@@ -121,26 +81,22 @@ class WhoConfirmsAResultIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void anAdminWhoseTeamReported_isRefused() {
-        fixtures.changeRole(leagueId, getCurrentUserId(redsCaptain), "ADMIN");
-        fixtures.changeRole(leagueId, getCurrentUserId(redsPlayer), "ADMIN");
+    void anAdminConfirmsWhatTheyReportedForTheirOwnTeam() {
         report(redsCaptain);
+        assertThat(confirm(redsCaptain)).isEqualTo(NOT_ALLOWED);
 
-        assertThat(confirm(redsCaptain)).isEqualTo(REPORTER_NOT_ALLOWED);
-        assertThat(confirm(redsPlayer)).isEqualTo(NOT_ALLOWED);
-        assertThat(confirm(owner)).isEqualTo(CONFIRMED);
+        fixtures.changeRole(leagueId, getCurrentUserId(redsCaptain), "ADMIN");
+
+        assertThat(confirm(redsCaptain)).isEqualTo(CONFIRMED);
     }
 
     @Test
-    void anAdminOrAScorekeeperWhoReportedForTheirTeam_isRefused_evenOnceTheyHaveLeftIt() {
-        for (String role : new String[] {"ADMIN", "SCOREKEEPER"}) {
-            fixtures.changeRole(leagueId, getCurrentUserId(redsPlayer), role);
-            fixtures.addPlayerToTeam(redsId, playerId(redsPlayer));
-            report(redsPlayer);
-            fixtures.removePlayerFromTeam(redsId, playerId(redsPlayer));
+    void aScorekeeperWhoReportedForTheirTeam_isRefused_evenOnceTheyHaveLeftIt() {
+        fixtures.changeRole(leagueId, getCurrentUserId(redsPlayer), "SCOREKEEPER");
+        report(redsPlayer);
+        fixtures.removePlayerFromTeam(redsId, playerId(redsPlayer));
 
-            assertThat(confirm(redsPlayer)).as(role).isEqualTo(REPORTER_NOT_ALLOWED);
-        }
+        assertThat(confirm(redsPlayer)).isEqualTo(NOT_ALLOWED);
         assertThat(confirm(bluesCaptain)).isEqualTo(CONFIRMED);
     }
 
@@ -150,13 +106,13 @@ class WhoConfirmsAResultIntegrationTest extends AbstractIntegrationTest {
         addToTeamOfTheGame(member, gameId, redsSideId);
         report(member);
 
-        assertThat(confirm(member)).isEqualTo(REPORTER_NOT_ALLOWED);
+        assertThat(confirm(member)).isEqualTo(NOT_ALLOWED);
         assertThat(confirm(owner)).isEqualTo(CONFIRMED);
     }
 
     @Test
-    void reportedAgainByTheOtherTeam_theRuleFollowsTheLatestReport() {
-        report(redsCaptain);
+    void anotherScoreFromTheOtherTeam_theRuleFollowsTheLatestReport() {
+        fixtures.reportWithScore(redsCaptain, gameId, redsSideId, 4, bluesSideId, 1);
         report(bluesPlayer);
 
         assertThat(confirm(bluesCaptain)).isEqualTo(NOT_ALLOWED);
@@ -168,13 +124,7 @@ class WhoConfirmsAResultIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String confirm(HttpGraphQlTester person) {
-        return person.document("""
-                        mutation { confirmGameResult(input: { gameId: "%s" }) { __typename } }
-                        """.formatted(gameId))
-                .execute()
-                .path("confirmGameResult.__typename")
-                .entity(String.class)
-                .get();
+        return MemberTestFixtures.answer(person, LeagueTestFixtures.confirm(gameId, redsSideId, 3, bluesSideId, 1));
     }
 
     private void setCaptain(String teamId, HttpGraphQlTester captain) {

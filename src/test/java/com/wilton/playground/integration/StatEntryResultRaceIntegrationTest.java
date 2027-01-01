@@ -11,12 +11,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.core.repository.GameLockSql;
-import com.wilton.playground.core.service.GameLifecycleService;
+import com.wilton.playground.core.service.GameResults;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
-import com.wilton.playground.league.competition.service.GameResultService;
 import com.wilton.playground.statistic.service.StatisticService;
 import com.wilton.playground.statistic.service.dto.StatsSaveRequest;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -31,10 +31,7 @@ class StatEntryResultRaceIntegrationTest extends AbstractIntegrationTest {
     private StatisticService statisticService;
 
     @Autowired
-    private GameResultService gameResultService;
-
-    @Autowired
-    private GameLifecycleService gameLifecycleService;
+    private GameResults gameResults;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -44,29 +41,31 @@ class StatEntryResultRaceIntegrationTest extends AbstractIntegrationTest {
 
     private Caller owner;
     private Caller player;
+    private Caller opponent;
     private Long gameId;
+    private Long redsSideId;
+    private Long bluesSideId;
     private Long place;
 
     @BeforeEach
     void setUpScheduledGameWithAReportedResult() {
         owner = provisioned("ser-owner");
         player = provisioned("ser-player");
+        opponent = provisioned("ser-opponent");
         LeagueTestFixtures fixtures = new LeagueTestFixtures(owner.tester());
         String leagueId = fixtures.createLeague(fixtures.createOrganization("Race Org"), "Race League", "PUBLIC");
         String seasonId = fixtures.createSeason(leagueId);
         String redsId = fixtures.createTeam(seasonId, "Reds");
         String bluesId = fixtures.createTeam(seasonId, "Blues");
         fixtures.addMember(leagueId, player.tester(), player.id());
+        fixtures.addMember(leagueId, opponent.tester(), opponent.id());
         fixtures.addPlayerToTeam(redsId, fixtures.memberId(leagueId, player.id()));
-        String scheduledId = fixtures.scheduleGame(seasonId, redsId, bluesId, "PUBLIC");
-        fixtures.reportWithScore(
-                owner.tester(),
-                scheduledId,
-                fixtures.sideId(scheduledId, "Reds"),
-                3,
-                fixtures.sideId(scheduledId, "Blues"),
-                1);
+        fixtures.addPlayerToTeam(bluesId, fixtures.memberId(leagueId, opponent.id()));
+        String scheduledId = fixtures.scheduleGameThatHasBegun(seasonId, redsId, bluesId, "PUBLIC");
         gameId = Long.valueOf(scheduledId);
+        redsSideId = Long.valueOf(fixtures.sideId(scheduledId, "Reds"));
+        bluesSideId = Long.valueOf(fixtures.sideId(scheduledId, "Blues"));
+        fixtures.reportWithScore(player.tester(), scheduledId, redsSideId.toString(), 3, bluesSideId.toString(), 1);
         place = rosters.placeOf(gameId, player.id());
     }
 
@@ -81,11 +80,11 @@ class StatEntryResultRaceIntegrationTest extends AbstractIntegrationTest {
                 "stats save",
                 () -> statisticService.saveStats(StatCategory.BASKETBALL, request, principal(player)),
                 GameLockSql.SINGLE_GAME,
-                () -> typename(owner, "disputeGameResult(input: { gameId: %d })".formatted(gameId)));
+                () -> typename(opponent, LeagueTestFixtures.dispute(gameId)));
 
         assertThat(dispute).isEqualTo("DisputeGameResultResponse");
         assertThat(savedAssists()).containsExactly(4);
-        assertThat(resultRows()).isZero();
+        assertThat(aResultWaits()).isFalse();
     }
 
     @Test
@@ -94,24 +93,22 @@ class StatEntryResultRaceIntegrationTest extends AbstractIntegrationTest {
                 transactionManager,
                 jdbcTemplate,
                 "dispute",
-                () -> gameResultService.dispute(gameId, null, principal(owner)),
+                () -> gameResults.dispute(gameId, null, principal(opponent)),
                 GameLockSql.GAMES_SHARE_IN_ID_ORDER,
                 () -> outcome(saveAssists(player.tester(), place, gameId.toString(), 4)));
 
         assertThat(save).isEqualTo(REFUSED);
         assertThat(savedAssists()).isEmpty();
-        assertThat(resultRows()).isZero();
+        assertThat(aResultWaits()).isFalse();
     }
 
     @Test
-    void finalizingInFlight_aPlayersSaveWaits_thenIsRefused() throws Exception {
-        jdbcTemplate.update("update game set game_status = 'COMPLETE' where id = ?", gameId);
-
+    void confirmingInFlight_aPlayersSaveWaits_thenIsRefused() throws Exception {
         String save = waiterBehind(
                 transactionManager,
                 jdbcTemplate,
-                "finalizing",
-                () -> gameLifecycleService.finalizeGameResults(gameId, principal(owner)),
+                "confirming",
+                () -> gameResults.confirm(gameId, Map.of(redsSideId, 3, bluesSideId, 1), principal(owner)),
                 GameLockSql.GAMES_SHARE_IN_ID_ORDER,
                 () -> outcome(saveAssists(player.tester(), place, gameId.toString(), 4)));
 
@@ -125,8 +122,9 @@ class StatEntryResultRaceIntegrationTest extends AbstractIntegrationTest {
                 .toList();
     }
 
-    private Long resultRows() {
-        return jdbcTemplate.queryForObject("select count(*) from game_result where id = ?", Long.class, gameId);
+    private Boolean aResultWaits() {
+        return jdbcTemplate.queryForObject(
+                "select reported_at is not null from game_result where id = ?", Boolean.class, gameId);
     }
 
     private Caller provisioned(String sub) {

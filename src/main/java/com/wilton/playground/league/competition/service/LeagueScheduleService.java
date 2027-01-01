@@ -14,6 +14,4 @@ public interface LeagueScheduleService {
             List<CreateScheduledGameRequest> requests, PlaygroundPrincipal principal);
 
     int MAX_SCHEDULED_GAMES_BATCH = 50;
-
-    Game forfeitGame(Long gameId, Long winnerSideId, PlaygroundPrincipal principal);
 }
