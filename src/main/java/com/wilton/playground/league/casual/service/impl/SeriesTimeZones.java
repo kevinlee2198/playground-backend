@@ -10,7 +10,6 @@ import jakarta.persistence.criteria.Expression;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import org.hibernate.query.criteria.HibernateCriteriaBuilder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Component;
@@ -40,8 +39,7 @@ class SeriesTimeZones {
         String groupZone = zoneOfGroup(groupId);
         return (root, query, cb) -> {
             Expression<String> zone = cb.coalesce(root.get("timeZone"), groupZone);
-            HibernateCriteriaBuilder casting = (HibernateCriteriaBuilder) cb;
-            Expression<Instant> moment = casting.cast(casting.literal(now), Instant.class);
+            Expression<Instant> moment = cb.literal(now).cast(Instant.class);
             Expression<LocalDateTime> clockTime = cb.function("timezone", LocalDateTime.class, zone, moment);
             Expression<LocalDate> today = cb.function("date", LocalDate.class, clockTime);
             return cb.and(
