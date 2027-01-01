@@ -360,7 +360,7 @@ Nobody can add or remove a side, or add, move or remove an athlete, when the gam
 
 ### Athletes
 
-`addAthlete` and `removeAthletes` change who plays, and `moveAthlete` changes the team somebody plays on. In a team game `addAthlete` takes the `sideId` of the team; in a singles game it takes none, and the athlete gets a side of their own, unless `Game.places` is another number than 2. Under the same condition, somebody who is in a singles game and on no side gets one when an organizer adds them after the start, while there is room for a side.
+`addAthlete` and `removeAthletes` change who plays, and `moveAthlete` changes the team somebody plays on. In a team game `addAthlete` takes the `sideId` of the team; in a singles game it takes none, and the athlete gets a side of their own, unless `Game.places` is another number than 2. With the `sideId` of an empty singles side, which somebody left in a game that was logged after it was played, an organizer puts a person in that place, and the side keeps its score. When `Game.places` is not another number than 2, somebody who is in a singles game and on no side gets one when an organizer adds them after the start, while there is room for a side.
 
 | Operation                       | Who Can Do It               | Condition                                                              | GraphQL          |
 | ------------------------------- | --------------------------- | ---------------------------------------------------------------------- | ---------------- |

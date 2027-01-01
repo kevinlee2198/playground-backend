@@ -854,8 +854,8 @@ input AddAthleteInput {
   requestId: ID!
   gameId: ID!
   """
-  The team. Refused in a singles game. Needed in a team game, except before the start when it is not a League's: without
-  one the athlete is in and on no team yet.
+  The team. Needed in a team game, except before the start when it is not a League's: without one the athlete is in and
+  on no team yet. In a singles game only a side without athletes, to put somebody in the place of who left.
   """
   sideId: ID
   athlete: NewAthleteInput!
