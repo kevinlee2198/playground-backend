@@ -59,10 +59,11 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * takes the season's {@code league_team} rows and their rosters, which its delete cascades to. Scheduling a league
      * game takes league (share) → season ({@code FOR KEY SHARE}) before it inserts the game, so it waits for a
      * {@code deleteSeason} of that season. Publishing a schedule and taking one back take league (share) → season
-     * ({@code FOR UPDATE}), so that the second of two organizers finds what the first made; publishing then locks the
-     * persons of the teams ({@code FOR SHARE}, ascending id) before it inserts games nobody else can lock yet, and
-     * taking back locks the games (id order) and deletes them like {@code deleteSeason}. Writing a side of a league
-     * game takes {@code FOR KEY SHARE} on its {@code league_team} row, also after the game. A league archive locks
+     * ({@code FOR UPDATE}), so that the second of two organizers finds what the first made; publishing then inserts
+     * games nobody else can lock yet, and the league's lock keeps a typed name on a team from being given to an account
+     * meanwhile. Taking back locks the games (id order) and deletes them like {@code deleteSeason}. Cancelling or
+     * moving several games of a season takes the same two locks, and then the games (id order). Writing a side of a
+     * league game takes {@code FOR KEY SHARE} on its {@code league_team} row, also after the game. A league archive locks
      * league → games (id order) → seasons, the inverse of {@code deleteSeason}'s season → games; that is
      * safe because {@code deleteSeason} takes the league share lock first. A group archive locks
      * group → active series (id order) → games (id order); leaving a group locks group → the person's rows in

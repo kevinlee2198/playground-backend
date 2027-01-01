@@ -2,6 +2,7 @@ package com.wilton.playground.core.service.impl;
 
 import com.wilton.playground.common.exception.InputNotAcceptedException;
 import com.wilton.playground.common.exception.WrongStateException;
+import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.ComingGames;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameSide;
@@ -19,6 +20,7 @@ import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.FileRemoval;
 import com.wilton.playground.user.domain.Person;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -104,9 +106,7 @@ class GameCommandsImpl implements GameCommands {
             if (!ComingGames.isComing(game, archivedAt)) {
                 continue;
             }
-            game.cancel(null);
-            gameRepository.save(game);
-            gameEventPublisher.pushGameChanged(game.getId());
+            cancel(game, null);
             ids.add(game.getId());
         }
         log.info("Cancelling {} game(s) for an owner archive; this commits or rolls back with it", ids.size());
@@ -188,12 +188,45 @@ class GameCommandsImpl implements GameCommands {
     }
 
     private Game saveResumed(LockedGame locked) {
+        Game saved = saveComing(locked);
+        log.info("Game {} is on after all", saved.getId());
+        return saved;
+    }
+
+    private Game saveComing(LockedGame locked) {
         Game saved = gameRepository.save(locked.game());
         gameAnswers.settleAfterAChange(locked, false);
         gameReminderMarks.everybodyWasTold(saved);
         gameEventPublisher.pushGameChanged(saved.getId());
-        log.info("Game {} is on after all", saved.getId());
         return saved;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void cancel(List<LockedGame> locked, String reason) {
+        locked.forEach(game -> cancel(game.game(), reason));
+    }
+
+    private void cancel(Game game, String reason) {
+        game.cancel(reason);
+        gameRepository.save(game);
+        gameEventPublisher.pushGameChanged(game.getId());
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void moveToDay(List<LockedGame> lockedGames, Long actorId, LocalDate day) {
+        List<LockedGame> cancelled = lockedGames.stream()
+                .filter(locked -> locked.game().getGameStatus() == GameStatus.CANCELLED)
+                .toList();
+        cancelled.forEach(locked -> locked.game().resume());
+        gameMover.requireNotPlayed(lockedGames);
+        for (LockedGame locked : lockedGames) {
+            Movement movement = gameMover.moveToDay(locked, actorId, day);
+            if (movement.isAChange() || cancelled.contains(locked)) {
+                saveComing(locked);
+            }
+        }
     }
 
     @Override
