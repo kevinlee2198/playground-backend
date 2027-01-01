@@ -15,6 +15,7 @@ import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.service.GameResultReads;
 import com.wilton.playground.core.service.GameResults;
 import com.wilton.playground.core.service.GameSideService;
+import com.wilton.playground.core.service.ScoreStep;
 import com.wilton.playground.core.service.dto.WaitingScore;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -185,6 +186,16 @@ class GameResultController {
             }
         }
         return waiting;
+    }
+
+    @BatchMapping(typeName = "Game", field = "viewerScoreStep")
+    public Map<GameGraphQLDto, ScoreStep> viewerScoreStep(
+            List<GameGraphQLDto> games, @ContextValue(required = false) PlaygroundPrincipal principal) {
+        Map<Long, ScoreStep> steps = gameResultReads.scoreSteps(
+                games.stream().map(GameGraphQLDto::getId).collect(Collectors.toSet()), principal);
+        Map<GameGraphQLDto, ScoreStep> out = new HashMap<>();
+        games.forEach(game -> out.put(game, steps.get(game.getId())));
+        return out;
     }
 
     @BatchMapping(typeName = "Game", field = "winnerSide")

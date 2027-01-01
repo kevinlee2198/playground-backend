@@ -5,6 +5,7 @@ import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.ResourceAttributeEnricher;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
+import com.wilton.playground.common.security.queryplan.SqlFragment;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
@@ -27,9 +28,13 @@ import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameResultReads;
 import com.wilton.playground.core.service.GameScoreService;
 import com.wilton.playground.core.service.GameWriteGate;
+import com.wilton.playground.core.service.ScoreStep;
 import com.wilton.playground.core.service.dto.ShownGameChange;
 import com.wilton.playground.core.service.dto.WaitingScore;
 import com.wilton.playground.user.service.PersonDisplay;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.Query;
+import jakarta.persistence.Tuple;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
@@ -57,6 +62,8 @@ class GameResultReadsImpl implements GameResultReads {
     private final GamePermissionPrincipals gamePermissionPrincipals;
     private final GameWriteGate gameWriteGate;
     private final PermissionService permissionService;
+    private final GameAccessSql gameAccessSql;
+    private final EntityManager entityManager;
 
     @Autowired
     GameResultReadsImpl(
@@ -69,7 +76,9 @@ class GameResultReadsImpl implements GameResultReads {
             GameOwnershipResolver gameOwnershipResolver,
             GamePermissionPrincipals gamePermissionPrincipals,
             GameWriteGate gameWriteGate,
-            PermissionService permissionService) {
+            PermissionService permissionService,
+            GameAccessSql gameAccessSql,
+            EntityManager entityManager) {
         this.gameRepository = gameRepository;
         this.gameSideRepository = gameSideRepository;
         this.gameAthleteRepository = gameAthleteRepository;
@@ -80,6 +89,8 @@ class GameResultReadsImpl implements GameResultReads {
         this.gamePermissionPrincipals = gamePermissionPrincipals;
         this.gameWriteGate = gameWriteGate;
         this.permissionService = permissionService;
+        this.gameAccessSql = gameAccessSql;
+        this.entityManager = entityManager;
     }
 
     @Override
@@ -137,6 +148,31 @@ class GameResultReadsImpl implements GameResultReads {
             }
         }
         return waiting;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, ScoreStep> scoreSteps(Collection<Long> gameIds, PlaygroundPrincipal viewer) {
+        if (viewer == null || gameIds.isEmpty()) {
+            return Map.of();
+        }
+        SqlFragment step =
+                ResultsThatWait.stepOfTheViewer(gameAccessSql.runBy(viewer).condition(), Instant.now());
+        Query query = entityManager
+                .createNativeQuery(
+                        "SELECT g.id, " + step.sql() + " AS step FROM game g WHERE g.id IN (:gameIds)", Tuple.class)
+                .setParameter("gameIds", gameIds)
+                .setParameter("viewerUserId", viewer.id());
+        step.parameters().forEach(query::setParameter);
+        Map<Long, ScoreStep> steps = new HashMap<>();
+        for (Object row : query.getResultList()) {
+            Tuple game = (Tuple) row;
+            String name = game.get("step", String.class);
+            if (name != null) {
+                steps.put(game.get("id", Long.class), ScoreStep.valueOf(name));
+            }
+        }
+        return steps;
     }
 
     private Set<Long> gamesWhoseWaitingScoreIsSeen(List<GameSide> senders, PlaygroundPrincipal viewer) {

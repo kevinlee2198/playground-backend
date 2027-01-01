@@ -44,6 +44,9 @@ final class GameQueryBuilder {
     private static final String UNLESS_IN_A_GROUP_OF_THE_VIEWER =
             " AND (g.group_id IS NULL OR g.group_id NOT IN (:viewerGroupIds))";
 
+    private static final String ASKED_AS_A_MEMBER =
+            "g.group_id IN (:viewerGroupIds) AND NOT " + hasAPlace("viewerUserId");
+
     private GameQueryBuilder() {}
 
     static String playedBy(String userIdParameter) {
@@ -64,8 +67,7 @@ final class GameQueryBuilder {
             return new SqlFragment(inPerson, Map.of());
         }
         return new SqlFragment(
-                "(" + inPerson + " OR (g.group_id IN (:viewerGroupIds) AND NOT " + hasAPlace("viewerUserId") + "))",
-                Map.of("viewerGroupIds", viewerGroupIds));
+                "(" + inPerson + " OR (" + ASKED_AS_A_MEMBER + "))", Map.of("viewerGroupIds", viewerGroupIds));
     }
 
     static SqlFragment ownerNotInABlock(
@@ -181,11 +183,17 @@ final class GameQueryBuilder {
         }
 
         if (Boolean.TRUE.equals(request.getMyGames()) && request.getViewerUserId() != null) {
-            whereClauses.add("("
-                    + hasAPlace("viewerUserId", UNLESS_THEY_CANNOT_COME)
+            String theirs = hasAPlace("viewerUserId", UNLESS_THEY_CANNOT_COME)
                     + " OR EXISTS (SELECT 1 FROM game_member gm"
-                    + " WHERE gm.game_id = g.id AND gm.user_id = :viewerUserId)"
-                    + ")");
+                    + " WHERE gm.game_id = g.id AND gm.user_id = :viewerUserId)";
+            if (!CollectionUtils.isEmpty(request.getViewerGroupIds())) {
+                Instant now = Instant.now();
+                theirs += " OR (" + NOT_OVER_OR_CANCELLED_TODAY + " AND " + ASKED_AS_A_MEMBER + ")";
+                parameters.put("now", now);
+                parameters.put("aDayAgo", now.minus(Duration.ofDays(1)));
+                parameters.put("viewerGroupIds", request.getViewerGroupIds());
+            }
+            whereClauses.add("(" + theirs + ")");
         }
 
         if (resultWaits != null) {

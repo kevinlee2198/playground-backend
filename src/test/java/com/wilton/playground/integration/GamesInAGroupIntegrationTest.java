@@ -459,7 +459,7 @@ class GamesInAGroupIntegrationTest extends AbstractGameRecordingIntegrationTest 
         }
 
         assertThat(listed(otherMember, "notAnsweredByMe: true")).containsExactlyInAnyOrder(notAnswered, askedAgain);
-        assertThat(listed(otherMember, "myGames: true")).containsExactly(askedAgain);
+        assertThat(listed(otherMember, "myGames: true")).containsExactlyInAnyOrder(notAnswered, askedAgain);
         assertThat(listed(otherMember, "")).containsExactlyInAnyOrder(notAnswered, askedAgain);
         assertThat(sportsAt(hall, otherMember)).containsExactly("BASKETBALL");
         assertThat(listed(stranger, "")).isEmpty();

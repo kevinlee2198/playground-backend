@@ -61,6 +61,10 @@ public interface GameSideRepository extends JpaRepository<GameSide, Long> {
     Set<Long> findLeagueTeamIdsWithAComingGame(
             @Param("leagueTeamIds") Collection<Long> leagueTeamIds, @Param("now") Instant now);
 
+    @Query("select distinct s.leagueTeamId from GameSide s join GameResult r on r.id = s.game.id"
+            + " where s.leagueTeamId in :leagueTeamIds and r.reportedAt is not null and r.confirmedAt is null")
+    Set<Long> findLeagueTeamIdsWithAWaitingScore(@Param("leagueTeamIds") Collection<Long> leagueTeamIds);
+
     List<GameSide> findByGame_IdIn(Collection<Long> gameIds);
 
     List<GameSide> findByGame_IdInOrderBySideNumberAsc(Collection<Long> gameIds);
