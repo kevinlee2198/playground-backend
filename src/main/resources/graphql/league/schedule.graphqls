@@ -48,7 +48,7 @@ extend type Mutation {
   Game too.
   Refused for who may not manage the League, when a team is archived, is gone or is not of the Season, in a League whose
   games are not played by teams, and once the League is archived.
-  To be fixed: the same team twice, a visibility that a league's Game cannot have, and a court without a place.
+  To be fixed: the same team twice, and a visibility that a league's Game cannot have.
   """
   createScheduledGame(input: CreateScheduledGameInput!): CreateScheduledGameResult!
 
