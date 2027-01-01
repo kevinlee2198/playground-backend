@@ -361,6 +361,12 @@ class ResultOfALeagueGameIntegrationTest extends AbstractGameRecordingIntegratio
             assertThat(mutationTypename(admin, LeagueTestFixtures.reopen(gameId)))
                     .isEqualTo(REFUSED);
 
+            change(admin, "endGame(input: { id: %s })".formatted(gameId));
+            assertThat(mutationTypename(redsPlayer, LeagueTestFixtures.withdraw(gameId)))
+                    .isEqualTo(REFUSED);
+            assertThat(mutationTypename(admin, LeagueTestFixtures.reopen(gameId)))
+                    .isEqualTo(REFUSED);
+
             aNewGame();
             change(admin, "cancelGame(input: { gameId: %s })".formatted(gameId));
             assertThat(mutationTypename(redsPlayer, LeagueTestFixtures.withdraw(gameId)))
@@ -497,6 +503,14 @@ class ResultOfALeagueGameIntegrationTest extends AbstractGameRecordingIntegratio
         void aSettledGame_orForATeamThatDoesNotPlay_isRefused() {
             assertThat(mutationTypename(admin, forfeit("999999999"))).isEqualTo(REFUSED);
             change(admin, report(3, 1));
+            assertThat(mutationTypename(admin, forfeit(reds))).isEqualTo(REFUSED);
+        }
+
+        @Test
+        void theSameAgain_onceTheLeagueIsArchived_isRefused() {
+            change(admin, forfeit(reds));
+            change(admin, "archiveLeague(leagueId: %s)".formatted(leagueId));
+
             assertThat(mutationTypename(admin, forfeit(reds))).isEqualTo(REFUSED);
         }
     }
