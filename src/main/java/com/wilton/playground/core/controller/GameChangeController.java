@@ -11,11 +11,8 @@ import com.wilton.playground.core.service.GameResultReads;
 import com.wilton.playground.core.service.GameSideService;
 import com.wilton.playground.core.service.dto.ShownGameChange;
 import com.wilton.playground.user.controller.dto.PersonGraphQLDto;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -70,20 +67,13 @@ class GameChangeController {
 
     @BatchMapping(typeName = "GameChange", field = "winnerSide")
     public Map<ShownGameChange, GameSideGraphQLDto> winnerSide(List<ShownGameChange> changes) {
-        Set<Long> sideIds = changes.stream()
-                .map(ShownGameChange::winnerSideId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-        Map<Long, GameSide> sides = sideIds.isEmpty()
-                ? Map.of()
-                : gameSideService.getSidesByIds(sideIds).stream()
-                        .collect(Collectors.toMap(GameSide::getId, Function.identity()));
-        Map<ShownGameChange, GameSideGraphQLDto> winners = new HashMap<>();
-        for (ShownGameChange change : changes) {
-            if (change.winnerSideId() != null && sides.containsKey(change.winnerSideId())) {
-                winners.put(change, GameSideGraphQLDto.of(sides.get(change.winnerSideId())));
-            }
-        }
-        return winners;
+        List<ShownGameChange> withAWinner =
+                changes.stream().filter(change -> change.winnerSideId() != null).toList();
+        Map<Long, GameSide> sides = gameSideService.getSidesByIds(
+                withAWinner.stream().map(ShownGameChange::winnerSideId).collect(Collectors.toSet()));
+        return withAWinner.stream()
+                .filter(change -> sides.containsKey(change.winnerSideId()))
+                .collect(Collectors.toMap(
+                        Function.identity(), change -> GameSideGraphQLDto.of(sides.get(change.winnerSideId()))));
     }
 }

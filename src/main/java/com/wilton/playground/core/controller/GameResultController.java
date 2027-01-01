@@ -21,11 +21,9 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.data.method.annotation.Argument;
@@ -187,10 +185,7 @@ class GameResultController {
     @BatchMapping(typeName = "Game", field = "winnerSide")
     public Map<GameGraphQLDto, GameSideGraphQLDto> winnerSide(List<GameGraphQLDto> games) {
         Map<Long, Long> winnerIds = gameResults.winnerSideIdsOf(idsOfThoseOver(games));
-        Map<Long, GameSide> winners = winnerIds.isEmpty()
-                ? Map.of()
-                : gameSideService.getSidesByIds(new HashSet<>(winnerIds.values())).stream()
-                        .collect(Collectors.toMap(GameSide::getId, Function.identity()));
+        Map<Long, GameSide> winners = gameSideService.getSidesByIds(winnerIds.values());
         Map<GameGraphQLDto, GameSideGraphQLDto> out = new HashMap<>();
         for (GameGraphQLDto game : games) {
             Long winnerId = winnerIds.get(game.getId());
