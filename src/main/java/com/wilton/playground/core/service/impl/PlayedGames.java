@@ -13,8 +13,8 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,14 +49,12 @@ class PlayedGames implements GamesTogether {
         return gameStatsPresence.findGamesWithNumbersAmong(gameIds);
     }
 
-    Set<Long> notPlayedAmong(Collection<Game> games) {
+    Set<Long> playedAmong(Collection<Game> games) {
         Instant now = Instant.now();
-        Set<Long> cancelled = idsOf(games.stream().filter(game -> game.getGameStatus() == GameStatus.CANCELLED));
-        Set<Long> coming = idsOf(games.stream().filter(game -> ComingGames.isComing(game, now)));
-        cancelled.removeAll(withNumbersAmong(List.copyOf(cancelled)));
-        coming.removeAll(among(List.copyOf(coming)));
-        cancelled.addAll(coming);
-        return cancelled;
+        Set<Long> played = idsWhere(games, game -> ComingGames.hasBegun(game, now));
+        played.addAll(withNumbersAmong(idsWhere(games, game -> game.getGameStatus() == GameStatus.CANCELLED)));
+        played.addAll(among(idsWhere(games, game -> ComingGames.isComing(game, now))));
+        return played;
     }
 
     @Override
@@ -66,15 +64,14 @@ class PlayedGames implements GamesTogether {
             return Set.of();
         }
         List<GameAthlete> shared = gameAthleteRepository.findInGamesWithAnotherRowOf(userId, personIds);
-        Set<Long> notPlayed =
-                notPlayedAmong(shared.stream().map(GameAthlete::getGame).collect(Collectors.toSet()));
+        Set<Long> played = playedAmong(shared.stream().map(GameAthlete::getGame).toList());
         return shared.stream()
-                .filter(place -> !notPlayed.contains(place.getGame().getId()))
+                .filter(place -> played.contains(place.getGame().getId()))
                 .map(place -> place.getPerson().getId())
                 .collect(Collectors.toSet());
     }
 
-    private static Set<Long> idsOf(Stream<Game> games) {
-        return games.map(Game::getId).collect(Collectors.toCollection(HashSet::new));
+    private static Set<Long> idsWhere(Collection<Game> games, Predicate<Game> condition) {
+        return games.stream().filter(condition).map(Game::getId).collect(Collectors.toCollection(HashSet::new));
     }
 }

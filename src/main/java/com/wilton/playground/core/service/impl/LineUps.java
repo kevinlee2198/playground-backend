@@ -22,7 +22,6 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -94,11 +93,10 @@ class LineUps {
             throw new WrongStateException();
         }
         List<Game> games = locked.stream().map(LockedGame::game).toList();
-        Set<Long> notPlayed = playedGames.notPlayedAmong(games);
         Set<Long> withAPlaceToSpare = new HashSet<>();
         change(
-                games.stream().filter(game -> notPlayed.contains(game.getId())).toList(),
-                lineUp -> lineUp.pass(from, to).ifPresent(spare -> {
+                without(playedGames.playedAmong(games), games),
+                lineUp -> lineUp.pass(from, to, spare -> {
                     if (spare.getGame().getLeagueId() == null) {
                         withAPlaceToSpare.add(spare.getGame().getId());
                     } else {
@@ -156,7 +154,7 @@ class LineUps {
         List<Person> ownRows = personService.getOwnPersons(
                 taken.stream().map(Person::getUserId).toList());
         for (int i = 0; i < taken.size(); i++) {
-            lineUp.pass(taken.get(i), ownRows.get(i)).ifPresent(spare -> lineUp.remove(List.of(spare)));
+            lineUp.pass(taken.get(i), ownRows.get(i), spare -> lineUp.remove(List.of(spare)));
         }
     }
 
@@ -262,23 +260,23 @@ class LineUps {
             }
         }
 
-        private Optional<GameAthlete> pass(Person from, Person to) {
+        private void pass(Person from, Person to, Consumer<GameAthlete> giveUp) {
             GameAthlete place = places.stream()
                     .filter(each -> each.getPerson().getId().equals(from.getId()))
                     .findFirst()
                     .orElse(null);
             if (place == null) {
-                return Optional.empty();
+                return;
             }
             List<GameAthlete> own =
                     placesOf(to).stream().filter(each -> each != place).toList();
             if (own.stream().anyMatch(each -> countsBefore(each, place))) {
-                return Optional.of(place);
+                giveUp.accept(place);
+                return;
             }
             remove(own);
             place.passTo(to);
             changed = true;
-            return Optional.empty();
         }
 
         private static boolean countsBefore(GameAthlete own, GameAthlete ofTheName) {
