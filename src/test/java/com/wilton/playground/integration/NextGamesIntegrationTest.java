@@ -114,6 +114,11 @@ class NextGamesIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
             rosters.startIn(gameId, Duration.ofHours(-25));
             assertThat(listed(player.tester(), "myGames: true")).isEmpty();
+            rosters.startIn(gameId, Duration.ofHours(-2));
+            assertThat(listed(player.tester(), "myGames: true")).containsExactly(gameId);
+            hasStatus(gameId, "COMPLETE");
+            assertThat(listed(player.tester(), "myGames: true")).isEmpty();
+            hasStatus(gameId, "SCHEDULED");
             rosters.startIn(gameId, IN_TWO_DAYS);
 
             change(player, sayCannot(gameId));

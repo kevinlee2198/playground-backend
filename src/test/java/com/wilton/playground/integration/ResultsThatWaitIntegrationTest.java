@@ -224,10 +224,22 @@ class ResultsThatWaitIntegrationTest extends AbstractGameRecordingIntegrationTes
         }
 
         @Test
-        void whoeverOnlyOwnsALeaguesGameByName_isNotAsked() {
-            GameRolesByHand.makeOwner(jdbcTemplate, gameId, person("stranger").id());
+        void whoeverSentTheScoreAndLeadsTheOtherTeamSince_cannotConfirm_soItWaitsForTheAdmins() {
+            change("redsPlayer", report(3, 1));
+            leagues.removePlayerFromTeam(
+                    redsId, leagues.memberId(leagueId, person("redsPlayer").id()));
+            captains("redsPlayer", bluesId);
 
+            assertWaitsFor("admin, adminOfTheReds");
+        }
+
+        @Test
+        void inASeasonThatIsOver_itWaitsForTheSamePeople() {
+            change("admin", "setSeasonStatus(input: { seasonId: %s, status: COMPLETED })".formatted(seasonId));
             assertWaitsFor(Situation.NOTHING_SENT.waitsFor);
+
+            change("redsPlayer", report(3, 1));
+            assertWaitsFor("bluesCaptain");
         }
 
         @Test
@@ -396,6 +408,14 @@ class ResultsThatWaitIntegrationTest extends AbstractGameRecordingIntegrationTes
                                 gameId,
                                 leagues.sideId(gameId, "Greens"),
                                 person("stranger").id()));
+
+                assertWaitsFor("admin, adminOfTheReds");
+            }
+
+            @Test
+            void whoeverOnlyOwnsTheGameByName_isNotAskedWithTheAdmins() {
+                GameRolesByHand.makeOwner(
+                        jdbcTemplate, gameId, person("stranger").id());
 
                 assertWaitsFor("admin, adminOfTheReds");
             }
