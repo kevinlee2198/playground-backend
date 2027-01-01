@@ -137,6 +137,8 @@ extend type Mutation {
   SETTLE_RESULT it counts at once, also in place of a confirmed one. From anybody else it waits for the other team, in
   place of the score that waited: the same score again changes nothing, and the same score from the captain of the other
   team confirms it.
+  Once a score is confirmed, the same one again changes nothing, for everybody who could have sent it. A different one is
+  then refused, except from an admin.
   Sets already entered stay when the totals are the same, and are removed otherwise.
   Refused when the game is gone, has not begun, is cancelled or was forfeited, the caller may not report it, the totals
   are not of its two teams, or its League is archived. Not accepted when a total cannot be used.
