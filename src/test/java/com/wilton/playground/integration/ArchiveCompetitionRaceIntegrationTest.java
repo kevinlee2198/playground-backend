@@ -1040,6 +1040,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 "group " + series.groupId(),
                 () -> jdbcTemplate.queryForObject(GROUP_ROW_LOCK, Long.class, series.groupId()))) {
             return group.runInQueueOrder(() -> archiveGroup(series.groupId()), writer, () -> {
+                group.awaitWaiterOn(GROUP_UPDATE);
                 group.awaitWaiterOn(GROUP_SHARE_LOCK);
                 assertSeriesRowFree(transactionManager, jdbcTemplate, series.seriesId());
             });
