@@ -5,7 +5,6 @@ import static com.wilton.playground.integration.RosterMutations.sayIn;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.core.repository.GameRepository;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -133,8 +132,11 @@ class ChangingAnEveningIntegrationTest extends AbstractGameRecordingIntegrationT
                     "UPDATE game SET place_name = 'Beach Hall', court = 'Court 3',"
                             + " end_date = start_date + INTERVAL '90 minutes' WHERE id = ?",
                     Long.valueOf(early));
-            LocalDate afterTheClocksChange = evening.plusMonths(6);
-            assertThat(offsetOn(afterTheClocksChange)).isNotEqualTo(offsetOn(evening));
+            LocalDate afterTheClocksChange = NEW_YORK.getRules()
+                    .nextTransition(evening.atTime(19, 0).atZone(NEW_YORK).toInstant())
+                    .getDateTimeAfter()
+                    .toLocalDate()
+                    .plusDays(1);
 
             Map<String, Object> answer = mutation(
                     admin, move(afterTheClocksChange, early, late), "... on MoveGamesResponse { season { id } }");
@@ -158,7 +160,7 @@ class ChangingAnEveningIntegrationTest extends AbstractGameRecordingIntegrationT
             Account stays = player("evening-stays", reds);
             assertThat(mutationTypename(stays, sayIn(early))).isEqualTo(RosterMutations.ANSWERED);
             assertThat(mutationTypename(admin, cancel(early, late))).isEqualTo(CANCELLED);
-            jdbcTemplate.update("UPDATE game SET start_date = start_date - INTERVAL '8 days'");
+            setBackToYesterday();
             Account joins = player("evening-joins", blues);
             assertThat(answersOf(early)).containsOnlyKeys(stays.id());
 
@@ -236,7 +238,7 @@ class ChangingAnEveningIntegrationTest extends AbstractGameRecordingIntegrationT
 
             assertThat(mutationTypename(admin, cancel(early, late))).isEqualTo(CANCELLED);
             assertThat(mutationTypename(admin, move(yesterday, early, late))).isEqualTo(INPUT);
-            jdbcTemplate.update("UPDATE game SET start_date = start_date - INTERVAL '8 days'");
+            setBackToYesterday();
             assertThat(mutationTypename(admin, move(evening.minusDays(8), early, late)))
                     .isEqualTo(INPUT);
 
@@ -375,9 +377,9 @@ class ChangingAnEveningIntegrationTest extends AbstractGameRecordingIntegrationT
                 season, reds, blues, "PUBLIC", start.atZone(NEW_YORK).toInstant());
     }
 
-    private static Object offsetOn(LocalDate day) {
-        Instant midday = day.atTime(12, 0).atZone(NEW_YORK).toInstant();
-        return NEW_YORK.getRules().getOffset(midday);
+    private void setBackToYesterday() {
+        jdbcTemplate.update("UPDATE game SET start_date ="
+                + " (start_date AT TIME ZONE time_zone - INTERVAL '8 days') AT TIME ZONE time_zone");
     }
 
     private Account member(String sub) {
