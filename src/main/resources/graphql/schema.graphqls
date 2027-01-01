@@ -505,12 +505,16 @@ type Mutation {
   saveGameScore(input: SaveGameScoreInput!): SaveGameScoreResult!
   """
   Delete a game.
-  Refused when the game is gone, the caller may not delete it, it is a League's game whose result is confirmed or a
-  forfeit, or its League or Group is archived and the game is not cancelled.
+  Refused when the game is gone, the caller may not delete it, a weekly series made it and it is planned or cancelled, it
+  is a League's game whose result is confirmed or a forfeit, or its League or Group is archived and the game is not
+  cancelled.
+  The date of a weekly series' game gets a new one, without the answers, when the series next makes its games: every night
+  or when the series is changed, if the series' start on that date is still ahead then.
   """
   deleteGame(input: DeleteGameInput!): DeleteGameResult!
   """
-  Add a team to a team game. Only the people who run the Game may (GameAction.ADD_TEAM).
+  Add a team to a team game (GameAction.ADD_TEAM). Only the people who run the Game may put somebody on it who does not
+  play yet (GameAction.ADD_PARTICIPANTS).
   Each account added by someone else to a game whose result was entered after it was played is told with an
   AddedToGameNotification the first time it is added to that game.
   Refused when the Game is gone, cancelled, forfeited, a singles game or has no room for another team, the caller may
@@ -569,9 +573,8 @@ type Mutation {
   """
   Put an athlete of a team game, who is on another team of that game or on none yet, on a team. They keep their place,
   so GameAthlete.id and their stats stay, and nobody counts as having left or been added.
-  A caller who is not one of the people who run the Game (see GameAction) may move only themselves, where the
-  team lets them join (GameSideAction.JOIN; for everybody else, guests included, GameAction.ADD_PARTICIPANTS). Before the
-  start they change teams with answerGame instead.
+  Moving anybody, guests included, takes GameAction.MANAGE_SIDES. A caller without it may move only themselves, where the
+  team lets them join (GameSideAction.JOIN). Before the start they change teams with answerGame instead.
   Only a caller who may move just themselves needs room on the team: with the other right a full team takes one more, so
   that two partners can be exchanged.
   Refused when the athlete or the team is gone, they are not of one Game, the athlete waits for a place or can't come,

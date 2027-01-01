@@ -24,6 +24,7 @@ public enum GameAction {
     MANAGE_EDITORS,
     INVITE,
     ADD_PARTICIPANTS,
+    MANAGE_SIDES,
     ADD_TEAM,
     ENTER_STATS,
     ENTER_OWN_STATS,

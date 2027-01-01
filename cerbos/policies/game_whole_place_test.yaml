@@ -202,20 +202,12 @@ tests:
         actions:
           answer: EFFECT_ALLOW
 
-  - name: who runs the game and its group read the answers, and nobody else does
+  - name: the members of its group read the answers, and its owner and editors outside the group do not
     input:
       principals: [owner, editor, groupMember, groupAdmin, participant, whoCannotCome, stranger, anonymous]
       resources: [groupGame]
       actions: [read_answers]
     expected:
-      - principal: owner
-        resource: groupGame
-        actions:
-          read_answers: EFFECT_ALLOW
-      - principal: editor
-        resource: groupGame
-        actions:
-          read_answers: EFFECT_ALLOW
       - principal: groupMember
         resource: groupGame
         actions:

@@ -28,6 +28,7 @@ public enum PlaygroundResourceAction {
     LEAVE,
     SEND,
     MANAGE_EDITORS,
+    MANAGE_SIDES,
     SEND_INVITATION,
     REVOKE,
     ACCEPT,

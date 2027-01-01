@@ -36,6 +36,10 @@ class GameAccessSql {
         Map<String, SqlAttributeMapping> map = new HashMap<>();
 
         map.put("request.resource.attr.game_visibility", new SqlAttributeMapping.ColumnMapping(GameAudience.SQL));
+        map.put(
+                "request.resource.attr.game_belongs_to",
+                new SqlAttributeMapping.ColumnMapping("CASE WHEN g.season_id IS NOT NULL THEN 'SEASON'"
+                        + " WHEN g.group_id IS NOT NULL THEN 'GROUP' ELSE 'NOTHING' END"));
         SqlFragment linkAccess = new SqlFragment(opensThroughTheLink, Map.of());
         map.put(
                 GameVisibilityAttributeMaps.LINK_ACCESS,

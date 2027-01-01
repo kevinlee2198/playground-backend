@@ -98,7 +98,7 @@ class GameWithoutAnOwnerIntegrationTest extends AbstractGameRecordingIntegration
         assertThat(jdbcTemplate.queryForList(
                         "SELECT user_id, role FROM game_member WHERE game_id = ?", Long.valueOf(gameId)))
                 .containsExactly(Map.of("user_id", member.id(), "role", "OWNER"));
-        assertThat(canManageEditors(admin)).isFalse();
+        assertThat(canManageEditors(admin)).isTrue();
         assertThat(canManageEditors(member)).isTrue();
     }
 

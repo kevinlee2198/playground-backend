@@ -318,8 +318,7 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
         GroupTestFixtures groups = new GroupTestFixtures(admin.tester());
         String groupId = groups.createGroup("Race Group");
         groups.addMember(groupId, member.tester(), member.id());
-        Long gameId = Long.valueOf(
-                groups.firstGameOwnedBy(admin.id(), groups.createSeries(groupId, "Weekly", sport.defaults)));
+        Long gameId = Long.valueOf(groups.planGame(groupId, "{ %s }".formatted(sport.defaults)));
         if (sport == Sport.BASKETBALL) {
             MemberTestFixtures.does(admin.tester(), RosterMutations.sayIn(gameId));
         } else {
