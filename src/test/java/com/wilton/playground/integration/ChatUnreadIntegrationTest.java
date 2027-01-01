@@ -115,7 +115,7 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
 
         Message photo = sendPhotoCheckedWhile(room, () -> {
             sendText(kim, room);
-            sendText(kim, otherRoom);
+            dateHalfAMillisecondAfter(room, otherRoom);
             assertThat(isRead(kim, room)).isTrue();
             assertThat(chatIds(kim)).containsExactly(otherRoom, room);
         });
@@ -622,7 +622,7 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
             chatRoomRepository.findById(room).orElseThrow();
             chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(room, kim.id()).orElseThrow();
             Message sentMeanwhile = sendText(kim, room);
-            sendText(kim, laterRoom);
+            dateHalfAMillisecondAfter(room, laterRoom);
             chatRoomService.renameChatRoom(room, "After", ArchiveRaceSupport.principal(sam));
             changeRole(room, kim, ChatRoomRole.ADMIN);
             return sentMeanwhile;
@@ -639,7 +639,7 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
         Long laterRoom = createRoom("Later");
         Message text = sendText(sam, room);
         readUpTo(kim, room, text);
-        sendText(sam, laterRoom);
+        dateHalfAMillisecondAfter(room, laterRoom);
 
         edit(text, "Edited");
         assertThat(chatIds(kim)).containsExactly(laterRoom, room);
@@ -657,7 +657,7 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
         Long laterRoom = createRoom("Later");
         Message text = sendText(sam, room);
         readUpTo(kim, room, text);
-        sendText(sam, laterRoom);
+        dateHalfAMillisecondAfter(room, laterRoom);
 
         addMember(room, lee);
         removeMember(room, lee);
@@ -931,6 +931,14 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
 
     private GameRowLockGate holdingRoom(Long room) {
         return GameRowLockGate.holding(transactionManager, jdbcTemplate, "Chat room " + room, () -> lockRoom(room));
+    }
+
+    private void dateHalfAMillisecondAfter(Long room, Long laterRoom) {
+        jdbcTemplate.update(
+                "UPDATE chat_room SET last_message_date = room.last_message_date + interval '0.5 milliseconds'"
+                        + " FROM chat_room room WHERE room.id = ? AND chat_room.id = ?",
+                room,
+                laterRoom);
     }
 
     private void lockRoom(Long room) {
