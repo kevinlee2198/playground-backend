@@ -24,7 +24,6 @@ public interface PersonService {
     /** Everything under this typed name belongs to the account from now on. The name itself stays as it was typed. */
     void giveTypedName(Person typedName, Long userId);
 
-    /** The typed name belongs to nobody again. */
     void takeTypedNameBack(Person typedName);
 
     /**

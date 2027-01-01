@@ -29,10 +29,8 @@ public interface MembershipService {
 
     Membership remove(Long membershipId, PlaygroundPrincipal principal);
 
-    /** The typed name becomes the caller's account, with everything that was played under it. */
     Membership claim(Long membershipId, PlaygroundPrincipal principal);
 
-    /** The typed name that an account took has no account again. */
     Membership release(Long membershipId, PlaygroundPrincipal principal);
 
     Membership leave(CommunityKind kind, Long communityId, PlaygroundPrincipal principal);
@@ -55,16 +53,13 @@ public interface MembershipService {
 
     Set<Long> findReadableLists(Collection<Long> communityIds, PlaygroundPrincipal principal);
 
-    /** Who is a member now, of these persons. A typed name that an account took finds the account. */
     List<Membership> findActive(Collection<Long> communityIds, Collection<Long> personIds);
 
     Map<Long, Membership> findActive(Collection<Long> communityIds, Long userId);
 
-    /** The typed names these accounts took in these communities, as far as the viewer may release them. */
     List<Membership> findNamesToGiveBack(
             Collection<Long> communityIds, Collection<Long> userIds, PlaygroundPrincipal principal);
 
-    /** These typed names, taken or given back, by id. Without those whose list of members the viewer may not read. */
     Map<Long, Membership> findReadableNames(Collection<Long> membershipIds, PlaygroundPrincipal principal);
 
     record MemberFilter(String nameContains, Long withoutTeamInSeasonId) {}
