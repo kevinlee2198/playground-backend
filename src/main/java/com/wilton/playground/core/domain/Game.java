@@ -358,6 +358,10 @@ public class Game extends AbstractAuditingEntity<Long> {
         return origin;
     }
 
+    public boolean isLoggedInASeason() {
+        return origin == GameOrigin.LOGGED && seasonId != null;
+    }
+
     public void setOrigin(GameOrigin origin) {
         this.origin = origin;
     }

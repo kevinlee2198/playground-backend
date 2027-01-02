@@ -146,7 +146,7 @@ What a game belongs to decides who runs it:
 | --- | --- |
 | Nothing | Its owner and its editors |
 | A group | The group's admins; its owner and its editors while they are members of the group |
-| A season of a league | The league's admins, those of its organization included. Its owner and its editors have no say in it |
+| A season of a league | The league's admins, those of its organization included. Its owner and its editors have no say in it, except that whoever added a played game may delete it while its result never counted |
 
 In this document "admin" is an admin of the game's league or group, and "owner" and "editor" are an owner and an editor who run the game by this table. Only for reading a game and its whole place does being its owner or editor count wherever the game belongs. A captain looks after their own team's side of a league game, see [Athletes](#athletes).
 
@@ -172,7 +172,7 @@ Every check about a game sends `game_belongs_to` (`NOTHING`, `GROUP` or `SEASON`
 | Save the score          | Game owner, editor or admin | `saveGameScore`          |
 | Start, end              | Game owner, editor or admin, a member of its group who plays in it, a scorekeeper of its league | `startGame`, `endGame` |
 | Cancel                  | Game owner, editor or admin | `cancelGame`             |
-| Delete                  | Game owner or admin; nobody while the game is planned or cancelled and a weekly series made it | `deleteGame` |
+| Delete                  | Game owner or admin, and whoever added a played league game while its result never counted; nobody while the game is planned or cancelled and a weekly series made it | `deleteGame` |
 | Add editor              | Game owner, an admin of its group (1) | `addGameEditor` |
 | Remove editor           | Game owner, an admin of its group (1) | `removeGameEditor` |
 | Transfer ownership      | Game owner, an admin of its group (1) | `transferGameOwnership` |
@@ -201,7 +201,7 @@ When each operation is possible is in the table of actions below.
 | `UPDATE` | Owner, editor or admin; the game is not cancelled or forfeited | `updateGame` |
 | `SET_VISIBILITY` | Owner or editor of a game that belongs to nothing; an admin; the game is not cancelled or forfeited, and its league is not `UNLISTED` | `updateGame` with `visibility`, together with `UPDATE` |
 | `CHANGE_GROUP` | The owner of a game that belongs to nothing, to move it into a group; an admin of the game's group, to take it out, while the game has an owner. The game is not cancelled or forfeited and was not made by a weekly series. `false` in a league. Moving in also needs `Group.can(ADD_GAME)`, see [Games of a group](#games-of-a-group) | `updateGame` with `groupId`, together with `UPDATE` |
-| `DELETE` | Owner or admin; any status, but not a game made by a weekly series while it is planned or cancelled, nor a league's game once its result is final or it was forfeited. A planned game of a series is cancelled instead. If a started one is deleted, its date gets a new game without the answers when the series next makes its games, every night or when the series is changed, if the series' start on that date is still ahead then | `deleteGame` |
+| `DELETE` | Owner or admin, and whoever added a league's game with `addPlayedLeagueGame` while its result never counted: once it was confirmed, set or forfeited, only an admin, also after it was reopened. Any status, but not a game made by a weekly series while it is planned or cancelled, nor a league's game once its result is final or it was forfeited. A planned game of a series is cancelled instead. If a started one is deleted, its date gets a new game without the answers when the series next makes its games, every night or when the series is changed, if the series' start on that date is still ahead then | `deleteGame` |
 | `START` | Owner, editor or admin, a member of its group who plays in it, or a scorekeeper of its league; the game is `SCHEDULED` | `startGame` |
 | `END` | Whoever may `START`; the game is `IN_PROGRESS` | `endGame` |
 | `CANCEL` | Whoever may `UPDATE`, by the same policy action; the game is `SCHEDULED`. Cancelling it again is a success that changes nothing and tells nobody | `cancelGame` |
@@ -1299,7 +1299,7 @@ Common error scenarios:
 
 ### Game Operations
 
-An admin of the game's league or group may do what an editor may do here, and may also delete the game; an admin of its group also has the two rows about editors and ownership. In a group's game a participant who is a member of the group has "Start/End game" too, and makes the teams. A scorekeeper of the league has "Start/End game" here and "Save statistics" below. The columns "Owner" and "Editor" hold where they run the game ([Who runs a game](#who-runs-a-game)): in a league's game only their rows for viewing hold. The two self-join rows hold from the start of the game on, the two answer rows before it. In a league game the two self-join rows hold only for the admins, and the two answer rows only for participants. The invitation rows do not hold for a league's admins.
+An admin of the game's league or group may do what an editor may do here, and may also delete the game; an admin of its group also has the two rows about editors and ownership. In a group's game a participant who is a member of the group has "Start/End game" too, and makes the teams. A scorekeeper of the league has "Start/End game" here and "Save statistics" below. The columns "Owner" and "Editor" hold where they run the game ([Who runs a game](#who-runs-a-game)): in a league's game only their rows for viewing hold, and "Delete game" for whoever added it while its result never counted. The two self-join rows hold from the start of the game on, the two answer rows before it. In a league game the two self-join rows hold only for the admins, and the two answer rows only for participants. The invitation rows do not hold for a league's admins.
 
 | Action                                  | Anonymous | Authenticated | Owner | Editor | Participant | Invited, or can't come |
 | --------------------------------------- | --------- | ------------- | ----- | ------ | ----------- | ---------------------- |

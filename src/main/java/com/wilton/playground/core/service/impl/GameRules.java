@@ -64,7 +64,7 @@ final class GameRules {
                     notCalledOff().and(when(state -> !state.ofSeries()))),
             rule(
                     GameAction.DELETE,
-                    game(PlaygroundResourceAction.DELETE),
+                    GameRules::deleteGame,
                     DELETE,
                     when(state -> !state.hasASettledLeagueResult())
                             .and(during(IN_PROGRESS, COMPLETE).or(when(state -> !state.ofSeries())))),
@@ -320,6 +320,15 @@ final class GameRules {
     private static PolicyOf game(PlaygroundResourceAction action) {
         return (question, facts, _) ->
                 ask(question, GAME, action, RosterResources.game(facts.scope(), facts.ownership()));
+    }
+
+    private static PermissionActionsOnResource deleteGame(GameQuestion question, PolicyFacts facts, GameState state) {
+        return ask(
+                question,
+                GAME,
+                PlaygroundResourceAction.DELETE,
+                ResourceAttributeEnrichers.withAddedAndNeverCounted(
+                        RosterResources.game(facts.scope(), facts.ownership()), facts.addedAndNeverCounted()));
     }
 
     private static PolicyOf amongAthletes(String kind, PlaygroundResourceAction action) {

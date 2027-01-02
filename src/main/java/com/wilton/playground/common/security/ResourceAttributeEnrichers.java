@@ -51,6 +51,7 @@ public final class ResourceAttributeEnrichers {
     static final String GAME_BELONGS_TO = "game_belongs_to";
     static final String GAME_GROUP_ID = "game_group_id";
     static final String LINK_ACCESS = "link_access";
+    static final String ADDED_AND_NEVER_COUNTED = "added_and_never_counted";
 
     public static final String GAME_LEAGUE_ID = "game_league_id";
 
@@ -78,6 +79,15 @@ public final class ResourceAttributeEnrichers {
         return () -> {
             Map<String, PermissionAttribute> attrs = new HashMap<>(base.enrich());
             attrs.put(RESULT_CONFIRMED, PermissionAttribute.boolValue(confirmed));
+            return attrs;
+        };
+    }
+
+    public static ResourceAttributeEnricher withAddedAndNeverCounted(
+            ResourceAttributeEnricher base, boolean addedAndNeverCounted) {
+        return () -> {
+            Map<String, PermissionAttribute> attrs = new HashMap<>(base.enrich());
+            attrs.put(ADDED_AND_NEVER_COUNTED, PermissionAttribute.boolValue(addedAndNeverCounted));
             return attrs;
         };
     }
