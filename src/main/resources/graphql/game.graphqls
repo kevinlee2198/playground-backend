@@ -121,7 +121,10 @@ enum GameOrigin {
 
 """That a game's result was entered after it was played, and by whom."""
 type GameRecording {
-  """Null if that account was deleted, or if you and that account are in a block (either of you blocked the other)."""
+  """
+  Null if that account was deleted, or if you and that account are in a block (either of you blocked the other). Always
+  null in a League's game: Game.changes tells the League's members who added it.
+  """
   recordedBy: User
   recordedAt: DateTime!
 }
@@ -584,7 +587,7 @@ type Game implements Node {
   viewerFollowingUsers: ViewerFollowingUsers!
   """
   Management members of this game (its owner, if it has one, and its editors). For the editor management screen.
-  Empty for a visitor to a planned game with the visibility LINK.
+  Empty for a visitor to a planned game with the visibility LINK, and in a game added with addPlayedLeagueGame.
   """
   members(
     first: Int

@@ -7,6 +7,7 @@ import com.wilton.playground.league.competition.service.SeasonService;
 import com.wilton.playground.league.job.UnansweredScoreJob;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -267,6 +268,20 @@ class AddPlayedLeagueGameIntegrationTest extends AbstractGameRecordingIntegratio
             }
             assertThat(toldWith("GAME_RESULT_REPORTED")).containsExactlyInAnyOrder(admin.id(), bluesCaptain.id());
             assertThat(toldAbout(gameId)).isEqualTo(2);
+        }
+
+        @Test
+        void doesNotTellAVisitorWhoSentItsScore() {
+            String gameId = added(redsCaptain, game(REDS_WIN));
+
+            assertThat(
+                            readBy(
+                                    new Account(graphQlTester, null),
+                                    gameId,
+                                    "result { waiting { countsAt } } recording { recordedBy { id } } members(first: 5) { edges { cursor } }"))
+                    .containsEntry("result", Collections.singletonMap("waiting", null))
+                    .containsEntry("recording", Collections.singletonMap("recordedBy", null))
+                    .containsEntry("members", Map.of("edges", List.of()));
         }
 
         @ParameterizedTest

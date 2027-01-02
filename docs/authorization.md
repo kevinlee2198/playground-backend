@@ -192,7 +192,7 @@ When each operation is possible is in the table of actions below.
 | `Game.can(action)`         | `Boolean!`             | Whether the current viewer may do this now. `false` for anonymous users, except `ANSWER`: they get what somebody who signs in and has no place would get. The mutation checks again. |
 | `GameSide.can(action)`     | `Boolean!`             | The same for one side. Ask it on the page of one game, not in a list.                                                                                    |
 | `GameAthlete.can(action)`  | `Boolean!`             | The same for one person's place in the game. Asking it for a whole line-up is answered together. |
-| `Game.members(...)`        | `GameMemberConnection` | Paginated list of management members (owner + editors). Use for the editor management screen. Each `GameMember` has `user: User!` and `role: GameRole!`. |
+| `Game.members(...)`        | `GameMemberConnection` | Paginated list of management members (owner + editors). Use for the editor management screen. Each `GameMember` has `user: User!` and `role: GameRole!`. Empty in a game added with `addPlayedLeagueGame`, where `GameRecording.recordedBy` is null too: who sent its score is not for everybody ([League Game Results](#league-game-results)). |
 
 **The actions** (`GameAction`, `GameSideAction` for a side, and `GameAthleteAction` for an athlete). Show a button when its action is `true`. "Owner", "editor" and "admin" are the people of [Who runs a game](#who-runs-a-game).
 
