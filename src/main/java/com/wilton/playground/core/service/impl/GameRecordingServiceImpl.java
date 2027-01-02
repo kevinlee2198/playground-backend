@@ -245,7 +245,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
         Game newGame = newPlayedGame(format, start, timeZone, principal.id(), request.requestId());
         newGame.setPlace(request.place());
         newGame.setSeasonId(request.seasonId());
-        newGame.setKind(request.kind() == null ? GameKind.REGULAR : request.kind());
+        newGame.setKind(Objects.requireNonNullElse(request.kind(), GameKind.REGULAR));
         newGame.setStatEntryMode(null);
 
         Game game = gameRepository.saveAndFlush(newGame);

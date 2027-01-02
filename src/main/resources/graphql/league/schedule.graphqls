@@ -63,8 +63,8 @@ extend type Mutation {
   The same requestId again returns the Game it made.
   Refused for everybody else, for a captain who adds a forfeit or whose Season is not ACTIVE, when a team is archived, is
   gone or is not of the Season, when the team that won by forfeit is not one of the two, in a League whose games are not
-  played by teams, and once the League is archived. RateLimitedError for a captain who saved 20 games in the last hour,
-  those of logGame included.
+  played by teams, and once the League is archived. A captain who saved 20 games in the last hour, those of logGame
+  included, has to wait.
   To be fixed: the same team twice, a day or a time that is ahead or more than 2 years ago, a time on another day, a score
   the sport does not have, and a court without a place.
   """
