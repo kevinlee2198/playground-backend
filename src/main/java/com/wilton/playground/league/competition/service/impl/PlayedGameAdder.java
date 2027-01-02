@@ -13,7 +13,6 @@ import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.competition.service.impl.LeagueSeasons.SeasonInLeague;
 import com.wilton.playground.league.competition.service.impl.LeagueSeasons.TeamInLeague;
-import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
@@ -63,14 +62,8 @@ class PlayedGameAdder {
         PermissionResource leagueResource = permissionContext.leagueResource(league);
         permissionContext.requireReadable(
                 principal, leagueResource, () -> new SeasonNotFoundException(request.seasonId()));
-        boolean isAdmin = permissionContext.isAllowed(principal, leagueResource, PlaygroundResourceAction.UPDATE);
-        if (!isAdmin) {
+        if (!permissionContext.isAllowed(principal, leagueResource, PlaygroundResourceAction.UPDATE)) {
             requireCaptain(request, league, principal);
-        }
-        if (league.isArchived()) {
-            throw new LeagueArchivedException(league.getId());
-        }
-        if (!isAdmin) {
             season.requireOpen();
             gameRecordingService.requireUnderTheHourlyLimit(principal.id());
         }

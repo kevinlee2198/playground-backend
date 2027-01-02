@@ -209,10 +209,13 @@ class AddPlayedLeagueGameIntegrationTest extends AbstractGameRecordingIntegratio
                     .isEqualTo(REFUSED);
             assertThat(mutationTypename(admin, game("forfeit: { winnerTeamId: %s }".formatted(greens))))
                     .isEqualTo(REFUSED);
+            assertThat(gamesOfTheSeason()).isZero();
+
+            added(admin, game(reds, greens, REDS_WIN, ""));
             change(admin, "deleteLeagueTeam(teamId: %s)".formatted(greens));
             assertThat(mutationTypename(admin, game(reds, greens, REDS_WIN, "")))
                     .isEqualTo(REFUSED);
-            assertThat(gamesOfTheSeason()).isZero();
+            assertThat(gamesOfTheSeason()).isOne();
         }
 
         @Test
