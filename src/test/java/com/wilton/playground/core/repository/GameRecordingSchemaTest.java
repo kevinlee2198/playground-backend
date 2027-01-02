@@ -214,12 +214,14 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
     }
 
     @Test
-    void loggedInASeason_violates_game_logged_shape() {
+    void loggedInASeason_isStored_forEverybodyToo() {
         Map<String, Object> row = loggedRow();
         row.put("season_id", seedSeason());
         row.put("kind", "REGULAR");
+        row.put("stat_entry_mode", null);
+        row.put("visibility", "PUBLIC");
 
-        assertViolates(row, "game_logged_shape");
+        assertThat(insertGame(row)).isOne();
     }
 
     @Test

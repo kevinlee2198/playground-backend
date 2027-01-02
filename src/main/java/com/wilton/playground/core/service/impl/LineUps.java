@@ -68,6 +68,24 @@ class LineUps {
         change(List.of(locked.game()), lineUp -> persons.forEach(person -> lineUp.add(person, side)));
     }
 
+    void fillEmptySides(LockedGame locked) {
+        change(List.of(locked.game()), lineUp -> {
+            List<GameSide> empty = lineUp.sidesOfLeagueTeams().stream()
+                    .filter(side -> lineUp.places.stream().noneMatch(place -> place.isOn(side.getId())))
+                    .toList();
+            if (empty.isEmpty()) {
+                return;
+            }
+            List<TimeOnTeam> times = teamRosterChanges.since(
+                    empty.stream().map(GameSide::getLeagueTeamId).toList(), Instant.now());
+            for (GameSide side : empty) {
+                times.stream()
+                        .filter(time -> time.isNowOn(side.getLeagueTeamId()))
+                        .forEach(time -> lineUp.add(time.person(), side));
+            }
+        });
+    }
+
     void joined(Long leagueTeamId, Person person) {
         change(openGamesOf(leagueTeamId), lineUp -> lineUp.add(person, lineUp.sideOf(leagueTeamId)));
     }

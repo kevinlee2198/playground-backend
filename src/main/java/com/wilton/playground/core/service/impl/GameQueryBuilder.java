@@ -22,7 +22,7 @@ final class GameQueryBuilder {
 
     static final String PLAYED_AT = "COALESCE(g.started_at, g.start_date)";
 
-    static final String PLANNED = "g.origin = 'PLANNED'";
+    static final String PLANNED_OR_OF_A_LEAGUE = "(g.origin = 'PLANNED' OR g.season_id IS NOT NULL)";
 
     // Asks the column too, which changes no answer: PostgreSQL has no statistics on the CASE, takes "it IN (...)"
     // for one game in a hundred and then joins row by row.
@@ -226,7 +226,7 @@ final class GameQueryBuilder {
 
         boolean personScoped = needsViewer || (request.getViewerUserId() != null && request.getUserId() != null);
         if (!personScoped) {
-            whereClauses.add(request.getVenueId() == null ? FOR_EVERYBODY : PLANNED);
+            whereClauses.add(request.getVenueId() == null ? FOR_EVERYBODY : PLANNED_OR_OF_A_LEAGUE);
         }
 
         // No DISTINCT: PostgreSQL would then refuse to ORDER BY an expression that is not in the select list, which

@@ -295,7 +295,7 @@ class LeagueNotificationFanoutListenerTest {
             when(recipients.captainsWhoMayConfirm(GAME_ID, SIDE_ID)).thenReturn(Set.of(8L));
             when(recipients.whoeverRuns(LEAGUE_ID)).thenReturn(Set.of(1L));
 
-            listener.on(new GameResultReportedEvent(GAME_ID, LEAGUE_ID, 7L, SIDE_ID, false));
+            listener.on(new GameResultReportedEvent(GAME_ID, LEAGUE_ID, 7L, SIDE_ID, true));
 
             assertPublished(
                     NotificationTemplate.GAME_RESULT_REPORTED, Map.of(8L, Map.of("gameId", GAME_ID, "reporterId", 7L)));
@@ -306,18 +306,18 @@ class LeagueNotificationFanoutListenerTest {
             when(recipients.captainsWhoMayConfirm(GAME_ID, SIDE_ID)).thenReturn(Set.of());
             when(recipients.whoeverRuns(LEAGUE_ID)).thenReturn(Set.of(1L));
 
-            listener.on(new GameResultReportedEvent(GAME_ID, LEAGUE_ID, 7L, SIDE_ID, false));
+            listener.on(new GameResultReportedEvent(GAME_ID, LEAGUE_ID, 7L, SIDE_ID, true));
 
             assertPublished(
                     NotificationTemplate.GAME_RESULT_REPORTED, Map.of(1L, Map.of("gameId", GAME_ID, "reporterId", 7L)));
         }
 
         @Test
-        void aResultSentAfterAnObjection_goesToTheOtherCaptainAndTheAdmins() {
+        void aResultThatNeverCountsByItself_goesToTheOtherCaptainAndTheAdmins() {
             when(recipients.captainsWhoMayConfirm(GAME_ID, SIDE_ID)).thenReturn(Set.of(8L));
             when(recipients.whoeverRuns(LEAGUE_ID)).thenReturn(Set.of(1L));
 
-            listener.on(new GameResultReportedEvent(GAME_ID, LEAGUE_ID, 7L, SIDE_ID, true));
+            listener.on(new GameResultReportedEvent(GAME_ID, LEAGUE_ID, 7L, SIDE_ID, false));
 
             Map<String, Object> tokens = Map.of("gameId", GAME_ID, "reporterId", 7L);
             assertPublished(NotificationTemplate.GAME_RESULT_REPORTED, Map.of(1L, tokens, 8L, tokens));

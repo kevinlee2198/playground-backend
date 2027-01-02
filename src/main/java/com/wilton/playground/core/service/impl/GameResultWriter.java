@@ -48,7 +48,8 @@ class GameResultWriter {
     }
 
     Game back(Game game, GameResult result) {
-        return save(game, result, game.getEndedAt() == null ? GameStatus.SCHEDULED : GameStatus.COMPLETE);
+        boolean isOver = game.getEndedAt() != null || game.isRecorded();
+        return save(game, result, isOver ? GameStatus.COMPLETE : GameStatus.SCHEDULED);
     }
 
     private void save(GameResult result) {

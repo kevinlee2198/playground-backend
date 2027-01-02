@@ -53,6 +53,24 @@ extend type Mutation {
   createScheduledGame(input: CreateScheduledGameInput!): CreateScheduledGameResult!
 
   """
+  Adds a Game that two teams of a Season played without its being planned, with its result; the home team is the first of
+  `Game.sides`. The Game has the origin LOGGED, is COMPLETE, and is seen by whoever sees the League's other Games. The
+  teams may stand in different Divisions.
+  From an admin of the League the result counts at once, also when they play for one of the teams. The score of a captain
+  of one of the two teams waits until the other team's captain or an admin confirms it, and never counts by itself. When
+  the result counts, the players who are on the two teams then are put into the Game, somebody on both at home, and are
+  told as after any other result.
+  The same requestId again returns the Game it made.
+  Refused for everybody else, for a captain who adds a forfeit or whose Season is not ACTIVE, when a team is archived, is
+  gone or is not of the Season, when the team that won by forfeit is not one of the two, in a League whose games are not
+  played by teams, and once the League is archived. RateLimitedError for a captain who saved 20 games in the last hour,
+  those of logGame included.
+  To be fixed: the same team twice, a day or a time that is ahead or more than 2 years ago, a time on another day, a score
+  the sport does not have, and a court without a place.
+  """
+  addPlayedLeagueGame(input: AddPlayedLeagueGameInput!): AddPlayedLeagueGameResult!
+
+  """
   Makes all Games of a schedule, or none of them. They are public, and each has the players who are on its two teams now;
   somebody on both plays at home. Until a Game starts, whoever joins or leaves a team does so in the Game too.
   Every player, except who published it, is told once with a GamesChangedNotification.
@@ -182,3 +200,47 @@ type CreateScheduledGameResponse {
 }
 
 union CreateScheduledGameResult = CreateScheduledGameResponse | RefusedError | InputError
+
+input AddPlayedLeagueGameInput {
+  """Made by the client, one for each Game: sending it again makes no second one."""
+  requestId: ID!
+  seasonId: ID!
+  homeTeamId: ID!
+  awayTeamId: ID!
+  """The calendar day it was played, at the place: today back to 2 years ago."""
+  date: Date!
+  """
+  The day and clock time at the place, when known. Must be on date and in the past. Read in the league's time zone when
+  the place has no coordinates.
+  """
+  localStart: LocalDateTime
+  place: PlaceInput
+  """Where at the place, such as "Court 3". At most 50 characters, and only together with a place."""
+  court: String
+  result: PlayedLeagueResultInput!
+  """REGULAR when left out."""
+  kind: GameKind
+}
+
+"""How the Game ended. Exactly one field."""
+input PlayedLeagueResultInput @oneOf {
+  score: PlayedLeagueScoreInput
+  forfeit: PlayedLeagueForfeitInput
+}
+
+"""The total of each team, such as points, goals or sets won."""
+input PlayedLeagueScoreInput {
+  home: Int!
+  away: Int!
+}
+
+input PlayedLeagueForfeitInput {
+  """The team that won because the other did not play. Null when both did not."""
+  winnerTeamId: ID
+}
+
+type AddPlayedLeagueGameResponse {
+  game: Game!
+}
+
+union AddPlayedLeagueGameResult = AddPlayedLeagueGameResponse | RefusedError | InputError | RateLimitedError

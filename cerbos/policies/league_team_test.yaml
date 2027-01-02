@@ -53,7 +53,7 @@ tests:
     input:
       principals: [admin, captain, otherCaptain, scorekeeper, stranger, visitor]
       resources: [team]
-      actions: [create, update, delete, add, invite]
+      actions: [create, update, delete, add, invite, add_played_game]
     expected:
       - principal: admin
         resource: team
@@ -63,6 +63,7 @@ tests:
           delete: EFFECT_ALLOW
           add: EFFECT_ALLOW
           invite: EFFECT_ALLOW
+          add_played_game: EFFECT_ALLOW
       - principal: captain
         resource: team
         actions:
@@ -71,6 +72,7 @@ tests:
           delete: EFFECT_DENY
           add: EFFECT_ALLOW
           invite: EFFECT_ALLOW
+          add_played_game: EFFECT_ALLOW
       - principal: otherCaptain
         resource: team
         actions: &nothing
@@ -79,6 +81,7 @@ tests:
           delete: EFFECT_DENY
           add: EFFECT_DENY
           invite: EFFECT_DENY
+          add_played_game: EFFECT_DENY
       - principal: scorekeeper
         resource: team
         actions: *nothing

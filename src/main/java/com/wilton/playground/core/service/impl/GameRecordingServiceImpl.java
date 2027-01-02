@@ -8,6 +8,7 @@ import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.exception.RateLimitedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.SizeException;
+import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
@@ -15,6 +16,7 @@ import com.wilton.playground.common.shared.GameRole;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.util.Counts;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameKind;
 import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.domain.GameOrigin;
 import com.wilton.playground.core.domain.GameSide;
@@ -26,13 +28,19 @@ import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameParentMembers;
 import com.wilton.playground.core.service.GameRecordingService;
+import com.wilton.playground.core.service.GameResults;
 import com.wilton.playground.core.service.GameScoreService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.PlaceTimeZones;
+import com.wilton.playground.core.service.dto.GameStart;
 import com.wilton.playground.core.service.dto.LogGameAthleteRequest;
 import com.wilton.playground.core.service.dto.LogGameRequest;
 import com.wilton.playground.core.service.dto.LogGameSideRequest;
+import com.wilton.playground.core.service.dto.LogLeagueGameRequest;
+import com.wilton.playground.core.service.dto.LogLeagueGameRequest.Forfeit;
+import com.wilton.playground.core.service.dto.LogLeagueGameRequest.Score;
 import com.wilton.playground.core.service.dto.SideScoreEntry;
+import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import com.wilton.playground.core.service.impl.GameStartResolver.ResolvedStart;
 import com.wilton.playground.user.domain.Person;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
@@ -43,6 +51,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -58,6 +67,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -83,6 +93,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
     private final RecordedGameAthletes recordedGameAthletes;
     private final GroupGames groupGames;
     private final GameParentMembers gameParentMembers;
+    private final GameResults gameResults;
     private final EntityManager entityManager;
     private final Clock clock;
 
@@ -103,6 +114,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
             RecordedGameAthletes recordedGameAthletes,
             GroupGames groupGames,
             GameParentMembers gameParentMembers,
+            GameResults gameResults,
             EntityManager entityManager) {
         this(
                 permissionService,
@@ -120,6 +132,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
                 recordedGameAthletes,
                 groupGames,
                 gameParentMembers,
+                gameResults,
                 entityManager,
                 Clock.systemUTC());
     }
@@ -140,6 +153,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
             RecordedGameAthletes recordedGameAthletes,
             GroupGames groupGames,
             GameParentMembers gameParentMembers,
+            GameResults gameResults,
             EntityManager entityManager,
             Clock clock) {
         this.permissionService = permissionService;
@@ -157,6 +171,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
         this.recordedGameAthletes = recordedGameAthletes;
         this.groupGames = groupGames;
         this.gameParentMembers = gameParentMembers;
+        this.gameResults = gameResults;
         this.entityManager = entityManager;
         this.clock = clock;
     }
@@ -218,6 +233,60 @@ class GameRecordingServiceImpl implements GameRecordingService {
     }
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Game logLeagueGame(
+            LogLeagueGameRequest request,
+            GameMetadataRequest format,
+            String leagueTimeZone,
+            PlaygroundPrincipal principal) {
+        String timeZone = placeTimeZones.zoneOf(request.place(), leagueTimeZone);
+        ResolvedStart start = GameStartResolver.resolve(
+                new GameStart(request.date(), request.localStart(), timeZone), timeZone, clock);
+        Game newGame = newPlayedGame(format, start, timeZone, principal.id(), request.requestId());
+        newGame.setPlace(request.place());
+        newGame.setSeasonId(request.seasonId());
+        newGame.setKind(request.kind() == null ? GameKind.REGULAR : request.kind());
+        newGame.setStatEntryMode(null);
+
+        Game game = gameRepository.saveAndFlush(newGame);
+        saveOwner(game, principal.id());
+        gameMetadataService.createGameMetadata(game, format);
+        Map<Long, Long> sideIdByTeamId = new HashMap<>();
+        for (Long teamId : List.of(request.homeTeamId(), request.awayTeamId())) {
+            sideIdByTeamId.put(teamId, saveSideOfTeam(game, teamId));
+        }
+        gameRepository.flush();
+        entityManager.refresh(game);
+        log.info("Game {} added to season {}", game.getId(), request.seasonId());
+
+        return switch (request.result()) {
+            case Score(int home, int away) ->
+                gameResults.report(
+                        game.getId(),
+                        Map.of(
+                                sideIdByTeamId.get(request.homeTeamId()),
+                                home,
+                                sideIdByTeamId.get(request.awayTeamId()),
+                                away),
+                        principal);
+            case Forfeit(Long winnerTeamId) -> {
+                if (winnerTeamId != null && !sideIdByTeamId.containsKey(winnerTeamId)) {
+                    throw new WrongStateException();
+                }
+                yield gameResults.forfeit(game.getId(), sideIdByTeamId.get(winnerTeamId), principal);
+            }
+        };
+    }
+
+    private Long saveSideOfTeam(Game game, Long leagueTeamId) {
+        GameSide side = new GameSide();
+        side.setGame(game);
+        side.setSideNumber(gameSideRepository.nextSideNumber(game.getId()));
+        side.setLeagueTeamId(leagueTeamId);
+        return gameSideRepository.save(side).getId();
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public Optional<Game> findLoggedGame(Long recorderId, UUID requestId, PlaygroundPrincipal principal) {
         Optional<Game> game = gameRepository.findByResultRecordedByIdAndRecordRequestId(recorderId, requestId);
@@ -228,9 +297,10 @@ class GameRecordingServiceImpl implements GameRecordingService {
         return game;
     }
 
-    private void requireUnderTheHourlyLimit(Long callerId) {
+    @Override
+    public void requireUnderTheHourlyLimit(Long recorderId) {
         long loggedInTheLastHour = gameRepository.countByResultRecordedByIdAndOriginAndResultRecordedAtAfter(
-                callerId, GameOrigin.LOGGED, clock.instant().minus(Duration.ofHours(1)));
+                recorderId, GameOrigin.LOGGED, clock.instant().minus(Duration.ofHours(1)));
         if (loggedInTheLastHour >= MAX_LOGGED_PER_HOUR) {
             throw new RateLimitedException("Too many games logged");
         }
@@ -353,21 +423,27 @@ class GameRecordingServiceImpl implements GameRecordingService {
     }
 
     private Game newLoggedGame(LogGameRequest request, ResolvedStart start, String timeZone, Long callerId) {
-        Game game = new Game();
-        game.setSportType(request.metadata().sportType());
-        game.setGameStatus(GameStatus.COMPLETE);
-        game.setOrigin(GameOrigin.LOGGED);
+        Game game = newPlayedGame(request.metadata(), start, timeZone, callerId, request.requestId());
         game.setStatEntryMode(StatEntryMode.SELF_REPORT);
-        game.setStartDate(start.startDate());
-        game.setStartDay(start.startDay());
-        game.setTimeZone(timeZone);
         game.setPlace(request.place());
         game.setDescription(request.description());
         game.setVisibility(request.visibility());
         game.setGroupId(request.groupId());
+        return game;
+    }
+
+    private Game newPlayedGame(
+            GameMetadataRequest format, ResolvedStart start, String timeZone, Long callerId, UUID requestId) {
+        Game game = new Game();
+        game.setSportType(format.sportType());
+        game.setGameStatus(GameStatus.COMPLETE);
+        game.setOrigin(GameOrigin.LOGGED);
+        game.setStartDate(start.startDate());
+        game.setStartDay(start.startDay());
+        game.setTimeZone(timeZone);
         game.setResultRecordedAt(clock.instant());
         game.setResultRecordedById(callerId);
-        game.setRecordRequestId(request.requestId());
+        game.setRecordRequestId(requestId);
         return game;
     }
 

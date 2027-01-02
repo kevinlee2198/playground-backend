@@ -11,12 +11,12 @@ final class GamesAtVenues {
         return new SqlFragment("g.venue_id = :venueId", Map.of("venueId", venueId));
     }
 
-    static String plannedSportsQuery(String shown) {
+    static String sportsQuery(String shown) {
         return """
                 SELECT DISTINCT g.venue_id AS "venueId", g.sport_type AS "sport"
                 FROM game g
                 WHERE g.venue_id IN (:venueIds) AND %s AND %s
                 ORDER BY "venueId", "sport"
-                """.formatted(GameQueryBuilder.PLANNED, shown);
+                """.formatted(GameQueryBuilder.PLANNED_OR_OF_A_LEAGUE, shown);
     }
 }

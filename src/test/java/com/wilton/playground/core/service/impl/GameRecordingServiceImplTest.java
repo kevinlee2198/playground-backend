@@ -172,6 +172,7 @@ class GameRecordingServiceImplTest {
                 recordedGameAthletes,
                 mock(GroupGames.class),
                 mock(),
+                mock(),
                 mock(EntityManager.class),
                 Clock.fixed(NOW, ZoneOffset.UTC));
 

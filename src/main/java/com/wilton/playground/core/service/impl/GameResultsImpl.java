@@ -11,6 +11,7 @@ import com.wilton.playground.core.domain.ComingGames;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameChange;
 import com.wilton.playground.core.domain.GameChangeAction;
+import com.wilton.playground.core.domain.GameOrigin;
 import com.wilton.playground.core.domain.GameResult;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.domain.StatedResult;
@@ -171,8 +172,9 @@ class GameResultsImpl implements GameResults {
         result.report(act.actorId(), sideId, now);
         Game over = gameResultWriter.over(game, result);
         gameChanges.record(act.changeOfTheScore(GameChangeAction.RESULT_SENT).toScore(act.sides(), totals));
-        eventPublisher.publishEvent(new GameResultReportedEvent(
-                game.getId(), game.getLeagueId(), act.actorId(), sideId, result.wasObjectedTo()));
+        boolean countsByItself = UnansweredScores.countsAt(game, result, false) != null;
+        eventPublisher.publishEvent(
+                new GameResultReportedEvent(game.getId(), game.getLeagueId(), act.actorId(), sideId, countsByItself));
         return done(over, "sent");
     }
 
@@ -220,6 +222,9 @@ class GameResultsImpl implements GameResults {
 
     private Game settle(Act act, GameChange change, Object event, String what) {
         Game settled = gameResultWriter.settle(act.game(), act.result(), act.actorId());
+        if (settled.getOrigin() == GameOrigin.LOGGED) {
+            lineUps.fillEmptySides(act.locked());
+        }
         gameChanges.record(change);
         eventPublisher.publishEvent(event);
         return done(settled, what);

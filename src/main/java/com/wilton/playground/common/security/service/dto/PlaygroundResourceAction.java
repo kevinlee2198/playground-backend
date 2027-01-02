@@ -17,6 +17,7 @@ public enum PlaygroundResourceAction {
     END,
     ADD,
     ADD_GAME,
+    ADD_PLAYED_GAME,
     REMOVE,
     CONFIRM,
     ADD_USER,

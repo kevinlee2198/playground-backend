@@ -15,7 +15,8 @@ final class ResultsThatWait {
 
     private static final Duration REMINDED_FOR = Duration.ofDays(14);
 
-    private static final String LATELY = GameQueryBuilder.PLAYED_AT + " >= :resultsSince";
+    private static final String LATELY =
+            "(" + GameQueryBuilder.PLAYED_AT + " >= :resultsSince OR g.result_recorded_at >= :resultsSince)";
 
     private static final String GAMES_PLAYED_LATELY = "SELECT g.id FROM game g WHERE " + LATELY;
 
@@ -63,7 +64,7 @@ final class ResultsThatWait {
                 + " WHEN r.confirmed_at IS NOT NULL THEN NULL"
                 + " WHEN r.objected_at IS NOT NULL AND v.runs THEN 'DECIDE'"
                 + " WHEN r.reported_at IS NOT NULL THEN CASE WHEN " + VIEWER_MAY_CONFIRM
-                + " OR v.runs AND NOT " + A_CAPTAIN_MAY_CONFIRM + " THEN 'CONFIRM' END"
+                + " OR v.runs AND (g.origin = 'LOGGED' OR NOT " + A_CAPTAIN_MAY_CONFIRM + ") THEN 'CONFIRM' END"
                 + " WHEN " + VIEWER_MAY_SEND + " THEN CASE WHEN v.runs THEN 'ENTER' ELSE 'SEND' END"
                 + " WHEN v.runs AND NOT " + A_PLAYER_MAY_SEND + " THEN 'ENTER' END"
                 + " FROM (SELECT (" + runByThem.sql() + ") AS runs) v LEFT JOIN game_result r ON r.id = g.id"
