@@ -8,6 +8,7 @@ import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.exception.RateLimitedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.SizeException;
+import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
@@ -26,13 +27,19 @@ import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameParentMembers;
 import com.wilton.playground.core.service.GameRecordingService;
+import com.wilton.playground.core.service.GameResults;
 import com.wilton.playground.core.service.GameScoreService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.PlaceTimeZones;
+import com.wilton.playground.core.service.dto.GameStart;
 import com.wilton.playground.core.service.dto.LogGameAthleteRequest;
 import com.wilton.playground.core.service.dto.LogGameRequest;
 import com.wilton.playground.core.service.dto.LogGameSideRequest;
+import com.wilton.playground.core.service.dto.LogLeagueGameRequest;
+import com.wilton.playground.core.service.dto.LogLeagueGameRequest.Forfeit;
+import com.wilton.playground.core.service.dto.LogLeagueGameRequest.Score;
 import com.wilton.playground.core.service.dto.SideScoreEntry;
+import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import com.wilton.playground.core.service.impl.GameStartResolver.ResolvedStart;
 import com.wilton.playground.user.domain.Person;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
@@ -58,6 +65,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -77,12 +85,14 @@ class GameRecordingServiceImpl implements GameRecordingService {
     private final GameMetadataService gameMetadataService;
     private final GameScoreService gameScoreService;
     private final GameSideRepository gameSideRepository;
+    private final GameSides gameSides;
     private final GameAthleteAdder gameAthleteAdder;
     private final PersonService personService;
     private final FollowService followService;
     private final RecordedGameAthletes recordedGameAthletes;
     private final GroupGames groupGames;
     private final GameParentMembers gameParentMembers;
+    private final GameResults gameResults;
     private final EntityManager entityManager;
     private final Clock clock;
 
@@ -97,12 +107,14 @@ class GameRecordingServiceImpl implements GameRecordingService {
             GameMetadataService gameMetadataService,
             GameScoreService gameScoreService,
             GameSideRepository gameSideRepository,
+            GameSides gameSides,
             GameAthleteAdder gameAthleteAdder,
             PersonService personService,
             FollowService followService,
             RecordedGameAthletes recordedGameAthletes,
             GroupGames groupGames,
             GameParentMembers gameParentMembers,
+            GameResults gameResults,
             EntityManager entityManager) {
         this(
                 permissionService,
@@ -114,12 +126,14 @@ class GameRecordingServiceImpl implements GameRecordingService {
                 gameMetadataService,
                 gameScoreService,
                 gameSideRepository,
+                gameSides,
                 gameAthleteAdder,
                 personService,
                 followService,
                 recordedGameAthletes,
                 groupGames,
                 gameParentMembers,
+                gameResults,
                 entityManager,
                 Clock.systemUTC());
     }
@@ -134,12 +148,14 @@ class GameRecordingServiceImpl implements GameRecordingService {
             GameMetadataService gameMetadataService,
             GameScoreService gameScoreService,
             GameSideRepository gameSideRepository,
+            GameSides gameSides,
             GameAthleteAdder gameAthleteAdder,
             PersonService personService,
             FollowService followService,
             RecordedGameAthletes recordedGameAthletes,
             GroupGames groupGames,
             GameParentMembers gameParentMembers,
+            GameResults gameResults,
             EntityManager entityManager,
             Clock clock) {
         this.permissionService = permissionService;
@@ -151,12 +167,14 @@ class GameRecordingServiceImpl implements GameRecordingService {
         this.gameMetadataService = gameMetadataService;
         this.gameScoreService = gameScoreService;
         this.gameSideRepository = gameSideRepository;
+        this.gameSides = gameSides;
         this.gameAthleteAdder = gameAthleteAdder;
         this.personService = personService;
         this.followService = followService;
         this.recordedGameAthletes = recordedGameAthletes;
         this.groupGames = groupGames;
         this.gameParentMembers = gameParentMembers;
+        this.gameResults = gameResults;
         this.entityManager = entityManager;
         this.clock = clock;
     }
@@ -218,6 +236,54 @@ class GameRecordingServiceImpl implements GameRecordingService {
     }
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Game logLeagueGame(
+            LogLeagueGameRequest request,
+            GameMetadataRequest format,
+            String leagueTimeZone,
+            PlaygroundPrincipal principal) {
+        String timeZone = placeTimeZones.zoneOf(request.place(), leagueTimeZone);
+        ResolvedStart start = GameStartResolver.resolve(
+                new GameStart(request.date(), request.localStart(), timeZone), timeZone, clock);
+        Game newGame = newPlayedGame(format, start, timeZone, principal.id(), request.requestId());
+        newGame.setPlace(request.place());
+        newGame.setSeasonId(request.seasonId());
+        newGame.setKind(request.kind());
+        newGame.setStatEntryMode(null);
+
+        Game game = gameRepository.saveAndFlush(newGame);
+        saveOwner(game, principal.id());
+        gameMetadataService.createGameMetadata(game, format);
+        Long homeSideId = saveSideOfTeam(game, request.homeTeamId());
+        Long awaySideId = saveSideOfTeam(game, request.awayTeamId());
+        gameRepository.flush();
+        entityManager.refresh(game);
+        log.info("Game {} added to season {}", game.getId(), request.seasonId());
+
+        return switch (request.result()) {
+            case Score(int home, int away) ->
+                gameResults.report(game.getId(), Map.of(homeSideId, home, awaySideId, away), principal);
+            case Forfeit(Long winnerTeamId) -> {
+                Long winnerSideId = null;
+                if (request.homeTeamId().equals(winnerTeamId)) {
+                    winnerSideId = homeSideId;
+                } else if (request.awayTeamId().equals(winnerTeamId)) {
+                    winnerSideId = awaySideId;
+                } else if (winnerTeamId != null) {
+                    throw new WrongStateException();
+                }
+                yield gameResults.forfeit(game.getId(), winnerSideId, principal);
+            }
+        };
+    }
+
+    private Long saveSideOfTeam(Game game, Long leagueTeamId) {
+        GameSide side = gameSides.newSide(game);
+        side.setLeagueTeamId(leagueTeamId);
+        return gameSideRepository.save(side).getId();
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public Optional<Game> findLoggedGame(Long recorderId, UUID requestId, PlaygroundPrincipal principal) {
         Optional<Game> game = gameRepository.findByResultRecordedByIdAndRecordRequestId(recorderId, requestId);
@@ -228,9 +294,10 @@ class GameRecordingServiceImpl implements GameRecordingService {
         return game;
     }
 
-    private void requireUnderTheHourlyLimit(Long callerId) {
+    @Override
+    public void requireUnderTheHourlyLimit(Long recorderId) {
         long loggedInTheLastHour = gameRepository.countByResultRecordedByIdAndOriginAndResultRecordedAtAfter(
-                callerId, GameOrigin.LOGGED, clock.instant().minus(Duration.ofHours(1)));
+                recorderId, GameOrigin.LOGGED, clock.instant().minus(Duration.ofHours(1)));
         if (loggedInTheLastHour >= MAX_LOGGED_PER_HOUR) {
             throw new RateLimitedException("Too many games logged");
         }
@@ -353,21 +420,27 @@ class GameRecordingServiceImpl implements GameRecordingService {
     }
 
     private Game newLoggedGame(LogGameRequest request, ResolvedStart start, String timeZone, Long callerId) {
-        Game game = new Game();
-        game.setSportType(request.metadata().sportType());
-        game.setGameStatus(GameStatus.COMPLETE);
-        game.setOrigin(GameOrigin.LOGGED);
+        Game game = newPlayedGame(request.metadata(), start, timeZone, callerId, request.requestId());
         game.setStatEntryMode(StatEntryMode.SELF_REPORT);
-        game.setStartDate(start.startDate());
-        game.setStartDay(start.startDay());
-        game.setTimeZone(timeZone);
         game.setPlace(request.place());
         game.setDescription(request.description());
         game.setVisibility(request.visibility());
         game.setGroupId(request.groupId());
+        return game;
+    }
+
+    private Game newPlayedGame(
+            GameMetadataRequest format, ResolvedStart start, String timeZone, Long callerId, UUID requestId) {
+        Game game = new Game();
+        game.setSportType(format.sportType());
+        game.setGameStatus(GameStatus.COMPLETE);
+        game.setOrigin(GameOrigin.LOGGED);
+        game.setStartDate(start.startDate());
+        game.setStartDay(start.startDay());
+        game.setTimeZone(timeZone);
         game.setResultRecordedAt(clock.instant());
         game.setResultRecordedById(callerId);
-        game.setRecordRequestId(request.requestId());
+        game.setRecordRequestId(requestId);
         return game;
     }
 
@@ -387,9 +460,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
 
     private Long saveSide(
             Game game, LogGameSideRequest request, Map<Long, Person> guests, Map<Long, Person> members, Long callerId) {
-        GameSide side = new GameSide();
-        side.setGame(game);
-        side.setSideNumber(gameSideRepository.nextSideNumber(game.getId()));
+        GameSide side = gameSides.newSide(game);
         side.setName(request.name());
         gameSideRepository.save(side);
 

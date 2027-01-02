@@ -91,6 +91,8 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * chat_room_member → game_revision (last, at commit, ascending id, {@link #raiseRevisions}).
      * A score save and a move of an athlete lock the game's sides (ascending id) before loading them.
      * {@code logGame} locks the guests before it inserts its game, which nobody else can lock before it commits.
+     * {@code addPlayedLeagueGame} holds the league and the season in share mode when it inserts its game, and then goes
+     * on as a report of its result.
      * A delete of a side locks its {@code game_side} row; its {@code game_athlete} rows go after it.
      * {@code GameCommands.deleteGames}, for {@code deleteGame}, {@code deleteSeason} and {@code endGameSeries}, locks these rows of all its
      * games before it deletes the games: game_side → game_media, each in ascending id order. The rows
@@ -241,7 +243,8 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
     Optional<Game> findByResultRecordedByIdAndRecordRequestId(Long resultRecordedById, UUID recordRequestId);
 
     @Query("select count(*) from Game g where g.resultRecordedById = :resultRecordedById and g.origin = :origin"
-            + " and g.resultRecordedAt > :after")
+            + " and g.resultRecordedAt > :after and not exists (select 1 from GameResult r where r.id = g.id"
+            + " and g.seasonId is not null and r.confirmedById = g.resultRecordedById)")
     long countByResultRecordedByIdAndOriginAndResultRecordedAtAfter(
             @Param("resultRecordedById") Long resultRecordedById,
             @Param("origin") GameOrigin origin,

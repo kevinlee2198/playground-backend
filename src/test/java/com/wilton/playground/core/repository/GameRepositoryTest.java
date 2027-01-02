@@ -330,6 +330,29 @@ class GameRepositoryTest extends AbstractDataJpaTest {
         }
 
         @Test
+        void countByResultRecordedByIdAndOriginAndResultRecordedAtAfter_excludesALeagueGameTheRecorderSettled() {
+            insertRecordedGame(USER_ID, "LOGGED", UUID.randomUUID(), NOW);
+            insertSettledGame(USER_ID);
+            new CommunityRows(jdbc)
+                    .putInLeague(insertRecordedGame(USER_ID, "LOGGED", UUID.randomUUID(), NOW), leagueId);
+            new CommunityRows(jdbc).putInLeague(insertSettledGame(OTHER_USER_ID), leagueId);
+            new CommunityRows(jdbc).putInLeague(insertSettledGame(USER_ID), leagueId);
+
+            assertThat(gameRepository.countByResultRecordedByIdAndOriginAndResultRecordedAtAfter(
+                            USER_ID, GameOrigin.LOGGED, NOW.minus(Duration.ofHours(1))))
+                    .isEqualTo(4);
+        }
+
+        private Long insertSettledGame(Long confirmedById) {
+            Long gameId = insertRecordedGame(USER_ID, "LOGGED", UUID.randomUUID(), NOW);
+            jdbc.update(
+                    "INSERT INTO game_result (id, confirmed_by_id, confirmed_at) VALUES (?, ?, now())",
+                    gameId,
+                    confirmedById);
+            return gameId;
+        }
+
+        @Test
         void theLink_isSavedWithTheAudience_andGoesWithIt() {
             Long gameId = insertRecordedGame(USER_ID, "LOGGED", REQUEST_ID, NOW);
             Game game = gameRepository.findById(gameId).orElseThrow();

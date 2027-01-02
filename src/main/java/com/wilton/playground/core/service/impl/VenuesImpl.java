@@ -51,7 +51,7 @@ class VenuesImpl implements Venues {
             Set<Long> venueIds, PlaygroundPrincipal viewer, BlockedUserContext blockedUserContext) {
         SqlFragment shown = gameAccessSql.readableOutsideBlocksBy(viewer, blockedUserContext);
         Query query = entityManager
-                .createNativeQuery(GamesAtVenues.plannedSportsQuery(shown.sql()), SportAtVenue.class)
+                .createNativeQuery(GamesAtVenues.sportsQuery(shown.sql()), SportAtVenue.class)
                 .setParameter("venueIds", venueIds);
         shown.parameters().forEach(query::setParameter);
         List<SportAtVenue> found = query.getResultList();

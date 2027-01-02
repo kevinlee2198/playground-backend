@@ -11,7 +11,7 @@ extend type Game {
   winnerSide: GameSide
   """
   What the score of this game waits for from the viewer, however long ago it was played. Null when it waits for nothing
-  from them, and for a visitor. GameFilterInput.resultWaitsForMe lists the games of the last 14 days that have one.
+  from them, and for a visitor. GameFilterInput.resultWaitsForMe lists those of the last 14 days.
   It is narrower than Game.can: an admin may also enter a score while the players still can, and confirm one while the
   other captain still can, and so may a scorekeeper; whoever plays in a Group's game may enter its score. It does not
   wait for them.
@@ -33,7 +33,8 @@ enum ScoreStep {
   SEND
   """
   Look at the score that waits, and confirm it with confirmGameResult, or object to it where the viewer may. For the
-  captain of the team that did not send it, and for the League's admins when no captain may confirm it.
+  captain of the team that did not send it, and for the League's admins when no captain may confirm it or the game was
+  added with addPlayedLeagueGame.
   """
   CONFIRM
   """
@@ -63,7 +64,10 @@ type GameResult {
 """The score that waits is the score on the game's sides."""
 type WaitingScore {
   sentBy: GameSide!
-  """When the score counts although nobody confirmed it. Null when it counts only once somebody confirms it."""
+  """
+  When the score counts although nobody confirmed it. Null when it counts only once somebody confirms it: after an
+  objection, and in a game added with addPlayedLeagueGame.
+  """
   countsAt: DateTime
   """
   One team said that the other's score was wrong, or sent a different one. Stays true for every later score of the game.

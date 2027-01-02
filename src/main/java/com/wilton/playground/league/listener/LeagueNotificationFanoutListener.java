@@ -270,7 +270,7 @@ class LeagueNotificationFanoutListener {
     public void on(GameResultReportedEvent event) {
         Set<Long> recipientIds =
                 new HashSet<>(recipients.captainsWhoMayConfirm(event.gameId(), event.reportedSideId()));
-        if (recipientIds.isEmpty() || event.afterAnObjection()) {
+        if (recipientIds.isEmpty() || !event.countsByItself()) {
             recipientIds.addAll(recipients.whoeverRuns(event.leagueId()));
         }
         publish(

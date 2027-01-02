@@ -453,7 +453,7 @@ class GameQueryBuilderTest {
                     .orElseThrow()
                     .sql();
 
-            assertThat(sql).endsWith("\nAND g.origin = 'PLANNED'");
+            assertThat(sql).endsWith("\nAND (g.origin = 'PLANNED' OR g.season_id IS NOT NULL)");
         }
 
         @Test

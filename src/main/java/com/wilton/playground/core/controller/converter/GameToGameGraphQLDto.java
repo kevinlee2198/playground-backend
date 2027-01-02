@@ -33,8 +33,9 @@ public class GameToGameGraphQLDto implements Converter<Game, GameGraphQLDto> {
         destination.setStartDay(source.getStartDay());
         destination.setRevision(source.getRevision());
         if (source.isRecorded()) {
-            destination.setRecording(new GameRecordingGraphQLDto(
-                    source.getId(), source.getResultRecordedById(), source.getResultRecordedAt()));
+            Long shownRecorderId = destination.isLoggedInASeason() ? null : source.getResultRecordedById();
+            destination.setRecording(
+                    new GameRecordingGraphQLDto(source.getId(), shownRecorderId, source.getResultRecordedAt()));
         }
 
         return destination;

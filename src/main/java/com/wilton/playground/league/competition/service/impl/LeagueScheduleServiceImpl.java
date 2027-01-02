@@ -3,6 +3,7 @@ package com.wilton.playground.league.competition.service.impl;
 import com.wilton.playground.common.exception.InputNotAcceptedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.WrongStateException;
+import com.wilton.playground.common.repository.UniqueIndexes;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameStatus;
@@ -10,12 +11,14 @@ import com.wilton.playground.common.util.Counts;
 import com.wilton.playground.common.util.TimeZones;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.GameCommands;
+import com.wilton.playground.core.service.GameRecordingService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.dto.GamesMoved;
 import com.wilton.playground.core.service.dto.GamesToSchedule;
 import com.wilton.playground.core.service.dto.GamesToSchedule.GameToSchedule;
 import com.wilton.playground.core.service.dto.GamesToSchedule.LineUp;
+import com.wilton.playground.core.service.dto.LogLeagueGameRequest;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.LeagueTeamPlayer;
@@ -47,6 +50,7 @@ import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -59,6 +63,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
     private static final int MAX_GAMES_TO_MOVE = 50;
 
     private final ScheduledGameCreator scheduledGameCreator;
+    private final PlayedGameAdder playedGameAdder;
     private final SeasonSchedules seasonSchedules;
     private final LeagueRepository leagueRepository;
     private final SeasonRepository seasonRepository;
@@ -75,6 +80,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
     @Autowired
     LeagueScheduleServiceImpl(
             ScheduledGameCreator scheduledGameCreator,
+            PlayedGameAdder playedGameAdder,
             SeasonSchedules seasonSchedules,
             LeagueRepository leagueRepository,
             SeasonRepository seasonRepository,
@@ -88,6 +94,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
             OwnerArchiveGate ownerArchiveGate,
             SeasonGamesNews seasonGamesNews) {
         this.scheduledGameCreator = scheduledGameCreator;
+        this.playedGameAdder = playedGameAdder;
         this.seasonSchedules = seasonSchedules;
         this.leagueRepository = leagueRepository;
         this.seasonRepository = seasonRepository;
@@ -105,6 +112,18 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
     @Override
     public Game createScheduledGame(CreateScheduledGameRequest request, PlaygroundPrincipal principal) {
         return scheduledGameCreator.create(request, principal);
+    }
+
+    @Override
+    public Game addPlayedGame(LogLeagueGameRequest request, PlaygroundPrincipal principal) {
+        try {
+            return playedGameAdder.add(request, principal);
+        } catch (DataIntegrityViolationException e) {
+            if (!UniqueIndexes.isViolated(GameRecordingService.REQUEST_INDEX, e)) {
+                throw e;
+            }
+            return playedGameAdder.add(request, principal);
+        }
     }
 
     @Override

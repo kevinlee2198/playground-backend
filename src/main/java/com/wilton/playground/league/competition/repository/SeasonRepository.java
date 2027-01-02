@@ -40,6 +40,9 @@ public interface SeasonRepository extends JpaRepository<Season, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Season> findWithLockById(Long id);
 
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    Optional<Season> findWithShareLockById(Long id);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     List<Season> findWithLockByLeagueIdAndStatusOrderByIdAsc(Long leagueId, SeasonStatus status);
 

@@ -250,6 +250,10 @@ public class GameGraphQLDto {
         return origin == GameOrigin.PLANNED && visibility == GameVisibility.LINK;
     }
 
+    public boolean isLoggedInASeason() {
+        return origin == GameOrigin.LOGGED && seasonId != null;
+    }
+
     public long getRevision() {
         return revision;
     }

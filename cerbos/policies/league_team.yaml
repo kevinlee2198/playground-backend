@@ -43,6 +43,7 @@ resourcePolicy:
     - actions:
         - add
         - invite
+        - add_played_game
       effect: EFFECT_ALLOW
       derivedRoles:
         - community_admin

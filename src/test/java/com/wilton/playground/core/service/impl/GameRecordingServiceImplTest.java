@@ -166,11 +166,13 @@ class GameRecordingServiceImplTest {
                 gameMetadataService,
                 gameScoreService,
                 gameSideRepository,
+                new GameSides(gameSideRepository, mock(), gameMetadataService),
                 gameAthleteAdder,
                 personService,
                 followService,
                 recordedGameAthletes,
                 mock(GroupGames.class),
+                mock(),
                 mock(),
                 mock(EntityManager.class),
                 Clock.fixed(NOW, ZoneOffset.UTC));

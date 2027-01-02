@@ -4,6 +4,9 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.MapPlaces;
+import com.wilton.playground.core.service.dto.LogLeagueGameRequest;
+import com.wilton.playground.league.competition.controller.dto.AddPlayedLeagueGameInputGraphQLDto;
+import com.wilton.playground.league.competition.controller.dto.AddPlayedLeagueGameResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.CancelGamesInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.CancelGamesResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.CreateScheduledGameInputGraphQLDto;
@@ -56,6 +59,17 @@ class LeagueScheduleController {
         Game game = scheduleService.createScheduledGame(
                 request.withPlace(mapPlaces.placeOf(input.mapPlaceId(), request.place(), principal.id())), principal);
         return new CreateScheduledGameResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public Object addPlayedLeagueGame(
+            @Argument @Valid AddPlayedLeagueGameInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        LogLeagueGameRequest request = input.toRequest();
+        Game game = scheduleService.addPlayedGame(
+                request.withPlace(mapPlaces.placeOf(input.mapPlaceId(), request.place(), principal.id())), principal);
+        return new AddPlayedLeagueGameResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
     }
 
     @PreAuthorize("isAuthenticated()")

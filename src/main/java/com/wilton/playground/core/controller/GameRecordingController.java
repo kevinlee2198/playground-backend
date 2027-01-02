@@ -36,8 +36,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 class GameRecordingController {
 
-    private static final String RECORD_REQUEST_INDEX = "game_record_request_uidx";
-
     private final GameRecordingService gameRecordingService;
     private final MapPlaces mapPlaces;
     private final ConversionService conversionService;
@@ -68,7 +66,7 @@ class GameRecordingController {
         try {
             return response(gameRecordingService.logGame(request, principal));
         } catch (DataIntegrityViolationException e) {
-            if (!UniqueIndexes.isViolated(RECORD_REQUEST_INDEX, e)) {
+            if (!UniqueIndexes.isViolated(GameRecordingService.REQUEST_INDEX, e)) {
                 throw e;
             }
             return gameRecordingService

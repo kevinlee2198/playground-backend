@@ -39,7 +39,7 @@ class GameMemberController {
     @SchemaMapping(typeName = "Game", field = "members")
     public Window<GameMemberGraphQLDto> members(
             GameGraphQLDto game, ScrollSubrange subrange, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        if (principal == null && game.isPlannedForTheLink()) {
+        if (principal == null && game.isPlannedForTheLink() || game.isLoggedInASeason()) {
             return KeysetWindows.empty();
         }
         ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);

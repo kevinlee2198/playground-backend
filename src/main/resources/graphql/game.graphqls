@@ -112,13 +112,19 @@ enum GameKind {
 enum GameOrigin {
   """Created with createGame: planned, then possibly started and ended."""
   PLANNED
-  """Created with logGame after it was played. Never listed in Discover: its visibility is LINK or PRIVATE."""
+  """
+  Saved after it was played: with logGame, and then never listed in Discover, as its visibility is LINK or PRIVATE; or
+  into a Season with addPlayedLeagueGame, and then seen and listed like the League's planned games.
+  """
   LOGGED
 }
 
 """That a game's result was entered after it was played, and by whom."""
 type GameRecording {
-  """Null if that account was deleted, or if you and that account are in a block (either of you blocked the other)."""
+  """
+  Null if that account was deleted, or if you and that account are in a block (either of you blocked the other). Always
+  null in a League's game: Game.changes tells the League's members who added it.
+  """
   recordedBy: User
   recordedAt: DateTime!
 }
@@ -475,7 +481,7 @@ type Game implements Node {
   """
   description: String
   """
-  The planned start; when the game was played if it was saved afterwards (logGame). Starting the game does not change it.
+  The planned start; when the game was played if it was saved afterwards (LOGGED). Starting the game does not change it.
   The exact moment, for ordering and for the reader's own time. Show localStart.
   """
   startDate: DateTime!
@@ -489,11 +495,11 @@ type Game implements Node {
   timeZone: String!
   """The planned end. Null when none was planned. Ending the game does not change it."""
   endDate: DateTime
-  """When the game was really started. Null when nobody started it, and on a game saved after it was played (logGame)."""
+  """When the game was really started. Null when nobody started it, and on a game saved after it was played (LOGGED)."""
   startedAt: DateTime
   """
   When the game was really ended: by a person, or by the confirmed result or the forfeit that closed it while it was
-  live. Null when it is not over or was never started, and on a game saved after it was played (logGame).
+  live. Null when it is not over or was never started, and on a game saved after it was played (LOGGED).
   """
   endedAt: DateTime
   sportType: SportType!
@@ -539,7 +545,7 @@ type Game implements Node {
   which then holds the start of this day at the place where it was saved, for ordering only.
   """
   startDay: Date
-  """Null unless the result was entered after the game was played (logGame)."""
+  """Null unless the game was saved after it was played (LOGGED), or its result was."""
   recording: GameRecording
   """
   Accounts that removed themselves from this recorded game, who cannot be added back. Empty unless the viewer is the
@@ -555,8 +561,8 @@ type Game implements Node {
   shareToken: String
   participationType: ParticipationType!
   """
-  The sides, by their number: the home team before the away team in a scheduled league game, the order of
-  LogGameInput.sides in a logged game, and otherwise the order in which they were added.
+  The sides, by their number: the home team before the away team in a league game, the order of LogGameInput.sides in a
+  game saved with logGame, and otherwise the order in which they were added.
   """
   sides: [GameSide!]!
   """How many people can be in. Null means no limit. Always null in a League's game."""
@@ -581,7 +587,7 @@ type Game implements Node {
   viewerFollowingUsers: ViewerFollowingUsers!
   """
   Management members of this game (its owner, if it has one, and its editors). For the editor management screen.
-  Empty for a visitor to a planned game with the visibility LINK.
+  Empty for a visitor to a planned game with the visibility LINK, and in a game added with addPlayedLeagueGame.
   """
   members(
     first: Int
@@ -827,9 +833,9 @@ input GameFilterInput {
   """
   expectsMe: Boolean
   """
-  When true, only games that started in the last 14 days and have a Game.viewerScoreStep: the next step for the score is
-  the current viewer's. Sort by START_DATE, DESC, for the newest first. Not a cancelled game, and not one of an archived
-  League or Group. A visitor gets no games.
+  When true, only games that started, or were added after they were played, in the last 14 days and have a
+  Game.viewerScoreStep: the next step for the score is the current viewer's. Sort by START_DATE, DESC, for the newest
+  first. Not a cancelled game, and not one of an archived League or Group. A visitor gets no games.
   """
   resultWaitsForMe: Boolean
   """
@@ -1188,8 +1194,8 @@ input UpdateGameInput {
   metadata: GameMetadataInput
   """
   Omit to leave unchanged. Null is refused. Sending it, also unchanged, needs can(action: SET_VISIBILITY).
-  A LOGGED game accepts LINK or PRIVATE, a League's game PUBLIC or PRIVATE, a Group's game PUBLIC, LINK or PRIVATE, and
-  any other game each of them; anything else returns an InputError.
+  A League's game accepts PUBLIC or PRIVATE, any other LOGGED game LINK or PRIVATE, any other game of a Group PUBLIC, LINK
+  or PRIVATE, and the rest each of them; anything else returns an InputError.
   Leaving LINK ends the game's link (Game.shareToken) for good, and choosing LINK makes a new one. LINK for a game that
   has it already changes nothing.
   """

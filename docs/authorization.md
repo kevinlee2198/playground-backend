@@ -192,7 +192,7 @@ When each operation is possible is in the table of actions below.
 | `Game.can(action)`         | `Boolean!`             | Whether the current viewer may do this now. `false` for anonymous users, except `ANSWER`: they get what somebody who signs in and has no place would get. The mutation checks again. |
 | `GameSide.can(action)`     | `Boolean!`             | The same for one side. Ask it on the page of one game, not in a list.                                                                                    |
 | `GameAthlete.can(action)`  | `Boolean!`             | The same for one person's place in the game. Asking it for a whole line-up is answered together. |
-| `Game.members(...)`        | `GameMemberConnection` | Paginated list of management members (owner + editors). Use for the editor management screen. Each `GameMember` has `user: User!` and `role: GameRole!`. |
+| `Game.members(...)`        | `GameMemberConnection` | Paginated list of management members (owner + editors). Use for the editor management screen. Each `GameMember` has `user: User!` and `role: GameRole!`. Empty in a game added with `addPlayedLeagueGame`, where `GameRecording.recordedBy` is null too: who sent its score is not for everybody ([League Game Results](#league-game-results)). |
 
 **The actions** (`GameAction`, `GameSideAction` for a side, and `GameAthleteAction` for an athlete). Show a button when its action is `true`. "Owner", "editor" and "admin" are the people of [Who runs a game](#who-runs-a-game).
 
@@ -503,6 +503,8 @@ Only an admin of the league or of its organization plans its games. The rules ar
 | Cancel several games of the season | None was started or is over. Cancelled ones stay as they are | `cancelGames` |
 | Move the games of one evening to another day | None was started, is over, or has a score or a number. Cancelled ones are on again | `moveGames` |
 
+**A game that was played without being planned** is added with its result by `addPlayedLeagueGame`. An admin may add one to any season, also when they play in it, and its result counts at once. A captain of one of the two teams may while the season is `ACTIVE`, by the policy action `add_played_game` of `cerbos/policies/league_team.yaml`; the score then waits as under [League Game Results](#league-game-results), but never counts by itself. Nobody else may, a scorekeeper included, and only an admin adds a forfeit. A captain who saved 20 games in the last hour, with `logGame` or here, has to wait; what an admin settles by adding it is not counted. When the result counts, whoever is on the two teams then is put into the game, on each side that is still empty.
+
 ### League Teams
 
 "Admin" is an admin of the league or of its organization. The rules are in `cerbos/policies/league_team.yaml`, `league_team_player.yaml` and `membership.yaml`.
@@ -554,8 +556,8 @@ A scorekeeper "has nothing to do with the game" when they are on the roster of n
 - An admin settles every result, also when they play for one of the teams: what they send counts at once, and they confirm what anybody sent, themselves included.
 - Nobody else confirms what they sent or what their own team sent. A captain who also plays for the other team may therefore not confirm that team's score.
 - Another score from the other team is an objection too: it takes the place of the one that waited, and waits itself. The same score from the captain of the other team confirms it.
-- After an objection the admins are told about the next score as well.
-- **A score nobody answers** is confirmed by the app, and both teams are told, as after any confirmation, but nobody is named. Seven days count from when the waiting score was sent, so another score of the same team starts them again. `WaitingScore.countsAt` says when; the app looks once an hour. In an archived league no score counts by itself. Nor does any in a game whose result was objected to once, not even after the score was taken back or the result reopened: otherwise an objection could be cleared away and waited out.
+- After an objection, and in a game added after it was played, the admins are told about a score that waits as well.
+- **A score nobody answers** is confirmed by the app, and both teams are told, as after any confirmation, but nobody is named. Seven days count from when the waiting score was sent, so another score of the same team starts them again. `WaitingScore.countsAt` says when; the app looks once an hour. In an archived league no score counts by itself. Nor does any in a game that was added with `addPlayedLeagueGame`, as the other team may not know of it, or in one whose result was objected to once, not even after the score was taken back or the result reopened: otherwise an objection could be cleared away and waited out.
 - Once a result is confirmed, only an admin changes it: they send the right score, or reopen the result.
 - **Already so is a success.** Sending or confirming the score that counts already, reopening a game without a result or a score, and the same forfeit again change nothing and tell nobody, for whoever may do it. So does taking back when nothing waits any more, for whoever may send a score. Taking back and reopening are refused while the game is being played, when it is cancelled, and when it ended with a score that nobody sent. `Game.can` says `false` for all of these. Another score or another forfeit than the one that counts is refused.
 - A forfeit is told to everybody in the line-up and to both captains. When it is reopened while the game is still ahead, the same people are told; any other reopening is told to the captains only.
@@ -1159,7 +1161,7 @@ An invitation is a place in the game without an answer, which keeps who asked (`
 | `notAnsweredByMe: true` | Games still ahead that wait for the viewer's answer: they were invited, or are in the game's group  |
 | `myGames: true`         | Games the viewer runs or has a place in, without those where they said `OUT`, and the games of their groups they have not answered, for as long as `expectsMe` has them |
 | `expectsMe: true`       | The viewer's next games: they play, wait for a place, or are asked; never one they only run. A game leaves a day after its start, a cancelled one at the end of its day |
-| `resultWaitsForMe: true` | Games of the last 14 days whose next step is the viewer's: to send a league game's score, to confirm it as the other captain, to settle it as the league's admin after an objection or where no captain may confirm it, to send it as the league's admin where nobody on either roster has an account, or to end a game they run. It is narrower than what `can` allows: a scorekeeper, and an admin while a player can still send or a captain can still confirm, get no line. `Game.viewerScoreStep` says which step it is, by the same rule and also for an older game |
+| `resultWaitsForMe: true` | Games of the last 14 days, also those added in that time after they were played, whose next step is the viewer's: to send a league game's score, to confirm it as the other captain, to settle it as the league's admin after an objection, where no captain may confirm it or in a game that a captain added with `addPlayedLeagueGame`, to send it as the league's admin where nobody on either roster has an account, or to end a game they run. It is narrower than what `can` allows: a scorekeeper, and an admin while a player can still send or a captain can still confirm, get no line. `Game.viewerScoreStep` says which step it is, by the same rule and also for an older game |
 
 ---
 
