@@ -57,6 +57,7 @@ class GameActionsImpl implements GameActions {
     private final GamePermissionPrincipals gamePermissionPrincipals;
     private final PermissionService permissionService;
     private final SelfJoinAcrossABlock selfJoinAcrossABlock;
+    private final GameChanges gameChanges;
 
     @Autowired
     GameActionsImpl(
@@ -69,7 +70,8 @@ class GameActionsImpl implements GameActions {
             GameWriteGate gameWriteGate,
             GamePermissionPrincipals gamePermissionPrincipals,
             PermissionService permissionService,
-            SelfJoinAcrossABlock selfJoinAcrossABlock) {
+            SelfJoinAcrossABlock selfJoinAcrossABlock,
+            GameChanges gameChanges) {
         this.gameRepository = gameRepository;
         this.gameSideRepository = gameSideRepository;
         this.gameAthleteRepository = gameAthleteRepository;
@@ -80,6 +82,7 @@ class GameActionsImpl implements GameActions {
         this.gamePermissionPrincipals = gamePermissionPrincipals;
         this.permissionService = permissionService;
         this.selfJoinAcrossABlock = selfJoinAcrossABlock;
+        this.gameChanges = gameChanges;
     }
 
     @Override
@@ -328,6 +331,9 @@ class GameActionsImpl implements GameActions {
     }
 
     private Map<Long, PolicyFacts> policyFactsOf(List<Game> games, Function<Game, String> callersToken) {
+        Set<Long> addedGameIds =
+                games.stream().filter(Game::isLoggedInASeason).map(Game::getId).collect(Collectors.toSet());
+        Set<Long> countedGameIds = gameChanges.gameIdsThatEverCounted(addedGameIds);
         Map<Long, PolicyFacts> facts = new HashMap<>();
         for (Game game : games) {
             Long gameId = game.getId();
@@ -336,7 +342,8 @@ class GameActionsImpl implements GameActions {
                     new PolicyFacts(
                             GameAuthScope.of(game, callersToken.apply(game)),
                             gameOwnershipResolver.resolve(gameId),
-                            game.getStatEntryMode()));
+                            game.getStatEntryMode(),
+                            addedGameIds.contains(gameId) && !countedGameIds.contains(gameId)));
         }
         return facts;
     }

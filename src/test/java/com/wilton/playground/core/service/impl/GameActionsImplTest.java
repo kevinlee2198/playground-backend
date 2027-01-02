@@ -31,6 +31,7 @@ import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.AudienceOfGame;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameOrigin;
 import com.wilton.playground.core.domain.GameResult;
 import com.wilton.playground.core.domain.LeagueOfGame;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
@@ -39,6 +40,7 @@ import com.wilton.playground.core.domain.sport.TennisFormat;
 import com.wilton.playground.core.domain.sport.TennisGameMetadata;
 import com.wilton.playground.core.repository.AthletePlaceRow;
 import com.wilton.playground.core.repository.GameAthleteRepository;
+import com.wilton.playground.core.repository.GameChangeRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameResultRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
@@ -120,6 +122,9 @@ class GameActionsImplTest {
     @Mock
     private SelfJoinAcrossABlock selfJoinAcrossABlock;
 
+    @Mock
+    private GameChangeRepository gameChangeRepository;
+
     private final Map<Long, Game> gamesById = new HashMap<>();
     private final Map<Long, List<SideIdRow>> sides = new HashMap<>();
     private final Map<Long, List<AthletePlaceRow>> athletes = new HashMap<>();
@@ -142,7 +147,8 @@ class GameActionsImplTest {
                 gameWriteGate,
                 gamePermissionPrincipals,
                 permissionService,
-                selfJoinAcrossABlock);
+                selfJoinAcrossABlock,
+                new GameChanges(gameChangeRepository));
         when(gameRepository.findAllById(any())).thenAnswer(invocation -> {
             Iterable<Long> ids = invocation.getArgument(0);
             return StreamSupport.stream(ids.spliterator(), false)
@@ -197,6 +203,25 @@ class GameActionsImplTest {
         verify(permissionService, times(1)).hasPermission(any(PermissionPrincipal.class), anyList());
         verify(gameSideRepository, times(1)).findIdRowsByGameIdIn(any());
         verify(gameAthleteRepository, times(1)).findPlaceRowsByGameIdIn(any());
+    }
+
+    @Test
+    void whetherAGameEverCounted_isReadOnceForAllAddedLeagueGames_andForNoOther() {
+        game(GAME_ID, GameStatus.COMPLETE);
+        game(OTHER_GAME_ID, GameStatus.COMPLETE);
+        Set<GameQuestion> questions = Set.of(
+                GameQuestion.ofGame(GAME_ID, GameAction.DELETE), GameQuestion.ofGame(OTHER_GAME_ID, GameAction.DELETE));
+        gamesById.get(GAME_ID).setOrigin(GameOrigin.LOGGED);
+        gamesById.get(OTHER_GAME_ID).setSeasonId(5L);
+
+        gameActions.can(questions, viewer.withEmptyAttributes());
+        verifyNoInteractions(gameChangeRepository);
+
+        gamesById.get(GAME_ID).setSeasonId(5L);
+        gamesById.get(OTHER_GAME_ID).setOrigin(GameOrigin.LOGGED);
+        gameActions.can(questions, viewer.withEmptyAttributes());
+        verify(gameChangeRepository, times(1))
+                .findGameIdsWithActionIn(eq(Set.of(GAME_ID, OTHER_GAME_ID)), anyCollection());
     }
 
     @Test

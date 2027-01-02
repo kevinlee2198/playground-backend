@@ -192,6 +192,15 @@ resourcePolicy:
               - expr: request.resource.attr.game_owner_id == request.principal.id
 
     - actions:
+        - delete
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_owner
+      condition:
+        match:
+          expr: request.resource.attr.added_and_never_counted == true
+
+    - actions:
         - manage_editors
       effect: EFFECT_ALLOW
       derivedRoles:

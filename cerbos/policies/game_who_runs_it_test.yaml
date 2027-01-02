@@ -129,6 +129,18 @@ resources:
       result_confirmed: false
       game_belongs_to: SEASON
       game_league_id: "20"
+      added_and_never_counted: false
+  addedLeagueGameThatNeverCounted:
+    kind: game
+    id: addedLeagueGameThatNeverCounted
+    attr:
+      <<: *leaguesGame
+      added_and_never_counted: true
+  addedLeagueGameThatCounted:
+    kind: game
+    id: addedLeagueGameThatCounted
+    attr:
+      <<: *leaguesGame
   pickupGame:
     kind: game
     id: pickupGame
@@ -224,6 +236,21 @@ tests:
         actions:
           update: EFFECT_ALLOW
           send_invitation: EFFECT_ALLOW
+
+  - name: a league's game is deleted by its admins, and by whoever added it while it never counted, who names no editors
+    input:
+      principalGroups: [everybody]
+      resources: [leaguesGame, addedLeagueGameThatNeverCounted, addedLeagueGameThatCounted]
+      actions: [delete, manage_editors]
+    expected:
+      - principal: leagueAdmin
+        resources: [leaguesGame, addedLeagueGameThatNeverCounted, addedLeagueGameThatCounted]
+        actions:
+          delete: EFFECT_ALLOW
+      - principals: [owner, ownerWhoLeft]
+        resources: [addedLeagueGameThatNeverCounted]
+        actions:
+          delete: EFFECT_ALLOW
 
   - name: only whoever runs a group's game puts somebody in, takes somebody off and removes a team
     input:

@@ -918,7 +918,8 @@ class GameRulesTest {
             return new PolicyFacts(
                     new GameAuthScope(GAME_ID, GameVisibility.PUBLIC, null, null, state.recorded(), false),
                     new GameOwnership(OWNER_ID, List.of()),
-                    StatEntryMode.SELF_REPORT);
+                    StatEntryMode.SELF_REPORT,
+                    false);
         }
 
         private static String attribute(PermissionActionsOnResource request, String name) {

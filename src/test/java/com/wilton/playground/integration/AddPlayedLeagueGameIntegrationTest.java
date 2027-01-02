@@ -2,6 +2,7 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameResults;
 import com.wilton.playground.league.competition.service.SeasonService;
 import com.wilton.playground.league.job.UnansweredScoreJob;
@@ -38,6 +39,9 @@ class AddPlayedLeagueGameIntegrationTest extends AbstractGameRecordingIntegratio
 
     @Autowired
     private GameResults gameResults;
+
+    @Autowired
+    private GameRepository gameRepository;
 
     private Account admin;
     private Account redsCaptain;
@@ -381,6 +385,78 @@ class AddPlayedLeagueGameIntegrationTest extends AbstractGameRecordingIntegratio
 
             leagues.changeRole(leagueId, redsCaptain.id(), "ADMIN");
             added(redsCaptain, game(REDS_WIN));
+        }
+    }
+
+    @Nested
+    class TakenAway {
+
+        @Test
+        void byWhoeverAddedIt_whileItNeverCounted() {
+            String waiting = added(redsCaptain, game(REDS_WIN));
+            String objectedTo = added(redsCaptain, game(REDS_WIN));
+            change(bluesCaptain, LeagueTestFixtures.dispute(objectedTo));
+
+            for (String gameId : List.of(waiting, objectedTo)) {
+                for (Account somebodyElse : List.of(bluesCaptain, redsPlayer)) {
+                    assertThat(mayDelete(somebodyElse, gameId)).isFalse();
+                    assertThat(mutationTypename(somebodyElse, delete(gameId))).isEqualTo(REFUSED);
+                }
+                assertThat(mayDelete(redsCaptain, gameId)).isTrue();
+                change(redsCaptain, delete(gameId));
+            }
+            assertThat(gamesOfTheSeason()).isZero();
+        }
+
+        @Test
+        void notByWhoeverAddedIt_onceItCounted_norWhenItWasReopened() {
+            String gameId = added(redsCaptain, game(REDS_WIN));
+            change(bluesCaptain, confirm(gameId, 3, 1));
+            assertThat(mutationTypename(redsCaptain, delete(gameId))).isEqualTo(REFUSED);
+
+            change(admin, LeagueTestFixtures.reopen(gameId));
+
+            assertThat(mayDelete(redsCaptain, gameId)).isFalse();
+            assertThat(mutationTypename(redsCaptain, delete(gameId))).isEqualTo(REFUSED);
+            assertThat(mayDelete(admin, gameId)).isTrue();
+        }
+
+        @Test
+        void notByACaptainWhoOwnsAPlannedGame() {
+            String planned = leagues.scheduleGameThatHasBegun(seasonId, reds, blues, "PUBLIC");
+            GameRolesByHand.makeOwner(jdbcTemplate, planned, redsCaptain.id());
+
+            assertThat(mayDelete(redsCaptain, planned)).isFalse();
+            assertThat(mutationTypename(redsCaptain, delete(planned))).isEqualTo(REFUSED);
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void whileItIsConfirmed_onlyTheFirstCounts(boolean confirmedFirst) throws Exception {
+            String gameId = added(redsCaptain, game(REDS_WIN));
+            String confirm = confirm(gameId, 3, 1);
+            Callable<String> confirming = () -> mutationTypename(bluesCaptain, confirm);
+            Callable<String> deleting = () -> mutationTypename(redsCaptain, delete(gameId));
+
+            List<String> answers;
+            try (GameRowLockGate gate =
+                    new GameRowLockGate(transactionManager, gameRepository, jdbcTemplate, Long.valueOf(gameId))) {
+                answers = confirmedFirst
+                        ? gate.runInQueueOrder(confirming, deleting)
+                        : gate.runInQueueOrder(deleting, confirming);
+            }
+
+            assertThat(answers)
+                    .containsExactly(confirmedFirst ? "ConfirmGameResultResponse" : "DeleteGameResponse", REFUSED);
+            assertThat(tables()).containsExactly(confirmedFirst ? "Reds 1-0, Blues 0-1" : "Blues 0-0, Reds 0-0");
+        }
+
+        private static String delete(String gameId) {
+            return "deleteGame(input: { id: %s })".formatted(gameId);
+        }
+
+        private static boolean mayDelete(Account viewer, String gameId) {
+            return (boolean) readBy(viewer, gameId, "can(action: DELETE)").get("can");
         }
     }
 

@@ -16,6 +16,8 @@ class GameChanges {
     private static final int SENT_OR_OBJECTED_A_DAY = 10;
     private static final Set<GameChangeAction> LIMITED =
             Set.of(GameChangeAction.RESULT_SENT, GameChangeAction.RESULT_OBJECTED);
+    private static final Set<GameChangeAction> MADE_IT_COUNT =
+            Set.of(GameChangeAction.RESULT_CONFIRMED, GameChangeAction.SCORE_SET, GameChangeAction.GAME_FORFEITED);
 
     private final GameChangeRepository gameChangeRepository;
 
@@ -26,6 +28,10 @@ class GameChanges {
 
     void record(GameChange change) {
         gameChangeRepository.save(change);
+    }
+
+    Set<Long> gameIdsThatEverCounted(Set<Long> gameIds) {
+        return gameIds.isEmpty() ? Set.of() : gameChangeRepository.findGameIdsWithActionIn(gameIds, MADE_IT_COUNT);
     }
 
     void requireMaySendOrObject(Long gameId, Long userId) {
