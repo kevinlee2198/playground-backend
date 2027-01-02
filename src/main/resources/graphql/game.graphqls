@@ -1194,8 +1194,8 @@ input UpdateGameInput {
   metadata: GameMetadataInput
   """
   Omit to leave unchanged. Null is refused. Sending it, also unchanged, needs can(action: SET_VISIBILITY).
-  A LOGGED game accepts LINK or PRIVATE, a League's game PUBLIC or PRIVATE, a Group's game PUBLIC, LINK or PRIVATE, and
-  any other game each of them; anything else returns an InputError.
+  A League's game accepts PUBLIC or PRIVATE, any other LOGGED game LINK or PRIVATE, any other game of a Group PUBLIC, LINK
+  or PRIVATE, and the rest each of them; anything else returns an InputError.
   Leaving LINK ends the game's link (Game.shareToken) for good, and choosing LINK makes a new one. LINK for a game that
   has it already changes nothing.
   """

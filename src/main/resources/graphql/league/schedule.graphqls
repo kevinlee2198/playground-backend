@@ -57,9 +57,9 @@ extend type Mutation {
   `Game.sides`. The Game has the origin LOGGED, is COMPLETE, and is seen by whoever sees the League's other Games. The
   teams may stand in different Divisions.
   From an admin of the League the result counts at once, also when they play for one of the teams. The score of a captain
-  of one of the two teams waits until the other team's captain or an admin confirms it, and never counts by itself. When
-  the result counts, the players who are on the two teams then are put into the Game, somebody on both at home, and are
-  told as after any other result.
+  of one of the two teams waits until the other team's captain, an admin or a scorekeeper who has nothing to do with the
+  Game confirms it, and never counts by itself. When the result counts, the players who are on the two teams then are put
+  into the Game, on each side that is still empty and somebody on both at home, and are told as after any other result.
   The same requestId again returns the Game it made.
   Refused for everybody else, for a captain who adds a forfeit or whose Season is not ACTIVE, when a team is archived, is
   gone or is not of the Season, when the team that won by forfeit is not one of the two, in a League whose games are not
