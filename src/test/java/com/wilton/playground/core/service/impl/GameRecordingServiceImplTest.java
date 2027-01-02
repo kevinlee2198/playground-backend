@@ -166,6 +166,7 @@ class GameRecordingServiceImplTest {
                 gameMetadataService,
                 gameScoreService,
                 gameSideRepository,
+                new GameSides(gameSideRepository, mock(), gameMetadataService),
                 gameAthleteAdder,
                 personService,
                 followService,

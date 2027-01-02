@@ -11,6 +11,7 @@ import com.wilton.playground.common.util.Counts;
 import com.wilton.playground.common.util.TimeZones;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.GameCommands;
+import com.wilton.playground.core.service.GameRecordingService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.dto.GamesMoved;
@@ -60,7 +61,6 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
 
     private static final int MAX_GAMES_TO_CANCEL = 100;
     private static final int MAX_GAMES_TO_MOVE = 50;
-    private static final String RECORD_REQUEST_INDEX = "game_record_request_uidx";
 
     private final ScheduledGameCreator scheduledGameCreator;
     private final PlayedGameAdder playedGameAdder;
@@ -119,7 +119,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
         try {
             return playedGameAdder.add(request, principal);
         } catch (DataIntegrityViolationException e) {
-            if (!UniqueIndexes.isViolated(RECORD_REQUEST_INDEX, e)) {
+            if (!UniqueIndexes.isViolated(GameRecordingService.REQUEST_INDEX, e)) {
                 throw e;
             }
             return playedGameAdder.add(request, principal);

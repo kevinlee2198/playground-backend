@@ -4,6 +4,7 @@ import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.core.domain.GameKind;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Objects;
 import java.util.UUID;
 
 public record LogLeagueGameRequest(
@@ -16,6 +17,10 @@ public record LogLeagueGameRequest(
         Place place,
         GameKind kind,
         Result result) {
+
+    public LogLeagueGameRequest {
+        kind = Objects.requireNonNullElse(kind, GameKind.REGULAR);
+    }
 
     public sealed interface Result {}
 

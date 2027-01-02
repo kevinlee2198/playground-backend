@@ -831,8 +831,8 @@ input GameFilterInput {
   expectsMe: Boolean
   """
   When true, only games that started, or were added after they were played, in the last 14 days and have a
-  Game.viewerScoreStep: the next step for the score is the current viewer's. Sort by START_DATE, DESC, for the newest first. Not a cancelled game, and not one of an archived
-  League or Group. A visitor gets no games.
+  Game.viewerScoreStep: the next step for the score is the current viewer's. Sort by START_DATE, DESC, for the newest
+  first. Not a cancelled game, and not one of an archived League or Group. A visitor gets no games.
   """
   resultWaitsForMe: Boolean
   """

@@ -10,6 +10,8 @@ import java.util.UUID;
 
 public interface GameRecordingService {
 
+    String REQUEST_INDEX = "game_record_request_uidx";
+
     Game logGame(LogGameRequest request, PlaygroundPrincipal principal);
 
     /**

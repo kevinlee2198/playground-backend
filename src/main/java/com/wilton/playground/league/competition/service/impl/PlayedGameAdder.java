@@ -10,13 +10,14 @@ import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.service.GameRecordingService;
 import com.wilton.playground.core.service.dto.LogLeagueGameRequest;
 import com.wilton.playground.league.competition.domain.League;
+import com.wilton.playground.league.competition.domain.Season;
+import com.wilton.playground.league.competition.repository.LeagueRepository;
+import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.competition.service.impl.LeagueSeasons.SeasonInLeague;
-import com.wilton.playground.league.competition.service.impl.LeagueSeasons.TeamInLeague;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
-import java.util.Collection;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,21 +27,24 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 class PlayedGameAdder {
 
+    private final LeagueRepository leagueRepository;
     private final SeasonRepository seasonRepository;
-    private final LeagueSeasons leagueSeasons;
+    private final LeagueTeamRepository teamRepository;
     private final OwnerArchiveGate ownerArchiveGate;
     private final LeaguePermissionContext permissionContext;
     private final GameRecordingService gameRecordingService;
 
     @Autowired
     PlayedGameAdder(
+            LeagueRepository leagueRepository,
             SeasonRepository seasonRepository,
-            LeagueSeasons leagueSeasons,
+            LeagueTeamRepository teamRepository,
             OwnerArchiveGate ownerArchiveGate,
             LeaguePermissionContext permissionContext,
             GameRecordingService gameRecordingService) {
+        this.leagueRepository = leagueRepository;
         this.seasonRepository = seasonRepository;
-        this.leagueSeasons = leagueSeasons;
+        this.teamRepository = teamRepository;
         this.ownerArchiveGate = ownerArchiveGate;
         this.permissionContext = permissionContext;
         this.gameRecordingService = gameRecordingService;
@@ -75,10 +79,13 @@ class PlayedGameAdder {
     }
 
     private SeasonInLeague lockSeason(Long seasonId) {
-        ownerArchiveGate.lockArchived(
-                seasonRepository.findLeagueIdById(seasonId).orElseThrow(() -> new SeasonNotFoundException(seasonId)));
-        seasonRepository.findWithShareLockById(seasonId).orElseThrow(() -> new SeasonNotFoundException(seasonId));
-        return leagueSeasons.findSeasons(Set.of(seasonId)).get(seasonId);
+        Long leagueId =
+                seasonRepository.findLeagueIdById(seasonId).orElseThrow(() -> new SeasonNotFoundException(seasonId));
+        ownerArchiveGate.lockArchived(leagueId);
+        Season season = seasonRepository
+                .findWithShareLockById(seasonId)
+                .orElseThrow(() -> new SeasonNotFoundException(seasonId));
+        return new SeasonInLeague(season, leagueRepository.findById(leagueId).orElseThrow());
     }
 
     private void requireCaptain(LogLeagueGameRequest request, League league, PlaygroundPrincipal principal) {
@@ -90,12 +97,11 @@ class PlayedGameAdder {
     }
 
     private void requireTeamsOf(Long seasonId, Set<Long> teamIds) {
-        Collection<TeamInLeague> teams = leagueSeasons.findTeams(teamIds).values();
-        boolean allPlayInTheSeason = teams.size() == teamIds.size()
-                && teams.stream()
-                        .allMatch(team -> team.team().getSeasonId().equals(seasonId)
-                                && team.team().getArchivedAt() == null);
-        if (!allPlayInTheSeason) {
+        long inTheSeason = teamRepository.findAllById(teamIds).stream()
+                .filter(team ->
+                        team.getArchivedAt() == null && team.getSeasonId().equals(seasonId))
+                .count();
+        if (inTheSeason < teamIds.size()) {
             throw new WrongStateException();
         }
     }

@@ -16,7 +16,6 @@ import com.wilton.playground.common.shared.GameRole;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.util.Counts;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.GameKind;
 import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.domain.GameOrigin;
 import com.wilton.playground.core.domain.GameSide;
@@ -51,7 +50,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -87,6 +85,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
     private final GameMetadataService gameMetadataService;
     private final GameScoreService gameScoreService;
     private final GameSideRepository gameSideRepository;
+    private final GameSides gameSides;
     private final GameAthleteAdder gameAthleteAdder;
     private final PersonService personService;
     private final FollowService followService;
@@ -108,6 +107,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
             GameMetadataService gameMetadataService,
             GameScoreService gameScoreService,
             GameSideRepository gameSideRepository,
+            GameSides gameSides,
             GameAthleteAdder gameAthleteAdder,
             PersonService personService,
             FollowService followService,
@@ -126,6 +126,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
                 gameMetadataService,
                 gameScoreService,
                 gameSideRepository,
+                gameSides,
                 gameAthleteAdder,
                 personService,
                 followService,
@@ -147,6 +148,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
             GameMetadataService gameMetadataService,
             GameScoreService gameScoreService,
             GameSideRepository gameSideRepository,
+            GameSides gameSides,
             GameAthleteAdder gameAthleteAdder,
             PersonService personService,
             FollowService followService,
@@ -165,6 +167,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
         this.gameMetadataService = gameMetadataService;
         this.gameScoreService = gameScoreService;
         this.gameSideRepository = gameSideRepository;
+        this.gameSides = gameSides;
         this.gameAthleteAdder = gameAthleteAdder;
         this.personService = personService;
         this.followService = followService;
@@ -245,43 +248,37 @@ class GameRecordingServiceImpl implements GameRecordingService {
         Game newGame = newPlayedGame(format, start, timeZone, principal.id(), request.requestId());
         newGame.setPlace(request.place());
         newGame.setSeasonId(request.seasonId());
-        newGame.setKind(Objects.requireNonNullElse(request.kind(), GameKind.REGULAR));
+        newGame.setKind(request.kind());
         newGame.setStatEntryMode(null);
 
         Game game = gameRepository.saveAndFlush(newGame);
         saveOwner(game, principal.id());
         gameMetadataService.createGameMetadata(game, format);
-        Map<Long, Long> sideIdByTeamId = new HashMap<>();
-        for (Long teamId : List.of(request.homeTeamId(), request.awayTeamId())) {
-            sideIdByTeamId.put(teamId, saveSideOfTeam(game, teamId));
-        }
+        Long homeSideId = saveSideOfTeam(game, request.homeTeamId());
+        Long awaySideId = saveSideOfTeam(game, request.awayTeamId());
         gameRepository.flush();
         entityManager.refresh(game);
         log.info("Game {} added to season {}", game.getId(), request.seasonId());
 
         return switch (request.result()) {
             case Score(int home, int away) ->
-                gameResults.report(
-                        game.getId(),
-                        Map.of(
-                                sideIdByTeamId.get(request.homeTeamId()),
-                                home,
-                                sideIdByTeamId.get(request.awayTeamId()),
-                                away),
-                        principal);
+                gameResults.report(game.getId(), Map.of(homeSideId, home, awaySideId, away), principal);
             case Forfeit(Long winnerTeamId) -> {
-                if (winnerTeamId != null && !sideIdByTeamId.containsKey(winnerTeamId)) {
+                Long winnerSideId = null;
+                if (request.homeTeamId().equals(winnerTeamId)) {
+                    winnerSideId = homeSideId;
+                } else if (request.awayTeamId().equals(winnerTeamId)) {
+                    winnerSideId = awaySideId;
+                } else if (winnerTeamId != null) {
                     throw new WrongStateException();
                 }
-                yield gameResults.forfeit(game.getId(), sideIdByTeamId.get(winnerTeamId), principal);
+                yield gameResults.forfeit(game.getId(), winnerSideId, principal);
             }
         };
     }
 
     private Long saveSideOfTeam(Game game, Long leagueTeamId) {
-        GameSide side = new GameSide();
-        side.setGame(game);
-        side.setSideNumber(gameSideRepository.nextSideNumber(game.getId()));
+        GameSide side = gameSides.newSide(game);
         side.setLeagueTeamId(leagueTeamId);
         return gameSideRepository.save(side).getId();
     }
@@ -463,9 +460,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
 
     private Long saveSide(
             Game game, LogGameSideRequest request, Map<Long, Person> guests, Map<Long, Person> members, Long callerId) {
-        GameSide side = new GameSide();
-        side.setGame(game);
-        side.setSideNumber(gameSideRepository.nextSideNumber(game.getId()));
+        GameSide side = gameSides.newSide(game);
         side.setName(request.name());
         gameSideRepository.save(side);
 
