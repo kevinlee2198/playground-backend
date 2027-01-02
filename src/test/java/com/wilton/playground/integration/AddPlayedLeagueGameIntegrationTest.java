@@ -422,6 +422,18 @@ class AddPlayedLeagueGameIntegrationTest extends AbstractGameRecordingIntegratio
         }
 
         @Test
+        void notByWhoeverAddedIt_onceAnAdminSettledIt_alsoWhenItWasReopened() {
+            String scored = added(redsCaptain, game(REDS_WIN));
+            change(admin, report(scored, 4, 1));
+            change(admin, LeagueTestFixtures.reopen(scored));
+            String forfeited = added(redsCaptain, game(REDS_WIN));
+            change(admin, LeagueTestFixtures.forfeit(forfeited, leagues.sideId(forfeited, "Blues")));
+            change(admin, LeagueTestFixtures.reopen(forfeited));
+
+            assertThat(List.of(scored, forfeited)).noneMatch(gameId -> mayDelete(redsCaptain, gameId));
+        }
+
+        @Test
         void notByACaptainWhoOwnsAPlannedGame() {
             String planned = leagues.scheduleGameThatHasBegun(seasonId, reds, blues, "PUBLIC");
             GameRolesByHand.makeOwner(jdbcTemplate, planned, redsCaptain.id());
