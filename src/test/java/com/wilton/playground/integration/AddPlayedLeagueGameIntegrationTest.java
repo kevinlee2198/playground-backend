@@ -7,12 +7,12 @@ import com.wilton.playground.league.competition.service.SeasonService;
 import com.wilton.playground.league.job.UnansweredScoreJob;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -79,7 +79,7 @@ class AddPlayedLeagueGameIntegrationTest extends AbstractGameRecordingIntegratio
                     .containsEntry("kind", "REGULAR")
                     .containsEntry("startDay", yesterday().toString())
                     .containsEntry("result", Map.of("state", "FINAL"));
-            assertThat(wins()).isEqualTo("Reds 1, Blues 0");
+            assertThat(tables()).containsExactly("Reds 1-0, Blues 0-1");
             assertThat(playersOf(gameId, "Reds")).containsExactlyInAnyOrder(redsCaptain.id(), redsPlayer.id());
             assertThat(playersOf(gameId, "Blues")).containsExactly(bluesCaptain.id());
             assertThat(toldWith("GAME_RESULT_CONFIRMED"))
@@ -94,7 +94,7 @@ class AddPlayedLeagueGameIntegrationTest extends AbstractGameRecordingIntegratio
             assertThat(read(gameId, "result { state } winnerSide { name }"))
                     .containsEntry("result", Map.of("state", "FORFEIT"))
                     .containsEntry("winnerSide", Map.of("name", "Blues"));
-            assertThat(wins()).isEqualTo("Blues 1, Reds 0");
+            assertThat(tables()).containsExactly("Blues 1-0, Reds 0-1");
             assertThat(toldWith("GAME_FORFEITED"))
                     .containsExactlyInAnyOrder(redsCaptain.id(), redsPlayer.id(), bluesCaptain.id());
             assertThat(toldAbout(gameId)).isEqualTo(3);
@@ -113,7 +113,7 @@ class AddPlayedLeagueGameIntegrationTest extends AbstractGameRecordingIntegratio
         void aPlayedFinal_leavesTheTableAsItWas() {
             added(admin, game(REDS_WIN, "kind: PLAYOFF"));
 
-            assertThat(wins()).isEqualTo("Blues 0, Reds 0");
+            assertThat(tables()).containsExactly("Blues 0-0, Reds 0-0");
         }
 
         @Test
@@ -132,7 +132,7 @@ class AddPlayedLeagueGameIntegrationTest extends AbstractGameRecordingIntegratio
 
             added(admin, game(REDS_WIN));
 
-            assertThat(wins()).isEqualTo("Reds 1, Blues 0");
+            assertThat(tables()).containsExactly("Reds 1-0, Blues 0-1");
         }
 
         @Test
@@ -140,7 +140,7 @@ class AddPlayedLeagueGameIntegrationTest extends AbstractGameRecordingIntegratio
             String call = game(REDS_WIN);
 
             assertThat(added(admin, call)).isEqualTo(added(admin, call));
-            assertThat(wins()).isEqualTo("Reds 1, Blues 0");
+            assertThat(tables()).containsExactly("Reds 1-0, Blues 0-1");
         }
 
         @Test
@@ -164,7 +164,7 @@ class AddPlayedLeagueGameIntegrationTest extends AbstractGameRecordingIntegratio
 
             change(admin, report(gameId, 4, 1));
 
-            assertThat(wins()).isEqualTo("Reds 1, Blues 0");
+            assertThat(tables()).containsExactly("Reds 1-0, Blues 0-1");
             assertThat(playersOf(gameId, "Reds")).containsExactly(redsCaptain.id());
         }
 
@@ -251,7 +251,7 @@ class AddPlayedLeagueGameIntegrationTest extends AbstractGameRecordingIntegratio
 
             assertThat(readBy(redsCaptain, gameId, "result { state waiting { countsAt sentBy { name } } }"))
                     .containsEntry("result", Map.of("state", "NOT_CONFIRMED", "waiting", waitingScoreOf("Reds")));
-            assertThat(wins()).isEqualTo("Blues 0, Reds 0");
+            assertThat(tables()).containsExactly("Blues 0-0, Reds 0-0");
             assertThat(playersOf(gameId, "Reds")).isEmpty();
             assertThat(listed(redsPlayer, "userId: " + redsPlayer.id())).isEmpty();
             assertThat(feedOf(redsPlayer)).isEmpty();
@@ -276,7 +276,7 @@ class AddPlayedLeagueGameIntegrationTest extends AbstractGameRecordingIntegratio
 
             change(byAnAdmin ? admin : bluesCaptain, confirm(gameId, 3, 1));
 
-            assertThat(wins()).isEqualTo("Reds 1, Blues 0");
+            assertThat(tables()).containsExactly("Reds 1-0, Blues 0-1");
             assertThat(playersOf(gameId, "Reds")).containsExactlyInAnyOrder(redsCaptain.id(), redsPlayer.id());
             assertThat(playersOf(gameId, "Blues")).containsExactly(bluesCaptain.id());
             assertThat(listed(redsPlayer, "userId: " + redsPlayer.id())).containsExactly(gameId);
@@ -297,7 +297,7 @@ class AddPlayedLeagueGameIntegrationTest extends AbstractGameRecordingIntegratio
 
             new UnansweredScoreJob(seasonService, gameResults).execute(null);
 
-            assertThat(wins()).isEqualTo("Blues 0, Reds 0");
+            assertThat(tables()).containsExactly("Blues 0-0, Reds 0-0");
         }
 
         @Test
@@ -331,7 +331,7 @@ class AddPlayedLeagueGameIntegrationTest extends AbstractGameRecordingIntegratio
                     () -> added(redsCaptain, game(REDS_WIN)), () -> added(bluesCaptain, game(REDS_WIN)));
 
             assertThat(ids).doesNotHaveDuplicates();
-            assertThat(wins()).isEqualTo("Blues 0, Reds 0");
+            assertThat(tables()).containsExactly("Blues 0-0, Reds 0-0");
             assertThat(listed(admin, "resultWaitsForMe: true")).containsExactlyInAnyOrderElementsOf(ids);
         }
 
@@ -467,17 +467,7 @@ class AddPlayedLeagueGameIntegrationTest extends AbstractGameRecordingIntegratio
                 "SELECT count(*) FROM game WHERE season_id = ?", Integer.class, Long.valueOf(seasonId));
     }
 
-    private String wins() {
-        return String.join(", ", rowsOfTheTables("%s %s", "name", "wins").getFirst());
-    }
-
     private List<String> tables() {
-        return rowsOfTheTables("%s %s-%s", "name", "wins", "losses").stream()
-                .map(rows -> String.join(", ", rows))
-                .toList();
-    }
-
-    private List<List<String>> rowsOfTheTables(String format, String... columns) {
         return admin
                 .tester()
                 .document("""
@@ -489,12 +479,9 @@ class AddPlayedLeagueGameIntegrationTest extends AbstractGameRecordingIntegratio
                 .get()
                 .stream()
                 .map(rows -> listOf(rows).stream()
-                        .map(row -> format.formatted(Arrays.stream(columns)
-                                .map(column -> column.equals("name")
-                                        ? map(row.get("team")).get("name")
-                                        : row.get(column))
-                                .toArray()))
-                        .toList())
+                        .map(row -> "%s %s-%s"
+                                .formatted(map(row.get("team")).get("name"), row.get("wins"), row.get("losses")))
+                        .collect(Collectors.joining(", ")))
                 .toList();
     }
 
