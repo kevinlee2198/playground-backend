@@ -629,8 +629,8 @@ enum GameAction {
   """
   CHANGE_GROUP
   """
-  For the owner, and for the admins of the game's League or Group. In a League only for its admins, and for who added the
-  game with addPlayedLeagueGame while its result never counted; once it did, only for the admins, also after it was
+  For the owner, and for the admins of the game's League or Group. In a League only for its admins, and for whoever added
+  the game with addPlayedLeagueGame while its result never counted; once it did, only for the admins, also after it was
   reopened. For nobody while the result is final or the game is forfeited. A game made by a weekly series can be
   cancelled while it is planned, and deleted once it is started: while it is planned or cancelled, this is false.
   """
